@@ -121,4 +121,41 @@ describe('鱼类逼真部位几何增强 (fish-parts)', () => {
     expect(getPartSpec('oto').scaleF).toBe(0);
     expect(Object.keys(FISH_PART_SPECS).length).toBeGreaterThanOrEqual(18);
   });
+
+  it('侧鳍自动贴合：全部 5 种淡水侧鳍鱼胸/腹鳍紧贴躯干且中线法线平滑', () => {
+    for (const [id, file] of [
+      ['cory', 'species-panda.glb'],
+      ['tetra', 'species-neon.glb'],
+      ['rummy', 'species-rummy.glb'],
+      ['ember', 'species-ember.glb'],
+      ['harlequin', 'species-harlequin.glb'],
+    ]) {
+      const src = loadGlbPhoto(file);
+      const res = enhancePhotoGeometry(src, id);
+      const pos = res.geometry.attributes.position;
+      const norm = res.geometry.attributes.normal;
+      const fin = res.geometry.attributes._fin;
+      const piv = res.geometry.attributes._piv;
+      let bodyMaxZ = 0, p4MinZ = Infinity, p5MinZ = Infinity;
+      for (let i = 0; i < pos.count; i++) {
+        const p = Math.round(fin.getX(i)), z = pos.getZ(i), az = Math.abs(z);
+        if (p === 0) {
+          if (az > bodyMaxZ) bodyMaxZ = az;
+          if (az < 1e-4) expect(Math.abs(norm.getZ(i)), `${id} midline nz`).toBeLessThan(1e-5);
+        }
+        if (p === 4) {
+          if (az < p4MinZ) p4MinZ = az;
+          const pivZShader = -piv.getY(i);
+          expect(Math.sign(pivZShader), `${id} p4 piv sign`).toBe(Math.sign(z));
+        }
+        if (p === 5) {
+          if (az < p5MinZ) p5MinZ = az;
+          const pivZShader = -piv.getY(i);
+          expect(Math.sign(pivZShader), `${id} p5 piv sign`).toBe(Math.sign(z));
+        }
+      }
+      expect(p4MinZ, `${id} p4`).toBeLessThan(bodyMaxZ);
+      if (p5MinZ < Infinity) expect(p5MinZ, `${id} p5`).toBeLessThan(bodyMaxZ);
+    }
+  });
 });

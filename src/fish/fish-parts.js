@@ -198,19 +198,41 @@ export function enhancePhotoGeometry(src, speciesId){
   const yHalf = Math.max((yMax - yMin) * 0.5, 1e-5);
   const gill = spec.gill ?? DEFAULT_GILL;
 
-  // 为原几何体每个顶点生成 _partDetail = [gillBreath, gillSlit, scaleMask, isSyntheticEye(0)]
+  // 拷贝可变几何属性，以便执行：1) 侧鳍自动贴合（修复部分淡水鱼胸/腹鳍悬空离体）；2) 正视中线法线平滑
   const baseCount = posAttr.count;
   const baseDetail = new Float32Array(baseCount * 4);
   const snout = src.swim.snout;
   const len = Math.max(src.swim.length, 1e-5);
+  const bPos = new Float32Array(baseCount * 3);
+  const bNorm = new Float32Array(baseCount * 3);
+  const bUv = new Float32Array(baseCount * 2);
+  const bFin = new Float32Array(baseCount * 3);
+  const bPiv = new Float32Array(baseCount * 3);
 
   for(let i = 0; i < baseCount; i++){
-    const part = Math.round(finAttr.getX(i));
-    if(part !== 0) continue;
-    const zAbs = Math.abs(posAttr.getZ(i));
-    if(zAbs < 1e-6) continue;                      // 轮廓边缘不鼓鳃、不划鳃缝
+    const i3 = i * 3, i2 = i * 2;
+    bPos[i3] = posAttr.getX(i);   bPos[i3 + 1] = posAttr.getY(i);   bPos[i3 + 2] = posAttr.getZ(i);
+    bNorm[i3] = normAttr.getX(i); bNorm[i3 + 1] = normAttr.getY(i); bNorm[i3 + 2] = normAttr.getZ(i);
+    bUv[i2] = uvAttr.getX(i);     bUv[i2 + 1] = uvAttr.getY(i);
+    bFin[i3] = finAttr.getX(i);   bFin[i3 + 1] = finAttr.getY(i);   bFin[i3 + 2] = finAttr.getZ(i);
+    bPiv[i3] = pivAttr.getX(i);   bPiv[i3 + 1] = pivAttr.getY(i);   bPiv[i3 + 2] = pivAttr.getZ(i);
+  }
 
-    const x = posAttr.getX(i), y = posAttr.getY(i);
+  // A. 正视中线（z=0）法线跨缝平滑 + 收集躯干顶点位置
+  /** @type {number[]} */ const bodyIdx = [];
+  for(let i = 0; i < baseCount; i++){
+    const part = Math.round(bFin[i * 3]);
+    if(part !== 0) continue;
+    bodyIdx.push(i);
+    const zAbs = Math.abs(bPos[i * 3 + 2]);
+    if(zAbs < 1e-4){
+      const nx = bNorm[i * 3], ny = bNorm[i * 3 + 1];
+      const nl = Math.hypot(nx, ny);
+      if(nl > 1e-5){ bNorm[i * 3] = nx / nl; bNorm[i * 3 + 1] = ny / nl; bNorm[i * 3 + 2] = 0; }
+      continue;
+    }
+
+    const x = bPos[i * 3], y = bPos[i * 3 + 1];
     const s = (snout - x) / len;                   // 吻端 0 → 尾尖 1
     const vy = (y - yMid) / yHalf;                 // 归一化高度 -1..1
 
@@ -237,6 +259,59 @@ export function enhancePhotoGeometry(src, speciesId){
     baseDetail[o + 3] = 0.0;
   }
 
+  // B. 侧鳍（part 4 胸鳍 / part 5 腹鳍）自动贴合体表：按 (part, side) 消除悬空离体
+  if(bodyIdx.length > 0){
+    for(const targetPart of [4, 5]){
+      for(const side of [1, -1]){
+        /** @type {number[]} */ const group = [];
+        let minAbsZ = Infinity;
+        for(let i = 0; i < baseCount; i++){
+          if(Math.round(bFin[i * 3]) !== targetPart) continue;
+          const z = bPos[i * 3 + 2];
+          if((side > 0 && z <= 0) || (side < 0 && z >= 0)) continue;
+          group.push(i);
+          const az = Math.abs(z);
+          if(az < minAbsZ) minAbsZ = az;
+        }
+        if(group.length === 0) continue;
+
+        // 统计鳍根顶点平均 (rx, ry)
+        let rx = 0, ry = 0, rc = 0;
+        const rootTol = len * 0.015;
+        for(const i of group){
+          if(Math.abs(bPos[i * 3 + 2]) <= minAbsZ + rootTol){
+            rx += bPos[i * 3]; ry += bPos[i * 3 + 1]; rc++;
+          }
+        }
+        rx /= Math.max(rc, 1); ry /= Math.max(rc, 1);
+
+        // 查找躯干上距离 (rx, ry) 最近邻域的体表半宽（若恰好落在极薄腹缘，则混合该 x 处最大半宽的 80%）
+        let nearZ = 0, bestD = Infinity, colMaxZ = 0;
+        const xTol = len * 0.08;
+        for(const bi of bodyIdx){
+          const bx = bPos[bi * 3], by = bPos[bi * 3 + 1], baz = Math.abs(bPos[bi * 3 + 2]);
+          if(Math.abs(bx - rx) < xTol && baz > colMaxZ) colMaxZ = baz;
+          const d = (bx - rx) ** 2 + (by - ry) ** 2;
+          if(d < bestD){ bestD = d; nearZ = baz; }
+        }
+        const bodyZ = Math.max(nearZ, colMaxZ * 0.72);
+        if(bodyZ > 1e-6 && minAbsZ > bodyZ * 0.90){
+          const shift = minAbsZ - bodyZ * 0.80;
+          for(const i of group){
+            bPos[i * 3 + 2] -= side * shift;
+            // 同步调整 _piv（Blender Z-up: shader piv.z = -_piv.y），保证内收后 sign(piv.z) === side
+            const px = bPiv[i * 3], py = bPiv[i * 3 + 1], pz = bPiv[i * 3 + 2];
+            if(px * px + py * py + pz * pz > 1e-10){
+              const nextPivZ = (-py) - side * shift;
+              const clampedZ = side * Math.max(Math.abs(nextPivZ), bodyZ * 0.35, 1e-4);
+              bPiv[i * 3 + 1] = -clampedZ;
+            }
+          }
+        }
+      }
+    }
+  }
+
   // 若未自带眼球且有眼眶标定，则合成左右 3D 眼球并与原几何合并
   let extra = null;
   if(!hasEye && spec.eye){
@@ -248,7 +323,11 @@ export function enhancePhotoGeometry(src, speciesId){
 
   const geo = new THREE.BufferGeometry();
   if(!extra){
-    for(const [k, a] of Object.entries(srcGeo.attributes)) geo.setAttribute(k, a);
+    geo.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(bNorm, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(bUv, 2));
+    geo.setAttribute('_fin', new THREE.BufferAttribute(bFin, 3));
+    geo.setAttribute('_piv', new THREE.BufferAttribute(bPiv, 3));
     if(srcGeo.index) geo.setIndex(srcGeo.index);
     geo.setAttribute('_partDetail', new THREE.BufferAttribute(baseDetail, 4));
     return { geometry: geo, spec, hasSyntheticEye: false };
@@ -263,14 +342,11 @@ export function enhancePhotoGeometry(src, speciesId){
   const mPiv = new Float32Array(totalCount * 3);
   const mDet = new Float32Array(totalCount * 4);
 
-  for(let i = 0; i < baseCount; i++){
-    const i3 = i * 3, i2 = i * 2;
-    mPos[i3] = posAttr.getX(i);   mPos[i3 + 1] = posAttr.getY(i);   mPos[i3 + 2] = posAttr.getZ(i);
-    mNorm[i3] = normAttr.getX(i); mNorm[i3 + 1] = normAttr.getY(i); mNorm[i3 + 2] = normAttr.getZ(i);
-    mUv[i2] = uvAttr.getX(i);     mUv[i2 + 1] = uvAttr.getY(i);
-    mFin[i3] = finAttr.getX(i);   mFin[i3 + 1] = finAttr.getY(i);   mFin[i3 + 2] = finAttr.getZ(i);
-    mPiv[i3] = pivAttr.getX(i);   mPiv[i3 + 1] = pivAttr.getY(i);   mPiv[i3 + 2] = pivAttr.getZ(i);
-  }
+  mPos.set(bPos, 0);
+  mNorm.set(bNorm, 0);
+  mUv.set(bUv, 0);
+  mFin.set(bFin, 0);
+  mPiv.set(bPiv, 0);
   mDet.set(baseDetail, 0);
 
   mPos.set(extra.pos, baseCount * 3);

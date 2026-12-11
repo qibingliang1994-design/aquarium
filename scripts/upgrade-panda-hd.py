@@ -95,6 +95,12 @@ def upgrade_hd():
     green_excess = np.clip(body_rgb[..., 1] - np.maximum(body_rgb[..., 0], body_rgb[..., 2]), 0.0, 1.0)
     body_rgb[..., 1] -= green_excess * gw * 0.75
 
+    # 轻微压抑俯视背部中线带（y: 560..976）高光过曝，让强顶光下仍看清细腻 2K 骨板与黑眼罩
+    spine_w = np.clip(1.0 - np.abs(yy - 768.0) / 210.0, 0.0, 1.0)
+    lum_b = 0.299 * body_rgb[..., 0] + 0.587 * body_rgb[..., 1] + 0.114 * body_rgb[..., 2]
+    over_b = np.clip((lum_b - 0.65) / 0.35, 0.0, 1.0)
+    body_rgb *= (1.0 - 0.14 * spine_w * over_b)[..., None]
+
     # ---------- 2. 提取并精修 1024x256 原鳍 Alpha → 上采样至 2048x512 抗锯齿掩码 ----------
     fa_orig = orig_arr[768:, :, 3] / 255.0
     solid = fa_orig > 0.14
@@ -117,17 +123,40 @@ def upgrade_hd():
     barb_solid = barb_mask & (fa_orig > 0.08)
     fa_clean[barb_solid] = np.maximum(fa_clean[barb_solid], 0.78)
 
-    # 彻底清理顶部 3px 接缝与底部杂点（除左侧尾鳍最底角碎片外）
-    fa_clean[:3, :] = 0.0
-
-    # 上采样 Alpha 到 2048x512 并做柔和抗锯齿平滑，再清掉极小孤立噪点
+    # 彻底保留胸/腹鳍紧贴 v=0.7500 (y=0) 的鳍根像素（不再全行抹零顶部）；仅清理第 0 行接缝处未与下方鳍片相连的噪点
+    # 上采样 Alpha 到 2048x512 并做柔和抗锯齿平滑，然后用 8-连通域面积过滤掉所有面积 < 80px 的孤立微噪点/漂浮细黑线
     fa_hd_im = Image.fromarray((fa_clean * 255).round().clip(0, 255).astype(np.uint8), 'L').resize((2048, 512), Image.BICUBIC)
-    fa_hd_im = fa_hd_im.filter(ImageFilter.GaussianBlur(0.8))
+    fa_hd_im = fa_hd_im.filter(ImageFilter.GaussianBlur(0.75))
     fa_hd = np.asarray(fa_hd_im).astype(np.float32) / 255.0
-    fa_hd[:5, :] = 0.0                               # 彻底清除顶部 5px@2K 防止漂浮细黑线
-    # 清掉低透明孤立微噪点（周围 3x3 无强实心支持）
-    has_support = np.asarray(Image.fromarray(((fa_hd > 0.42) * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5))) > 127
-    fa_hd[(fa_hd < 0.35) & (~has_support)] = 0.0
+
+    # 8-连通域面积过滤：只保留面积 >= 80px 的真实鳍片/触须/碎片，清除一切游离 1px 黑线或孤立亮点
+    from collections import deque
+    active = fa_hd > 0.20
+    H_f, W_f = active.shape
+    vis = np.zeros_like(active)
+    for sy in range(H_f):
+        for sx in range(W_f):
+            if not active[sy, sx] or vis[sy, sx]:
+                continue
+            q = deque([(sy, sx)])
+            vis[sy, sx] = True
+            comp = []
+            while q:
+                cy, cx = q.popleft()
+                comp.append((cy, cx))
+                for dy in (-1, 0, 1):
+                    ny = cy + dy
+                    if ny < 0 or ny >= H_f:
+                        continue
+                    for dx in (-1, 0, 1):
+                        nx = cx + dx
+                        if 0 <= nx < W_f and active[ny, nx] and not vis[ny, nx]:
+                            vis[ny, nx] = True
+                            q.append((ny, nx))
+            if len(comp) < 80:
+                for cy, cx in comp:
+                    fa_hd[cy, cx] = 0.0
+    fa_hd[fa_hd < 0.20] = 0.0
 
     # ---------- 3. 裁切并缩放高清鳍片 RGB (2048x512)，与 Alpha 合成 ----------
     fins_hd_full = Image.open(FINS_HD).convert('RGB')

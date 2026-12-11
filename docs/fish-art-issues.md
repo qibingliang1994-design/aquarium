@@ -74,7 +74,7 @@
 
 ## 六、修复进度追踪
 - [x] 阶段一：已提交此前逼真部位增强、暂停功能与熊猫鼠 2K 高清贴图（`5478ea7`）
-- [ ] P0 · 侧鳍自动贴合算法（`fish-parts.js`）+ 保留胸/腹鳍鳍根像素（`upgrade-panda-hd.py`）
-- [ ] P1 · 正视图中线法线平滑（`fish-parts.js`）
-- [ ] P2 · 俯视背部高光收敛 & 8-连通域面积去噪（`upgrade-panda-hd.py`）
-- [ ] 三视角（俯视 / 正视 / 侧视）实机验收
+- [x] P0 · 侧鳍自动贴合算法（`fish-parts.js`）+ 保留胸/腹鳍鳍根像素（`upgrade-panda-hd.py`）
+- [x] P1 · 正视图中线法线平滑（`fish-parts.js`）
+- [x] P2 · 俯视背部高光收敛 & 8-连通域面积去噪（`upgrade-panda-hd.py`）
+- [x] 三视角（俯视 / 正视 / 侧视）实机验收（`verify_panda_3views.png`）

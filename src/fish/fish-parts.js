@@ -182,23 +182,41 @@ function buildEyePair(ex, ey, ez, dxdu, dydv, eye){
  */
 function sculptCoryProfile(bPos, bNorm, bUv, bFin, bPiv, srcIdx, snout, len, yMid, yHalf){
   const n = bPos.length / 3;
-  // 1. 重塑躯干截面：圆拱背 + 宽颊 + 平底腹
-  for(let i = 0; i < n; i++){
-    if(Math.round(bFin[i * 3]) !== 0) continue;
-    const x = bPos[i * 3], y = bPos[i * 3 + 1], z = bPos[i * 3 + 2];
+  // 统一的纵向截面位移（保证躯干与附着在背顶/腹底的鳍与触须严格同步，绝不垂直脱臼）
+  const yDelta = (/** @type {number} */ x, /** @type {number} */ y)=>{
     const s = (snout - x) / len;
     const wBody = 1 - sstep(0.55, 0.85, s);
-    if(wBody <= 1e-4) continue;
-    const vy = (y - yMid) / yHalf;
-    // 撑宽两颊与头顶肩部（去尖顶），底部也略撑宽形成馒头底缘
-    const archW = sstep(-0.6, 0.25, vy) * (1 - 0.35 * sstep(0.65, 1.0, vy));
-    const flatW = sstep(-0.35, -1.0, vy);
-    const zScale = 1 + wBody * (0.24 * archW + 0.20 * flatW);
-    bPos[i * 3 + 2] = z * zScale;
-    // 顶部微收圆（压低极顶峰约 6%），底部显著压平（抬平底弧约 24%）
-    const topDrop = 0.06 * yHalf * sstep(0.75, 1.0, vy) * wBody;
-    const botLift = 0.24 * yHalf * flatW * wBody;
-    bPos[i * 3 + 1] = y - topDrop + botLift;
+    if(wBody <= 1e-4) return 0;
+    const vy = clamp((y - yMid) / yHalf, -1, 1);
+    const topDrop = 0.04 * yHalf * sstep(0.75, 1.0, vy) * wBody;
+    const botLift = 0.14 * yHalf * sstep(-0.35, -1.0, vy) * wBody;
+    return -topDrop + botLift;
+  };
+
+  // 1. 重塑躯干截面：圆拱背 + 宽颊 + 平底腹，并同步偏移背鳍/臀鳍/腹鳍/触须的 Y 坐标与 _piv.z
+  for(let i = 0; i < n; i++){
+    const part = Math.round(bFin[i * 3]);
+    const x = bPos[i * 3], y = bPos[i * 3 + 1], z = bPos[i * 3 + 2];
+    if(part === 0){
+      const s = (snout - x) / len;
+      const wBody = 1 - sstep(0.55, 0.85, s);
+      if(wBody <= 1e-4) continue;
+      const vy = (y - yMid) / yHalf;
+      const archW = sstep(-0.6, 0.25, vy) * (1 - 0.35 * sstep(0.65, 1.0, vy));
+      const flatW = sstep(-0.35, -1.0, vy);
+      const zScale = 1 + wBody * (0.24 * archW + 0.20 * flatW);
+      bPos[i * 3 + 2] = z * zScale;
+      bPos[i * 3 + 1] = y + yDelta(x, y);
+    } else if(part === 1 || part === 5){
+      const dy = yDelta(x, y);
+      // 腹侧鳍根（part 5 或腹侧 part 1）略多向上嵌 0.00025，确保紧贴新腹底无缝隙
+      const embed = (part === 5 || y < yMid) ? len * 0.006 : 0;
+      bPos[i * 3 + 1] = y + dy + embed;
+      // 同步调整 _piv.z（Blender Z-up 中 _piv.z 对应 Three.js 的 Y）
+      if(bPiv[i * 3] ** 2 + bPiv[i * 3 + 1] ** 2 + bPiv[i * 3 + 2] ** 2 > 1e-10){
+        bPiv[i * 3 + 2] += dy + embed;
+      }
+    }
   }
 
   // 重算躯干（part 0）平滑顶点法线（忽略其余部位的三角形）
@@ -281,7 +299,7 @@ function sculptCoryProfile(bPos, bNorm, bUv, bFin, bPiv, srcIdx, snout, len, yMi
       const zOff = -(rootOff + tipOff * Math.pow(t, 1.25));
       pos.push(bPos[vi * 3], bPos[vi * 3 + 1], bPos[vi * 3 + 2] + zOff);
       norm.push(bNorm[vi * 3], bNorm[vi * 3 + 1], -0.45);
-      uv.push(bUv[vi * 2], Math.max(bUv[vi * 2 + 1], 0.753));
+      uv.push(bUv[vi * 2], Math.max(bUv[vi * 2 + 1], 0.7515));
       fin.push(bFin[vi * 3], bFin[vi * 3 + 1], bFin[vi * 3 + 2]);
       piv.push(bPiv[vi * 3], bPiv[vi * 3 + 1], bPiv[vi * 3 + 2]);
       detail.push(0, 0, 0, 0);
@@ -446,17 +464,17 @@ export function enhancePhotoGeometry(src, speciesId){
   }
 
   // B2. 通用 UV 边界隔离：对于上下分区图集（躯干 maxV<=0.751 且鳍 minV>=0.749），
-  //     将鳍片 UV.y 下限钳制到 0.753，防止双线性/mipmap/各向异性采样跨过 v=0.75 抓到躯干的 alpha=1.0 像素而在鳍上方出现隐约细线
+  //     将鳍片 UV.y 下限钳制到 0.7515（2048 贴图下离开躯干约 3px），既阻断双线性/mipmap 跨过 v=0.75 渗边，又不裁切鳍根
   let bodyMaxV = -Infinity, finMinV = Infinity;
   for(let i = 0; i < baseCount; i++){
     const p = Math.round(bFin[i * 3]), v = bUv[i * 2 + 1];
     if(p === 0 && v > bodyMaxV) bodyMaxV = v;
     if(p >= 1 && p <= 5 && v < finMinV) finMinV = v;
   }
-  if(bodyMaxV <= 0.751 && finMinV >= 0.749 && finMinV < 0.753){
+  if(bodyMaxV <= 0.751 && finMinV >= 0.749 && finMinV < 0.7515){
     for(let i = 0; i < baseCount; i++){
       const p = Math.round(bFin[i * 3]);
-      if(p >= 1 && p <= 5 && bUv[i * 2 + 1] < 0.753) bUv[i * 2 + 1] = 0.753;
+      if(p >= 1 && p <= 5 && bUv[i * 2 + 1] < 0.7515) bUv[i * 2 + 1] = 0.7515;
     }
   }
 

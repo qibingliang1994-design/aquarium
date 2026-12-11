@@ -159,7 +159,9 @@ describe('鱼类逼真部位几何增强 (fish-parts)', () => {
       const uv = res.geometry.attributes.uv;
       for (let i = 0; i < pos.count; i++) {
         const p = Math.round(fin.getX(i));
-        if (p >= 1 && p <= 5) expect(uv.getY(i), `${id} fin uv.y`).toBeGreaterThanOrEqual(0.753 - 1e-6);
+        if (p >= 1 && p <= 5) {
+          if (uv.getY(i) < 0.7515 - 1e-6) throw new Error(`${id} fin uv.y too small: ${uv.getY(i)}`);
+        }
       }
     }
   });
@@ -172,16 +174,22 @@ describe('鱼类逼真部位几何增强 (fish-parts)', () => {
     const fin = res.geometry.attributes._fin;
     const idx = res.geometry.index;
     expect(pos.count).toBeGreaterThan(baseCount); // 克隆了对称右须
-    let leftBarb = 0, rightBarb = 0;
+    let leftBarb = 0, rightBarb = 0, barbTopY = -Infinity, headBotY = Infinity;
     for (let i = 0; i < pos.count; i++) {
       const p = Math.round(fin.getX(i)), x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      if (p === 0 && x > src.swim.snout * 0.72) {
+        if (y < headBotY) headBotY = y;
+      }
       if (p === 1 && x > src.swim.snout * 0.72 && y < 0.001) {
+        if (y > barbTopY) barbTopY = y;
         if (z > 0.0001) leftBarb++;
         else if (z < -0.0001) rightBarb++;
       }
     }
     expect(leftBarb).toBeGreaterThan(3);
     expect(rightBarb).toBe(leftBarb);
+    // 触须根部必须紧贴/嵌入吻下腹底（不能往下脱离出缝隙）
+    expect(barbTopY).toBeGreaterThanOrEqual(headBotY - 0.0002);
     for (let i = 0; i < idx.count; i++) expect(idx.getX(i)).toBeLessThan(pos.count);
   });
 });

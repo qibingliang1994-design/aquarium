@@ -171,8 +171,7 @@ def upgrade_hd():
                 for cy, cx in comp:
                     fa_hd[cy, cx] = 0.0
     fa_hd[fa_hd < 0.20] = 0.0
-    # 双重保险：对背鳍与尾鳍区间（x < 840）顶部 4px 清零，保留右侧胸/腹鳍鳍根（x >= 840）完整
-    fa_hd[:4, :840] = 0.0
+    # 8-连通域过滤已清除所有游离杂点，这里保留第 0 行完整鳍根（跨区渗边由 fish-parts.js uv.y >= 0.7515 隔离）
 
     # ---------- 3. 裁切并缩放高清鳍片 RGB (2048x512)，与 Alpha 合成 ----------
     fins_hd_full = Image.open(FINS_HD).convert('RGB')

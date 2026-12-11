@@ -267,8 +267,21 @@ bLight.addEventListener('click',()=>{ setManualLight(!(dayNight.target>0.5)); se
 /* ---------- 底部操作提示：自然水域没有玻璃，双击改叫"拍水面" ---------- */
 function setHint(/** @type {boolean} */ natural){
   const el=document.getElementById('hint');
-  if(el) el.textContent=`拖拽旋转 · 滚轮缩放 · 点水喂食 · 点鱼识鱼 · 双击${natural ? '拍水面' : '敲玻璃'} · P 逗鱼`;
+  if(el) el.textContent=`拖拽旋转 · 滚轮缩放 · 点水喂食 · 点鱼识鱼 · 双击${natural ? '拍水面' : '敲玻璃'} · P 逗鱼 · 空格 暂停`;
 }
+
+/* ---------- 暂停 / 继续 ---------- */
+let paused=false;
+const bPause=/** @type {HTMLButtonElement} */ ($('bPause'));
+/** @param {boolean} on */
+function setPaused(on){
+  paused=!!on;
+  bPause.classList.toggle('on', paused);
+  bPause.setAttribute('aria-pressed', String(paused));
+  const sp=bPause.querySelector('span');
+  if(sp) sp.textContent=paused ? '继续' : '暂停';
+}
+bPause.addEventListener('click',()=>{ setPaused(!paused); bPause.blur(); });
 
 /* ---------- 缩略图：固定正面机位补拍，实现与推迟条件见 ui/thumbnails.js ---------- */
 const thumbs=createThumbnails({ camera, composer, renderer, store, runtime, ambience,
@@ -289,6 +302,7 @@ function switchScene(/** @type {string} */ id, /** @type {{ force?:boolean, then
   switching=true;
   fadeEl.classList.add('on');
   setTimeout(()=>{
+    if(paused) setPaused(false);
     store.activate(id);
     feeder.clear(); bubbles.reset(); fishCard.hide();
     runtime.apply(store.active(), { fresh:true });
@@ -407,6 +421,10 @@ addEventListener('keydown',e=>{
   }
   if((e.key==='h'||e.key==='H') && !e.repeat && !(e.target instanceof HTMLInputElement)) photo.press();
   if((e.key==='p'||e.key==='P') && !e.repeat && !(e.target instanceof HTMLInputElement)){ sound.ensure(); setPlay(!lure.on); }
+  if(e.code==='Space' && !e.repeat && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement) && !(e.target instanceof HTMLSelectElement) && !(e.target instanceof HTMLButtonElement) && guideEl.hidden && !picker.isOpen){
+    e.preventDefault();
+    setPaused(!paused);
+  }
 });
 
 /* ================================================================
@@ -456,10 +474,10 @@ function frame(){
   renderer.info.reset();                          // 与 autoReset=false 配对：统计覆盖主场景+阴影+后期整帧
   const rawDt=clock.getDelta();
   const dt=Math.min(rawDt,0.05);
-  U.time.value+=dt;
+  if(!paused) U.time.value+=dt;
   const t=U.time.value;
 
-  ambience.update(dt, t);                       // 昼夜（自动循环 / 本地时间）+ 开缸浊度
+  if(!paused) ambience.update(dt, t);             // 昼夜（自动循环 / 本地时间）+ 开缸浊度
 
   if(camTween){                                 // 相机运镜
     camTween.t+=dt;
@@ -473,51 +491,56 @@ function frame(){
   controls.update();
   lens.focusOn(fishCard.focusPoint(focusPt) ?? controls.target, dt);   // 识鱼时拉焦到那条鱼
 
-  // 兴奋度：有饲料 → 升到食欲上限（饿 → 疯抢，饱 → 懒散）
-  const care=runtime.care;
-  care.update(dt);
-  if(care.milestoneDue() && !editor.active && !switching) arrival.grant();
-  runtime.setGloss(care.glossK());            // 里程碑领完后的余量换光泽（同值不重设）
-  const appetite=care.appetite();
-  const active=feeder.pellets;
-  // 兴奋度：有饲料 → 食欲上限（饿 → 疯抢，饱 → 懒散）；逗鱼光点 → 固定的玩耍兴奋（也会叫醒夜眠的鱼）
-  U.excite.value+=((Math.max(active.length?appetite:0, lure.on?0.55:0))-U.excite.value)*Math.min(1,dt*1.4);
-  if(!input) return;
-  const shake=input.update(dt, t);
-  // 夜间睡眠：喂食与惊吓都会把鱼叫醒
-  const sleep=sstep(0.55,0.9,dayNight.k)*(1-U.excite.value)*(1-input.fear);
-
-  const flow=/** @type {any} */ (TANK_STYLES[runtime.doc.tank])?.env?.current ?? 0;   // 溪流/小河的水流
-  feeder.flow=flow; snow.flow=flow; U.flow.value=flow;
-  feeder.wafers=schools.some(s=>s.spec.hug!=null && s.spec.count>0) ? 3 : 0;   // 有底栖鱼才投沉底片
-  lure.update(dt, t);                            // 光点视觉/位置先就位，鱼群本帧就追得上
-  const ctx={ obstacles, pellets:active, feeder, excite:U.excite.value, time:t, schools, current:flow,
-    appetite, fear:input.fear, sleep, onEat, onGulp, grid:fishGrid, lure };
-  rebuildFishGrid(fishGrid, schools);             // 共享统一网格：同种/异种 pair 查询走邻域
-  for(const s of schools) s.update(dt,ctx);
-
-  feeder.update(dt,t);
-  bubbles.mesh.visible=settings.bubbles && air.on;
-  bubbles.update(dt,t);
-  sound.update(dt, settings.bubbles && air.on);
-  snow.update(dt,t);
-  ripples.update(dt);
   const wxNow=weather.frame();                   // 每帧只算一次天气帧
-  precip.update(dt, wxNow, t);
+  let shake=null;
+  if(!paused){
+    // 兴奋度：有饲料 → 升到食欲上限（饿 → 疯抢，饱 → 懒散）
+    const care=runtime.care;
+    care.update(dt);
+    if(care.milestoneDue() && !editor.active && !switching) arrival.grant();
+    runtime.setGloss(care.glossK());            // 里程碑领完后的余量换光泽（同值不重设）
+    const appetite=care.appetite();
+    const active=feeder.pellets;
+    // 兴奋度：有饲料 → 食欲上限（饿 → 疯抢，饱 → 懒散）；逗鱼光点 → 固定的玩耍兴奋（也会叫醒夜眠的鱼）
+    U.excite.value+=((Math.max(active.length?appetite:0, lure.on?0.55:0))-U.excite.value)*Math.min(1,dt*1.4);
+    if(!input) return;
+    shake=input.update(dt, t);
+    // 夜间睡眠：喂食与惊吓都会把鱼叫醒
+    const sleep=sstep(0.55,0.9,dayNight.k)*(1-U.excite.value)*(1-input.fear);
+
+    const flow=/** @type {any} */ (TANK_STYLES[runtime.doc.tank])?.env?.current ?? 0;   // 溪流/小河的水流
+    feeder.flow=flow; snow.flow=flow; U.flow.value=flow;
+    feeder.wafers=schools.some(s=>s.spec.hug!=null && s.spec.count>0) ? 3 : 0;   // 有底栖鱼才投沉底片
+    lure.update(dt, t);                            // 光点视觉/位置先就位，鱼群本帧就追得上
+    const ctx={ obstacles, pellets:active, feeder, excite:U.excite.value, time:t, schools, current:flow,
+      appetite, fear:input.fear, sleep, onEat, onGulp, grid:fishGrid, lure };
+    rebuildFishGrid(fishGrid, schools);             // 共享统一网格：同种/异种 pair 查询走邻域
+    for(const s of schools) s.update(dt,ctx);
+
+    feeder.update(dt,t);
+    bubbles.mesh.visible=settings.bubbles && air.on;
+    bubbles.update(dt,t);
+    snow.update(dt,t);
+    ripples.update(dt);
+    precip.update(dt, wxNow, t);
+  } else {
+    bubbles.mesh.visible=settings.bubbles && air.on;
+  }
+  sound.update(dt, !paused && settings.bubbles && air.on);
   editor.update(t);
   const natural=isNatural(runtime.doc.tank);
-  sky.update(dt, dayNight.k, wxNow, hoodSpot.position, natural);
+  if(!paused) sky.update(dt, dayNight.k, wxNow, hoodSpot.position, natural);
   sky.place(camera.position);
   reflect.setDim(reflectDim(dayNight.k, wxNow));
   runtime.glowShore(dayNight.k);                 // 先点灯，反射 pass 里的石灯才是亮的
   reflect.render(natural && !editor.active && waterMesh.visible);
 
   // 焦散：按实时波面重新泼溅（光子泼溅，学自 tidewater）。波随天气的浪与水流走；焦散关时不画
-  updateCaustics(renderer, hoodSpot, { t, dt, flow, chop:U.chop.value, on:causticsOn.value>0 });
+  if(!paused) updateCaustics(renderer, hoodSpot, { t, dt, flow:U.flow.value, chop:U.chop.value, on:causticsOn.value>0 });
 
   // 阴影贴图限频：鱼游得慢，降频更新肉眼看不出，省下大半帧的投影 pass（它要把全部投影物再画一遍）；
   // 频率随画质档走（高清 30 Hz → 极速 10 Hz，学自 aquarium-editor 的分级阴影）
-  qualityFX.shadowTick(rawDt);
+  if(!paused) qualityFX.shadowTick(rawDt);
 
   if(shake){                                    // 敲玻璃：镜头轻震（只影响本帧渲染）
     camera.position.x+=shake.x; camera.position.y+=shake.y;
@@ -559,6 +582,7 @@ installDebug({ composer, schools, obstacles, air, feeder, dayNight, ambience, se
   bloom, lens, scene, hoodSpot, waterMesh, glassHigh, modelPreviewStats, updateCareHud, switchScene, randomFeedPoint,
   sky, reflect,
   stopCamTween:()=>{ camTween=null; }, renderer, loopFrame:frame, quality,
+  isPaused:()=>paused, setPaused,
   setCycle:(/** @type {boolean} */ on)=>{ settings.cycle=on; },   // 只改本次运行，不落盘
   settingsPanel,
   setWeather:(/** @type {string} */ mode, /** @type {number|undefined} */ intensity)=>{

@@ -1,0 +1,124 @@
+import { describe, it, expect } from 'vitest';
+import * as THREE from 'three';
+import fs from 'fs';
+import { enhancePhotoGeometry, FISH_PART_SPECS, getPartSpec } from '../src/fish/fish-parts.js';
+
+function loadGlbPhoto(file) {
+  const buf = fs.readFileSync('public/fish-models/species/' + file);
+  const jsonLen = buf.readUInt32LE(12);
+  const gltf = JSON.parse(buf.slice(20, 20 + jsonLen).toString('utf8'));
+  const bin = buf.slice(20 + jsonLen + 8);
+  const readAcc = (accIdx) => {
+    const acc = gltf.accessors[accIdx];
+    const bv = gltf.bufferViews[acc.bufferView];
+    const off = (bv.byteOffset || 0) + (acc.byteOffset || 0);
+    const compCount = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[acc.type];
+    if (acc.componentType === 5123) {
+      const arr = new Uint16Array(acc.count * compCount);
+      for (let i = 0; i < arr.length; i++) arr[i] = bin.readUInt16LE(off + i * 2);
+      return arr;
+    }
+    if (acc.componentType === 5125) {
+      const arr = new Uint32Array(acc.count * compCount);
+      for (let i = 0; i < arr.length; i++) arr[i] = bin.readUInt32LE(off + i * 4);
+      return arr;
+    }
+    const arr = new Float32Array(acc.count * compCount);
+    for (let i = 0; i < arr.length; i++) arr[i] = bin.readFloatLE(off + i * 4);
+    return arr;
+  };
+  const prim = gltf.meshes[0].primitives[0];
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(readAcc(prim.attributes.POSITION), 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(readAcc(prim.attributes.NORMAL), 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(readAcc(prim.attributes.TEXCOORD_0), 2));
+  geo.setAttribute('_fin', new THREE.BufferAttribute(readAcc(prim.attributes._FIN ?? prim.attributes._fin), 3));
+  geo.setAttribute('_piv', new THREE.BufferAttribute(readAcc(prim.attributes._PIV ?? prim.attributes._piv), 3));
+  if (prim.indices !== undefined) geo.setIndex(new THREE.BufferAttribute(readAcc(prim.indices), 1));
+  const node = gltf.nodes.find((n) => n.extras?.swim);
+  return { geometry: geo, swim: node.extras.swim };
+}
+
+describe('鱼类逼真部位几何增强 (fish-parts)', () => {
+  it('6 种自建海鱼均有眼眶标定，且无 part 6 时合成左右对称 3D 眼球', () => {
+    const marine = [
+      ['clown', 'species-clown-photo.glb'],
+      ['ytang', 'species-ytang-photo.glb'],
+      ['btang', 'species-btang-photo.glb'],
+      ['angel', 'species-butterfly-photo.glb'],
+      ['idol', 'species-idol-photo.glb'],
+      ['mandarin', 'species-mandarin-photo.glb'],
+    ];
+    for (const [id, file] of marine) {
+      const src = loadGlbPhoto(file);
+      const baseVerts = src.geometry.attributes.position.count;
+      const res = enhancePhotoGeometry(src, id);
+      expect(res.hasSyntheticEye, id).toBe(true);
+      const pos = res.geometry.attributes.position;
+      const norm = res.geometry.attributes.normal;
+      const fin = res.geometry.attributes._fin;
+      const piv = res.geometry.attributes._piv;
+      const det = res.geometry.attributes._partDetail;
+      const idx = res.geometry.index;
+      expect(pos.count).toBeGreaterThan(baseVerts);
+      expect(idx).toBeTruthy();
+
+      let posZ = 0, negZ = 0, gillMax = 0, slitMax = 0, scaleMax = 0;
+      for (let i = 0; i < pos.count; i++) {
+        for (let k = 0; k < 3; k++) {
+          expect(Number.isFinite(pos.array[i * 3 + k])).toBe(true);
+          expect(Number.isFinite(norm.array[i * 3 + k])).toBe(true);
+          expect(Number.isFinite(piv.array[i * 3 + k])).toBe(true);
+        }
+        expect(Number.isFinite(det.array[i * 4])).toBe(true);
+        if (i < baseVerts) {
+          gillMax = Math.max(gillMax, det.getX(i));
+          slitMax = Math.max(slitMax, det.getY(i));
+          scaleMax = Math.max(scaleMax, det.getZ(i));
+          expect(det.getW(i)).toBe(0);
+        } else {
+          expect(Math.round(fin.getX(i))).toBe(6);
+          expect(det.getW(i)).toBe(1);
+          // shader 转换: pivShader.z = -_piv.y，必须与 pos.z 同号
+          const pivZShader = -piv.getY(i);
+          expect(Math.sign(pivZShader)).toBe(Math.sign(pos.getZ(i)));
+          if (pos.getZ(i) > 0) posZ++; else negZ++;
+        }
+      }
+      expect(posZ).toBe(negZ);
+      expect(posZ).toBeGreaterThan(30);
+      expect(gillMax).toBeGreaterThan(0.5);
+      expect(slitMax).toBeGreaterThan(0.5);
+      expect(scaleMax).toBeGreaterThan(0.8);
+      for (let i = 0; i < idx.count; i++) {
+        expect(idx.getX(i)).toBeLessThan(pos.count);
+      }
+    }
+  });
+
+  it('已有 part 6 眼球的淡水鱼不重复生成眼球，但具备鳃盖/鳃裂/鳞片遮罩', () => {
+    const src = loadGlbPhoto('species-neon.glb');
+    const baseVerts = src.geometry.attributes.position.count;
+    const res = enhancePhotoGeometry(src, 'tetra');
+    expect(res.hasSyntheticEye).toBe(false);
+    expect(res.geometry.attributes.position.count).toBe(baseVerts);
+    const det = res.geometry.attributes._partDetail;
+    let gillMax = 0, slitMax = 0, scaleMax = 0;
+    for (let i = 0; i < baseVerts; i++) {
+      gillMax = Math.max(gillMax, det.getX(i));
+      slitMax = Math.max(slitMax, det.getY(i));
+      scaleMax = Math.max(scaleMax, det.getZ(i));
+      expect(det.getW(i)).toBe(0);
+    }
+    expect(gillMax).toBeGreaterThan(0.4);
+    expect(slitMax).toBeGreaterThan(0.4);
+    expect(scaleMax).toBeGreaterThan(0.8);
+  });
+
+  it('无鳞物种 (mandarin/cory/oto) 的 scaleF 为 0', () => {
+    expect(getPartSpec('mandarin').scaleF).toBe(0);
+    expect(getPartSpec('cory').scaleF).toBe(0);
+    expect(getPartSpec('oto').scaleF).toBe(0);
+    expect(Object.keys(FISH_PART_SPECS).length).toBeGreaterThanOrEqual(18);
+  });
+});

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { decorateFishMaterial, FIN_TR, FIN_TINT } from './glb-style.js';
 import { injectTranslucency } from '../scenes/items/common.js';
+import { enhancePhotoGeometry } from './fish-parts.js';
 import { U } from '../uniforms.js';
 
 /* ================================================================
@@ -14,17 +15,23 @@ import { U } from '../uniforms.js';
  * 逐实例状态（photo-gait.js 每帧给出）：
  *   aSwim = (尾摆相位[周], 尾摆幅度倍率, 身体弯曲[1/m], 胸鳍张开[rad])
  *   aFin  = (胸鳍划水相位[周], 划水幅度[rad], 背鳍/臀鳍竖起 0..1, 腹鳍张开 0..1)
- * 本项目的改动：只保留实例化分支；鳍片（部位 1–5）逆光透光（injectTranslucency）；与本项目的焦散/逆光轮廓合成（decorateFishMaterial）
+ * 逼真部位增强（fish-parts.js）：
+ *   _partDetail = (鳃盖呼吸权重, 鳃裂暗缝权重, 鳞片区遮罩, 是否合成眼球0/1)
+ *   含 3D 凸起玻璃体眼球（含虹膜光学光泽）、非对称鳃盖呼吸与鳃裂阴影、
+ *   体表覆瓦鳞微法线+菲涅尔虹彩、放射状立体鳍条骨架；uRealism=0 可一键回退原版效果做对照
  * ================================================================ */
 
 const SWIM_HEAD = /* glsl */`
-uniform float uSwT, uSnout, uLen, uLam, uBreath, uSwimAmp, uPectRest, uLookAt;
+uniform float uSwT, uSnout, uLen, uLam, uBreath, uSwimAmp, uPectRest, uLookAt, uRealism;
 uniform vec3 uEnv;
 attribute vec3 _fin;
 attribute vec3 _piv;
+attribute vec4 _partDetail;
 attribute vec4 aSwim;
 attribute vec4 aFin;
-varying float vFinP;
+varying float vFinP, vPart, vBreathPhase;
+varying vec4 vDetail;
+varying vec3 vObjP;
 // 头→尾的行波；包络 A(s) = c0 + c1 s + c2 s²（s：吻端 0 .. 尾尖 1），cyc 以摆尾周期计
 float fishH(float s, float cyc, float amp) {
   float A = uEnv.x + uEnv.y * s + uEnv.z * s * s;
@@ -51,11 +58,16 @@ vec4 sw = aSwim, fs4 = aFin; float seed = float(gl_InstanceID);
 float cyc = sw.x, amp = sw.y * uSwimAmp, bend = sw.z;
 vec3 fishP = position;
 vec3 objectNormal = normal;
+vObjP = position;
 float part = floor(_fin.x + 0.5);
 float fw = _fin.y;
 vec3 piv = vec3(_piv.x, _piv.z, -_piv.y);
 bool hasPiv = dot(_piv, _piv) > 1e-10;
 vFinP = (part >= 1.0 && part <= 5.0) ? 1.0 : 0.0;
+vPart = part;
+vDetail = _partDetail;
+float brWave = pow(max(0.5 + 0.5 * sin(4.2 * uSwT + seed * 3.1), 1e-4), 1.6);
+vBreathPhase = brWave;
 mat3 R = mat3(1.0);
 if (part == 4.0) {
   // 胸鳍：sw.w = 离开体侧的张开角；划水时绕（近竖直的）鳍基外摆再收回，外缘鳍条比鳍基慢半拍
@@ -91,6 +103,18 @@ if (part == 4.0) {
   fishP.z += sign(fishP.z) * fw * uBreath * (0.5 + 0.5 * sin(4.712 * uSwT + seed));
 }
 if (part >= 1.0 && part <= 6.0) { fishP = piv + R * (fishP - piv); objectNormal = R * objectNormal; }
+if (_partDetail.w > 0.5 && uRealism < 0.01) {
+  fishP = piv;
+}
+if (_partDetail.x > 0.001) {
+  float gAmp = 1.6 + 0.9 * clamp(amp, 0.0, 1.5);
+  float gLift = _partDetail.x * uBreath * gAmp * brWave * uRealism;
+  float sd = sign(fishP.z);
+  fishP.z += sd * gLift;
+  vec3 gn = vec3(objectNormal.x - _partDetail.x * brWave * 0.25 * uRealism, objectNormal.y, objectNormal.z);
+  float gnl = length(gn);
+  if (gnl > 1e-5) objectNormal = gn / gnl;
+}
 float fs = (uSnout - fishP.x) / uLen;
 float fd = (fishH(fs + 0.002, cyc, amp) - fishH(fs - 0.002, cyc, amp)) / 0.004 * (-1.0 / uLen);
 // 转弯：整条鱼绕重心（吻端后约 35%）弯成弧
@@ -98,6 +122,98 @@ float bx = (fs - 0.35) * uLen;
 fishP.z += fishH(fs, cyc, amp) + 0.5 * bend * bx * bx;
 fd += bend * bx * (-1.0);
 objectNormal = normalize(vec3(objectNormal.x - fd * objectNormal.z, objectNormal.y, objectNormal.z));
+`;
+
+/* 片元端逼真部位着色辅助（鳞片高度场 + 解析有限差分微法线 + 放射状鳍条骨架） */
+const PART_FRAG_HEAD = /* glsl */`
+uniform float uRealism, uLen, uScaleF, uIrid, uFinRibs;
+uniform vec3 uIridTint;
+varying float vFinP, vPart, vBreathPhase;
+varying vec4 vDetail;
+varying vec3 vObjP;
+
+float pfScale(vec2 q){
+  vec2 cell = floor(q); float best = -1e9, e = 0.0;
+  for(int j = -1; j <= 1; j++) for(int i = -1; i <= 1; i++){
+    float row = cell.y + float(j);
+    vec2 c = vec2(cell.x + float(i) + 0.5 * mod(row, 2.0), row);
+    float dd = length(q - c), key = c.x + 0.01 * c.y;
+    if(dd < 0.78 && key > best){ best = key; e = 0.78 - dd; }
+  }
+  return e;
+}
+
+vec3 pfSafeNorm(vec3 v, vec3 fb){
+  float l = length(v);
+  return l > 1e-5 ? v / l : fb;
+}
+`;
+
+const PART_COLOR_FRAG = /* glsl */`
+if (uRealism > 0.001 && vDetail.y > 0.005) {
+  float slit = vDetail.y * (0.45 + 0.55 * vBreathPhase) * uRealism;
+  diffuseColor.rgb *= mix(1.0, 0.52, clamp(slit, 0.0, 1.0));
+}
+`;
+
+const PART_ROUGH_FRAG = /* glsl */`
+if (uRealism > 0.001) {
+  if (vPart > 5.5 && vPart < 6.5) {
+    roughnessFactor = mix(roughnessFactor, 0.05, uRealism);
+  } else if (vFinP > 0.5) {
+    vec2 fn = vObjP.xy / max(uLen, 1e-4);
+    float ang2 = abs(fn.y) / max(abs(fn.x - 0.12) + 0.12, 0.06);
+    float rib = 0.5 + 0.5 * cos(ang2 * uFinRibs * 0.22 * 6.2831853);
+    roughnessFactor = mix(roughnessFactor, mix(0.48, 0.24, rib), uRealism * 0.85);
+  }
+}
+`;
+
+const PART_NORMAL_FRAG = /* glsl */`
+vec2 pfQ = vec2(vObjP.x, vObjP.y * 1.15) / max(uLen, 1e-4) * (max(uScaleF, 1.0) * 2.2);
+float pfFwQ = length(fwidth(pfQ));
+vec2 pfFn = vObjP.xy / max(uLen, 1e-4);
+float pfAng = abs(pfFn.y) / max(abs(pfFn.x - 0.12) + 0.12, 0.06);
+float pfPhase = pfAng * uFinRibs * 0.22;
+float pfFwFin = fwidth(pfPhase);
+
+if (uRealism > 0.001) {
+  if (vDetail.z > 0.005 && uScaleF > 0.0) {
+    float lod = (1.0 - smoothstep(0.25, 0.65, pfFwQ)) * vDetail.z * uRealism;
+    if (lod > 0.005) {
+      float hgt = smoothstep(0.0, 0.26, pfScale(pfQ));
+      float hx = smoothstep(0.0, 0.26, pfScale(pfQ + vec2(0.04, 0.0))) - smoothstep(0.0, 0.26, pfScale(pfQ - vec2(0.04, 0.0)));
+      float hy = smoothstep(0.0, 0.26, pfScale(pfQ + vec2(0.0, 0.04))) - smoothstep(0.0, 0.26, pfScale(pfQ - vec2(0.0, 0.04)));
+      vec3 bumpN = pfSafeNorm(normal + vec3(-hx, -hy, 0.0) * (1.8 * lod), normal);
+      normal = pfSafeNorm(mix(normal, bumpN, lod), normal);
+      diffuseColor.rgb *= mix(1.0, mix(0.90, 1.03, hgt), lod);
+    }
+  } else if (vFinP > 0.5) {
+    float lodC = (1.0 - smoothstep(0.28, 0.65, pfFwFin)) * uRealism;
+    if (lodC > 0.005) {
+      float ribClean = 0.5 + 0.5 * cos(pfPhase * 6.2831853);
+      vec3 ribN = pfSafeNorm(normal + vec3(0.0, (ribClean - 0.5) * 0.22, 0.0) * lodC, normal);
+      normal = pfSafeNorm(mix(normal, ribN, lodC), normal);
+      diffuseColor.rgb *= mix(1.0, mix(0.95, 1.03, ribClean), lodC);
+    }
+  }
+}
+`;
+
+const PART_OPAQUE_FRAG = /* glsl */`
+if (uRealism > 0.001) {
+  vec3 pfV = pfSafeNorm(vViewPosition, vec3(0.0, 0.0, 1.0));
+  float pfNv = clamp(dot(normal, pfV), 0.0, 1.0);
+  if (vPart > 5.5 && vPart < 6.5) {
+    // 眼球玻璃体角膜锐利高光 + 轻柔虹膜边缘光学光泽（不盖黑瞳孔与眼罩）
+    float cornea = pow(max(pfNv, 1e-4), 14.0) * 0.10 + pow(max(pfNv, 1e-4), 64.0) * 0.35 + pow(max(1.0 - pfNv, 1e-4), 3.0) * 0.16;
+    float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+    outgoingLight += mix(vec3(0.95, 0.98, 1.0), diffuseColor.rgb * 1.6, smoothstep(0.08, 0.35, lum)) * cornea * uRealism;
+  } else if (vDetail.z > 0.005 && uIrid > 0.001) {
+    float fres = pow(max(1.0 - pfNv, 1e-4), 2.2) * vDetail.z * uIrid * uRealism;
+    outgoingLight += uIridTint * fres * (0.55 + 0.45 * diffuseColor.rgb);
+  }
+}
 `;
 
 /** @typedef {{ snout:number, length:number, lambda:number, freq:number, amp:number, env?:number[], pect_rest?:number }} SwimInfo */
@@ -112,13 +228,19 @@ export function photoSource(root){
   return { geometry:mesh.geometry, map:mesh.material.map, swim:mesh.userData.swim };
 }
 
-/** 本物种的着色器常量（逐材质一份；程序按源码共享） @param {SwimInfo} swim */
-function swimUniforms(swim){
+/** 本物种的着色器常量（逐材质一份；程序按源码共享）
+ * @param {SwimInfo} swim @param {import('./fish-parts.js').FishPartSpec} partSpec */
+function swimUniforms(swim, partSpec){
   const env = swim.env ?? [0.02, -0.08, 0.16];
   return {
     uSwT:U.time, uSnout:{ value:swim.snout }, uLen:{ value:swim.length }, uLam:{ value:swim.lambda },
     uSwimAmp:{ value:swim.amp }, uEnv:{ value:new THREE.Vector3(env[0], env[1], env[2]) },
     uBreath:{ value:0.004*swim.length }, uPectRest:{ value:swim.pect_rest ?? 0 }, uLookAt:{ value:1 },
+    uRealism:{ value:1 },
+    uScaleF:{ value:partSpec.scaleF },
+    uIrid:{ value:partSpec.irid },
+    uIridTint:{ value:new THREE.Vector3(...partSpec.iridTint) },
+    uFinRibs:{ value:partSpec.finRibs ?? 42 },
   };
 }
 
@@ -128,9 +250,29 @@ const swimVertex = vs => vs
   .replace('#include <beginnormal_vertex>', SWIM_BODY)
   .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = fishP;');
 
+/** @param {string} fs */
+const partFragment = fs => `${PART_FRAG_HEAD}\n${fs}`
+  .replace('#include <color_fragment>', `#include <color_fragment>\n${PART_COLOR_FRAG}`)
+  .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${PART_ROUGH_FRAG}`)
+  .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${PART_NORMAL_FRAG}`)
+  .replace('#include <clearcoat_normal_fragment_begin>', `#include <clearcoat_normal_fragment_begin>
+    #ifdef USE_CLEARCOAT
+    if (uRealism > 0.001 && vPart > 5.5 && vPart < 6.5) {
+      clearcoatNormal = normal;
+    }
+    #endif`)
+  .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+    #ifdef USE_CLEARCOAT
+    if (uRealism > 0.001 && vPart > 5.5 && vPart < 6.5) {
+      material.clearcoat = mix(material.clearcoat, 1.0, uRealism);
+      material.clearcoatRoughness = mix(material.clearcoatRoughness, 0.0525, uRealism);
+    }
+    #endif`)
+  .replace('#include <opaque_fragment>', `${PART_OPAQUE_FRAG}\n#include <opaque_fragment>`);
+
 export class PhotoFish {
-  /** @param {PhotoSource} src @param {{ capacity:number, causticK:any, castShadow:boolean }} opts */
-  constructor(src, { capacity, causticK, castShadow }){
+  /** @param {PhotoSource} src @param {{ capacity:number, causticK:any, castShadow:boolean, speciesId?:string }} opts */
+  constructor(src, { capacity, causticK, castShadow, speciesId }){
     this.capacity = capacity; this.swim = src.swim;
     this.group = new THREE.Group();
     const vec4 = (/** @type {number[]} */ init)=>{
@@ -140,17 +282,16 @@ export class PhotoFish {
     };
     this.swimAttr = vec4([0, 1, 0, 0.1]);
     this.finAttr = vec4([0, 0, 0.3, 0.2]);
-    const geo = new THREE.BufferGeometry();          // 顶点属性与模板共享，逐实例属性每个鱼群一份
-    for(const [k, a] of Object.entries(src.geometry.attributes)) geo.setAttribute(k, a);
-    if(src.geometry.index) geo.setIndex(src.geometry.index);
+    const enhanced = enhancePhotoGeometry(src, speciesId);
+    const geo = enhanced.geometry;
     geo.setAttribute('aSwim', this.swimAttr); geo.setAttribute('aFin', this.finAttr);
     this.geo = geo;
     const map = src.map;
     map.anisotropy = 4;
-    const u = swimUniforms(src.swim);
+    const u = swimUniforms(src.swim, enhanced.spec);
     this.uniforms = u;
-    // 照片贴图的透明度几乎只有 0/1（鳍形靠镂空），alphaTest 镂空即可，不用半透明排序
-    const mat = new THREE.MeshPhysicalMaterial({ map, roughness:0.42, metalness:0, side:THREE.DoubleSide, alphaTest:0.5,
+    // 照片贴图的透明度以 0/1 为主，但淡水鱼含半透明鳍膜；alphaTest 0.28 兼顾鳍膜保留与边缘 1px 低透明噪点过滤
+    const mat = new THREE.MeshPhysicalMaterial({ map, roughness:0.42, metalness:0, side:THREE.DoubleSide, alphaTest:0.28,
       clearcoat:0.32, clearcoatRoughness:0.3, specularIntensity:0.5, envMapIntensity:0.85 });
     decorateFishMaterial(mat, { causticK, inst:true });
     const deco = /** @type {(sh:any, r:any)=>void} */ (mat.onBeforeCompile);
@@ -158,9 +299,9 @@ export class PhotoFish {
       Object.assign(sh.uniforms, u);
       sh.vertexShader = swimVertex(sh.vertexShader);
       deco(sh, r);
-      sh.fragmentShader = 'varying float vFinP;\n' + sh.fragmentShader;
+      sh.fragmentShader = partFragment(sh.fragmentShader);
     };
-    mat.customProgramCacheKey = ()=> `photofish_${causticK ? 'c' : ''}`;
+    mat.customProgramCacheKey = ()=> `photofish_v2_${causticK ? 'c' : ''}`;
     // 鳍膜很薄：逆光时透出自身颜色（与低模鳍同一套透光项，光色已含阴影；原来是按轮廓强度补的自发光，夜里也亮）
     injectTranslucency(mat, { k:FIN_TR, mask:'vFinP', tint:FIN_TINT });
     this.material = mat;
@@ -171,13 +312,13 @@ export class PhotoFish {
     mesh.castShadow = castShadow;
     if(castShadow){
       mat.shadowSide = THREE.DoubleSide;
-      const dm = new THREE.MeshDepthMaterial({ depthPacking:THREE.RGBADepthPacking, map, alphaTest:0.5, side:THREE.DoubleSide });
+      const dm = new THREE.MeshDepthMaterial({ depthPacking:THREE.RGBADepthPacking, map, alphaTest:0.28, side:THREE.DoubleSide });
       dm.onBeforeCompile = (/** @type {any} */ sh)=>{
         Object.assign(sh.uniforms, u);
         sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${SWIM_HEAD}`)
           .replace('#include <begin_vertex>', `${SWIM_BODY}\nvec3 transformed = fishP;`);
       };
-      dm.customProgramCacheKey = ()=> 'photofish_depth';
+      dm.customProgramCacheKey = ()=> 'photofish_depth_v2';
       mesh.customDepthMaterial = dm;
     }
     this.mesh = mesh;

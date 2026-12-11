@@ -92,6 +92,9 @@ button{font-family:inherit}
 .dock-btn .i-sun{display:none}
 .dock-btn.is-night .i-sun{display:block}
 .dock-btn.is-night .i-moon{display:none}
+.dock-btn .i-play{display:none}
+.dock-btn.on .i-play{display:block}
+.dock-btn.on .i-pause{display:none}
 .dock-sep{flex:0 0 auto;width:1px;height:30px;margin:0 6px;background:var(--line)}
 
 /* ---------- 操作提示 ---------- */

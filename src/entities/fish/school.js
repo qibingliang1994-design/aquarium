@@ -102,7 +102,7 @@ export class School {
     if(photoSrc){
       // —— 照片皮模式：每物种一个 InstancedMesh，姿态与步态逐实例 ——
       this.causticK={ value:0.22 };            // 鱼体焦散强度（applyNight 调节）
-      this.photo=new PhotoFish(photoSrc, { capacity:this.capacity, causticK:this.causticK, castShadow:spec.L>=0.2 });
+      this.photo=new PhotoFish(photoSrc, { capacity:this.capacity, causticK:this.causticK, castShadow:spec.L>=0.2, speciesId:spec.id });
       this.gait=new PhotoGait(this.capacity, photoSrc.swim, { pectSwim:spec.pectSwim ?? 0.5, burst:spec.burst ?? 0 });
       this.photoK=spec.L/photoSrc.swim.length;
       this.group.add(this.photo.group);

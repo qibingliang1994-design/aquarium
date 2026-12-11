@@ -141,5 +141,16 @@ export function installDebug(/** @type {any} */  d){
     shafts:(/** @type {number} */ k=0.1)=>{ d.waterPass.setShafts(k); return k; },
     // —— 灯光：lamp(k) 临时调缸灯亮度（0~1.5，1=默认；不落盘，截图对比用） ——
     lamp:(/** @type {number} */ k=1)=>{ dayNight.setLamp(k); return k; },
+    // —— 逼真部位增强（fish-parts / photo-fish）：fishRealism(0/1) A/B 对比开关 ——
+    fishRealism:(/** @type {boolean|number|undefined} */ on)=>{
+      const out=[];
+      for(const s of schools){
+        if(!s.photo) continue;
+        if(on!==undefined) s.photo.uniforms.uRealism.value=Number(on);
+        out.push({ id:s.spec.id, realism:s.photo.uniforms.uRealism.value });
+      }
+      return out;
+    },
+    paused:(/** @type {boolean|undefined} */ on)=>{ if(on!==undefined) d.setPaused?.(on); return d.isPaused?.() ?? false; },
   };
 }

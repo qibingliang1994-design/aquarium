@@ -52,6 +52,8 @@
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5.5v13M15.5 5.5v13"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 5.5l11 6.5-11 6.5z"/></symbol>
 </svg>
 
 <div id="app"></div>
@@ -83,9 +85,10 @@
     <button id="bPlay" class="dock-btn" title="逗鱼：光标化作光点引导鱼群 (P)" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg><span>逗鱼</span></button>
   </div>
   <i class="dock-sep" aria-hidden="true"></i>
-  <div class="dock-group" role="group" aria-label="观赏" style="--n:3">
+  <div class="dock-group" role="group" aria-label="观赏" style="--n:4">
     <button id="bLight" class="dock-btn" title="切换到月光"><svg class="icon i-moon" aria-hidden="true"><use href="#i-moon"/></svg><svg class="icon i-sun" aria-hidden="true"><use href="#i-sun"/></svg><span>夜间</span></button>
     <button id="bCam" class="dock-btn" title="在几个预设机位之间切换"><svg class="icon" aria-hidden="true"><use href="#i-orbit"/></svg><span>视角</span></button>
+    <button id="bPause" class="dock-btn" title="暂停 / 继续画面 (空格)" aria-pressed="false"><svg class="icon i-pause" aria-hidden="true"><use href="#i-pause"/></svg><svg class="icon i-play" aria-hidden="true"><use href="#i-play"/></svg><span>暂停</span></button>
     <button id="bPhoto" class="dock-btn" title="拍照：隐藏界面，拍一张高清照片 (H)"><svg class="icon" aria-hidden="true"><use href="#i-cam"/></svg><span>拍照</span></button>
   </div>
   <i class="dock-sep" aria-hidden="true"></i>
@@ -97,7 +100,7 @@
   <button id="bSettings" class="dock-btn" title="设置：光照、天气、画面、存档" aria-expanded="false" aria-controls="settingsPop"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg><span>设置</span></button>
 </nav>
 
-<div id="hint">拖拽旋转 · 滚轮缩放 · 点水喂食 · 点鱼识鱼 · 双击敲玻璃 · P 逗鱼</div>
+<div id="hint">拖拽旋转 · 滚轮缩放 · 点水喂食 · 点鱼识鱼 · 双击敲玻璃 · P 逗鱼 · 空格 暂停</div>
 
 <!-- 设置弹层：环境 / 画面 / 更多 三页（ui/settings-panel.js） -->
 <div id="settingsPop" class="glass-strong" role="dialog" aria-label="设置" hidden>

@@ -312,6 +312,21 @@ export function enhancePhotoGeometry(src, speciesId){
     }
   }
 
+  // B2. 通用 UV 边界隔离：对于上下分区图集（躯干 maxV<=0.751 且鳍 minV>=0.749），
+  //     将鳍片 UV.y 下限钳制到 0.753，防止双线性/mipmap/各向异性采样跨过 v=0.75 抓到躯干的 alpha=1.0 像素而在鳍上方出现隐约细线
+  let bodyMaxV = -Infinity, finMinV = Infinity;
+  for(let i = 0; i < baseCount; i++){
+    const p = Math.round(bFin[i * 3]), v = bUv[i * 2 + 1];
+    if(p === 0 && v > bodyMaxV) bodyMaxV = v;
+    if(p >= 1 && p <= 5 && v < finMinV) finMinV = v;
+  }
+  if(bodyMaxV <= 0.751 && finMinV >= 0.749 && finMinV < 0.753){
+    for(let i = 0; i < baseCount; i++){
+      const p = Math.round(bFin[i * 3]);
+      if(p >= 1 && p <= 5 && bUv[i * 2 + 1] < 0.753) bUv[i * 2 + 1] = 0.753;
+    }
+  }
+
   // 若未自带眼球且有眼眶标定，则合成左右 3D 眼球并与原几何合并
   let extra = null;
   if(!hasEye && spec.eye){

@@ -156,6 +156,11 @@ describe('鱼类逼真部位几何增强 (fish-parts)', () => {
       }
       expect(p4MinZ, `${id} p4`).toBeLessThan(bodyMaxZ);
       if (p5MinZ < Infinity) expect(p5MinZ, `${id} p5`).toBeLessThan(bodyMaxZ);
+      const uv = res.geometry.attributes.uv;
+      for (let i = 0; i < pos.count; i++) {
+        const p = Math.round(fin.getX(i));
+        if (p >= 1 && p <= 5) expect(uv.getY(i), `${id} fin uv.y`).toBeGreaterThanOrEqual(0.753 - 1e-6);
+      }
     }
   });
 });

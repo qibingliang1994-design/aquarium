@@ -66,22 +66,22 @@ describe('鱼类逼真部位几何增强 (fish-parts)', () => {
       let posZ = 0, negZ = 0, gillMax = 0, slitMax = 0, scaleMax = 0;
       for (let i = 0; i < pos.count; i++) {
         for (let k = 0; k < 3; k++) {
-          expect(Number.isFinite(pos.array[i * 3 + k])).toBe(true);
-          expect(Number.isFinite(norm.array[i * 3 + k])).toBe(true);
-          expect(Number.isFinite(piv.array[i * 3 + k])).toBe(true);
+          if (!Number.isFinite(pos.array[i * 3 + k]) || !Number.isFinite(norm.array[i * 3 + k]) || !Number.isFinite(piv.array[i * 3 + k])) {
+            throw new Error(`NaN at ${id} vertex ${i}`);
+          }
         }
-        expect(Number.isFinite(det.array[i * 4])).toBe(true);
+        if (!Number.isFinite(det.array[i * 4])) throw new Error(`NaN det at ${id} vertex ${i}`);
         if (i < baseVerts) {
           gillMax = Math.max(gillMax, det.getX(i));
           slitMax = Math.max(slitMax, det.getY(i));
           scaleMax = Math.max(scaleMax, det.getZ(i));
-          expect(det.getW(i)).toBe(0);
+          if (det.getW(i) !== 0) throw new Error(`det.w !== 0 at ${id}`);
         } else {
-          expect(Math.round(fin.getX(i))).toBe(6);
-          expect(det.getW(i)).toBe(1);
+          if (Math.round(fin.getX(i)) !== 6) throw new Error(`fin.x !== 6 at ${id}`);
+          if (det.getW(i) !== 1) throw new Error(`det.w !== 1 at ${id}`);
           // shader 转换: pivShader.z = -_piv.y，必须与 pos.z 同号
           const pivZShader = -piv.getY(i);
-          expect(Math.sign(pivZShader)).toBe(Math.sign(pos.getZ(i)));
+          if (Math.sign(pivZShader) !== Math.sign(pos.getZ(i))) throw new Error(`piv sign mismatch at ${id}`);
           if (pos.getZ(i) > 0) posZ++; else negZ++;
         }
       }
@@ -91,7 +91,7 @@ describe('鱼类逼真部位几何增强 (fish-parts)', () => {
       expect(slitMax).toBeGreaterThan(0.5);
       expect(scaleMax).toBeGreaterThan(0.8);
       for (let i = 0; i < idx.count; i++) {
-        expect(idx.getX(i)).toBeLessThan(pos.count);
+        if (idx.getX(i) >= pos.count) throw new Error(`idx OOB at ${id}`);
       }
     }
   });
@@ -162,5 +162,26 @@ describe('鱼类逼真部位几何增强 (fish-parts)', () => {
         if (p >= 1 && p <= 5) expect(uv.getY(i), `${id} fin uv.y`).toBeGreaterThanOrEqual(0.753 - 1e-6);
       }
     }
+  });
+
+  it('cory 正面解剖轮廓精修：左右对称八字触须、平腹与有效索引', () => {
+    const src = loadGlbPhoto('species-panda.glb');
+    const baseCount = src.geometry.attributes.position.count;
+    const res = enhancePhotoGeometry(src, 'cory');
+    const pos = res.geometry.attributes.position;
+    const fin = res.geometry.attributes._fin;
+    const idx = res.geometry.index;
+    expect(pos.count).toBeGreaterThan(baseCount); // 克隆了对称右须
+    let leftBarb = 0, rightBarb = 0;
+    for (let i = 0; i < pos.count; i++) {
+      const p = Math.round(fin.getX(i)), x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      if (p === 1 && x > src.swim.snout * 0.72 && y < 0.001) {
+        if (z > 0.0001) leftBarb++;
+        else if (z < -0.0001) rightBarb++;
+      }
+    }
+    expect(leftBarb).toBeGreaterThan(3);
+    expect(rightBarb).toBe(leftBarb);
+    for (let i = 0; i < idx.count; i++) expect(idx.getX(i)).toBeLessThan(pos.count);
   });
 });

@@ -77,4 +77,6 @@
 - [x] P0 · 侧鳍自动贴合算法（`fish-parts.js`）+ 保留胸/腹鳍鳍根像素（`upgrade-panda-hd.py`）
 - [x] P1 · 正视图中线法线平滑（`fish-parts.js`）
 - [x] P2 · 俯视背部高光收敛 & 8-连通域面积去噪（`upgrade-panda-hd.py`）
-- [x] 三视角（俯视 / 正视 / 侧视）实机验收（`verify_panda_3views.png`）
+- [x] P2 · 鳍图集 `v = 0.75` 跨区采样边界隔离（`fish-parts.js`、`49aba0c`）
+- [x] P3 · 熊猫鼠正面解剖轮廓精修（D 字形圆拱背/宽颊/平腹 + 微凸眼球 + 八字触须 + 吻下小嘴与头顶黑眼罩连贯）
+- [x] 三视角（俯视 / 正视 / 侧视）实机验收（`verify_panda_front_refined.png`）

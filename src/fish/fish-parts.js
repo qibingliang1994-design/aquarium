@@ -170,6 +170,133 @@ function buildEyePair(ex, ey, ez, dxdu, dydv, eye){
   return { pos, norm, uv, fin, piv, detail, idx };
 }
 
+/** 熊猫鼠（cory）正面解剖轮廓精修：
+ *  1. 将尖顶杏仁横截面重塑为底栖鼠鱼的圆拱背 + 宽颊 + 平底腹（D 字形/馒头形），并重算平滑躯干法线；
+ *  2. 将自带的扁平眼球（part 6）外凸隆起并贴合新两颊；
+ *  3. 将中面单根触须（part 1 前下须）左右克隆外展为八字形胡须。
+ * @param {Float32Array} bPos @param {Float32Array} bNorm @param {Float32Array} bUv
+ * @param {Float32Array} bFin @param {Float32Array} bPiv
+ * @param {THREE.BufferAttribute|null} srcIdx
+ * @param {number} snout @param {number} len @param {number} yMid @param {number} yHalf
+ * @returns {{ pos:number[], norm:number[], uv:number[], fin:number[], piv:number[], detail:number[], idx:number[] } | null}
+ */
+function sculptCoryProfile(bPos, bNorm, bUv, bFin, bPiv, srcIdx, snout, len, yMid, yHalf){
+  const n = bPos.length / 3;
+  // 1. 重塑躯干截面：圆拱背 + 宽颊 + 平底腹
+  for(let i = 0; i < n; i++){
+    if(Math.round(bFin[i * 3]) !== 0) continue;
+    const x = bPos[i * 3], y = bPos[i * 3 + 1], z = bPos[i * 3 + 2];
+    const s = (snout - x) / len;
+    const wBody = 1 - sstep(0.55, 0.85, s);
+    if(wBody <= 1e-4) continue;
+    const vy = (y - yMid) / yHalf;
+    // 撑宽两颊与头顶肩部（去尖顶），底部也略撑宽形成馒头底缘
+    const archW = sstep(-0.6, 0.25, vy) * (1 - 0.35 * sstep(0.65, 1.0, vy));
+    const flatW = sstep(-0.35, -1.0, vy);
+    const zScale = 1 + wBody * (0.24 * archW + 0.20 * flatW);
+    bPos[i * 3 + 2] = z * zScale;
+    // 顶部微收圆（压低极顶峰约 6%），底部显著压平（抬平底弧约 24%）
+    const topDrop = 0.06 * yHalf * sstep(0.75, 1.0, vy) * wBody;
+    const botLift = 0.24 * yHalf * flatW * wBody;
+    bPos[i * 3 + 1] = y - topDrop + botLift;
+  }
+
+  // 重算躯干（part 0）平滑顶点法线（忽略其余部位的三角形）
+  if(srcIdx){
+    const acc = new Float32Array(n * 3);
+    for(let t = 0; t < srcIdx.count; t += 3){
+      const a = srcIdx.getX(t), b = srcIdx.getX(t + 1), c = srcIdx.getX(t + 2);
+      if(Math.round(bFin[a * 3]) !== 0 || Math.round(bFin[b * 3]) !== 0 || Math.round(bFin[c * 3]) !== 0) continue;
+      const ax = bPos[a * 3], ay = bPos[a * 3 + 1], az = bPos[a * 3 + 2];
+      const bx = bPos[b * 3] - ax, by = bPos[b * 3 + 1] - ay, bz = bPos[b * 3 + 2] - az;
+      const cx = bPos[c * 3] - ax, cy = bPos[c * 3 + 1] - ay, cz = bPos[c * 3 + 2] - az;
+      const nx = by * cz - bz * cy, ny = bz * cx - bx * cz, nz = bx * cy - by * cx;
+      for(const v of [a, b, c]){ acc[v * 3] += nx; acc[v * 3 + 1] += ny; acc[v * 3 + 2] += nz; }
+    }
+    for(let i = 0; i < n; i++){
+      if(Math.round(bFin[i * 3]) !== 0) continue;
+      const l = Math.hypot(acc[i * 3], acc[i * 3 + 1], acc[i * 3 + 2]);
+      if(l > 1e-10){ bNorm[i * 3] = acc[i * 3] / l; bNorm[i * 3 + 1] = acc[i * 3 + 1] / l; bNorm[i * 3 + 2] = acc[i * 3 + 2] / l; }
+    }
+  }
+
+  // 2. 眼球微凸并贴合新两颊（part 6）
+  for(const side of [1, -1]){
+    let cz = 0, cnt = 0;
+    for(let i = 0; i < n; i++){
+      if(Math.round(bFin[i * 3]) !== 6) continue;
+      const z = bPos[i * 3 + 2];
+      if((side > 0 && z > 0) || (side < 0 && z < 0)){ cz += z; cnt++; }
+    }
+    if(cnt > 0){
+      cz /= cnt;
+      const shiftOut = side * (len * 0.012);
+      for(let i = 0; i < n; i++){
+        if(Math.round(bFin[i * 3]) !== 6) continue;
+        const z = bPos[i * 3 + 2];
+        if((side > 0 && z > 0) || (side < 0 && z < 0)){
+          bPos[i * 3 + 2] = cz + (z - cz) * 1.4 + shiftOut;
+          bPiv[i * 3 + 1] -= shiftOut; // Blender Z-up: shader piv.z = -_piv.y
+        }
+      }
+    }
+  }
+
+  // 3. 触须左右八字外展：找出吻前下方 part 1 的触须顶点与三角形，原件改左须(+1)，再克隆对称右须(-1)
+  if(!srcIdx) return null;
+  const isBarb = new Uint8Array(n);
+  let yTop = -Infinity, yBot = Infinity, barbCount = 0;
+  for(let i = 0; i < n; i++){
+    if(Math.round(bFin[i * 3]) === 1 && bPos[i * 3] > snout * 0.72 && bPos[i * 3 + 1] < yMid){
+      isBarb[i] = 1; barbCount++;
+      if(bPos[i * 3 + 1] > yTop) yTop = bPos[i * 3 + 1];
+      if(bPos[i * 3 + 1] < yBot) yBot = bPos[i * 3 + 1];
+    }
+  }
+  if(barbCount < 3 || yTop <= yBot) return null;
+
+  /** @type {number[]} */ const barbTris = [];
+  for(let t = 0; t < srcIdx.count; t += 3){
+    const a = srcIdx.getX(t), b = srcIdx.getX(t + 1), c = srcIdx.getX(t + 2);
+    if(isBarb[a] && isBarb[b] && isBarb[c]) barbTris.push(a, b, c);
+  }
+  if(barbTris.length === 0) return null;
+
+  // 先克隆右须（-1）再修改左须（+1）
+  /** @type {number[]} */ const pos = [];
+  /** @type {number[]} */ const norm = [];
+  /** @type {number[]} */ const uv = [];
+  /** @type {number[]} */ const fin = [];
+  /** @type {number[]} */ const piv = [];
+  /** @type {number[]} */ const detail = [];
+  /** @type {number[]} */ const idx = [];
+  const mapR = new Map();
+  const ySpan = Math.max(yTop - yBot, 1e-5);
+  const rootOff = len * 0.014, tipOff = len * 0.052;
+
+  for(const vi of barbTris){
+    if(!mapR.has(vi)){
+      mapR.set(vi, pos.length / 3);
+      const t = clamp((yTop - bPos[vi * 3 + 1]) / ySpan, 0, 1);
+      const zOff = -(rootOff + tipOff * Math.pow(t, 1.25));
+      pos.push(bPos[vi * 3], bPos[vi * 3 + 1], bPos[vi * 3 + 2] + zOff);
+      norm.push(bNorm[vi * 3], bNorm[vi * 3 + 1], -0.45);
+      uv.push(bUv[vi * 2], Math.max(bUv[vi * 2 + 1], 0.753));
+      fin.push(bFin[vi * 3], bFin[vi * 3 + 1], bFin[vi * 3 + 2]);
+      piv.push(bPiv[vi * 3], bPiv[vi * 3 + 1], bPiv[vi * 3 + 2]);
+      detail.push(0, 0, 0, 0);
+    }
+    idx.push(mapR.get(vi));
+  }
+  for(let i = 0; i < n; i++){
+    if(!isBarb[i]) continue;
+    const t = clamp((yTop - bPos[i * 3 + 1]) / ySpan, 0, 1);
+    bPos[i * 3 + 2] += rootOff + tipOff * Math.pow(t, 1.25);
+    bNorm[i * 3 + 2] = 0.45;
+  }
+  return { pos, norm, uv, fin, piv, detail, idx };
+}
+
 /** 增强照片皮鱼几何体：计算鳃盖/鳃裂/鳞片顶点遮罩 _partDetail，并按需附加 3D 凸起眼球
  * @param {{ geometry:THREE.BufferGeometry, swim:{ snout:number, length:number } }} src
  * @param {string} [speciesId]
@@ -216,6 +343,12 @@ export function enhancePhotoGeometry(src, speciesId){
     bUv[i2] = uvAttr.getX(i);     bUv[i2 + 1] = uvAttr.getY(i);
     bFin[i3] = finAttr.getX(i);   bFin[i3 + 1] = finAttr.getY(i);   bFin[i3 + 2] = finAttr.getZ(i);
     bPiv[i3] = pivAttr.getX(i);   bPiv[i3 + 1] = pivAttr.getY(i);   bPiv[i3 + 2] = pivAttr.getZ(i);
+  }
+
+  // A0. 熊猫鼠（cory）正面解剖轮廓精修：圆拱背/宽颊/平腹 + 微凸眼球 + 八字触须
+  let extra = null;
+  if(speciesId === 'cory'){
+    extra = sculptCoryProfile(bPos, bNorm, bUv, bFin, bPiv, srcGeo.index ?? null, snout, len, yMid, yHalf);
   }
 
   // A. 正视中线（z=0）法线跨缝平滑 + 收集躯干顶点位置
@@ -328,11 +461,12 @@ export function enhancePhotoGeometry(src, speciesId){
   }
 
   // 若未自带眼球且有眼眶标定，则合成左右 3D 眼球并与原几何合并
-  let extra = null;
+  let hasSyntheticEye = false;
   if(!hasEye && spec.eye){
     const anchor = locateEyeAnchor(posAttr, uvAttr, finAttr, spec.eye.u, spec.eye.v);
     if(anchor.ez > 1e-6 && Math.abs(anchor.dxdu) > 1e-5){
       extra = buildEyePair(anchor.ex, anchor.ey, anchor.ez, anchor.dxdu, anchor.dydv, spec.eye);
+      hasSyntheticEye = true;
     }
   }
 
@@ -388,5 +522,5 @@ export function enhancePhotoGeometry(src, speciesId){
   geo.setAttribute('_piv', new THREE.BufferAttribute(mPiv, 3));
   geo.setAttribute('_partDetail', new THREE.BufferAttribute(mDet, 4));
   geo.setIndex(new THREE.BufferAttribute(mergedIdx, 1));
-  return { geometry: geo, spec, hasSyntheticEye: true };
+  return { geometry: geo, spec, hasSyntheticEye };
 }

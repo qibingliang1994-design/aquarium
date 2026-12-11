@@ -101,6 +101,20 @@ def upgrade_hd():
     over_b = np.clip((lum_b - 0.65) / 0.35, 0.0, 1.0)
     body_rgb *= (1.0 - 0.14 * spine_w * over_b)[..., None]
 
+    # 吻下小嘴柔和阴影（贴近吻端下腹缘 x: 18..115, y: 120..260 & 1276..1416）：消除正面光秃秃的尖蛋感
+    mouth_x = np.exp(-((xx - 58.0) / 34.0) ** 2)
+    mouth_y = np.exp(-((yy - 185.0) / 48.0) ** 2) + np.exp(-((yy - 1351.0) / 48.0) ** 2)
+    mouth_m = np.clip(mouth_x * mouth_y, 0.0, 1.0)
+    body_rgb[..., 0] *= (1.0 - 0.24 * mouth_m)
+    body_rgb[..., 1] *= (1.0 - 0.32 * mouth_m)
+    body_rgb[..., 2] *= (1.0 - 0.30 * mouth_m)
+
+    # 头顶黑眼罩中线柔和连贯（x: 340..540, y: 690..846）：略微加深额顶中间苍白断带，减少尖白倒 V 感
+    band_x = np.exp(-((xx - 435.0) / 68.0) ** 2)
+    band_y = np.exp(-((yy - 768.0) / 56.0) ** 2)
+    band_m = np.clip(band_x * band_y, 0.0, 1.0)
+    body_rgb *= (1.0 - 0.20 * band_m)[..., None]
+
     # ---------- 2. 提取并精修 1024x256 原鳍 Alpha → 上采样至 2048x512 抗锯齿掩码 ----------
     fa_orig = orig_arr[768:, :, 3] / 255.0
     solid = fa_orig > 0.14

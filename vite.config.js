@@ -29,6 +29,9 @@ export default defineConfig({
   }],
   build: {
     target: 'es2022',
+    // 离线单页：three 与全部模块启动即加载，拆块不省首屏，也不改善缓存（SW 按版本整体换缓存）。
+    // 默认 500 kB 告警每次构建都响、等于没有；改成体积预算：当前主包约 1130 kB，涨过 1300 kB 才告警
+    chunkSizeWarningLimit: 1300,
   },
   test: {
     environment: 'node',           // 只测纯逻辑模块；浏览器全局按需在用例里 stub

@@ -205,7 +205,6 @@ export function createSceneStore(){
     thumb: id => thumbs[id] ?? null,
     /** @param {string} id @param {string} dataUrl */
     setThumb(id, dataUrl){ thumbs[id]=dataUrl; writeThumbs(); },
-    /** 存档来自更新版本：本次运行的修改不会写盘 */
     /** 存档来自更新版本，或另一个窗口正在写（write-lock）：本次运行不落盘 */
     get readOnly(){ return readOnly || !canWrite(); },
     /** 启动时发现存档损坏，已备份到 BACKUP_KEY 并用预设重新播种 */

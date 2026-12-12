@@ -7,7 +7,15 @@
  * - 运行时缓存有条数和体积上限，导航页与 manifest 不参与淘汰
  * 仅在生产构建注册（main.js 里以 import.meta.env.PROD 判断），dev 不介入
  * ================================================================ */
-const CACHE = 'aquarium-v2.3.0';
+const VERSION = 'v2.3.0';
+/* 缓存归属：名字带上本安装的作用域（同源下可能部署着别的应用或另一份水族箱），
+ * activate 只清理同前缀的旧版本；读取一律只查自己的缓存，不用全局 caches.match */
+const OWNER = `aquarium:${self.registration?.scope ?? location.href}:`;
+const CACHE = OWNER + VERSION;
+/** 引入作用域前的旧缓存名（aquarium-v2.x.y）：无法区分归属，沿用旧版行为清掉 */
+const LEGACY = /^aquarium-v\d/;
+/** @param {RequestInfo} req */
+const matchOwn = async req => (await caches.open(CACHE)).match(req);
 const PRECACHE = ['./', './manifest.webmanifest'];
 const MAX_ENTRIES = 80;
 const MAX_BYTES = 32 * 1024 * 1024;
@@ -59,7 +67,9 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
-    for (const key of await caches.keys()) if (key !== CACHE) await caches.delete(key);
+    for (const key of await caches.keys()){
+      if (key !== CACHE && (key.startsWith(OWNER) || LEGACY.test(key))) await caches.delete(key);
+    }
     await self.clients.claim();
   })());
 });
@@ -80,7 +90,7 @@ self.addEventListener('fetch', e => {
         } catch (err) { /* 缓存失败不挡本次导航 */ }
         return fresh;
       } catch (err) {
-        return (await caches.match('./')) ?? Response.error();
+        return (await matchOwn('./')) ?? Response.error();
       }
     })());
     return;
@@ -96,14 +106,14 @@ self.addEventListener('fetch', e => {
         }
         return res;
       } catch (err) {
-        return (await caches.match(req)) ?? Response.error();
+        return (await matchOwn(req)) ?? Response.error();
       }
     })());
     return;
   }
 
   e.respondWith((async () => {
-    const cached = await caches.match(req);
+    const cached = await matchOwn(req);
     if (cached) {                               // 命中：先回缓存，后台悄悄更新
       e.waitUntil(fetch(req).then(async res => {
         if (res && res.ok) await putCapped(await caches.open(CACHE), req, res.clone());

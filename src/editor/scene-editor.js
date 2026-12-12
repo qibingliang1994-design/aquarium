@@ -5,15 +5,16 @@ import { groundY } from '../scene/ground.js';
 import { boundsFor } from '../scenes/tank-bounds.js';
 import { ITEM_META, placeLimits, MAX_ITEMS } from '../scenes/item-meta.js';
 import { clampTo } from '../scenes/item-reach.js';
-import { FISH_MAX, FISH_TOTAL_MAX, fishTotal, newId, cloneDoc } from '../scenes/scene-doc.js';
-import { createHistory } from './history.js';
+import { FISH_MAX, FISH_TOTAL_MAX, fishTotal, newId } from '../scenes/scene-doc.js';
+import { createEditSession } from './edit-session.js';
 import { createEditorPanel } from './editor-panel.js';
 
 /* ================================================================
  * 造景编辑器：在当前场景上直接编辑（所见即所得），保存才写入存档
  * - 点选物件 → 检视器；拖动物件在沙面平移（拖动空白处仍是转视角）
- * - 所有改动走 commit()：先记快照再改文档，再交给 runtime 差量应用
- * - 拖动/滑块这类连续操作只在开始时记一次快照，过程中走 runtime.moveItem 轻量更新
+ * - 草稿 / 历史 / 预览 / 保存 / 取消归 edit-session.js；本文件只管指针、键盘、面板、相机这些交互外壳，
+ *   通过会话的具名操作（commit / preview / endPreview / undo / redo / save / cancel）改场景
+ * - 触摸：只跟踪按下物件的那根手指，其余手指的抬起不会结束拖动
  * ================================================================ */
 
 const PANEL_W=300, EDIT_PITCH=0.66;   // 左侧面板占位（px）、编辑俯角（弧度）
@@ -22,15 +23,12 @@ const ROT_STEP=Math.PI/12, SCALE_STEP=1.1, NUDGE=0.05, TAU=Math.PI*2;
 
 /** @param {{ canvas:any, camera:any, controls:any, runtime:any, store:any, tweenCam:any, toast:any, captureThumb:any, onEnter:any, onExit:any }} opts */
 export function createSceneEditor({ canvas, camera, controls, runtime, store, tweenCam, toast, captureThumb, onEnter, onExit }){
-  /** @type {any} */ let doc=null;
+  const session=createEditSession({ runtime, store });
   /** @type {string|null} */ let selId=null;
   /** @type {any} */ let prevCam=null;
   /** @type {boolean} */ let active=false;
-  let savedJson='';
   /** @type {any} */ let drag=null;
   /** @type {any} */ let pendingTap=null;
-  /** @type {string|null} */ let liveBefore=null;
-  const hist=createHistory(60);
   const raycaster=new THREE.Raycaster(), ndc=new THREE.Vector2(), plane=new THREE.Plane(), hitP=new THREE.Vector3();
 
   /* ---------- 选中圈 ---------- */
@@ -42,14 +40,13 @@ export function createSceneEditor({ canvas, camera, controls, runtime, store, tw
   ring.renderOrder=999; ring.children[0].renderOrder=998; ring.visible=false;
   runtime.itemsGroup.parent.add(ring);
 
-  const snap=()=>JSON.stringify(doc);
-  const selItem=()=>doc?.items.find((/** @type {any} */ it)=>it.id===selId) ?? null;
+  const selItem=()=>session.itemOf(selId);
 
   function refresh(){
-    panel.render(doc);
+    panel.render(session.doc);
     panel.inspect(selItem());
-    panel.setHistory(hist.canUndo, hist.canRedo);
-    panel.setDirty(snap()!==savedJson);
+    panel.setHistory(session.canUndo, session.canRedo);
+    panel.setDirty(session.dirty);
     placeRing();
   }
   function placeRing(){
@@ -60,42 +57,30 @@ export function createSceneEditor({ canvas, camera, controls, runtime, store, tw
     ring.position.set(it.x, groundY(it.x,it.z)+0.012, it.z);
     ring.scale.setScalar(r);
   }
-  /** 一次离散改动：记快照 → 改文档 → 应用 */
+  /** 一次离散改动（会话记快照 → 改草稿 → 应用） */
   function commit(/** @type {(d:any)=>void} */ mutate){
-    const before=snap();
-    mutate(doc);
-    if(snap()===before) return;
-    hist.push(before);
-    runtime.apply(doc);
-    refresh();
+    if(session.commit(mutate)) refresh();
   }
   function select(/** @type {string|null} */ id){ selId=id; refresh(); }
 
   /* ---------- 连续改动（拖动 / 滑块） ---------- */
   function liveChange(/** @type {any} */ patch){
-    const it=selItem();
+    if(!selId) return;
+    const it=session.preview(selId, patch);
     if(!it) return;
-    liveBefore??=snap();
-    Object.assign(it, patch);
-    runtime.moveItem(it,true);                       // 先让运行时按新 rot/s 算出真实包络的钳制范围
-    Object.assign(it, clampTo(runtime.limitsOf(it.id), it.x, it.z));   // 再用同一套范围回钳文档：选中圈与视觉永远一致
     panel.inspect(it);
     placeRing();
   }
   function liveEnd(){
-    if(liveBefore===null) return;
-    if(liveBefore!==snap()){
-      hist.push(liveBefore);
-      runtime.apply(doc);   // 拖动中只预览变换，松手时再重算底床和所有接地点
-    }
-    liveBefore=null;
+    if(!session.previewing) return;
+    session.endPreview();   // 拖动中只预览变换，松手时再重算底床和所有接地点
     refresh();
   }
 
   /* ---------- 物件操作 ---------- */
   function spawnPoint(/** @type {number} */ radius, /** @type {boolean} */ land){
     // 水中物件找前中景空位；岸边物件（大池塘 shore 比水面更大）落在岸环上
-    const b=boundsFor(doc.tank);
+    const doc=session.doc, b=boundsFor(doc.tank);
     const onShore=land && (b.shore.x>b.place.x+1e-4 || b.shore.z>b.place.z+1e-4);
     let best={ x:0, z:onShore ? b.place.z : 0.1 }, bestD=-1;
     for(let i=0;i<12;i++){
@@ -114,6 +99,7 @@ export function createSceneEditor({ canvas, camera, controls, runtime, store, tw
     return best;
   }
   function addItem(/** @type {string} */ type){
+    const doc=session.doc;
     if(doc.items.length>=MAX_ITEMS){ toast(`物件最多 ${MAX_ITEMS} 件`); return; }
     const m=ITEM_META[type], p=spawnPoint(m.radius, !!m.land);
     // 沉木拱、海扇是"正面朝前"的片状物件：新放时只小幅偏转，避免侧对镜头像根棍子
@@ -129,7 +115,7 @@ export function createSceneEditor({ canvas, camera, controls, runtime, store, tw
   function duplicate(){
     const it=selItem();
     if(!it) return;
-    if(doc.items.length>=MAX_ITEMS){ toast(`物件最多 ${MAX_ITEMS} 件`); return; }
+    if(session.doc.items.length>=MAX_ITEMS){ toast(`物件最多 ${MAX_ITEMS} 件`); return; }
     const copy={ ...it, id:newId('it'), seed:Math.floor(Math.random()*1e9),
       ...clampTo(runtime.limitsOf(it.id), it.x+0.25, it.z+0.08) };
     commit(d=>d.items.push(copy));
@@ -145,7 +131,7 @@ export function createSceneEditor({ canvas, camera, controls, runtime, store, tw
   const rotate=(/** @type {number} */ dir)=>edit(it=>{ it.rot=((it.rot+dir*ROT_STEP)%TAU+TAU)%TAU; });
   const rescale=(/** @type {number} */ k)=>edit(it=>{
     const r=ITEM_META[it.type].scale; it.s=+clamp(it.s*k,r[0],r[1]).toFixed(3);
-    const lim=placeLimits(it.type, it.s, boundsFor(doc.tank), it.rot);   // 放大后按占地半径回钳，别让包络探出玻璃
+    const lim=placeLimits(it.type, it.s, boundsFor(session.doc.tank), it.rot);   // 放大后按占地半径回钳，别让包络探出玻璃
     it.x=clamp(it.x,-lim.x,lim.x); it.z=clamp(it.z,-lim.z,lim.z);
   });
   const nudge=(/** @type {number} */ dx,/** @type {number} */ dz)=>edit(it=>{
@@ -160,11 +146,9 @@ export function createSceneEditor({ canvas, camera, controls, runtime, store, tw
     });
   }
   function undoRedo(/** @type {boolean} */ redo){
-    const s=redo ? hist.redo(snap()) : hist.undo(snap());
-    if(s===null) return;
-    doc=JSON.parse(s);
+    endDrag();                                   // 拖动中按撤销：先结束拖动，历史里不留半截
+    if(!(redo ? session.redo() : session.undo())) return;
     if(!selItem()) selId=null;
-    runtime.apply(doc);
     refresh();
   }
 
@@ -194,6 +178,7 @@ export function createSceneEditor({ canvas, camera, controls, runtime, store, tw
   // 捕获阶段注册：先于 OrbitControls 处理，点中物件时禁用视角拖拽
   canvas.addEventListener('pointerdown',(/** @type {any} */ e)=>{
     if(!active || e.button!==0) return;
+    if(drag){ e.stopImmediatePropagation(); return; }   // 拖动中落下的第二根手指不另起拖动，也不让视角接手
     const id=pickItem(e);
     pendingTap={ x:e.clientX, y:e.clientY, id };
     if(!id) return;
@@ -203,12 +188,13 @@ export function createSceneEditor({ canvas, camera, controls, runtime, store, tw
     if(!raycaster.ray.intersectPlane(plane, hitP)) return;
     drag={ dx:it.x-hitP.x, dz:it.z-hitP.z, pointer:e.pointerId };
     controls.enabled=false;
-    canvas.setPointerCapture(e.pointerId);
+    canvas.setPointerCapture?.(e.pointerId);
     e.stopImmediatePropagation();
   }, { capture:true });
   canvas.addEventListener('pointermove',(/** @type {any} */ e)=>{
     if(!active) return;
-    if(!drag){ canvas.style.cursor=pickItem(e) ? 'pointer' : ''; return; }
+    if(!drag){ if(e.pointerType==='mouse') canvas.style.cursor=pickItem(e) ? 'pointer' : ''; return; }
+    if(e.pointerId!==drag.pointer) return;
     rayFrom(e);
     if(!raycaster.ray.intersectPlane(plane, hitP)) return;
     const it=selItem();
@@ -216,13 +202,21 @@ export function createSceneEditor({ canvas, camera, controls, runtime, store, tw
     liveChange(clampTo(runtime.limitsOf(it.id), hitP.x+drag.dx, hitP.z+drag.dz));   // 拖不出玻璃：按真实轮廓钳住中心点
     canvas.style.cursor='grabbing';
   });
+  /** 结束指针拖动（松手 / 撤销 / 退出）；返回是否真在拖 */
+  function endDrag(){
+    if(!drag) return false;
+    canvas.releasePointerCapture?.(drag.pointer);
+    drag=null; controls.enabled=true; canvas.style.cursor='';
+    liveEnd();
+    return true;
+  }
   const endPointer=(/** @type {any} */ e)=>{
     if(!active) return;
     if(drag){
-      canvas.releasePointerCapture?.(drag.pointer);
-      drag=null; controls.enabled=true; canvas.style.cursor='';
-      liveEnd();
-    } else if(pendingTap && Math.hypot(e.clientX-pendingTap.x, e.clientY-pendingTap.y)<6 && !pendingTap.id){
+      if(e.pointerId===drag.pointer){ endDrag(); pendingTap=null; }   // 别的手指抬起不结束拖动
+      return;
+    }
+    if(pendingTap && Math.hypot(e.clientX-pendingTap.x, e.clientY-pendingTap.y)<6 && !pendingTap.id){
       select(null);                              // 点空白处 → 取消选中
     }
     pendingTap=null;
@@ -253,7 +247,7 @@ export function createSceneEditor({ canvas, camera, controls, runtime, store, tw
 
   // 有未保存的造景（含拖动中）时刷新/关页先确认：造景动辄十几分钟，误关就全丢了
   addEventListener('beforeunload',e=>{
-    if(!active || (liveBefore===null && snap()===savedJson)) return;
+    if(!active || !session.dirty) return;
     e.preventDefault();
     e.returnValue='';
   });
@@ -263,7 +257,7 @@ export function createSceneEditor({ canvas, camera, controls, runtime, store, tw
   function editCam(){
     const side=innerWidth>760, free=side ? (innerWidth-PANEL_W)/innerWidth : 1;
     const tanH=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
-    const b=boundsFor(doc.tank);
+    const b=boundsFor(session.doc.tank);
     const wantX=Math.max(3.05, b.shore.x, b.place.x);   // 小缸仍是原来的取景；大池塘把岸线放进画面
     const wantZ=Math.max(1.5, b.shore.z, b.place.z);
     const dist=Math.max(4.4, wantX/(tanH*camera.aspect*free), wantZ/tanH);
@@ -273,9 +267,8 @@ export function createSceneEditor({ canvas, camera, controls, runtime, store, tw
   function enter(){
     if(active) return;
     active=true;
-    doc=cloneDoc(runtime.doc);
-    savedJson=snap();
-    hist.clear(); selId=null; liveBefore=null;
+    session.begin();
+    selId=null;
     prevCam={ pos:camera.position.toArray(), tgt:controls.target.toArray() };
     tweenCam(editCam(), 1.1);
     document.body.classList.add('is-editing');
@@ -285,18 +278,19 @@ export function createSceneEditor({ canvas, camera, controls, runtime, store, tw
   }
   function exit(/** @type {boolean} */ save){
     if(!active) return;
+    endDrag();
     let saved=null;
     if(save){
-      try{
-        saved=store.save(doc);
-        runtime.apply(saved);
-      }catch(err){
-        console.warn('[editor] 保存失败', err);
-        toast(err instanceof Error ? err.message : '保存失败');
+      const r=session.save();
+      if(!r.ok){                                 // 保存失败：留在编辑器，草稿和历史原样，可重试或取消
+        console.warn('[editor] 保存失败', r.error);
+        toast(r.error instanceof Error ? r.error.message : '保存失败');
+        refresh();
         return;
       }
-    } else runtime.apply(store.get(doc.id) ?? doc);
-    active=false; selId=null; drag=null; controls.enabled=true;
+      saved=r.doc;
+    } else session.cancel();
+    active=false; selId=null;
     ring.visible=false;
     panel.show(false);
     document.body.classList.remove('is-editing');
@@ -314,7 +308,7 @@ export function createSceneEditor({ canvas, camera, controls, runtime, store, tw
     /** 选中圈呼吸 */
     update(/** @type {number} */ t){ if(ring.visible) ringMat.opacity=0.72+0.25*Math.sin(t*4); },
     // 自动化测试用
-    debug:{ get doc(){ return doc; }, select, addItem, remove, rotate, rescale, nudge, setFish, undo:()=>undoRedo(false), redo:()=>undoRedo(true),
+    debug:{ get doc(){ return session.doc; }, session, select, addItem, remove, rotate, rescale, nudge, setFish, undo:()=>undoRedo(false), redo:()=>undoRedo(true),
       get selected(){ return selId; } },
   };
 }

@@ -124,3 +124,82 @@ describe('鱼群与饲养生命周期（阶段 4）', () => {
     expect(rt.fishTotal()).toBe(2);
   });
 });
+
+describe('编辑器改鱼数后取消不丢成长（阶段 7）', () => {
+  beforeEach(() => { vi.resetModules(); vi.unstubAllGlobals(); stubBrowser(); made = 0; });
+
+  /** 编辑会话 + 只管鱼群的迷你运行时（与 scene-runtime.apply 的判定一致：同场景只在鱼数变了时 set） */
+  async function editRig() {
+    const { createEditSession } = await import('../src/editor/edit-session.js');
+    const { rt, schools } = await setup();
+    const doc0 = { id: 'classic', name: '经典', fish: { tetra: 6, gold: 2 }, items: [] };
+    const runtime = { doc: null,
+      apply(d) { const prev = runtime.doc; runtime.doc = JSON.parse(JSON.stringify(d));
+        if (!prev || prev.id !== d.id) rt.set(runtime.doc, { reset: true }); else if (rt.countsDiffer(prev, d)) rt.set(runtime.doc); },
+      moveItem() {}, limitsOf: () => ({ x0: -1, x1: 1, z0: -1, z1: 1 }) };
+    runtime.apply(doc0);
+    const store = { save: vi.fn(d => JSON.parse(JSON.stringify(d))) };
+    const session = createEditSession({ runtime, store });
+    const feed = (id, i, n) => { for (let k = 0; k < n; k++) rt.care.eat(id, i); };
+    return { rt, schools, runtime, store, session, feed };
+  }
+  const growthOf = (schools, id) => schools.find(s => s.spec.id === id).opts.growth;
+
+  it('减鱼再取消：被减掉的那几条成长原样回来，care 不重建', async () => {
+    const { rt, schools, session, feed } = await editRig();
+    feed('tetra', 5, 30); feed('tetra', 0, 15);
+    const care = rt.care;
+    session.begin();
+    session.commit(d => { d.fish.tetra = 2; });
+    expect(growthOf(schools, 'tetra')).toHaveLength(2);
+    expect(rt.care).toBe(care);
+    session.cancel();
+    const g = growthOf(schools, 'tetra');
+    expect(g).toHaveLength(6);
+    expect(g[5]).toBeCloseTo(1.25);
+    expect(g[0]).toBeCloseTo(1.125);
+  });
+
+  it('只读窗口（不能落盘）里减鱼再取消也不丢', async () => {
+    const lock = await import('../src/systems/write-lock.js');
+    const { rt, schools, session, feed } = await editRig();
+    lock.suspendWrites();
+    try {
+      feed('gold', 1, 30);
+      session.begin();
+      session.commit(d => { d.fish.gold = 0; });
+      expect(schools.some(s => s.spec.id === 'gold')).toBe(false);
+      session.cancel();
+      expect(growthOf(schools, 'gold')[1]).toBeCloseTo(1.25);
+      expect(localStorage.getItem('aquarium.care.classic')).toBeNull();   // 确实一次都没写盘
+      expect(rt.care.growthOf('gold', 1)).toBeCloseTo(1.25);
+    } finally { lock.resumeWrites(); }
+  });
+
+  it('写盘抛错 + 保存失败：留在编辑器，撤销加回的鱼成长仍在，再取消也在', async () => {
+    const { schools, session, store, feed } = await editRig();
+    feed('tetra', 4, 30);
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem() { throw new Error('QuotaExceededError'); }, removeItem() {} });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    session.begin();
+    session.commit(d => { d.fish.tetra = 3; });
+    store.save.mockImplementationOnce(() => { throw new Error('存储空间已满'); });
+    expect(session.save().ok).toBe(false);
+    expect(session.open).toBe(true);
+    session.undo();
+    expect(growthOf(schools, 'tetra')[4]).toBeCloseTo(1.25);
+    session.redo();
+    session.cancel();
+    expect(growthOf(schools, 'tetra')[4]).toBeCloseTo(1.25);
+  });
+
+  it('切场景仍按场景隔离：换景重建 care，回来从存档读', async () => {
+    const { rt, runtime, feed } = await editRig();
+    feed('tetra', 0, 30);
+    const care = rt.care;
+    runtime.apply({ id: 'reef', fish: { clown: 2 }, items: [] });
+    expect(rt.care).not.toBe(care);
+    runtime.apply({ id: 'classic', fish: { tetra: 6, gold: 2 }, items: [] });
+    expect(rt.care.growthOf('tetra', 0)).toBeCloseTo(1.25);
+  });
+});

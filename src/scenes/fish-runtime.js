@@ -8,7 +8,8 @@ import { FISH_MAX, FISH_TOTAL_MAX } from './scene-doc.js';
  * 场景会话里的鱼群与饲养：从 scene-runtime.js 拆出，负责二者的生命周期
  * - schools 数组原地维护（主循环、识鱼卡片、日夜光照持有同一个引用）
  * - 鱼数不变的物种沿用原 School（换缸只改边界），变了才重建；被丢弃的 School 一律 dispose
- * - care 按场景隔离：每次 set 先 dispose 旧的（落盘 + 摘掉 pagehide 监听），反复切景不累积监听器
+ * - care 按场景隔离：切景（reset）先 dispose 旧的（落盘 + 摘掉 pagehide 监听），反复切景不累积监听器；
+ *   同场景改鱼数只 resize，不重建（编辑器减鱼再取消、只读窗口里都不丢成长）
  * - School 类由调用方传入：真实场景用 entities/fish/school.js，单测用不碰 WebGL 的替身
  * ================================================================ */
 
@@ -37,8 +38,9 @@ export function createFishRuntime({ School, tankGroup, glbMap, schools, obstacle
   function set(doc, { reset=false }={}){
     const counts=countsOf(doc.fish);
     const specs=SPECIES.map((s,i)=>({ ...s, count:counts[i] }));
-    care?.dispose();
-    care=createCare(specs, { key:careKey(doc.id), milestonesFloor:doc.milestones });
+    const key=careKey(doc.id);
+    if(!reset && care?.key===key) care.resize(specs);   // 同场景改鱼数：沿用内存里的饲养状态（成长不丢、不重读存档）
+    else{ care?.dispose(); care=createCare(specs, { key, milestonesFloor:doc.milestones }); }
     const b=box();
     const old=new Map(schools.map((/** @type {any} */ s)=>[s.spec.id, s]));
     const next=[];

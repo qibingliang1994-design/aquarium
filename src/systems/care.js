@@ -126,6 +126,19 @@ export function createCare(species, { key=DEFAULT_KEY, milestonesFloor=0 }={}){
     daysOf:(id,i)=>daysInTank(sinceOf(id,i)),
     /** 新鱼入缸（里程碑 / 原地加鱼）：从现在算起 @param {string} id @param {number} i */
     arrive(id,i){ sinceOf(id,i); since[id][i]=Date.now(); counts[id]=Math.max(counts[id]??0, i+1); dirty=true; },
+    /** 存档键（fish-runtime 据此判断是不是同一场景） */
+    key,
+    /** 同一场景里改鱼数（编辑器加减鱼、撤销、取消）：只更新在场数量，成长 / 入缸记录只补不删，
+     * 减鱼再取消不丢成长，也不必从存档重读（只读窗口 / 写盘失败时内存里的进度仍在） @param {SpeciesLike[]} list */
+    resize(list){
+      const t=Date.now();
+      for(const s of list){
+        counts[s.id]=s.count;
+        const f=fed[s.id] ?? (fed[s.id]=[]), st=since[s.id] ?? (since[s.id]=[]);
+        while(f.length<Math.min(64, s.count)) f.push(0);
+        while(st.length<f.length){ st.push(t); dirty=true; }
+      }
+    },
     growthArray:(/** @type {string} */ id)=>Array.from({length:counts[id]??0},(_,i)=>growthOf(id,i)),
     // 一颗饲料被吃：饱食度↑、个体成长、亲密度 +1；返回该鱼新的体型系数
     /** @param {string} id @param {number} i */

@@ -1,11 +1,40 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { boidsAccumulate, crossSeparate, wanderAcc, boundaryAcc, obstacleAcc, huntTarget, SWIM, swimLimits, sepRadius, crossRadius,
+import { smoothHeading, boidsAccumulate, crossSeparate, wanderAcc, boundaryAcc, obstacleAcc, huntTarget, SWIM, swimLimits, sepRadius, crossRadius,
   createFishGrid, rebuildFishGrid, columnBand, SEP_Y, COH_Y, wallFlat } from '../src/entities/fish/steering.js';
 
 const V = (x=0, y=0, z=0) => new THREE.Vector3(x, y, z);
 // 最小 spec（字段与 SPECIES 一致，只给本函数用到的）
 const SPEC = { schoolRad: 0.6, wSep: 2.4, wAli: 1.15, wCoh: 0.85 };
+
+describe('smoothHeading', () => {
+  it('速度完全反向时沿水平弧线掉头，不会卡住或翻转', () => {
+    const h=V(0,0,1), v=V(0,0,-1);
+    let yaw=0;
+    for(let i=0;i<120;i++){
+      yaw=smoothHeading(h,yaw,v,3,1/60);
+      expect(h.length()).toBeCloseTo(1,8);
+      expect(h.y).toBe(0);
+      if(i===0) expect(Math.abs(h.x)).toBeGreaterThan(0);
+    }
+    expect(h.z).toBeLessThan(-0.99);
+  });
+  it('跨越正负 π 时走短弧，帧率不改变结果', () => {
+    const turn=fps=>{
+      const h=V(), v=V(-0.1,0,-1);
+      let yaw=Math.PI-0.1;
+      for(let i=0;i<fps;i++) yaw=smoothHeading(h,yaw,v,3,1/fps);
+      return h;
+    };
+    expect(turn(30).x).toBeLessThan(0);
+    expect(turn(30).distanceTo(turn(120))).toBeLessThan(1e-6);
+  });
+  it('垂直上浮时保留原航向，避免竖直翻滚', () => {
+    const h=V(1,0,0);
+    expect(smoothHeading(h,Math.PI/2,V(0,1,0),4,1)).toBeCloseTo(Math.PI/2);
+    expect(h.x).toBeGreaterThan(0.7);
+  });
+});
 
 describe('boidsAccumulate', () => {
   it('靠太近 → 分离力把两条鱼推开（方向相反）', () => {

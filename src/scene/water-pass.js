@@ -1,6 +1,7 @@
 // @ts-check
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { causticsOn } from './caustics.js';
 import { CAU_U, CAUSTICS_GLSL } from './caustics-gen.js';
 
 /* ================================================================
@@ -11,7 +12,7 @@ import { CAU_U, CAUSTICS_GLSL } from './caustics-gen.js';
  *   仰视水面：全内反射显示缸内镜像（水面平面镜像 RT，仅相机在水下且位于缸体 x/z 范围内时渲染）
  *   侧玻璃：掠射角变平面镜（左右两块镜像 RT，仅相机整个位于缸内时渲染）
  *   水面贴玻璃处：弯月线
- * 玻璃缸专用；自然水域（池塘/溪流/小河）保留场景网格水面（uWaterOn=0，本 pass 退化为纯镜头）。
+ * 玻璃缸走盒相交，池塘/溪流/小河保留网格水面，本 pass 补水下吸收与太阳高光。
  *
  * 合并动机：两个独立全屏 pass 意味着一次全分辨率中间 RT 的写+读（5M 像素下 ~86MB/帧带宽）。
  * 合并后单着色器顺序：折射偏移 → 景深螺旋（围绕偏移后的中心采样，散景与折射物理正确地复合）
@@ -63,7 +64,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
     uLampXZ:waterUniforms.uLampXZ, uLampXZ2:waterUniforms.uLampXZ2,
     uLampCol:waterUniforms.uLampCol, uLampK:waterUniforms.uLampK,
     // —— 水体自己的 ——
-    uWaterOn:{value:1}, uTurb:{value:0},              // 开缸浊度 0..1（ambience 每帧写）
+    uNatural:waterUniforms.uClear, uCaustics:causticsOn, uWaterOn:{value:1}, uTurb:{value:0},              // 开缸浊度 0..1（ambience 每帧写）
     uWaterY:{value:waterY},
     uMin:{value:box.min.clone()}, uMax:{value:box.max.clone()},
     uSigma:{value:new THREE.Vector3(0.5,0.18,0.24)}, uSigmaK:{value:0.4},
@@ -91,7 +92,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
       uniform vec2 uRes, uLampHalf, uLampXZ, uLampXZ2, uTexel;
       uniform vec3 uCam, uSky, uDeep, uLampCol, uSigma, uShaftCol, uLightDir, uMin, uMax, uColor;
       uniform float uFrame, uTime, uFlow, uChop, uWaterY, uLampY, uLampK, uSigmaK, uShafts, uShadowOn, uTurb, uLightAtt,
-                    uMirrorOn, uSideOn, uWaterOn,
+                    uMirrorOn, uSideOn, uWaterOn, uNatural, uCaustics,
                     uNear, uFar, uScale, uDofOn, uFocus, uK, uMaxR, uTaps, uHazeOn, uDensity, uMaxMix;
       uniform mat4 uShadowM, uMirrorVP, uMirrorLVP, uMirrorRVP;
       uniform sampler2D tShadow, tMirror, tMirrorL, tMirrorR;
@@ -102,12 +103,12 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
       ${GRAD_GLSL}
       float ign(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(0.06711056,0.00583715)))); }
       float viewZ(float d){ d=d*2.0-1.0; return 2.0*uNear*uFar/(uFar+uNear-d*(uFar-uNear)); }
-      float coc(vec2 uv){ return min(abs(1.0/uFocus-1.0/viewZ(texture2D(tHalf, uv).a))*uK*uScale, uMaxR*uScale); }
+      float coc(float depth){ return min(abs(1.0/uFocus-1.0/viewZ(depth))*uK*uScale, uMaxR*uScale); }
       // 光柱用的焦散调制：水柱中这一点的焦散光强（实时波面生成图，单通道、固定模糊档）——
       // 近水面光还没聚焦（≈1），往下网纹逐渐成形，光柱被切成一缕缕
       float cauLite(vec3 w){
         float c=cauMono(w, 1.5);
-        return mix(1.0, 0.35+0.65*clamp(c,0.0,3.2), min(uShafts,1.0));
+        return mix(1.0, clamp(c,0.15,3.2), 0.72*uCaustics);
       }
       // 主相机阴影图上的可见性（光柱被石头/沉木/鱼剪影切开）
       float shadowVis(vec3 p){
@@ -141,9 +142,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
       }
       void main(){
         float z=texture2D(tDepth, vUv).x;
-        vec4 src=texture2D(tScene, vUv);
-        vec3 col=src.rgb;
-        if(z>=1.0){ gl_FragColor=vec4(col,1.0); return; }
+        if(z>=1.0){ gl_FragColor=vec4(texture2D(tScene,vUv).rgb,0.); return; }
         vec4 vp=uProjInv*vec4(vec3(vUv,z)*2.0-1.0,1.0);
         vec3 P=(uViewInv*vec4(vp.xyz/vp.w,1.0)).xyz;
         vec3 o=uCam, d=normalize(P-o);
@@ -151,7 +150,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
         int f0, f1;
         vec2 th=boxHit(o,d,f0,f1);
         float tIn=max(th.x,0.0), tOut=min(th.y,tSc);
-        bool inWater=uWaterOn>0.5 && th.y>th.x && tIn<tSc;
+        bool inWater=uWaterOn>0.5 && tOut>tIn;
         bool fromTop=inWater && th.x>0.0 && f0==1 && d.y<0.0;
         bool outTop=inWater && f1==1 && d.y>0.0 && th.y<tSc;
         // ---- 俯视水面的折射偏移量（先算：景深螺旋要围绕偏移后的中心采样）----
@@ -168,11 +167,23 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
           vec4 sc=uVP*vec4(P+(tw-tf)*max(tSc-tIn, 0.0)*REFR_K, 1.0);
           refrUv=clamp(sc.xy/max(sc.w,1e-4)*0.5+0.5, vec2(0.001), vec2(0.999));
         }
+        else if(inWater && th.x>0.0 && f0!=1){
+          // 平行玻璃的横向位移。限制到玻璃厚度量级，深度断层处回退，防止前景漏色。
+          vec3 n=f0==0 ? vec3(-sign(d.x),0.,0.) : vec3(0.,0.,-sign(d.z));
+          vec3 ray=refract(d,n,1.0/1.5);
+          vec4 sc=uVP*vec4(P+(ray-d)*0.028,1.);
+          vec2 uv=clamp(sc.xy/max(sc.w,1e-4)*0.5+0.5,vec2(0.001),vec2(0.999));
+          float dz=abs(viewZ(texture2D(tDepth,uv).x)-viewZ(z));
+          refrUv=mix(vUv,uv,1.-smoothstep(0.02,0.12,dz));
+        }
+        vec4 center=texture2D(tScene,refrUv);
+        float glow=clamp(1.-center.a,0.,1.);
+        vec3 col=center.rgb;
         // ---- 景深：黄金角螺旋聚集，样本只有自己的弥散圆够大才计入（清晰的鱼不被晕到背景上）----
         if(uDofOn>0.5){
-          float c0=coc(refrUv);
+          float c0=coc(texture2D(tDepth,refrUv).x);
           if(c0>=0.5){
-            vec3 acc=texture2D(tScene, refrUv).rgb;
+            vec3 acc=col;
             float wsum=1.0;
             // 采样点自适应：弥散圆越大，单点覆盖越大、需要的点数越少（散景本来就在糊）；
             // 小弥散圆必须密采样（否则出螺旋环纹）。典型背景（c0≈0.6·max）省 ~1/3 采样
@@ -183,17 +194,20 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
               float r=sqrt(fi/taps)*c0;            // 螺旋半径按实际点数归一，散点覆盖不变
               float a=fi*2.39996323;
               vec2 uv=refrUv+vec2(cos(a),sin(a))*r*uTexel;
-              float w=smoothstep(r-1.0, r+0.5, coc(uv));   // 样本自己的弥散圆覆盖到这里才计入
-              acc+=texture2D(tHalf, uv).rgb*w; wsum+=w;
+              vec4 sampleHalf=texture2D(tHalf,uv);
+              float w=smoothstep(r-1.0, r+0.5, coc(sampleHalf.a));   // 样本自己的弥散圆覆盖到这里才计入
+              acc+=sampleHalf.rgb*w; wsum+=w;
             }
             col=acc/wsum;
-          } else col=texture2D(tScene, refrUv).rgb;
-        } else col=texture2D(tScene, refrUv).rgb;
+          }
+        }
         // ---- 俯视水面：菲涅尔混入灯带/房间反射（颜色已带折射偏移与景深）----
         if(fromTop){
           float cosI=max(dot(-d,refrN),0.0);
           float F=0.02+0.98*pow(1.0-cosI,5.0);
-          col=col*(1.0-F)+roomEnv(pIn, reflect(d,refrN))*F;
+          vec3 reflected=roomEnv(pIn, reflect(d,refrN));
+          col=mix(col,reflected,F);
+          glow=max(glow,smoothstep(0.045,0.28,reflected.g)*sqrt(F));
         }
         float L=max(tOut-tIn,0.0);
         // ---- 仰视水面：全内反射显示缸内镜像（镜像 RT 只在相机入水时渲染）----
@@ -253,16 +267,23 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
             float n=max(uSteps, 4.0);              // 步数随画质档缩放（dt 跟着放大，积分量不变）
             float j=fract(ign(gl_FragCoord.xy)+uFrame*0.618034);
             float dt=L/n;
-            float cosP=dot(uLightDir,-d);
+            float cosP=dot(uLightDir,d);
             float ph=0.55;
             float hg=(1.0-ph*ph)/pow(1.0+ph*ph-2.0*ph*cosP,1.5)/12.566;
             float phase=0.35/12.566+hg*0.65;
+            // 光程 down+t 沿射线线性增长，递推透射率，避免每步计算三次 exp。
+            vec3 falloff=exp(-sig*(1.-d.y)*dt);
+            vec3 energy=uShaftCol*dt*exp(-sig*(max(uWaterY-pIn.y,0.)+(1.-d.y)*j*dt));
             for(int i=0;i<14;i++){                 // 上限 14（高清档满配），低档提前 break
               if(float(i)>=n) break;
               float t=(float(i)+j)*dt;
               vec3 p=pIn+d*t;
-              float down=max(uWaterY-p.y,0.0);
-              S+=uShaftCol*exp(-sig*(down+t))*shadowVis(p)*cauLite(p)*dt;
+              // 由真实灯盘边界扩散，水面下两束光逐渐汇合，条灯也沿自身长轴扩展。
+              vec2 edge=min(abs(p.xz-uLampXZ),abs(p.xz-uLampXZ2))-uLampHalf;
+              float spread=0.16+0.52*max(uLampY-p.y,0.);
+              float cone=1.-smoothstep(0.,spread,length(max(edge,vec2(0.))));
+              S+=energy*shadowVis(p)*cauLite(p)*(0.12+1.45*cone);
+              energy*=falloff;
             }
             S*=phase*uShafts*3.4*scat;
             S+=scat*(1.0-T.g)*0.05*uShafts;   // 深水微弱悬浮纱
@@ -274,7 +295,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
             float dn=max(uWaterY-P.y, 0.0);
             col*=exp(-sig*dn*uLightAtt);
           }
-          col=col*T+S;
+          col=col*T+S+uDeep*(1.-T)*0.32;
           // ---- 弯月线：水面贴玻璃处一条银线 ----
           if(th.x>0.0 && f0!=1){
             float dy=pIn.y-uWaterY;
@@ -291,7 +312,19 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
           vec3 hc=mix(uColor, uColor*vec3(1.08,1.04,0.82)+0.03, tb*0.6);
           col=mix(col, hc, min(1.0-exp(-Lh*uDensity*(1.0+3.0*tb)), min(uMaxMix+0.3*tb, 0.8)));
         }
-        gl_FragColor=vec4(col,1.0);
+        if(uNatural>0.5 && P.y<uWaterY && o.y>uWaterY){
+          // 自然水域只计算视线在水下的那一段，岸上景物保持清晰。
+          float path=(uWaterY-P.y)/max(-d.y,0.001);
+          vec3 trans=exp(-uSigma*uSigmaK*path*0.45);
+          col=col*trans+uDeep*(1.-trans);
+          vec2 slope=waterGrad((P-d*path).xz,uTime,uFlow);
+          vec3 n=normalize(vec3(-slope.x,0.52,-slope.y));
+          float sun=pow(max(0.,dot(reflect(uLightDir,n),-d)),360.)*smoothstep(0.,0.14,path);
+          if(uCaustics>0.5) sun*=0.32+0.68*smoothstep(0.8,1.8,cauMono(P,1.5));
+          col+=uShaftCol*sun*1.5;
+          glow=max(glow,sun);
+        }
+        gl_FragColor=vec4(col,glow);
       }`,
   });
   const quad=new FullScreenQuad(mat);
@@ -373,7 +406,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
       // 条件镜像：镜像 = 一整次场景重渲（含全部蒙皮鱼网格），只在着色器真的会采样时才渲。
       // 水面镜像：相机在水下且位于缸体 x/z 范围内；侧玻璃镜像：相机整个位于缸内。
       const cp=camera.position;
-      const inXZ=cp.x>box.min.x && cp.x<box.max.x && cp.z>box.min.z && cp.z<box.max.z;
+      const inXZ=u.uWaterOn.value>0 && cp.x>box.min.x && cp.x<box.max.x && cp.z>box.min.z && cp.z<box.max.z;
       const below=cp.y<waterY+0.02 && inXZ;
       u.uMirrorOn.value=below?1:0;
       if(below) renderMirror(renderer,'y',waterY,rtMirror,u.uMirrorVP.value);
@@ -407,7 +440,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
     setShafts(k){ u.uShafts.value=k; },
     /** 光柱 march 步数（画质档驱动：高清 14 → 低档 4..7） @param {number} n */
     setSteps(n){ u.uSteps.value=Math.max(4, Math.min(14, Math.round(n))); },
-    /** 水体合成开关（自然水域 / 编辑器俯视时关；关时本 pass 退化为纯镜头） @param {boolean} on */
+    /** 水体合成开关（自然水域 / 编辑器俯视时关；自然水域仍按水深计算吸收） @param {boolean} on */
     setWaterOn(on){ u.uWaterOn.value=on?1:0; },
     /** 景深开关 @param {boolean} on */
     setDof(on){ u.uDofOn.value=+on; },

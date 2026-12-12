@@ -17,7 +17,7 @@
 /** @typedef {{ min:number, max:number, near:number, far:number }} CamRig */
 /** dof：景深强度倍率（缺省 1；ADA 作品照近乎全景深）；grade：[饱和度, 反差]（缺省 1.08 / 1.06，调色尾段）
  * @typedef {{ label:string, hint:string, kind:'tank'|'natural', bowl?:boolean, dof?:number, grade?:[number,number], absorb?:number,
- *   light:{ spotCol:number, spotK:number, spotY:number, strip:number, sun?:SunRig },
+ *   light:{ spotCol:number, spotK:number, spotY:number, strip:number, rim?:number, sun?:SunRig },
  *   env?:WaterEnv, volume?:TankVolume, shore?:{ x:number, z:number }, rig?:CamRig,
  *   cams?:{pos:number[], tgt:number[], fit?:number[], fov?:number}[], thumb?:{pos:number[], tgt:number[]} }} TankStyle */
 
@@ -25,10 +25,10 @@
 export const TANK_STYLES = {
   classic: { label:'经典黑框', hint:'金属包边 · 一体灯罩 · 深色烤漆柜', kind:'tank',
     light:{ spotCol:0xfff2dc, spotK:1, spotY:2.06, strip:0xfff2dd } },
-  rimless: { label:'超白开缸', hint:'无框超白玻璃 · 吊装灯 · 橡木柜', kind:'tank',
-    light:{ spotCol:0xfff6e6, spotK:1.12, spotY:2.62, strip:0xfff8ee } },
-  reef:    { label:'海水礁缸', hint:'加强顶框 · 双灯盘蓝白光 · 白色烤漆柜', kind:'tank',
-    light:{ spotCol:0xe4ecff, spotK:1.05, spotY:2.6, strip:0xcfe0ff } },
+  rimless: { label:'超白开缸', grade:[1.15,1.07], hint:'无框超白玻璃 · 吊装灯 · 橡木柜', kind:'tank',
+    light:{ spotCol:0xf1ffed, spotK:1.12, spotY:2.62, strip:0xfff8ee } },
+  reef:    { label:'海水礁缸', grade:[1.14,1.08], hint:'加强顶框 · 双灯盘蓝白光 · 白色烤漆柜', kind:'tank',
+    light:{ spotCol:0xb4c1ff, rim:0x925fff, spotK:1.08, spotY:2.6, strip:0xcfe0ff } },
   zen:     { label:'和风木框', hint:'胡桃木框与格栅柜 · 木质灯檐 · 暖光', kind:'tank',
     light:{ spotCol:0xffe6c4, spotK:0.95, spotY:2.12, strip:0xffdcae } },
   ming:    { label:'明式红木', hint:'紫檀推光漆框 · 翘头灯檐与宫灯 · 回纹明式柜', kind:'tank',
@@ -46,11 +46,11 @@ export const TANK_STYLES = {
       { pos:[1.3,1.0,3.0], tgt:[0.3,0.95,0] },
     ] },
   pond:    { label:'山野池塘', hint:'草岸芦苇 · 水面清澈见底 · 静水', kind:'natural',
-    light:{ spotCol:0xfff0d4, spotK:3.6, spotY:4.4, strip:0 },
+    light:{ spotCol:0xffdfb6, spotK:3.6, spotY:4.4, strip:0 },
     env:{ bg:0x9dbfcc, fog:0x93b6bf, fogD:0.026, hemi:0.6, fill:0.4, env:0.55, clear:1, current:0 } },
   stream:  { label:'山间溪流', hint:'卵石滩与岸石 · 清冽流水 · 鱼群顶流', kind:'natural',
-    light:{ spotCol:0xfff6e8, spotK:3.9, spotY:4.4, strip:0 },
-    env:{ bg:0xa7c8d8, fog:0x9cbfcd, fogD:0.024, hemi:0.62, fill:0.42, env:0.6, clear:1, current:0.16 } },
+    light:{ spotCol:0xe1f6ff, spotK:3.9, spotY:4.4, strip:0 },
+    env:{ bg:0xa7c8d8, fog:0x9cbfcd, fogD:0.016, hemi:0.62, fill:0.42, env:0.6, clear:1, current:0.16 } },
   river:   { label:'林间小河', hint:'沙滩缓岸 · 茶色河水 · 缓流', kind:'natural',
     light:{ spotCol:0xffe9c8, spotK:3.5, spotY:4.4, strip:0 },
     env:{ bg:0xa9bfb0, fog:0x9fb5a6, fogD:0.028, hemi:0.56, fill:0.38, env:0.5, clear:0.85, current:0.06 } },

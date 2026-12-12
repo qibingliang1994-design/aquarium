@@ -54,7 +54,7 @@ export function budgetRatio(budget, w, h, base){
 export function createQuality({ baseRatio, onLevel }){
   let level=0, low=0, high=0, steady=0;
   let tabooLevel=-1, tabooUntil=0;               // 升降防拉锯：被降离的档位 + 冷却截止时刻
-  const emit=()=>onLevel({ level, ...LEVELS[level], ratio:RATIOS[level]??baseRatio });
+  const emit=()=>onLevel({ level, ...LEVELS[level], ratio:Math.min(baseRatio,RATIOS[level]??baseRatio) });
   emit();                                        // 初始应用一次（同步基准像素比）
 
   return {

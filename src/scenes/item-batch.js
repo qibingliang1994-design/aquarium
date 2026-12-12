@@ -61,7 +61,7 @@ export function createItemBatch({ renderer, parent }){
   }
 
   /** @param {any[]} roots 场景里全部物件根节点（e.root） */
-  function sync(roots){
+  function sync(roots,groundChanged=false){
     if(!enabled || !supported) return;
     /** @type {Map<string, any[]>} */ const buckets=new Map();
     for(const root of roots){
@@ -74,7 +74,7 @@ export function createItemBatch({ renderer, parent }){
       });
     }
     const multi=new Map([...buckets].filter(([,list])=>list.length>=2));   // 单件桶没有收益，留原网格
-    if(unchanged(multi)) return;
+    if(!groundChanged && unchanged(multi)) return;
     teardown();
     parent.updateWorldMatrix(true, false);
     const inv=parent.matrixWorld.clone().invert();
@@ -114,7 +114,7 @@ export function createItemBatch({ renderer, parent }){
     },
     get enabled(){ return enabled; },
     /** @param {any[]} roots */
-    resync(roots){ if(enabled) sync(roots); },
+    resync(roots,groundChanged=false){ if(enabled) sync(roots,groundChanged); },
     /** 调试/验证用：当前批的构成 */
     stats(){ return batches.map((/** @type {any} */ b)=>({ key:b.key, draws:1, sources:b.sources.length,
       material:b.mesh.material?.name || b.mesh.material?.type || '' })); },

@@ -1,6 +1,6 @@
 // @ts-check
 import * as THREE from 'three';
-import { clamp } from '../../utils.js';
+import { clamp, wrapPI } from '../../utils.js';
 import { SWIM as SWIM_BOUNDS, DEFAULT_BOUNDS } from '../../scenes/tank-bounds.js';
 
 /* ================================================================
@@ -14,6 +14,23 @@ import { SWIM as SWIM_BOUNDS, DEFAULT_BOUNDS } from '../../scenes/tank-bounds.js
  * ================================================================ */
 
 const _v=new THREE.Vector3();
+
+/** 分开平滑水平航向和升降。反向速度的向量插值会退化到零向量。
+ * @param {THREE.Vector3} h @param {number} yaw @param {THREE.Vector3} v
+ * @param {number} turn @param {number} dt */
+export function smoothHeading(h,yaw,v,turn,dt){
+  const speed=v.length();
+  if(speed<1e-5) return yaw;
+  const k=1-Math.exp(-turn*dt);
+  if(v.x*v.x+v.z*v.z>speed*speed*1e-4){
+    const delta=wrapPI(Math.atan2(v.x,v.z)-yaw);
+    yaw=wrapPI(yaw+clamp(delta*k,-turn*dt*1.6,turn*dt*1.6));
+  }
+  const y=h.y+(clamp(v.y/speed,-0.668,0.668)-h.y)*k;  // 最大俯仰约 42°
+  const flat=Math.sqrt(1-y*y);
+  h.set(Math.sin(yaw)*flat,y,Math.cos(yaw)*flat);
+  return yaw;
+}
 
 /* ---------- 统一网格：每帧重建（rebuildFishGrid），条目对象与单元格数组全部复用 ---------- */
 /** 默认缸的网格盒（±2.2 / 0.1..1.9 / ±0.8）。大场景传入 bounds.grid，否则邻域查询会把远处的鱼夹进边缘格 */

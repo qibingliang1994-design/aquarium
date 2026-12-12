@@ -9,10 +9,10 @@ import { ITEM_META } from './item-meta.js';
  * ================================================================ */
 
 /** 不需要暗斑的类型：浮在水面 / 本身就是贴地的一层 */
-const SKIP=new Set(['lily', 'carpet', 'hairgrass', 'pebbles', 'bankGrass', 'sandPath']);
+const SKIP=new Set(['wood', 'branchWood', 'logWood', 'lily', 'carpet', 'hairgrass', 'pebbles', 'bankGrass', 'sandPath']);
 /** 暗斑半径 = 占地半径 × 缩放 × SPREAD；浓度按类型（实心岩石最深，细叶水草最浅） */
 const SPREAD=1.35;
-const STRENGTH={ stone:0.55, coral:0.42, plant:0.32, wet:0.3, gear:0.3, cn:0.5, shore:0.4 };
+const STRENGTH={ stone:0.42, coral:0.42, plant:0.32, wet:0.3, gear:0.3, cn:0.5, shore:0.4 };
 const SEG=12;                         // 网格细分：半径 1 左右时足够贴合沙面
 
 let _tex=/** @type {THREE.Texture|null} */ (null);
@@ -38,13 +38,14 @@ const TEMPLATE=(()=>{ const g=new THREE.PlaneGeometry(2,2,SEG,SEG); return { uv:
 
 /** @typedef {{ slot:number, k:number, shown:boolean, visible:boolean }} ContactHandle */
 
-/** @param {THREE.Object3D} parent @param {(x:number,z:number)=>number} sandHeight */
-export function createContactShadows(parent, sandHeight){
+/** @param {THREE.Object3D} parent @param {(x:number,z:number)=>number} sandHeight @param {THREE.Plane[]} clip */
+export function createContactShadows(parent, sandHeight, clip){
   const group=new THREE.Group();
   group.name='contact-shadows';
   group.renderOrder=-1;               // 先于水草等透明物画，避免把它们压暗
   parent.add(group);
   const mat=MAT();
+  mat.clippingPlanes=clip;
   /** @type {THREE.Mesh|null} */ let mesh=null;
   let cap=0, top=0;                   // 容量（槽位数）/ 已用最高槽位 + 1
   /** @type {number[]} */ const free=[];

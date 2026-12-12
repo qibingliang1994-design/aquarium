@@ -45,11 +45,12 @@ export function injectSway(/** @type {any} */ mat, /** @type {number} */ amp, /*
           base = modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
         #endif
         float fl = uFlowS * step( base.y, ${TANK.waterY.toFixed(2)} );   // 岸上的草不受水流影响
-        float gust = 1.0 + fl * 3.0 * ( 0.75 + 0.25*sin( uTimeS*0.6 + aPhase ) );
+        float pulse=sin( uTimeS*0.72 - base.x*1.6 + base.z*0.9 );
+        float gust = 0.82 + 0.18*pulse + fl*2.5;
         transformed.x += sin( uTimeS*1.15*( 1.0 + fl*2.0 ) + aPhase + transformed.y*uFreq ) * ss * uAmp * gust;
         transformed.z += cos( uTimeS*0.93 + aPhase*1.31 + transformed.y*uFreq*0.9 ) * ss * uAmp * 0.6;
-        vec3 lean = inverse( toW ) * vec3( 1.0, 0.0, 0.0 );
-        transformed += normalize( lean ) * ss * uHN * fl * 1.6 * ( 0.85 + 0.15*sin( uTimeS*0.8 + aPhase ) );
+        vec3 lean = vec3(toW[0].x,toW[1].x,toW[2].x);
+        transformed += normalize( lean ) * ss * (uHN*fl*1.4 + uAmp*0.42*pulse);
       }
       #ifdef USE_BATCHING
         vSwW = ( modelMatrix * batchingMatrix * vec4( transformed, 1.0 ) ).xyz;
@@ -139,10 +140,16 @@ float dN3(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.0-2.0*f);
 float dF3(vec3 p){ return dN3(p)*0.5+dN3(p*2.13)*0.3+dN3(p*4.37)*0.2; }\n`
       +sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       {
-        vec3 P=vWPos*uDetF*uDetS; float e=0.05, h0=dF3(P);
-        vec3 g=vec3(dF3(P+vec3(e,0,0))-h0, dF3(P+vec3(0,e,0))-h0, dF3(P+vec3(0,0,e))-h0)/e;
-        vec3 gv=(viewMatrix*vec4(g*uDetS,0.0)).xyz;
-        normal=normalize(normal-(gv-dot(gv,normal)*normal)*uDetK);
+        vec3 P=vWPos*uDetF*uDetS; float h0=dF3(P);
+        // 复用相邻片元的高度差代替额外三次分形噪声；远处亚像素细节逐渐淡出。
+        vec3 dx=dFdx(-vViewPosition), dy=dFdy(-vViewPosition);
+        vec3 a=cross(dy,normal), b=cross(normal,dx);
+        float det=dot(dx,a);
+        float fade=1.-smoothstep(0.35,1.5,length(fwidth(P)));
+        vec3 slope=(a*dFdx(h0)+b*dFdy(h0))*sign(det)/max(abs(det)*uDetF,1e-8);
+        normal=normalize(normal-slope*(uDetK*fade));
+        roughnessFactor=clamp(roughnessFactor+0.16*(0.5-h0),0.32,1.);
+        h0=mix(0.54,h0,fade);
         diffuseColor.rgb*=1.0-uDetAO+uDetAO*1.6*smoothstep(0.2,0.75,h0);
       }`);
   };

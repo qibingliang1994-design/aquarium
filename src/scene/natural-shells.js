@@ -1,11 +1,13 @@
 // @ts-check
 import * as THREE from 'three';
 import { clamp, makeRng, rrange, fbm3, vnoise3, sstep } from '../utils.js';
+import { bedHeight, channelCenter, concentrateGrid, createBed, relief } from './bed.js';
+import { injectBedMaterial } from './bed-material.js';
 import { pondD, edgePoint, terrainHeight } from './pond-shape.js';
 import { injectCaustics } from './caustics.js';
 import { injectFloat } from './water-wave.js';
 import { injectWet } from './wet.js';
-import { injectSurfaceDetail } from '../scenes/items/common.js';
+import { injectSurfaceDetail, injectTranslucency } from '../scenes/items/common.js';
 import { ribbons } from '../scenes/items/leaf-shapes.js';
 import { bladeMat, bladeDepth } from '../scenes/items/plants.js';
 import { makeRockGeo } from '../scenes/items/natural-geo.js';
@@ -24,7 +26,7 @@ import { shellCount } from '../systems/shell-lod.js';
 const KINDS={
   pond:   { shore:[0.55,1.15], lift:0.14, hill:0.6, front:0.25, beach:2.2, under:[0x6f6248,0x4b4333], land:[0x4c7a2e,0x6e9038,0x7d6a46],
             grass:1100, reeds:120, rocks:9, pebbles:160, pads:34, seed:11 },
-  stream: { shore:[0.22,0.55], lift:0.15, hill:0.8, front:0.3, beach:2.8, under:[0x8c877c,0x5e5a51], land:[0x7e7b72,0x5e6d3c,0x948c7c],
+  stream: { shore:[0.90,1.24], lift:0.15, hill:0.8, front:0.3, beach:1.35, under:[0x8c877c,0x5e5a51], land:[0x7e7b72,0x5e6d3c,0x948c7c],
             grass:380, reeds:0, rocks:26, pebbles:900, pads:0, seed:23, channel:true },
   river:  { shore:[0.85,1.7], lift:0.13, hill:0.45, front:0.2, beach:1.6, under:[0x9a8462,0x6c5839], land:[0x5a7a32,0x88994e,0xb7a378],
             grass:850, reeds:80, rocks:7, pebbles:260, pads:8, seed:37, channel:true },
@@ -33,18 +35,21 @@ export const NATURAL_KINDS=Object.keys(KINDS);
 export const WATER_EXTEND=1.8;
 const TW=20, TD=17, TZ=1.5;                    // 地形网格：宽 / 深 / 向镜头一侧偏移（开场运镜从 z≈8.8 飞入）                 // 水面向四周多铺的宽度（盖住最宽的浅滩）
 
-/** 地形高度函数：矩形内贴着沙床下方，矩形外按浅滩 → 岸 → 岸上地面过渡 */
-/** @param {any} K @param {any} dims @param {number} waterY @param {any} sandHeight */
-function heightField(K, { W, D, glass }, waterY, sandHeight){
+/** 地形高度函数：槽底或盆地向浅滩、湿岸、岸上地面过渡 */
+/** @param {any} K @param {any} dims @param {number} waterY @param {string} kind */
+function heightField(K, { W, D, glass }, waterY, kind){
   const W2=W/2-glass, D2=D/2-glass, top=waterY+K.lift;
-  // 溪流/小河：河道沿 x 无限延伸出画面，出了鱼的活动区后缓缓拐弯
+  // 小河在远处转弯；溪流的主槽直接贯穿鱼群活动区。
   const bend=(/** @type {number} */ x)=>K.channel ? Math.sign(x)*Math.sin(Math.max(0,Math.abs(x)-W2)*0.5)*0.55 : 0;
   return (/** @type {number} */ x, /** @type {number} */ z)=>{
-    if(Math.abs(x)<W2 && Math.abs(z)<D2) return sandHeight(x,z);   // 矩形内就是河床本身（缸的沙床在自然水域里隐藏）
-    const zz=z-bend(x), ax=K.channel ? -1 : Math.abs(x)-W2, az=Math.abs(zz)-D2;
-    const d=Math.hypot(Math.max(ax,0),Math.max(az,0));
-    const h0=sandHeight(clamp(x,-W2,W2), clamp(zz,-D2,D2));
-    const sw=(K.shore[0]+(K.shore[1]-K.shore[0])*fbm3(x*0.35,0.7,z*0.35+5,3))*(zz>0 ? K.beach : 1);   // 近岸是宽缓的浅滩：俯视时视线不被岸挡住
+    const zz=z-(kind==='stream' ? channelCenter(x) : bend(x));
+    const d=K.channel ? Math.max(0,Math.abs(zz)-D2-(kind==='stream'?0.16:0))
+      : Math.max(0,Math.cbrt((Math.abs(x)/W2)**3+(Math.abs(z)/D2)**3)-1.05)*1.32;
+    const h0=bedHeight(kind,x,z);
+    if(d===0) return h0;
+    // 近岸连续放宽；池塘两端不随前滩展开，避免侧岸在中轴出现断崖。
+    const beach=sstep(0,0.9,zz)*(K.channel ? 1 : sstep(W2,0.9,Math.abs(x)));
+    const sw=(K.shore[0]+(K.shore[1]-K.shore[0])*fbm3(x*0.35,0.7,z*0.35+5,3))*(1+beach*(K.beach-1));
     const t=Math.min(1,d/sw), e=t*t*(3-2*t);
     let h=h0+(top-h0)*e+(vnoise3(x*3.1,0.5,z*3.1)-0.5)*0.035*Math.min(1,d*4);
     if(t>=1){
@@ -79,8 +84,9 @@ function bakeDepth(/** @type {(x:number,z:number)=>number} */ hAt, /** @type {nu
   return { tex, box:new THREE.Vector4(-ext.x, -ext.z, 1/(ext.x*2), 1/(ext.z*2)) };
 }
 
-function terrain(/** @type {any} */ K, /** @type {any} */ H, /** @type {number} */ waterY){
+function terrain(/** @type {string} */ kind, /** @type {any} */ K, /** @type {any} */ H, /** @type {number} */ waterY){
   const g=new THREE.PlaneGeometry(TW,TD,250,190).rotateX(-Math.PI/2).translate(0,0,TZ);
+  concentrateGrid(g,0.39);
   const hAt=meshHeight(K, H, waterY);
   const p=g.attributes.position, col=new Float32Array(p.count*3);
   const u0=new THREE.Color(K.under[0]), u1=new THREE.Color(K.under[1]);
@@ -104,9 +110,10 @@ function terrain(/** @type {any} */ K, /** @type {any} */ H, /** @type {number} 
   g.computeVertexNormals();
   const mat=new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.96, metalness:0 });
   injectCaustics(mat, 0.55, 'terrain');
-  injectSurfaceDetail(mat, { freq:7, k:0.35, ao:0.25, key:'terrdet' });
+  injectBedMaterial(mat,kind);
   injectWet(mat, 'terrain');   // uWet=0 时与干燥材质逐值相同
   const m=new THREE.Mesh(g, mat);
+  m.userData.bed=createBed(g,kind);
   m.receiveShadow=true;
   // 远景地面：一圈大圆盘接在地形边缘外，任何缩放距离都看不到地形的边
   const far=new THREE.Mesh(new THREE.RingGeometry(8,60,48,1).rotateX(-Math.PI/2),
@@ -163,13 +170,14 @@ export function applyShellDensity(root, level){
  * @param {number} waterY */
 function buildOutdoor(waterY){
   const rng=makeRng(71);
-  const bed=(/** @type {number} */ x, /** @type {number} */ z)=>{
-    const h=waterY+terrainHeight(x, z);
+  const rawHeight=(/** @type {number} */ x, /** @type {number} */ z)=>{
+    const h=waterY+terrainHeight(x, z)+relief(x,z)*sstep(0.85,0.38,pondD(x,z));
     return Number.isFinite(h) ? h : waterY-0.2;
   };
   const group=new THREE.Group();
   const TW=42, TD=34, flat=waterY+0.42;
-  const g=new THREE.PlaneGeometry(TW, TD, 160, 120).rotateX(-Math.PI/2);
+  const g=new THREE.PlaneGeometry(TW, TD, 192, 144).rotateX(-Math.PI/2);
+  concentrateGrid(g,0.54);
   const p=g.attributes.position, col=new Float32Array(p.count*3);
   const mud0=new THREE.Color(0x6d6248), mud1=new THREE.Color(0x4a4334);
   const stone=new THREE.Color(0x8a8478), grass0=new THREE.Color(0x4f7a32), grass1=new THREE.Color(0x6e9444), dry=new THREE.Color(0x8d8458);
@@ -177,7 +185,7 @@ function buildOutdoor(waterY){
   const c=new THREE.Color();
   const hMesh=(/** @type {number} */ x, /** @type {number} */ z)=>{
     const edge=clamp(Math.min(TW/2-Math.abs(x), TD/2-Math.abs(z))/2.4, 0, 1);
-    const h=bed(x, z);
+    const h=rawHeight(x, z);
     const e=edge*edge*(3-2*edge);                 // 只在网格最外圈压平，碗底和岸线不动
     return flat+(h-flat)*e;
   };
@@ -202,7 +210,8 @@ function buildOutdoor(waterY){
   g.computeBoundingSphere();
   const mat=new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.96, metalness:0 });
   injectCaustics(mat, 0.45, 'outdoor');
-  injectSurfaceDetail(mat, { freq:5, k:0.28, ao:0.22, key:'outdet' });
+  injectBedMaterial(mat,'outdoor');
+  const grid=createBed(g,'outdoor'), bed=grid.sample;
   injectWet(mat, 'outdoor');
   const mesh=new THREE.Mesh(g, mat);
   mesh.receiveShadow=true;
@@ -243,6 +252,8 @@ function buildOutdoor(waterY){
       pts.push({ x, z, h:bed(x, z) });
     }
     const pebMat=new THREE.MeshStandardMaterial({ roughness:0.72 });
+    injectCaustics(pebMat, 0.36, 'pebble');
+    injectSurfaceDetail(pebMat, { freq:32, k:0.14, ao:0.12, key:'shorePebble' });
     injectWet(pebMat, 'opeb');
     const im=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), pebMat, pts.length);
     const m=new THREE.Matrix4(), q=new THREE.Quaternion(), s=new THREE.Vector3(), v=new THREE.Vector3(), e=new THREE.Euler(), c=new THREE.Color();
@@ -287,6 +298,7 @@ function buildOutdoor(waterY){
   if(padPts.length){
     const pad=new THREE.CircleGeometry(1, 18, 0.3, Math.PI*2-0.45).rotateX(-Math.PI/2);
     const padMat=new THREE.MeshStandardMaterial({ roughness:0.42, side:THREE.DoubleSide });
+    injectTranslucency(padMat, { k:0.48 });
     injectFloat(padMat, 'outPad');
     const im=new THREE.InstancedMesh(pad, padMat, padPts.length);
     const m=new THREE.Matrix4(), q=new THREE.Quaternion(), s=new THREE.Vector3(), v=new THREE.Vector3(), up=new THREE.Vector3(0,1,0), c=new THREE.Color();
@@ -303,19 +315,21 @@ function buildOutdoor(waterY){
 
   // 半宽给 tank.setShell 放大水面。网格半宽 ≈ water.x * (几何宽 / TANK.W)，略放大才盖住最凸的岸线
   group.userData.water={ x:13, z:9.6 };
-  group.userData.depth=bakeDepth(hMesh, waterY, group.userData.water);
-  group.userData.bed=bed;                       // 鱼和物件贴这张碗，不贴压平后的网格边缘
+  group.userData.depth=bakeDepth(bed, waterY, group.userData.water);
+  group.userData.bed=grid;
   return group;
 }
 
 /** 构建自然水域外壳 @param {string} kind @param {{W:number,D:number,glass:number}} dims */
 /** @param {string} kind @param {any} dims @param {any} opts */
-export function buildNaturalShell(kind, dims, { waterY, sandHeight }){
+export function buildNaturalShell(kind, dims, { waterY }){
   if(kind==='outdoor') return buildOutdoor(waterY);
   const K=(/** @type {any} */ (KINDS))[kind] ?? KINDS.pond, rng=makeRng(K.seed);
-  const H=heightField(K, dims, waterY, sandHeight);
   const group=new THREE.Group();
-  group.add(terrain(K, H, waterY));
+  const ground=terrain(kind,K,heightField(K,dims,waterY,kind),waterY);
+  group.add(ground);
+  group.userData.bed=ground.userData.bed;
+  const H=group.userData.bed.sample;
 
   // 草丛：岸上
   const grassGeo=ribbons(rng, { n:6, len:[0.12,0.3], width:0.014, twist:0.35, spread:0.04,
@@ -341,20 +355,33 @@ export function buildNaturalShell(kind, dims, { waterY, sandHeight }){
   });
   // 卵石：浅滩与水线
   {
-    const pts=scatter(rng, H, waterY, K.pebbles, (h)=>h<waterY+0.1, 1.2);
+    const pts=scatter(rng, H, waterY, K.pebbles, (h)=>h<waterY+0.1, 1.2)
+      .filter(({x,z})=>Math.hypot(H(x+0.04,z)-H(x-0.04,z),H(x,z+0.04)-H(x,z-0.04))<0.08*0.85);
     const pebMat=new THREE.MeshStandardMaterial({ roughness:0.7 });
+    injectCaustics(pebMat, 0.36, 'pebble');
+    injectSurfaceDetail(pebMat, { freq:32, k:0.14, ao:0.12, key:'shorePebble' });
     injectWet(pebMat, 'peb');
     const mesh=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1), pebMat, pts.length);
     const m=new THREE.Matrix4(), q=new THREE.Quaternion(), s=new THREE.Vector3(), v=new THREE.Vector3(), e=new THREE.Euler(), c=new THREE.Color();
     const pal=[0x9a958a,0x7d776c,0xb4ab98,0x6a645b,0xa38f72];
     pts.forEach((pt,i)=>{
-      const k=rrange(rng,0.02,0.07);
+      const k=0.014+0.042*rng()**1.6;
       q.setFromEuler(e.set(rrange(rng,-0.3,0.3), rng()*6.283, rrange(rng,-0.3,0.3)));
-      mesh.setMatrixAt(i, m.compose(v.set(pt.x,pt.h+k*0.2,pt.z), q, s.set(k*rrange(rng,1,1.5),k*rrange(rng,0.45,0.7),k)));
-      mesh.setColorAt(i, c.setHex(pal[Math.floor(rng()*pal.length)]).multiplyScalar(rrange(rng,0.85,1.1)));
+      mesh.setMatrixAt(i, m.compose(v.set(pt.x,pt.h+k*0.10,pt.z), q, s.set(k*rrange(rng,1,1.5),k*rrange(rng,0.45,0.7),k)));
+      mesh.setColorAt(i, c.setHex(pal[Math.floor(rng()*pal.length)]).multiplyScalar(rrange(rng,0.33,0.72)));
     });
     mesh.receiveShadow=true; mesh.castShadow=true;
     mesh.userData.shellFull=pts.length;
+    group.userData.fitPebbles=()=>{
+      const a=mesh.instanceMatrix.array;
+      pts.forEach((pt,i)=>{
+        const y=H(pt.x,pt.z);
+        a[16*i+13]+=y-pt.h;
+        pt.h=y;
+      });
+      mesh.instanceMatrix.needsUpdate=true;
+      mesh.boundingSphere=null;
+    };
     group.add(mesh);
   }
   // 浮叶：浅滩水面上零星的睡莲叶（矩形外，不挡鱼）
@@ -362,6 +389,7 @@ export function buildNaturalShell(kind, dims, { waterY, sandHeight }){
     const pts=scatter(rng, H, waterY, K.pads, (h,d)=>h<waterY-0.12 && d>0.15, 1.5);
     const pad=new THREE.CircleGeometry(1,22,0.25,Math.PI*2-0.5).rotateX(-Math.PI/2);
     const padMat=new THREE.MeshStandardMaterial({ roughness:0.42, side:THREE.DoubleSide });
+    injectTranslucency(padMat, { k:0.48 });
     injectFloat(padMat, 'shorePad');                   // 随水面波动
     const mesh=new THREE.InstancedMesh(pad, padMat, pts.length);
     const m=new THREE.Matrix4(), q=new THREE.Quaternion(), s=new THREE.Vector3(), v=new THREE.Vector3(), up=new THREE.Vector3(0,1,0), c=new THREE.Color();
@@ -376,7 +404,8 @@ export function buildNaturalShell(kind, dims, { waterY, sandHeight }){
     group.add(mesh);
   }
   // 水面需要铺开的半宽（tank.setShell 读取）：河道一直铺到地形边缘
-  group.userData.water={ x:K.channel ? 9 : dims.W/2+WATER_EXTEND, z:dims.D/2+Math.max(WATER_EXTEND, K.shore[1]*K.beach+0.2) };
-  group.userData.depth=bakeDepth(meshHeight(K, H, waterY), waterY, group.userData.water);   // tank.setShell 接到水面，换壳时释放
+  const bend=K.channel ? 0.56 : 0;
+  group.userData.water={ x:K.channel ? 9 : dims.W, z:dims.D/2+Math.max(WATER_EXTEND, K.shore[1]*K.beach+bend+0.2) };
+  group.userData.depth=bakeDepth(H, waterY, group.userData.water);   // tank.setShell 接到水面，换壳时释放
   return group;
 }

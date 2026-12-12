@@ -1,8 +1,7 @@
 // @ts-check
 import * as THREE from 'three';
 import { rand, clamp } from '../utils.js';
-import { TANK, sandHeight } from '../scene/tank.js';
-import { groundY } from '../scene/ground.js';
+import { TANK } from '../scene/tank.js';
 
 /* ================================================================
  * 观赏模式下的画布交互：单击喂食/识鱼，快速双击敲玻璃（惊吓度 2 秒衰减 + 镜头轻震）
@@ -13,7 +12,7 @@ const TAP_GAP_MS=300, TAP_SLOP_PX=30, FEAR_SECS=2, SHAKE_SECS=0.18;
 // 默认缸的字面量。大场景由 setBounds 换成该缸的边界（随机落点、点击钳制、敲击盒一起换）
 const feedBox={ reachX:6, reachZ:3, clickX:2.15, clickZ:0.78, scatX:1.1, scatZ:0.38, waterY:TANK.waterY };
 const TANK_BOX=new THREE.Box3(
-  new THREE.Vector3(-TANK.W/2+TANK.glass, sandHeight(0,0), -TANK.D/2+TANK.glass),
+  new THREE.Vector3(-TANK.W/2+TANK.glass, TANK.glass, -TANK.D/2+TANK.glass),
   new THREE.Vector3( TANK.W/2-TANK.glass, TANK.waterY,      TANK.D/2-TANK.glass));
 
 export const randomFeedPoint=()=>new THREE.Vector3(rand(-feedBox.scatX,feedBox.scatX), feedBox.waterY, rand(-feedBox.scatZ,feedBox.scatZ));
@@ -75,7 +74,7 @@ export function createTankInput({ camera, canvas, schools, fishCard, feeder, sou
       feedBox.scatX=b.feedScatter.x; feedBox.scatZ=b.feedScatter.z;
       feedBox.waterY=b.waterY;
       const v=b.volume;
-      TANK_BOX.min.set(-v.W/2+v.glass, groundY(0,0), -v.D/2+v.glass);
+      TANK_BOX.min.set(-v.W/2+v.glass, v.glass, -v.D/2+v.glass);
       TANK_BOX.max.set( v.W/2-v.glass, v.waterY,      v.D/2-v.glass);
     },
     get fear(){ return fear; },

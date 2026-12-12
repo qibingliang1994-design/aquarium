@@ -111,7 +111,8 @@ export function buildPlant(type, rng){
   mesh.customDepthMaterial=bladeDepth();
   mesh.castShadow=!spec.noCast; mesh.receiveShadow=true;
   mesh.frustumCulled=false;          // 摆动会超出包围盒
-  mesh.userData.plant={ full:n };    // 画质档减株（scene-runtime applyShore / shore-lod plantKeep）
+  const heights=new Float32Array(n);
+  mesh.userData.plant={ full:n, heights };    // 画质档减株（scene-runtime applyShore / shore-lod plantKeep）
   const phases=new Float32Array(n);
   const m=new THREE.Matrix4(), q=new THREE.Quaternion(), s=new THREE.Vector3(), pv=new THREE.Vector3(), col=new THREE.Color();
   for(let i=0;i<n;i++){
@@ -122,6 +123,7 @@ export function buildPlant(type, rng){
     q.setFromAxisAngle(UP, rng()*6.283);
     const k=rrange(rng,spec.s[0],spec.s[1]);
     s.set(k, k*centre*rrange(rng,0.9,1.1), k);
+    heights[i]=s.y;
     pv.set(x, -0.025, z);
     mesh.setMatrixAt(i, m.compose(pv,q,s));
     const tint=rrange(rng,0.86,1.1);

@@ -53,7 +53,14 @@ function branchGeometry(/** @type {any[]} */ segs, /** @type {any} */ cBase, /**
   for(const s of segs){
     _d.subVectors(s.b, s.a); const l=_d.length(); _d.normalize();
     _q.setFromUnitVectors(UP, _d);
-    const cyl=new THREE.CylinderGeometry(s.r1, s.r0, l, radial, 1, true).translate(0,l/2,0);
+    const cyl=new THREE.CylinderGeometry(s.r1, s.r0, l, radial, 3, true).translate(0,l/2,0);
+    // 节点保持重合，中段弯向不同方向，打破直管状分叉。
+    const p=cyl.attributes.position, phase=s.b.x*37+s.b.z*53+s.b.y*29;
+    for(let i=0;i<p.count;i++){
+      const arc=Math.sin(Math.PI*p.getY(i)/l)*l*0.085;
+      p.setXYZ(i,p.getX(i)+arc*Math.cos(phase),p.getY(i),p.getZ(i)+arc*Math.sin(phase));
+    }
+    cyl.computeVertexNormals();
     paint(cyl, s.k0, s.k1, 0, l);
     cyl.applyQuaternion(_q).translate(s.a.x, s.a.y, s.a.z);
     parts.push(cyl);
@@ -71,13 +78,24 @@ const coralMat = () => shared('mat:coral', ()=>{
   const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.62, metalness:0, emissive:0x000000});
   injectCaustics(m, 0.5, 'coral');
   injectSurfaceDetail(m, { freq:70, k:0.55, ao:0.4, key:'coraldet' });   // 珊瑚虫孔（corallite）般的细密颗粒
+  injectTranslucency(m, { k:0.28, tint:[1,0.8,0.9] });
+  const prev=m.onBeforeCompile;
+  m.onBeforeCompile=(sh,r)=>{
+    prev.call(m,sh,r);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <opaque_fragment>', `
+      float tip=smoothstep(0.35,0.95,max(vColor.r,max(vColor.g,vColor.b)));
+      outgoingLight+=vColor.rgb*tip*0.36;
+      #include <opaque_fragment>
+      gl_FragColor.a=1.0-tip;
+    `);
+  };
   return m;
 });
 
 /** 鹿角珊瑚 */
 export function buildCoralBranch(/** @type {any} */ rng){
   const [c0,c1]=pick(rng, [[0xb2486e,0xffb6cc],[0x6a46b0,0xd6bcff],[0xc0702e,0xffd8a0],[0x2e9a86,0xb6f6e2]]);
-  const segs=growBranches(rng, { len:0.16, rad:0.034, depth:3, kids:[3,2,0.7], spread:0.7, planar:false });
+  const segs=growBranches(rng, { len:0.15, rad:0.03, depth:4, kids:[3,2,0.8], spread:0.7, planar:false });
   const mesh=castAll(new THREE.Mesh(branchGeometry(segs, c0, c1, 6), coralMat()));
   return { object:mesh, obstacles:[{ c:new THREE.Vector3(0,0.22,0), r:0.22 }] };
 }
@@ -91,7 +109,7 @@ export function buildCoralFan(/** @type {any} */ rng){
     return m;
   });
   const [c0,c1]=pick(rng, [[0x9a2a40,0xff7a6a],[0x5e3496,0xc890ff],[0xb07f26,0xffe08a]]);
-  const segs=growBranches(rng, { len:0.14, rad:0.016, depth:4, kids:[3,2,0.85], spread:0.55, planar:true });
+  const segs=growBranches(rng, { len:0.135, rad:0.014, depth:5, kids:[3,2,0.9], spread:0.55, planar:true });
   const g=branchGeometry(segs, c0, c1, 4);
   setPhase(g, rng()*6.283);
   const mesh=new THREE.Mesh(g, mat);
@@ -152,7 +170,7 @@ function taperTube(curve, rFn, cb, ct, { segs=10, radial=6, tipK=0.9 }={}){
 export function buildAnemone(/** @type {any} */ rng){
   const [cc,cb,ct]=pick(rng, [[0x7a4a3a,0xb04a86,0xffc2ec],[0x4a5a3a,0x3a9a6a,0xd2ffe2],[0x7a4a2e,0xc8643a,0xffe0b4],[0x5a4a5e,0x8a62c8,0xf2dcff]]);
   const tentMat=shared('mat:tentacle', ()=>{
-    const m=new THREE.MeshPhysicalMaterial({vertexColors:true, roughness:0.35, sheen:0.6, sheenColor:new THREE.Color(0xffffff), sheenRoughness:0.3});
+    const m=new THREE.MeshPhysicalMaterial({vertexColors:true, roughness:0.49, sheen:0.32, sheenColor:new THREE.Color(0xffe5ef), sheenRoughness:0.5});
     injectSway(m, 0.035, 6.0, 'tentacle', true, 0.2);
     injectTranslucency(m, { k:0.7, tint:[1.1, 1.0, 1.0] });       // 海葵触手半透明
     return m;
@@ -160,20 +178,24 @@ export function buildAnemone(/** @type {any} */ rng){
   const colMat=shared('mat:anemoneCol', ()=>new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.55}));
   const group=new THREE.Group();
   // 柱体：底部略外扩，竖向条纹
-  const column=new THREE.CylinderGeometry(0.062,0.085,0.1,28,4).translate(0,0.03,0);
+  const column=new THREE.CylinderGeometry(0.064,0.09,0.075,28,4).translate(0,0.015,0);
   { const p=column.attributes.position, col=new Float32Array(p.count*3), a=new THREE.Color(cc), b=new THREE.Color(cb), c=new THREE.Color();
     for(let i=0;i<p.count;i++){
       const ang=Math.atan2(p.getZ(i),p.getX(i)), stripe=Math.pow(Math.abs(Math.sin(ang*9)),4);
-      c.copy(a).lerp(b, Math.min(1,(p.getY(i)+0.02)/0.1)*0.7).multiplyScalar(0.85+stripe*0.3);
+      const h=(p.getY(i)+0.0225)/0.075;
+      const fold=1-0.18*Math.sin(h*Math.PI)+0.08*Math.sin(ang*5+h)+stripe*0.045;
+      p.setXYZ(i,p.getX(i)*fold,p.getY(i),p.getZ(i)*fold);
+      c.copy(a).lerp(b,h*0.75).multiplyScalar(0.64+0.28*h+stripe*0.18);
       col[i*3]=c.r; col[i*3+1]=c.g; col[i*3+2]=c.b;
     }
+    column.computeVertexNormals();
     column.setAttribute('color', new THREE.BufferAttribute(col,3)); }
   group.add(new THREE.Mesh(column, colMat));
   // 触手模板：同一海葵用 3 种弯度的触手混合
   const n=96, variants=[0,1,2].map(v=>{
-    const lean=0.03+v*0.025, len=0.17+v*0.03;
-    const curve=new THREE.CatmullRomCurve3([new THREE.Vector3(0,0,0), new THREE.Vector3(0,len*0.4,lean*0.2),
-      new THREE.Vector3(0,len*0.75,lean*0.6), new THREE.Vector3(0,len,lean)]);
+    const lean=0.032+v*0.02, len=0.16+v*0.028;
+    const curve=new THREE.CatmullRomCurve3([new THREE.Vector3(0,0,0), new THREE.Vector3(0.012*(v-1),len*0.4,lean*0.35),
+      new THREE.Vector3(0.01*(1-v),len*0.75,lean*0.84), new THREE.Vector3(0,len,lean)]);
     return taperTube(curve, (/** @type {number} */ t)=>0.0068*(1-t*0.5), cb, ct);
   });
   const m=new THREE.Matrix4(), q=new THREE.Quaternion(), q2=new THREE.Quaternion(), s=new THREE.Vector3(), pv=new THREE.Vector3(), c=new THREE.Color();
@@ -183,11 +205,11 @@ export function buildAnemone(/** @type {any} */ rng){
     const phases=new Float32Array(cnt);
     for(let i=0;i<cnt;i++){
       const idx=i*3+v, ring=Math.sqrt((idx+0.5)/n), ang=idx*2.39996+rng()*0.3;   // 黄金角铺满口盘
-      pv.set(Math.cos(ang)*ring*0.06, 0.075, Math.sin(ang)*ring*0.06);
+      pv.set(Math.cos(ang)*ring*0.052, 0.049, Math.sin(ang)*ring*0.052);
       q2.setFromAxisAngle(UP, -ang+Math.PI/2);                       // 弯曲方向朝外
       _axis.set(-Math.sin(ang), 0, Math.cos(ang));
-      q.setFromAxisAngle(_axis, -(0.1+ring*0.85)).multiply(q2);        // 外圈触手更外翻
-      s.setScalar(rrange(rng,0.8,1.15));
+      q.setFromAxisAngle(_axis, -(0.05+ring*1.05)).multiply(q2);        // 外圈触手更外翻
+      s.setScalar(rrange(rng,0.72,1.16)*(1-0.14*ring));
       mesh.setMatrixAt(i, m.compose(pv,q,s));
       phases[i]=ang*1.7+rng();
       c.setScalar(rrange(rng,0.88,1.08));

@@ -8,9 +8,10 @@ import { buildShell, disposeShell } from './tank-shells.js';
 import { DEPTH_MAX, applyShellDensity } from './natural-shells.js';
 import { createSkirtMaterial, setSkirtStyle } from './substrate.js';
 import { createSandGrains } from './sand-grains.js';
-import { surfacePair, onTexPair } from '../scenes/items/surface-tex.js';
+import { BED, bedHeight, createBed, pathWeight } from './bed.js';
+import { injectBedMaterial } from './bed-material.js';
 import { boundsFor } from '../scenes/tank-bounds.js';
-import { setGround, setGroundBase } from './ground.js';
+import { setGround, groundY } from './ground.js';
 
 /* ================================================================
  * 水族箱尺寸
@@ -20,12 +21,6 @@ export const TANK = {
   glass: 0.035,                    // 玻璃厚
   waterY: 1.84,                    // 水面高度
 };
-
-// 沙面高度场（沙地网格与查询共用同一函数）
-export function sandHeight(/** @type {number} */ x, /** @type {number} */ z){
-  return 0.20 + vnoise(x*1.5+3.7, z*1.5+7.2)*0.10 + (z*0.5+0.5)*0.10;
-}
-setGroundBase(sandHeight);
 
 export function createTank(/** @type {any} */ scene){
 /* ================================================================
@@ -141,7 +136,7 @@ const waterMesh=new THREE.Mesh(
           7.0*cos(wq.x*7.0+t*1.3)*0.006 + 5.0*cos((wq.x+wq.y)*5.0+t*0.9)*0.006,
           9.0*cos(wq.y*9.0+t*1.7)*0.006 + 5.0*cos((wq.x+wq.y)*5.0+t*0.9)*0.006);
         // 法线 y 分量太小（此前缸模式 0.02，而波斜率可达 0.07）会让法线几乎水平，俯视时菲涅尔变成大块条纹
-        vec3 n=normalize(vec3(-g.x,mix(0.25,0.4,uClear),-g.y));
+        vec3 n=normalize(vec3(-g.x,mix(0.32,0.54,uClear),-g.y));
         if(!gl_FrontFacing) n=-n;
         vec3 v=normalize(cameraPosition-vW);
         float fres=pow(1.0-max(dot(n,v),0.0),3.0);
@@ -168,7 +163,7 @@ const waterMesh=new THREE.Mesh(
             refl = mix(vec3(rl), refl, mix(1.42, 1.1, uClear));
             refl *= mix(vec3(1.0), vec3(0.8, 1.0, 0.9), uClear);
             refl = mix(refl, vec3(rl)*uSky*1.9, 0.5*uClear);      // 俯视时倒影取的是天顶深蓝；一半拉向主题水色（溪流青、河湾茶、池塘绿），各水域各有自己的水色而不是同一块钴蓝
-            float fmix = (mix(0.38, 0.28, uClear)+0.58*clamp(rfres, 0.0, 1.0))*clamp(uReflectDim, 0.0, 1.0);
+            float fmix = (mix(0.38, 0.22, uClear)+0.58*clamp(rfres, 0.0, 1.0))*clamp(uReflectDim, 0.0, 1.0);
             col = mix(col, min(max(refl, vec3(0.0)), vec3(3.0)), clamp(fmix, 0.0, 0.96));
           }
           // 按视角：侧看（掠射）仍是反光的水面，俯视时透出缸里（此前缸模式恒 0.93，俯视机位和编辑器都被一块深色板挡住）
@@ -224,72 +219,38 @@ waterMesh.position.y=TANK.waterY;
 tankGroup.add(waterMesh);
 
 /* ---------- 沙底（颗粒纹理） ---------- */
-const sandTex=(()=>{
-  const s=512, cv=document.createElement('canvas'); cv.width=cv.height=s;
-  const ctx=/** @type {CanvasRenderingContext2D} */ (cv.getContext('2d'));
-  ctx.fillStyle='#f4f1ea'; ctx.fillRect(0,0,s,s);          // 近白底：沙色交给顶点色（随主题切换）
-  const img=ctx.getImageData(0,0,s,s), d=img.data;
-  for(let i=0;i<d.length;i+=4){
-    const n=(Math.random()-0.5)*26;
-    d[i]+=n; d[i+1]+=n*0.9; d[i+2]+=n*0.8;
-  }
-  ctx.putImageData(img,0,0);
-  for(let i=0;i<1400;i++){                      // 深浅砂粒
-    ctx.fillStyle=Math.random()<0.5?'rgba(90,75,55,.5)':'rgba(255,248,230,.45)';
-    const r=Math.random()*1.4+0.4;
-    ctx.beginPath(); ctx.arc(Math.random()*s,Math.random()*s,r,0,7); ctx.fill();
-  }
-  const tex=new THREE.CanvasTexture(cv);
-  tex.wrapS=tex.wrapT=THREE.RepeatWrapping; tex.repeat.set(3,1.6);
-  tex.anisotropy=8; tex.colorSpace=THREE.SRGBColorSpace;
-  return tex;
-})();
-const sandMat=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.95, metalness:0, map:sandTex, bumpMap:sandTex, bumpScale:0.12});
-injectCaustics(sandMat, 0.38, 'sand');   // 日间强度由 daynight 的 SAND_CAUSTIC 接管
-// 照片级底砂（public/tex/，MIT · SkentSun/aquarium-editor）：上面的程序化砂粒先顶场，
-// 贴图到位后热替换 albedo+法线；沙色仍由顶点色按主题调，贴图自带明暗用 color 增益找平
-/** @type {Record<string, number>} */
-const SAND_GAIN={ s_oiso:1.8, s_aquasoil:2.2, s_white:1.25 };   // 按各贴图平均亮度补偿，平均沙面亮度回到原水平
-let sandPhotoName='';
-function setSandPhoto(/** @type {string} */ name){
-  if(name===sandPhotoName && sandMat.normalMap) return;          // 同贴图且已换装：只刷顶点色即可
-  sandPhotoName=name;
-  const p=surfacePair(name);
-  onTexPair(p,(/** @type {any} */ t)=>{
-    if(sandPhotoName!==name) return;                             // 等加载期间主题已切走：本次作废
-    t.map.repeat.set(4.6,1.75); t.nor.repeat.set(4.6,1.75);      // 沙面 4.54×1.71，一张贴图约 1m
-    sandMat.map=t.map; sandMat.bumpMap=null;
-    sandMat.normalMap=t.nor; sandMat.normalScale.set(0.55,0.55);
-    sandMat.color.setScalar(SAND_GAIN[name] ?? 1.8);
-    sandMat.needsUpdate=true;                                    // bumpMap→normalMap 是宏变化，重编译一次
-    sandTex.dispose();
-  });
-}
-const grains=createSandGrains({ heightAt:sandHeight, halfX:TANK.W/2-TANK.glass-0.016, halfZ:TANK.D/2-TANK.glass-0.012 });
-const sandGeo=new THREE.PlaneGeometry(TANK.W-2*TANK.glass-0.02, TANK.D-2*TANK.glass-0.02, 72, 32).rotateX(-Math.PI/2);
-{
-  const p=sandGeo.attributes.position;
-  for(let i=0;i<p.count;i++) p.setY(i, sandHeight(p.getX(i),p.getZ(i)));
-  sandGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(p.count*3),3));
-  sandGeo.computeVertexNormals();
-}
+const sandMat=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.95, metalness:0});
+injectCaustics(sandMat, 0.38, 'sand');
+const setSandPhoto=injectBedMaterial(sandMat,'classic');
+const grains=createSandGrains({ heightAt:groundY, halfX:TANK.W/2-TANK.glass-0.016, halfZ:TANK.D/2-TANK.glass-0.016 });
+const sandGeo=new THREE.PlaneGeometry(TANK.W-2*TANK.glass-0.004, TANK.D-2*TANK.glass-0.004, BED.cols, BED.rows).rotateX(-Math.PI/2);
+sandGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(sandGeo.attributes.position.count*3),3));
+/** @type {ReturnType<typeof createBed>} */
+let bed;
 // 底砂侧壁：贴着四面玻璃、从缸底到沙面的竖直截面——透过前玻璃看到的是一层层底砂，而不是缸底
 const skirtGeo=(()=>{
-  const iw=TANK.W/2-TANK.glass-0.004, id=TANK.D/2-TANK.glass-0.004;
+  // 逐点复用沙面边界，保证近景和多采样下截面与沙面没有透光缝。
+  const top=sandGeo.attributes.position;
+  const {widthSegments:w,heightSegments:h}=sandGeo.parameters;
+  const stride=w+1;
   /** @type {any[]} */ const parts=[];
-  const side=(/** @type {number} */ x0,/** @type {number} */ z0,/** @type {number} */ x1,/** @type {number} */ z1)=>{
-    const n=48, g=new THREE.PlaneGeometry(1,1,n,3), p=g.attributes.position, sk=new Float32Array(p.count);
-    for(let i=0;i<p.count;i++){
-      const u=p.getX(i)+0.5, v=p.getY(i)+0.5, x=x0+(x1-x0)*u, z=z0+(z1-z0)*u;
-      p.setXYZ(i, x, TANK.glass+(sandHeight(x,z)-TANK.glass)*v, z);
-      sk[i]=v;                                      // 纵向比例：着色器据此分层
-    }
+  const side=(/** @type {number} */ start,/** @type {number} */ step,/** @type {number} */ n)=>{
+    const g=new THREE.PlaneGeometry(1,1,n,3), p=g.attributes.position, sk=new Float32Array(p.count);
+    for(let i=0;i<p.count;i++) sk[i]=p.getY(i)+0.5;
+    g.userData.fit=()=>{
+      for(let i=0;i<p.count;i++){
+        const j=start+(i%(n+1))*step;
+        p.setXYZ(i,top.getX(j),TANK.glass+(top.getY(j)-TANK.glass)*sk[i],top.getZ(j));
+      }
+      p.needsUpdate=true;
+      g.computeVertexNormals();
+      g.computeBoundingSphere();
+    };
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(p.count*3),3));
     g.setAttribute('aSkD', new THREE.BufferAttribute(sk,1));
-    g.computeVertexNormals();
     parts.push(g);
   };
-  side(-iw,id, iw,id); side(iw,-id, -iw,-id); side(-iw,-id, -iw,id); side(iw,id, iw,-id);
+  side(h*stride,1,w); side(w,-1,w); side(0,stride,h); side(h*stride+w,-stride,h);
   return parts;
 })();
 /** @type {any[]} */ const sandParts=[];        // 沙床 + 侧裙：自然水域时由地形接管
@@ -298,17 +259,19 @@ for(const g of skirtGeo){ const m=new THREE.Mesh(g, skirtMat); m.receiveShadow=t
 // 沙色（主题切换时重刷顶点色）：两色按噪声斑驳混合；侧壁越深越暗（湿砂 + 光线衰减）
 // tex：底砂照片贴图名（public/tex/，缺省大磯沙），由主题 sandTex 传入；skirt：截面分层（主题 skirt，见 substrate.js）
 function setSandColors(/** @type {number} */ a, /** @type {number} */ b, /** @type {string|undefined} */ tex, /** @type {import('./substrate.js').SkirtStyle|undefined} */ skirt){
-  setSandPhoto(tex ?? 's_oiso');
+  if(shell.group?.userData.bed) return;
+  setSandPhoto(tex ?? 's_oiso', shell.id);
   setSkirtStyle(skirt);
-  grains.setStyle(a, b, tex ?? 's_oiso');
-  const c1=new THREE.Color(a), c2=new THREE.Color(b), tmp=new THREE.Color();
+  grains.setStyle(a,b,tex ?? 's_oiso',shell.id==='rimless');
+  const c1=new THREE.Color(a), c2=new THREE.Color(b), tmp=new THREE.Color(), white=new THREE.Color(0xdac5a0);
   for(const g of [sandGeo, ...skirtGeo]){
     const p=g.attributes.position, col=g.attributes.color, skirt=g!==sandGeo;
     for(let i=0;i<p.count;i++){
       const x=p.getX(i), z=p.getZ(i);
       tmp.copy(c1).lerp(c2, vnoise(x*2.3+11,z*2.3+5)*0.8);
       if(skirt){
-        const depth=1-(p.getY(i)-TANK.glass)/Math.max(0.01,sandHeight(x,z)-TANK.glass);
+        const depth=1-g.attributes.aSkD.getX(i);
+        if(shell.id==='rimless' && depth===0) tmp.lerp(white,0.8*pathWeight(x,z));
         tmp.multiplyScalar(0.92-depth*0.3);          // 越深越暗（颗粒与分层在 skirtMat 着色器里）
       }
       col.setXYZ(i, tmp.r, tmp.g, tmp.b);
@@ -316,8 +279,8 @@ function setSandColors(/** @type {number} */ a, /** @type {number} */ b, /** @ty
     col.needsUpdate=true;
   }
 }
-setSandColors(0xa28862, 0x7e6647, 's_aquasoil');
 const sand=new THREE.Mesh(sandGeo, sandMat);
+sand.name='sand-bed';
 sand.receiveShadow=true;
 tankGroup.add(sand);
 sandParts.push(sand);
@@ -456,14 +419,22 @@ scene.add(backdrop);
 setBackdrop('58,138,160');
 
 /* ---------- 缸体外壳（框 / 灯具 / 底柜，随场景款式切换，见 tank-shells.js） ---------- */
+/** @type {{id:string, group:THREE.Group|null, lightMat:THREE.MeshStandardMaterial|null}} */
 const shell={ id:'', group:null, lightMat:null };
 /** @type {any[]} */ const room=[];             // 房间地面 / 漏光 / 背光幕：自然水域时隐藏（换成户外地形与天空）
 function setShell(/** @type {string} */ id){
   if(shell.id===id) return;
   if(shell.group){ tankGroup.remove(shell.group); disposeShell(shell.group); }
   const vol=boundsFor(id).volume;
-  const built=buildShell(id, vol, { waterY:vol.waterY, sandHeight });
-  setGround(typeof built.group.userData.bed==='function' ? built.group.userData.bed : null);
+  const built=buildShell(id, vol, { waterY:vol.waterY });
+  if(built.natural) bed=built.group.userData.bed;
+  else{
+    const p=sandGeo.attributes.position;
+    for(let i=0;i<p.count;i++) p.setY(i,bedHeight(id,p.getX(i),p.getZ(i)));
+    bed=createBed(sandGeo,id);
+    for(const g of skirtGeo) g.userData.fit();
+  }
+  setGround(bed.sample);
   waterMesh.position.y=vol.waterY;
   U.snowY.value=vol.waterY+0.02;
   Object.assign(shell, { id, ...built });
@@ -543,7 +514,16 @@ let floorGlowMat;
 }
 room.push(backdrop);
 setShell('classic');
-  return { tankGroup, waterUniforms, glassHigh, glassLow, sandMat, waterMesh, floorGlowMat, setSandColors, setBackdrop, shell, setShell,
+/** @param {import('./bed.js').Foot[]} feet */
+function sculpt(feet){
+  if(!bed.sculpt(feet)) return false;
+  if(!shell.group?.userData.bed){
+    for(const g of skirtGeo) g.userData.fit();
+    grains.fit();
+  }else shell.group.userData.fitPebbles?.();
+  return true;
+}
+  return { tankGroup, waterUniforms, glassHigh, glassLow, sandMat, waterMesh, floorGlowMat, setSandColors, setBackdrop, shell, setShell, sculpt,
     /** 自然水域外壳的草/石密度跟画质档。玻璃缸上没有标记，遍历是空操作 @param {number} level */
     applyDensity(level){ if(shell.group) applyShellDensity(shell.group, level); },
     /** 沙面立体颗粒数量跟画质档（最低档不画） @param {number} level */

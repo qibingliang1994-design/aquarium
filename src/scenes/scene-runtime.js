@@ -1,7 +1,7 @@
 // @ts-check
 import * as THREE from 'three';
-import { makeRng, rrange, clamp } from '../utils.js';
-import { sandHeight } from '../scene/tank.js';
+import { clamp } from '../utils.js';
+import { contactFeet, createGravel } from './bed-contact.js';
 import { groundY } from '../scene/ground.js';
 import { SPECIES } from '../entities/fish/species.js';
 import { School } from '../entities/fish/school.js';
@@ -27,11 +27,9 @@ import { lanternGlow, fireflyMat } from './items/shore.js';
  * - 饲养存档按场景隔离（careKey），切场景时落盘旧的、读取新的
  * ================================================================ */
 
-const GRAVEL_N=56;
 
 /** @param {any} opts */
 export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles, air, renderer, onTheme, onTank, onSchools }){
-  const contact=createContactShadows(tankGroup, groundY);
   const itemsGroup=new THREE.Group();
   itemsGroup.name='scene-items';
   tankGroup.add(itemsGroup);
@@ -44,32 +42,15 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
   /** @type {any} */ let care=null;
   let shoreLevel=0;
 
-  /* ---------- 碎石（主题配色，位置固定） ---------- */
-  const gravel=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),   // 圆润卵石（十二面体太像碎块）
-    new THREE.MeshStandardMaterial({vertexColors:false, roughness:0.9}), GRAVEL_N);
-  {
-    const rng=makeRng(7), m=new THREE.Matrix4(), q=new THREE.Quaternion(), s=new THREE.Vector3(), pv=new THREE.Vector3(), ax=new THREE.Vector3();
-    for(let i=0;i<GRAVEL_N;i++){
-      const x=rrange(rng,-2.1,2.1), z=rrange(rng,-0.78,0.78), sc=rrange(rng,0.012,0.034);
-      q.setFromAxisAngle(ax.set(rng()-0.5,rng()-0.5,rng()-0.5).normalize(), rng()*6.283);
-      s.set(sc,sc*rrange(rng,0.55,0.8),sc);
-      pv.set(x, sandHeight(x,z)+sc*0.35, z);
-      gravel.setMatrixAt(i, m.compose(pv,q,s));
-      gravel.setColorAt(i, new THREE.Color(1,1,1));
-    }
-    gravel.receiveShadow=true;
-    tankGroup.add(gravel);
-  }
+  const scatter=createGravel(tankGroup);
   const boxOf=()=>boundsFor(doc?.tank ?? 'classic');
   /** 玻璃内壁（小精灵吸附用）；自然水域没有玻璃 */
   const glassOf=()=>isNatural(doc?.tank ?? 'classic') ? null : boxOf().glassInner;
 
   function setTheme(/** @type {string} */ id){
-    const t=THEMES[id] ?? THEMES.fresh, c=new THREE.Color();
+    const t=THEMES[id] ?? THEMES.fresh;
     tank.setSandColors(t.sand[0], t.sand[1], t.sandTex, t.skirt);
     tank.setBackdrop(t.backdrop, t.art, t.screen);
-    for(let i=0;i<GRAVEL_N;i++) gravel.setColorAt(i, c.setHex(t.gravel[(i*7)%t.gravel.length]));
-    if(gravel.instanceColor) gravel.instanceColor.needsUpdate=true;
     onTheme?.(t);
   }
 
@@ -79,6 +60,7 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
    * 材质是按类型共享的，挂一次全场景生效；自然水域没有玻璃，四个面推到远处 */
   renderer.localClippingEnabled=true;
   const clip=[new THREE.Plane(), new THREE.Plane(), new THREE.Plane(), new THREE.Plane()];
+  const contact=createContactShadows(tankGroup, groundY, clip);
   function setClip(){
     const g=boxOf().glassInner, far=isNatural(doc?.tank ?? 'classic');
     const gx=far ? 1e4 : g.x-0.002, gz=far ? 1e4 : g.z-0.002;
@@ -116,20 +98,51 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
     return symRange({ x:Math.min(b.place.x, Math.max(0.15, b.glassInner.x-hx)),
                       z:Math.min(b.place.z, Math.max(0.15, b.glassInner.z-hz)) });
   }
-  function place(/** @type {any} */ e){
+  function constrain(/** @type {any} */ e){
     const it=e.item;
     e.lim=limitsOf(e);
     const q=clampTo(e.lim, it.x, it.z);  // 写回运行时副本：旧存档里贴边的物件在这里被拉回缸内，
     it.x=q.x; it.z=q.z;                   // 接地暗斑也跟着钳制后的位置贴沙面
-    const y=groundY(it.x,it.z);
+  }
+  function place(/** @type {any} */ e){
+    const it=e.item;
+    let y=groundY(it.x,it.z), tilt=0;
+    if(it.type==='wood'){
+      const [a,b]=contactFeet(it);
+      const left=groundY(a.x,a.z), right=groundY(b.x,b.z);
+      tilt=Math.atan2(right-left,1.5*it.s);
+      y=(left+right)*0.5;
+    }else if(it.type==='branchWood' || it.type==='logWood'){
+      const [a]=contactFeet(it);
+      y=groundY(a.x,a.z);
+    }else if(it.type==='rock' || it.type==='liveRock' || it.type==='mossRock'){
+      y-=it.s*(it.type==='liveRock'?0.034:0.018);
+    }
     e.root.position.set(it.x, y, it.z);
-    e.root.rotation.set(0, it.rot, 0);
+    e.root.rotation.set(0, it.rot, tilt);
     e.root.scale.setScalar(it.s);
-    e.root.children[0]?.userData.onPlace?.((boxOf().waterY-y)/it.s);   // 睡莲/香蒲按到水面的局部高度伸展
-    // 化妆砂这类铺在地上的薄片：按局部点逐顶点贴合沙面（局部 → 世界：先缩放再绕 y 转）
-    const c=Math.cos(it.rot), sn=Math.sin(it.rot);
-    e.root.children[0]?.userData.onGround?.((/** @type {number} */ lx, /** @type {number} */ lz)=>
-      (groundY(it.x+(lx*c+lz*sn)*it.s, it.z+(-lx*sn+lz*c)*it.s)-y)/it.s);
+    const obj=e.root.children[0], c=Math.cos(it.rot), sn=Math.sin(it.rot);
+    const localY=(/** @type {number} */ lx, /** @type {number} */ lz)=>
+      (groundY(it.x+(lx*c+lz*sn)*it.s, it.z+(-lx*sn+lz*c)*it.s)-y)/it.s;
+    const water=(boxOf().waterY-y)/it.s;
+    obj.userData.onPlace?.(water,localY);
+    obj.userData.onGround?.(localY);
+    // 每株按自身根部贴坡，包括当前画质档尚未显示的实例。
+    const plant=obj.userData.plant;
+    if(plant || it.type==='reeds'){
+      const a=obj.instanceMatrix.array;
+      for(let j=0;j<a.length;j+=16){
+        a[j+13]=(localY(a[j+12],a[j+14])-0.018)/obj.scale.y;
+        // 后景堆高后，沉水草按每株可用水深限高。移回深水时从原始株高恢复。
+        if(plant){
+          const room=water-a[j+13], h=plant.heights[j/16];
+          const tip=0.94+0.04*Math.sin(obj.geometry.attributes.aPhase.getX(j/16));
+          a[j+5]=room>0 ? Math.min(h,room*tip/obj.geometry.boundingBox.max.y) : h;
+        }
+      }
+      obj.instanceMatrix.needsUpdate=true;
+      obj.boundingSphere=obj.boundingBox=null;
+    }
     e.root.updateMatrix();
     e.root.updateMatrixWorld(true);
     e.shadow=contact.fit(it, e.shadow ?? null);   // 接地暗斑跟着位置/缩放重贴沙面
@@ -143,7 +156,6 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
     root.add(object);
     itemsGroup.add(root);
     const e={ item:{ ...item }, root, local, ext:localExtents(object), fp:footprintOf(object) };
-    place(e);
     return e;
   }
   function destroy(/** @type {any} */ e){ e.root.removeFromParent(); disposeItem(e.root); if(e.shadow) contact.remove(e.shadow); }
@@ -167,13 +179,23 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
       /** @type {any} */ let e=live.get(it.id);
       if(e && (e.item.type!==it.type || e.item.seed!==it.seed)){ destroy(e); e=null; }
       if(!e) e=build(it);
-      else{ e.item={ ...it }; place(e); }
+      else e.item={ ...it };
+      constrain(e);
       next.set(it.id, e);
     }
     live.clear();
     for(const [id,e] of next) live.set(id,e);
+    settle();
+  }
+
+  // 顺序很重要：按真实包络钳位 → 压出沙窝 → 重贴物件和碎石 → 更新避障与批处理。
+  function settle(){
+    const feet=Array.from(live.values()).flatMap(e=>contactFeet(e.item));
+    const changed=tank.sculpt(feet);
+    scatter(feet,(THEMES[doc.theme] ?? THEMES.fresh).gravel,boxOf().glassInner,!!TANK_STYLES[doc.tank]?.bowl);
+    for(const e of live.values()) place(e);
     refreshDerived();
-    batch.resync(rootsOf());                    // 物件集合/变换变化后重批（同批同矩阵则自动跳过）
+    batch.resync(rootsOf(),changed);           // 贴坡后的卵石和砂路顶点也会变化
     applyShore(shoreLevel);
   }
 
@@ -259,14 +281,13 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
   function apply(/** @type {any} */ nextDoc, /** @type {{ fresh?:boolean }} */ { fresh=false }={}){
     const prev=doc;
     doc=cloneDoc(nextDoc);
-    if(fresh || !prev || prev.theme!==doc.theme) setTheme(doc.theme);
     const tankChanged=fresh || !prev || prev.tank!==doc.tank;
     if(tankChanged){
       setClip();
       tank.setShell(doc.tank);
-      gravel.visible=!(TANK_STYLES[doc.tank]?.bowl);   // 小缸碎石会浮在碗形底上方
       onTank?.(TANK_STYLES[doc.tank] ?? TANK_STYLES.classic, doc.tank);
     }
+    if(tankChanged || prev.theme!==doc.theme) setTheme(doc.theme);
     syncItems(doc.items);
     const fishChanged=!prev || countsOf(prev.fish).join()!==countsOf(doc.fish).join();
     if(fresh || prev?.id!==doc.id || fishChanged) setFish(doc.fish, { reset:fresh || prev?.id!==doc.id });
@@ -288,10 +309,12 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
      * @returns {import('./item-reach.js').Range} */
     limitsOf: (/** @type {string} */ id) => live.get(id)?.lim ?? symRange(boxOf().place),
     /** 编辑器拖拽时的轻量更新：只改变换，不重建 */
-    moveItem(/** @type {any} */ item){
+    moveItem(/** @type {any} */ item, preview=false){
       const e=live.get(item.id);
       if(!e) return;
       e.item={ ...item, x:item.x, z:item.z, rot:item.rot, s:item.s };
+      constrain(e);
+      if(!preview && contactFeet(e.item).length){ settle(); return; }
       place(e);
       refreshDerived();
     },

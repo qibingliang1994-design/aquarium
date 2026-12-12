@@ -129,6 +129,7 @@ export function createDayNight({ scene, lights, waterUniforms, sandMat, shell, f
     },
     /** 缸体款式：主灯色/强度/高度跟随灯具（夜间月光表不变） */
     setTank(/** @type {any} */ t){
+      rim.color.setHex(t.light.rim ?? 0x4a6f8a);
       DAY.spotCol.setHex(t.light.spotCol); DAY.spot=16*t.light.spotK;
       const nat=t.kind==='natural', sh=hoodSpot.shadow.camera, sun=t.light.sun;
       snapTexel=0;

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { rand, clamp, wrapPI } from '../../utils.js';
 import { scaleNormalTex, finAlphaTex } from '../../fish/textures.js';
 import { buildFishBody, buildFishFins, profileSampler, injectSwim, fishEyeLayout } from '../../fish/body.js';
-import { boidsAccumulate, crossSeparate, wanderAcc, boundaryAcc, obstacleAcc, huntTarget, lureAcc, swimLimits, columnBand, wallFlat, SWIM } from './steering.js';
+import { smoothHeading, boidsAccumulate, crossSeparate, wanderAcc, boundaryAcc, obstacleAcc, huntTarget, lureAcc, swimLimits, columnBand, wallFlat, SWIM } from './steering.js';
 import { decorateFishMaterial } from '../../fish/glb-style.js';
 import { injectCaustics } from '../../scene/caustics.js';
 import { bakeFishPose } from '../../fish/fish-pose.js';
@@ -30,7 +30,6 @@ const _pm=new THREE.Matrix4(), _po=new THREE.Vector3(), _pd=new THREE.Vector3(),
 const _hab=new THREE.Vector3(), _q1=new THREE.Quaternion(), _q2=new THREE.Quaternion();
 /** @type {[number,number]} */ const _band=[0,0];
 const HALF_PI=Math.PI/2;
-const PITCH_MAX=0.9;                // 照片皮鱼的俯仰上限（tan，约 42°）：上浮换气、下沉觅食也是斜着游，不会竖成一根
 
 const BITE_DUR=0.35;                // 咬食动作时长（秒）
 const NIBBLE_R=0.14;                // 距光点这么近算"咬到"（逗鱼模式）
@@ -575,27 +574,24 @@ export class School {
       if(flow && !resting && !stuck) p.x+=flow*dt*FLOW_PUSH; // 水流推送（鱼要一直逆游才能保持位置）
       if(resting) v.multiplyScalar(1-Math.min(1,dt*3));   // 趴底阻尼
       // 硬约束：不出玻璃、不钻沙（沙面按高度场，趴底时可以贴近）
-      const sandY=sandHere;
       // 吸玻璃的鱼可以贴到玻璃内壁（鱼心离玻璃 = 半个体高），换气的鱼可以碰到水面
       const gx=clinging && this.glass ? this.glass.x-this._clingSp.gap : this.lim.x+0.06;
       const gz=clinging && this.glass ? this.glass.z-this._clingSp.gap : this.lim.z+0.06;
       p.x=clamp(p.x,-gx,gx);
-      p.y=clamp(p.y, resting ? sandY+0.03 : col.floor, breathing ? surfY : this.yCeil);
       p.z=clamp(p.z,-gz,gz);
+      const sandY=groundY(p.x,p.z);              // 流水与游动后，陡坡上的新高度可能已高于上一帧的鱼腹
+      const bottom=resting ? sandY+0.03 : Math.max(col.floor,sandY+spec.H*0.5+0.02);
+      p.y=clamp(p.y, bottom, breathing ? surfY : this.yCeil);
       speedSum+=v.length();
 
       // 平滑朝向：速度方向低通滤波（帧率无关），转弯呈弧线而非瞬时甩头
       const sLen=v.length();
-      if(sLen>1e-5){
-        _v3.copy(v).divideScalar(sLen);
-        this.smv[i].lerp(_v3, 1-Math.exp(-dt*(spec.turn||3.2))).normalize();
-      }
       const hd=this.smv[i];
-      const yaw=Math.atan2(hd.x,hd.z);
+      const yaw=smoothHeading(hd,this.yaw[i],v,spec.turn||3.2,dt);
       const yawRate=wrapPI(yaw-this.yaw[i])/Math.max(dt,1e-4);
       this.yaw[i]=yaw;
       const bankT=clamp(-yawRate*0.45,-0.6,0.6);
-      this.bank[i]+=(bankT-this.bank[i])*Math.min(1,dt*5);
+      this.bank[i]+=(bankT-this.bank[i])*(1-Math.exp(-dt*5));
       // 个性统计：均速/转向频率/水层 的滑动平均（≈12 秒时间常数，帧率无关）
       // 水层按整个水柱归一（0.35≈沙面 .. 水面），底栖种的"底栖宅"才名副其实
       const pk=1-Math.exp(-dt*0.085);
@@ -609,9 +605,7 @@ export class School {
         // 模型头朝 +X：lookAt 让 +Z 对准游向，再绕自身 Y 转 -90° 把 +X 转过去
         _dummy.position.copy(p);
         _dummy.scale.setScalar(this.photoK*this.growth[i]);
-        const hl=Math.hypot(hd.x,hd.z);
-        if(hl>1e-3) _v2.set(p.x+hd.x, p.y+clamp(hd.y,-PITCH_MAX*hl,PITCH_MAX*hl), p.z+hd.z);
-        else _v2.set(p.x+Math.sin(this.yaw[i]), p.y, p.z+Math.cos(this.yaw[i]));
+        _v2.copy(p).add(hd);
         _dummy.lookAt(_v2);
         _dummy.rotateZ(this.bank[i]*0.5);
         _dummy.rotateY(-HALF_PI);

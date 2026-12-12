@@ -77,14 +77,17 @@ export function createSceneEditor({ canvas, camera, controls, runtime, store, tw
     if(!it) return;
     liveBefore??=snap();
     Object.assign(it, patch);
-    runtime.moveItem(it);                       // 先让运行时按新 rot/s 算出真实包络的钳制范围
+    runtime.moveItem(it,true);                       // 先让运行时按新 rot/s 算出真实包络的钳制范围
     Object.assign(it, clampTo(runtime.limitsOf(it.id), it.x, it.z));   // 再用同一套范围回钳文档：选中圈与视觉永远一致
     panel.inspect(it);
     placeRing();
   }
   function liveEnd(){
     if(liveBefore===null) return;
-    if(liveBefore!==snap()) hist.push(liveBefore);
+    if(liveBefore!==snap()){
+      hist.push(liveBefore);
+      runtime.apply(doc);   // 拖动中只预览变换，松手时再重算底床和所有接地点
+    }
     liveBefore=null;
     refresh();
   }

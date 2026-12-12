@@ -1,5 +1,6 @@
 // @ts-check
 import * as THREE from 'three';
+import { pathWeight } from './bed.js';
 import { injectCaustics } from './caustics.js';
 
 /* ================================================================
@@ -77,9 +78,10 @@ export function createSandGrains({ heightAt, halfX, halfZ }){
   const m=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler(), sc=new THREE.Vector3(), p=new THREE.Vector3();
   const c1=new THREE.Color(), c2=new THREE.Color(), col=new THREE.Color();
   let level=0, keep=1;
+  const pale=new THREE.Color(0xdac5a0);
 
   /** 主题切换：两色沙 + 底砂贴图名决定颗粒形态与颜色 @param {number} a @param {number} b @param {string} [tex] */
-  function setStyle(a, b, tex){
+  function setStyle(a, b, tex, path=false){
     const st=/** @type {any} */ (STYLES)[tex ?? 's_oiso'] ?? STYLES.s_oiso;
     c1.set(a); c2.set(b);
     for(let i=0;i<N;i++){
@@ -88,14 +90,15 @@ export function createSandGrains({ heightAt, halfX, halfZ }){
       const ir=st.irr;
       sc.set(r*(1+ir*(gr.b-0.5)*2), r*st.flat*(1+ir*(gr.c-0.5)), r*(1-ir*(gr.b-0.5)*1.4));
       e.set((gr.c-0.5)*0.6*ir, gr.rot, (gr.t-0.5)*0.6*ir);
-      p.set(gr.x, heightAt(gr.x, gr.z)-sc.y*0.35, gr.z);    // 埋进沙里约三分之一
+      p.set(gr.x, 0, gr.z);
       m.compose(p, q.setFromEuler(e), sc);
       mesh.setMatrixAt(i, m);
       const j=st.jit[0]+(st.jit[1]-st.jit[0])*gr.u;
       col.copy(c1).lerp(c2, gr.t).multiplyScalar(j);
+      if(path) col.lerp(pale,pathWeight(gr.x,gr.z)*0.92);
       mesh.setColorAt(i, col);
     }
-    mesh.instanceMatrix.needsUpdate=true;
+    fit();
     if(mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
     keep=st.k; applyCount();                                  // 细沙 / 碎石颗粒少一些
   }
@@ -105,5 +108,14 @@ export function createSandGrains({ heightAt, halfX, halfZ }){
   /** 画质档 0..6 @param {number} lv */
   function setLevel(lv){ level=Math.max(0, Math.min(LOD.length-1, lv|0)); applyCount(); }
 
-  return { mesh, setStyle, setLevel };
+  // 只重贴高度，保持颗粒的随机位置、配色、朝向与 LOD 顺序。
+  function fit(){
+    const a=mesh.instanceMatrix.array;
+    for(let i=0;i<N;i++){
+      const j=i*16;
+      a[j+13]=heightAt(a[j+12],a[j+14])-0.35*a[j+5];
+    }
+    mesh.instanceMatrix.needsUpdate=true;
+  }
+  return { mesh, setStyle, setLevel, fit };
 }

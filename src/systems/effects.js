@@ -55,17 +55,17 @@ class Bubbles {
       this.timer-=0.04;
       this.items[this.head]={
         p:new THREE.Vector3(this.air.x+rand(-0.045,0.045), this.sandHeight(this.air.x,this.air.z)+0.05, this.air.z+rand(-0.045,0.045)),
-        r:rand(0.009,0.022), ph:rand(6.283), sp:rand(0.8,1.3),
+        r:0.004+0.013*Math.random()**2, ph:rand(6.283), sp:rand(0.9,1.2),
       };
       this.head=(this.head+1)%this.N;
     }
     for(let i=0;i<this.N;i++){
       const it=this.items[i];
       if(!it){ this._m.makeScale(0,0,0); this.mesh.setMatrixAt(i,this._m); continue; }
-      it.p.y+=dt*(0.32+it.r*9)*it.sp;
+      it.p.y+=dt*(0.255+it.r*10)*it.sp;
       it.p.x+=Math.sin(t*3.1+it.ph)*dt*0.05;
       it.p.z+=Math.cos(t*2.6+it.ph)*dt*0.05;
-      it.r+=dt*0.004;
+      it.r+=dt*0.0008;
       if(it.p.y>=this.waterY-0.015){ this.items[i]=null; this._m.makeScale(0,0,0); }
       else this._m.makeScale(it.r,it.r,it.r).setPosition(it.p.x,it.p.y,it.p.z);
       this.mesh.setMatrixAt(i,this._m);
@@ -86,7 +86,7 @@ class MarineSnow {
     for(let i=0;i<this.N;i++){
       pos[i*3]=rand(-1.7,1.7); pos[i*3+1]=rand(0.4,1.6); pos[i*3+2]=rand(-0.62,0.62);
       this.sp[i]=rand(0.006,0.02);
-      const r=Math.random(); size[i]=0.003+0.009*r*r; seed[i]=rand(10);   // 绝大多数是细屑，偶有大一点的絮
+      const r=Math.random(); size[i]=0.0025+0.007*r*r; seed[i]=rand(10);   // 绝大多数是细屑，偶有大一点的絮
     }
     this.geo=new THREE.BufferGeometry();
     this.geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
@@ -126,7 +126,7 @@ class MarineSnow {
           // 只有几个像素大的点采样不到圆心，柔边会把它整个吃掉：小点画实心，大点（近处的絮）才是柔边圆
           float d=length(gl_PointCoord-0.5);
           float a=mix(1.0, smoothstep(0.5,0.1,d), smoothstep(1.5,3.5,vSz));
-          gl_FragColor=vec4(uColor*(1.0+vG*0.6), min(a*a*vA*0.6, 1.0));
+          gl_FragColor=vec4(uColor*(1.0+vG*0.6), min(a*a*vA*0.48, 1.0));
         }`,
     }));
     // 纵深淡出的基准：相机到缸心（tankGroup 原点）的距离
@@ -152,8 +152,9 @@ class MarineSnow {
     const p=this.geo.attributes.position.array;
     const hx=this.hx, hz=this.hz;
     for(let i=0;i<this.N;i++){
-      p[i*3+1]-=this.sp[i]*dt*8;
-      p[i*3]+=Math.sin(t*0.4+i)*0.00012+this.flow*dt;
+      p[i*3+1]-=this.sp[i]*dt*2.5;
+      p[i*3]+=(Math.sin(t*0.4+i)*0.0072+this.flow)*dt;
+      p[i*3+2]+=Math.cos(t*0.32+i)*0.005*dt;
       if(p[i*3]>hx) p[i*3]-=hx*2; else if(p[i*3]<-hx) p[i*3]+=hx*2;   // 顺流漂出一侧后从另一侧回来
       if(p[i*3+2]>hz) p[i*3+2]-=hz*2; else if(p[i*3+2]<-hz) p[i*3+2]+=hz*2;
       if(p[i*3+1]<0.42) p[i*3+1]=1.62;

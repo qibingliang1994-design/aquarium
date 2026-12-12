@@ -19,6 +19,14 @@ function make() {
 }
 
 describe('createQuality', () => {
+  it('普通屏降档不应反而增加渲染像素', () => {
+    /** @type {number[]} */
+    const ratios=[];
+    const monitor=createQuality({ baseRatio:1, onLevel:q=>ratios.push(q.ratio) });
+    for(let i=1;i<LEVELS.length;i++) monitor.force(i);
+    expect(ratios).toEqual([1,1,1,1,1,1,0.9]);
+  });
+
   it('构造时应用第 0 级（基准 dpr 上限 + 高清档像素预算）', () => {
     const { monitor, applied } = make();
     expect(monitor.level).toBe(0);

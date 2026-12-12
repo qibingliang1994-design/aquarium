@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rrange, fbm3 } from '../../utils.js';
 import { injectCaustics } from '../../scene/caustics.js';
 import { injectFloat } from '../../scene/water-wave.js';
-import { shared, castAll, injectSurfaceDetail, UP } from './common.js';
+import { shared, castAll, injectTranslucency, injectSurfaceDetail, UP } from './common.js';
 import { makeLeaf, ribbons } from './leaf-shapes.js';
 import { bladeMat, bladeDepth } from './plants.js';
 
@@ -73,9 +73,9 @@ function flowerGeo(/** @type {any} */ rng){
 
 export function buildLily(/** @type {any} */ rng){
   // 叶片与花随水面波动（与水面同一波形，浪头不会盖过叶片）
-  const padMat=shared('mat:lilyPad', ()=>{ const m=new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.38, side:THREE.DoubleSide }); injectFloat(m, 'lilyPad'); return m; });
+  const padMat=shared('mat:lilyPad', ()=>{ const m=new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.52, side:THREE.DoubleSide }); injectFloat(m, 'lilyPad'); injectTranslucency(m, { k:0.48 }); return m; });
   const stemMat=shared('mat:lilyStem', ()=>new THREE.MeshStandardMaterial({ color:0x3f5f2c, roughness:0.6 }));
-  const flowerMat=shared('mat:lilyFlower', ()=>{ const m=new THREE.MeshPhysicalMaterial({ vertexColors:true, roughness:0.45, sheen:0.8, sheenColor:new THREE.Color(0xffffff), side:THREE.DoubleSide }); injectFloat(m, 'lilyFlower'); return m; });
+  const flowerMat=shared('mat:lilyFlower', ()=>{ const m=new THREE.MeshPhysicalMaterial({ vertexColors:true, roughness:0.45, sheen:0.8, sheenColor:new THREE.Color(0xffffff), side:THREE.DoubleSide }); injectFloat(m, 'lilyFlower'); injectTranslucency(m, { k:0.42, tint:[1,0.86,0.91] }); return m; });
   const group=new THREE.Group();
   const stemG=new THREE.CylinderGeometry(0.005,0.007,1,5).translate(0,0.5,0);
   const tops=[];
@@ -97,12 +97,13 @@ export function buildLily(/** @type {any} */ rng){
   stemG.dispose();
   const dir=new THREE.Vector3(), q=new THREE.Quaternion();
   // H：物件局部坐标下到水面的高度（叶片浮在水面，茎从根部斜拉上去）
-  group.userData.onPlace=(/** @type {number} */ H)=>{
+  group.userData.onPlace=(/** @type {number} */ H, /** @type {(x:number,z:number)=>number} */ height)=>{
     for(const { m, t, bx, bz } of stems){
       t.obj.position.set(t.x, H+t.lift, t.z);
-      dir.set(t.x-bx, H, t.z-bz);
+      const y=height(bx,bz)-0.012;
+      dir.set(t.x-bx, H-y, t.z-bz);
       const L=dir.length();
-      m.position.set(bx,0,bz); m.quaternion.copy(q.setFromUnitVectors(UP, dir.normalize())); m.scale.set(1,L,1);
+      m.position.set(bx,y,bz); m.quaternion.copy(q.setFromUnitVectors(UP, dir.normalize())); m.scale.set(1,L,1);
     }
   };
   castAll(group);
@@ -138,12 +139,14 @@ export function buildPebbles(/** @type {any} */ rng){
   });
   const pal=[0x9c968a,0x7e776b,0xb9ae98,0x6b655b,0xa8906f,0x8a8f8c,0xc8bfae];
   const parts=[], c=new THREE.Color(), v=new THREE.Vector3();
+  /** @type {{x:number,z:number,start:number,count:number}[]} */
+  const centers=[];
   const n=22+Math.floor(rng()*10);
   for(let i=0;i<n;i++){
     const r=Math.sqrt(rng())*0.3, a=rng()*Math.PI*2, k=rrange(rng,0.022,0.07)*(1-r*1.2);
     const g=new THREE.IcosahedronGeometry(1,2);
     const p=g.attributes.position, col=new Float32Array(p.count*3), o=rng()*100;
-    c.setHex(pal[Math.floor(rng()*pal.length)]).multiplyScalar(rrange(rng,0.85,1.1));
+    c.setHex(pal[Math.floor(rng()*pal.length)]).multiplyScalar(rrange(rng,0.45,0.85));
     for(let j=0;j<p.count;j++){
       v.fromBufferAttribute(p,j).multiplyScalar(1+(fbm3(p.getX(j)*2+o,p.getY(j)*2,p.getZ(j)*2,2)-0.5)*0.25);
       p.setXYZ(j,v.x,v.y,v.z);
@@ -153,12 +156,25 @@ export function buildPebbles(/** @type {any} */ rng){
     g.setAttribute('color', new THREE.BufferAttribute(col,3));
     g.scale(k*rrange(rng,1,1.5), k*rrange(rng,0.45,0.7), k);
     g.rotateY(rng()*6.283);
-    g.translate(Math.cos(a)*r, k*0.25, Math.sin(a)*r);
+    const x=Math.cos(a)*r, z=Math.sin(a)*r;
+    g.translate(x,k*0.13,z);
+    centers.push({x,z,start:i*p.count,count:p.count});
     g.deleteAttribute('uv');
     parts.push(g);
   }
   const geo=mergeGeometries(parts);
   parts.forEach(g=>g.dispose());
   geo.computeVertexNormals();
-  return { object:castAll(new THREE.Mesh(geo, mat)), obstacles:[] };
+  const mesh=castAll(new THREE.Mesh(geo,mat));
+  const p=geo.attributes.position, base=Float32Array.from({length:p.count},(_,i)=>p.getY(i));
+  mesh.userData.onGround=(/** @type {(x:number,z:number)=>number} */ height)=>{
+    for(const {x,z,start,count} of centers){
+      const offset=height(x,z);
+      for(let j=start;j<start+count;j++) p.setY(j,base[j]+offset);
+    }
+    p.needsUpdate=true;
+    geo.computeBoundingSphere();
+    geo.computeBoundingBox();
+  };
+  return { object:mesh, obstacles:[] };
 }

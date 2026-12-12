@@ -6,7 +6,7 @@ import { createGTAO } from './gtao.js';
 
 /* ================================================================
  * 渲染尺度分离（render scale）：3D 场景渲进自己的降尺度 RT（画质档驱动 0.6~0.9），
- * 后期链（水体合成/景深/泛光/调色）仍在全画布分辨率跑。
+ * 水体合成/景深/调色按画布分辨率运行，泛光单独降采样。
  * 场景是每像素成本的大头（几何边缘在折射/景深/颗粒下本就不锐），降尺度省得最多；
  * 水面、光柱、散景、颗粒保持全分辨率不糊。
  * 尺度 1 时退化为普通 RenderPass（编辑器精细拾取等场景可切回）。
@@ -20,7 +20,7 @@ import { createGTAO } from './gtao.js';
 export function createScaledRenderPass({ scene, camera }){
   const rt=new THREE.WebGLRenderTarget(2,2,{type:THREE.HalfFloatType});
   rt.depthTexture=new THREE.DepthTexture(2,2);
-  // 边缘抗锯齿：场景 RT 不开 MSAA，改在颜色上跑一遍 FXAA（写进 aaRT）；深度仍取场景 RT
+  // 边缘抗锯齿：场景 RT 未开 MSAA 时在颜色上跑一遍 FXAA（写进 aaRT）；深度仍取场景 RT
   const aaRT=new THREE.WebGLRenderTarget(2,2,{type:THREE.HalfFloatType, depthBuffer:false});
   const aa=createEdgeAA();
   // 环境光遮蔽：只读场景深度，结果在 FXAA 收尾时乘上（所以 AA 关的最低两档也没有 AO）
@@ -37,7 +37,7 @@ export function createScaledRenderPass({ scene, camera }){
       if(!aaOn) return;
       const useAO=aoK>0;
       if(useAO) ao.render(renderer, /** @type {THREE.DepthTexture} */ (rt.depthTexture), rt.width, rt.height);
-      aa.render(renderer, rt.texture, aaRT, useAO ? { texture:ao.texture, k:aoK } : null);
+      aa.render(renderer, rt.texture, aaRT, useAO ? { texture:ao.texture, k:aoK } : null, rt.samples===0);
     }
     /** @param {number} w @param {number} h */
     setSize(w, h){

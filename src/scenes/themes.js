@@ -22,8 +22,8 @@ export const THEMES = {
   },
   reef: {
     label:'珊瑚海缸', hint:'珊瑚白沙 · 通透海蓝', sandTex:'s_white',
-    fog:0x0b3550, glow:0x3fb4e0, sky:[0.5,0.76,0.92], deep:[0.02,0.13,0.22],
-    sand:[0xd6cebd,0xb3a991], backdrop:'60,150,215',
+    fog:0x10234c, glow:0x527bff, sky:[0.36,0.62,0.98], deep:[0.018,0.06,0.19],
+    sand:[0xd6cebd,0xb3a991], backdrop:'48,110,198',
     gravel:[0xf4efe4,0xe2d9c6,0xd4c2a6,0xf0d8d0,0xc9c0b0],
   },
   pond: {

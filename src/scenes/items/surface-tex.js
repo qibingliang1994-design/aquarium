@@ -30,7 +30,7 @@ export function surfacePair(/** @type {string} */ name){
   p={ map:placeholder([255,255,255,255],true), nor:placeholder([128,128,255,255],false), loaded:false, listeners:[] };
   cache.set(name,p);
   let left=2;
-  const done=()=>{ if(--left<=0){ p.loaded=true; for(const f of p.listeners) f(p); } };
+  const done=()=>{ if(--left<=0){ p.loaded=true; for(const f of p.listeners.splice(0)) f(p); } };
   const load=(/** @type {boolean} */ srgb)=>{
     loader.load(`tex/${name}${srgb?'':'_n'}.webp`,(/** @type {any} */ t)=>{
       t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;
@@ -76,23 +76,24 @@ export function injectSurfaceTex(/** @type {any} */ mat,/** @type {{ name:string
       #endif` : 'vOPos = position;'}
       vONrm = objectNormal;`);
     sh.fragmentShader=`uniform sampler2D tMap, tNor; uniform float uTexS, uTexK, uTexGain, uTexOn;
-varying vec3 vOPos, vONrm;\n`
+varying vec3 vOPos, vONrm;
+vec3 planeSlope(vec2 uv, vec3 a, vec3 b){
+  vec2 dx=dFdx(uv), dy=dFdy(uv);
+  vec3 T=a*dx.x+b*dy.x, B=a*dx.y+b*dy.y;
+  vec2 slope=texture2D(tNor,uv).xy*2.-1.;
+  return (T*slope.x+B*slope.y)*inversesqrt(max(max(dot(T,T),dot(B,B)),1e-18));
+}\n`
       +sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       {
-        vec3 w3 = pow( abs( vONrm ), vec3( 4.0 ) ); w3 /= ( w3.x + w3.y + w3.z );
+        vec3 w3 = pow( abs( vONrm ), vec3( 4.0 ) ); w3 /= max(w3.x + w3.y + w3.z, 1e-6);
         vec2 uvx = vOPos.zy * uTexS, uvy = vOPos.xz * uTexS, uvz = vOPos.xy * uTexS;
         vec3 alb = texture2D( tMap, uvx ).rgb * w3.x + texture2D( tMap, uvy ).rgb * w3.y + texture2D( tMap, uvz ).rgb * w3.z;
         diffuseColor.rgb *= mix( vec3( 1.0 ), alb * uTexGain, uTexOn );
-        vec2 uv = uvx * w3.x + uvy * w3.y + uvz * w3.z;
-        vec3 tn = texture2D( tNor, uv ).xyz * 2.0 - 1.0;
-        tn.xy *= uTexK;
-        vec3 dp1 = dFdx( -vViewPosition ), dp2 = dFdy( -vViewPosition );
-        vec2 duv1 = dFdx( uv ), duv2 = dFdy( uv );
-        vec3 dp2perp = cross( dp2, normal ), dp1perp = cross( normal, dp1 );
-        vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
-        vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
-        float invmax = inversesqrt( max( dot( T, T ), dot( B, B ) ) + 1e-6 );
-        normal = normalize( ( T * tn.x + B * tn.y + normal * max( tn.z, 0.2 ) ) * invmax );
+        // 每个投影面独立转到观察空间再混合。直接混合 UV 会在转角拉花。
+        vec3 a=cross(dFdy(-vViewPosition),normal), b=cross(normal,dFdx(-vViewPosition));
+        vec3 slope=planeSlope(uvx,a,b)*w3.x+planeSlope(uvy,a,b)*w3.y+planeSlope(uvz,a,b)*w3.z;
+        normal=normalize(normal+slope*(0.72*uTexK*uTexOn));
+        roughnessFactor=clamp(roughnessFactor+uTexOn*(0.08-0.19*clamp(alb.g*uTexGain,0.,1.)),0.42,1.);
       }`);
   };
   return mat;
@@ -128,6 +129,7 @@ varying vec2 vTexUv; varying float vBark;\n`
         vec3 bn = texture2D( tBkNor, vTexUv * uBkS ).xyz * 2.0 - 1.0; bn.xy *= uBkK;
         alb = mix( alb, texture2D( tBkMap, vTexUv * uBkS ).rgb * uBkGain, bk );
         tn = mix( tn, bn, bk );
+        roughnessFactor=clamp(roughnessFactor+uUvOn*(0.04+0.08*bk-0.18*clamp(alb.r,0.,1.)),0.45,1.);
         diffuseColor.rgb *= mix( vec3( 1.0 ), alb, uUvOn );
         tn = mix( vec3( 0.0, 0.0, 1.0 ), tn, uUvOn );
         vec3 dp1 = dFdx( -vViewPosition ), dp2 = dFdy( -vViewPosition );

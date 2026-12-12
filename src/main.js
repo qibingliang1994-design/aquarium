@@ -117,7 +117,7 @@ let waterOn=true;                                // 水体合成总开关（__aq
 function applyWaterMode(){
   const nat=isNatural(runtime.doc.tank);
   const on=waterOn && !nat && !editor?.active;   // 玻璃缸且非编辑态才走合成水面
-  waterPass.setWaterOn(on);                      // 合并后的单 pass 恒启用：关 = 退化为纯镜头（DOF/雾化照常）
+  waterPass.setWaterOn(on);                      // 关掉玻璃缸合成后仍保留景深和自然水域吸收
   waterMesh.visible=!editor?.active && (nat || !on);   // 缸走合成时藏网格；自然水域与回退态用网格
 }
 /** 换缸：饲料边界、点击范围、邻域网格、相机远近一起跟当前缸型走。input 还没建好时先跳过
@@ -132,6 +132,9 @@ function applyTankChrome(id){
   lure.setBounds(b);
   input?.setBounds(b);
   waterPass.setDofScale(style.dof ?? 1);
+  waterPass.uniforms.uWaterY.value=b.volume.waterY;
+  waterPass.uniforms.uSigma.value.fromArray(id==='reef' ? [0.62,0.31,0.12] :
+    id==='stream' ? [0.28,0.11,0.09] : id==='pond' || id==='outdoor' ? [0.29,0.2,0.38] : [0.45,0.16,0.22]);
   grade.uniforms.uSat.value=style.grade?.[0] ?? 1.08;          // 调色随缸型：ADA 作品照更艳、反差更大
   grade.uniforms.uContrast.value=style.grade?.[1] ?? 1.06;
   if(rig){ controls.minDistance=rig.min; controls.maxDistance=rig.max; camera.near=rig.near; camera.far=rig.far; }
@@ -488,6 +491,7 @@ function frame(){
     if(k>=1) camTween=null;
   }
   limitPolar();
+  controls.dampingFactor=1-Math.pow(0.92,dt*60);
   controls.update();
   lens.focusOn(fishCard.focusPoint(focusPt) ?? controls.target, dt);   // 识鱼时拉焦到那条鱼
 
@@ -519,8 +523,8 @@ function frame(){
 
     feeder.update(dt,t);
     bubbles.mesh.visible=settings.bubbles && air.on;
-    bubbles.update(dt,t);
-    snow.update(dt,t);
+    if(bubbles.mesh.visible) bubbles.update(dt,t);
+    if(snow.pts.visible) snow.update(dt,t);
     ripples.update(dt);
     precip.update(dt, wxNow, t);
   } else {

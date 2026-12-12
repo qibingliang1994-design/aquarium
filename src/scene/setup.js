@@ -3,14 +3,14 @@ import * as THREE from 'three';
 import { OrbitControls }   from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer }  from 'three/addons/postprocessing/EffectComposer.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { createBloom } from './bloom.js';
 import { createGradePass } from './grading.js';
 import { installProgramSort } from './render-sort.js';
 import { installShadowOnlyLayer } from './shadow-layer.js';
 
 export function createWorld(){
 const app = document.getElementById('app'); if(!app) throw new Error('missing #app');
-const renderer = new THREE.WebGLRenderer({ antialias:true });
+const renderer = new THREE.WebGLRenderer({ antialias:false });
 // 触屏设备（手机/平板）GPU 余量小：像素比上限从 2 收到 1.5，交给自动画质阶梯细调
 const coarse = matchMedia?.('(pointer:coarse)').matches ?? false;
 renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 2));
@@ -75,13 +75,9 @@ scene.add(rim);
 
 /* ---------- 后期：泛光（RenderPass 由 main 换成 render-scale 的降尺度版本） ---------- */
 const composer = new EffectComposer(renderer);
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.26, 0.55, 0.9);
-// 泛光是低频效果：内部 mip 链按最大 768 宽封顶（大窗口/高像素比下省一大截逐像素开销，视觉无感）
-const _bloomSetSize=bloom.setSize.bind(bloom);
-bloom.setSize=(/** @type {number} */ w,/** @type {number} */ h)=>_bloomSetSize(Math.min(w,768), h*Math.min(1,768/w));
-composer.addPass(bloom);
-// OutputPass 已并入调色 pass（ACES+sRGB 在 grading.js 里完成）：链尾少一个全屏 pass
 const grade=createGradePass();
+const bloom=createBloom(grade);
+composer.addPass(bloom);
 composer.addPass(grade);
 
   // MSAA 已随 v2.2.7 渲染尺度分离移到场景 RT（render-scale.js 的 setMSAA）；

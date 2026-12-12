@@ -201,7 +201,7 @@ const BUILDERS={
 };
 
 /** 构建外壳；未知款式回退经典。自然水域没有灯具发光面（lightMat=null），natural=true 时 tank.js 隐藏玻璃与房间
- * @param {string} id @param {{W:number,H:number,D:number,glass:number}} dims @param {{waterY:number, sandHeight:(x:number,z:number)=>number}} world */
+ * @param {string} id @param {{W:number,H:number,D:number,glass:number}} dims @param {{waterY:number}} world */
 export function buildShell(id, dims, world){
   ({ W, H, D, glass:T }=dims);
   if(isNatural(id)){
@@ -212,6 +212,10 @@ export function buildShell(id, dims, world){
   const group=new THREE.Group();
   group.name=`tank-shell-${id}`;
   const lightMat=(/** @type {any} */ (BUILDERS)[id] ?? /** @type {any} */ (BUILDERS).classic)(group);
+  // HDR 场景色的 1-alpha 标记泛光源，普通不透明表面保持 alpha=1。
+  lightMat.onBeforeCompile=(/** @type {any} */ sh)=>{
+    sh.fragmentShader=sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.a=0.;');
+  };
   mergeStaticMeshes(group);                        // 共用材质的小盒子合成一个网格：少绘制（阴影 pass 同样受益）
   return { group, lightMat, natural:false };
 }

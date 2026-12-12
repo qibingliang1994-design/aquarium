@@ -3,14 +3,14 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 /* ================================================================
- * 边缘抗锯齿（FXAA 3.11 质量档精简版）：场景 RT 不开 MSAA 后，水草/叶片这类细长几何的边缘出现阶梯锯齿。
+ * 边缘抗锯齿（FXAA 3.11 质量档精简版）：场景 RT 不开 MSAA 时，水草/叶片这类细长几何的边缘出现阶梯锯齿。
  * 多采样深度纹理的逐帧 resolve 太贵（实测 +52%），所以改在场景颜色上做一遍后处理——
  * 只读颜色、只写颜色，深度仍由场景 RT 提供；非边缘像素 9 次采样后直接返回。
  * 亮度用"柔化后的感知亮度"（HDR 值先 l/(1+l) 再开方），避免高光/泡沫把边缘检测带偏。
  * ================================================================ */
 
 const FRAG=/* glsl */`
-uniform sampler2D tSrc, tAO; uniform vec2 uPx; uniform float uAO;
+uniform sampler2D tSrc, tAO; uniform vec2 uPx; uniform float uAO; uniform bool uFXAA;
 varying vec2 vUv;
 float lum(vec2 uv){
   vec3 c=max(texture2D(tSrc,uv).rgb,vec3(0.));
@@ -67,16 +67,17 @@ vec3 fxaa(){
   return texture2D(tSrc,fuv).rgb;
 }
 void main(){
-  vec3 c=fxaa();
+  vec4 src=texture2D(tSrc,vUv);
+  vec3 c=uFXAA ? fxaa() : src.rgb;
   // 环境光遮蔽（gtao.js，半分辨率已去噪）收尾乘上：AO 是低频项，放在抗锯齿之后无可见差别，省一遍全屏 pass
   if(uAO>0.) c*=mix(1.,texture2D(tAO,vUv).r,uAO);
-  gl_FragColor=vec4(c,1.);
+  gl_FragColor=vec4(c,src.a);
 }`;
 
 /** 全屏 FXAA：src 纹理 → dst 渲染目标（同尺寸，仅颜色） */
 export function createEdgeAA(){
   const mat=new THREE.ShaderMaterial({
-    uniforms:{ tSrc:{ value:null }, uPx:{ value:new THREE.Vector2(1,1) }, tAO:{ value:null }, uAO:{ value:0 } },
+    uniforms:{ uFXAA:{ value:true }, tSrc:{ value:null }, uPx:{ value:new THREE.Vector2(1,1) }, tAO:{ value:null }, uAO:{ value:0 } },
     vertexShader:'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }',
     fragmentShader:FRAG, depthTest:false, depthWrite:false });
   const quad=new FullScreenQuad(mat);
@@ -84,7 +85,8 @@ export function createEdgeAA(){
     /** ao：环境光遮蔽贴图（r = 可见度）与强度 0..1；不传 = 不乘
      * @param {THREE.WebGLRenderer} renderer @param {THREE.Texture} src @param {THREE.WebGLRenderTarget} dst
      * @param {{ texture:THREE.Texture, k:number }|null} [ao] */
-    render(renderer, src, dst, ao=null){
+    render(renderer, src, dst, ao=null, fxaa=true){
+      mat.uniforms.uFXAA.value=fxaa;
       mat.uniforms.tSrc.value=src;
       mat.uniforms.tAO.value=ao?.texture ?? null;
       mat.uniforms.uAO.value=ao ? ao.k : 0;

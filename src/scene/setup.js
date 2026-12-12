@@ -15,7 +15,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 installShadowOnlyLayer(renderer);                  // 鱼的合并影子代理只在阴影 pass 里出现
-renderer.shadowMap.autoUpdate = false;             // 由 main 的渲染循环按 SHADOW_DT 限频置 needsUpdate
+renderer.shadowMap.autoUpdate = false;             // 由 quality-effects 的 shadowTick 按当前画质档的 shadowHz 限频置 needsUpdate（post-chain 每帧调用）
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.98;
 installProgramSort(renderer);                      // 不透明物体按着色器程序分组，少切程序

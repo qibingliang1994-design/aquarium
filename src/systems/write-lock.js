@@ -7,9 +7,17 @@
  * ================================================================ */
 
 let writable=true;
+/** 整体恢复（导入备份）进行中：此时内存里的旧状态全是过期数据，任何模块都不能再落盘 */
+let suspended=false;
 
 /** 本窗口能否写存档（scene-store / care / 设置都先问它） */
-export const canWrite=()=>writable;
+export const canWrite=()=>writable && !suspended;
+/** 本窗口是否持有写锁（不看恢复挂起；导入备份前用它区分"只读窗口"和"正在恢复"） */
+export const ownsWriter=()=>writable;
+/** 导入备份前调用：挂起全部常规写入（定时保存、pagehide 写回），成功后保持挂起直到重载 */
+export function suspendWrites(){ suspended=true; }
+/** 导入失败、原数据已写回后调用：恢复常规保存 */
+export function resumeWrites(){ suspended=false; }
 
 /** 启动时调用一次（要在第一次写存档之前）；返回是否拿到写锁 @returns {Promise<boolean>} */
 export function acquireWriter(){

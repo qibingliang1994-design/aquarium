@@ -36,10 +36,17 @@ function parseJSON(str){
   try{ return JSON.parse(str || 'null'); }
   catch(err){ console.warn('[scenes] 存档无法解析', err); return null; }
 }
-/** @param {string} key @param {string} str */
+/** 一切写入的唯一出口：只读窗口（写锁在别处 / 正在导入备份）直接视为未写
+ * @param {string} key @param {string} str */
 function writeRaw(key, str){
+  if(!canWrite()) return false;
   try{ localStorage.setItem(key, str); return true; }
   catch(err){ console.warn(`[scenes] 写入 ${key} 失败（存储已满？）`, err); return false; }
+}
+/** @param {string} key */
+function removeRaw(key){
+  if(!canWrite()) return;
+  try{ localStorage.removeItem(key); }catch(err){ console.warn(`[scenes] 清理 ${key} 失败`, err); }
 }
 /** @param {string} key @param {unknown} value */
 const writeJSON = (key, value) => writeRaw(key, JSON.stringify(value));
@@ -58,7 +65,7 @@ export function createSceneStore(){
     .filter(/** @param {SceneDoc|null} d @returns {d is SceneDoc} */ d => d!==null).slice(0, MAX_SCENES);
   // 有存档却一个场景都读不出来（损坏/手改坏）：重新播种前先原样备份，可从备份键手动找回
   const recovered = !!rawStr && !scenes.length && !readOnly;
-  if(recovered) writeRaw(BACKUP_KEY, /** @type {string} */ (rawStr));
+  if(recovered) writeRaw(BACKUP_KEY, /** @type {string} */ (rawStr));   // 只读窗口不备份：持锁窗口会做
   /** @type {string[]} */
   let seeded = Array.isArray(raw?.seeded) ? raw.seeded.filter(/** @param {unknown} x */ x=>typeof x==='string') : [];
   if(scenes.length){
@@ -77,9 +84,7 @@ export function createSceneStore(){
     scenes = PRESETS.map(seedDoc);
     seeded = PRESETS.map(p=>p.id);
     const legacy = readRaw(LEGACY_CARE);                         // 老存档迁移：鱼的饱食度与成长不丢
-    if(legacy && !readRaw(careKey('classic')) && writeRaw(careKey('classic'), legacy)){
-      try{ localStorage.removeItem(LEGACY_CARE); }catch(err){ console.warn('[scenes] 清理旧饲养存档失败', err); }
-    }
+    if(legacy && !readRaw(careKey('classic')) && writeRaw(careKey('classic'), legacy)) removeRaw(LEGACY_CARE);
   }
   let activeId = typeof raw?.activeId==='string' && scenes.some(s=>s.id===raw.activeId) ? raw.activeId : scenes[0].id;
   /** @type {Record<string,string>} */
@@ -174,7 +179,7 @@ export function createSceneStore(){
         return false;
       }
       writeThumbs();
-      if(!readOnly && canWrite()) try{ localStorage.removeItem(careKey(id)); }catch(err){ console.warn('[scenes] 清理饲养存档失败', err); }
+      if(!readOnly) removeRaw(careKey(id));
       return true;
     },
     /** @param {string} id @param {string} name */

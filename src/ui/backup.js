@@ -5,6 +5,8 @@
  * collectSave / applySave 是纯函数（可单测）；文件读写与按钮在 installBackup 里
  * ================================================================ */
 
+import { ownsWriter, suspendWrites, resumeWrites } from '../systems/write-lock.js';
+
 const PREFIX='aquarium.', MAGIC='aquarium-save', VERSION=1;
 
 /** @typedef {{ getItem(k:string):string|null, setItem(k:string,v:string):void, removeItem(k:string):void,
@@ -26,6 +28,8 @@ export function validateSave(raw){
   if(!raw || typeof raw!=='object') return null;
   const r=/** @type {Record<string, unknown>} */ (raw);
   if(r.app!==MAGIC || !r.items || typeof r.items!=='object' || Array.isArray(r.items)) return null;
+  // 早期导出可能缺 version，按 1 处理；更高版本来自更新的代码，字段含义未知，拒绝而不是猜
+  if(r.version!==undefined && r.version!==VERSION) return null;
   /** @type {Record<string,string>} */
   const items={};
   for(const [k,v] of Object.entries(r.items)){
@@ -64,6 +68,16 @@ export function applySave(ls, payload){
   return Object.keys(next).length;
 }
 
+/** 导入入口：只读窗口拒绝；写入期间挂起其他模块的常规保存，成功后保持挂起直到页面重载，
+ * 失败时 applySave 已把原数据写回，再恢复常规保存。
+ * @param {StorageLike} ls @param {{ items:Record<string,string> }} payload @returns {number} */
+export function importSave(ls, payload){
+  if(!ownsWriter()) throw new Error('只读窗口不能导入存档：请关闭其他水族箱窗口后重试');
+  suspendWrites();
+  try{ return applySave(ls, payload); }
+  catch(err){ resumeWrites(); throw err; }
+}
+
 /** 导出文件名：aquarium-存档-YYYYMMDD-HHmm */
 function saveFileName(){
   const d=new Date(), p=(/** @type {number} */ n)=>String(n).padStart(2,'0');
@@ -97,11 +111,15 @@ export function installBackup({ toast=(/** @type {string} */ m)=>console.info('[
   bImport.addEventListener('click', ()=>{
     if(!staged){ fileInput.click(); return; }         // 第一步：选文件
     try{                                            // 第二步：确认覆盖
-      const count=applySave(localStorage, staged);
+      const count=importSave(localStorage, staged);
       clearStaged();
-      toast(count ? `已导入 ${count} 项存档，即将刷新 …` : '存档是空的');
-      if(count) setTimeout(()=>location.reload(), 900);
-    }catch(err){ console.warn('[backup] 导入失败', err); toast('导入失败：存储空间可能已满'); clearStaged(); }
+      toast(`已导入 ${count} 项存档，即将刷新 …`);
+      setTimeout(()=>location.reload(), 900);
+    }catch(err){
+      console.warn('[backup] 导入失败', err);
+      toast(ownsWriter() ? '导入失败：存储空间可能已满，原进度已保留' : '只读窗口不能导入：请先关闭其他水族箱窗口');
+      clearStaged();
+    }
   });
 
   fileInput.addEventListener('change', ()=>{

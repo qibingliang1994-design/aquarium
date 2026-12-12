@@ -257,7 +257,7 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
     const counts=countsOf(fish);
     const specs=SPECIES.map((s,i)=>({ ...s, count:counts[i] }));
     care?.dispose();
-    care=createCare(specs, { key:careKey(doc.id) });
+    care=createCare(specs, { key:careKey(doc.id), milestonesFloor:doc.milestones });
     const b=boxOf();
     const old=new Map(schools.map((/** @type {any} */ s)=>[s.spec.id, s]));
     const next=[];

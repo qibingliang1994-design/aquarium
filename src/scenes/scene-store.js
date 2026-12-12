@@ -198,7 +198,7 @@ export function createSceneStore(){
     reset(id){
       const d = get(id), p = d?.presetId ? findPreset(d.presetId) : null;
       if(!d || !p) return null;
-      const fresh = { ...cloneDoc(p), id:d.id, name:d.name };
+      const fresh = { ...cloneDoc(p), id:d.id, name:d.name, milestones:d.milestones };   // 已领的里程碑不随造景重置
       return this.save(fresh);
     },
     /** @param {string} id */

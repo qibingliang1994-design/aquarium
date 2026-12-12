@@ -42,8 +42,9 @@ function loadState(key){
 }
 
 /** 每个场景一份存档：key 由场景系统传入（scenes/scene-store.js careKey）
- * @param {SpeciesLike[]} species @param {{ key?:string }} [opts] */
-export function createCare(species, { key=DEFAULT_KEY }={}){
+ * milestonesFloor：场景文档里已随新鱼落盘的里程碑数（SceneDoc.milestones），饲养存档落后时以它为准
+ * @param {SpeciesLike[]} species @param {{ key?:string, milestonesFloor?:number }} [opts] */
+export function createCare(species, { key=DEFAULT_KEY, milestonesFloor=0 }={}){
   const saved=loadState(key);
   const elapsed=typeof saved.t==='number' && Number.isFinite(saved.t) ? Math.max(0,(Date.now()-saved.t)/1000) : 0;
   const savedSatiety=Number(saved.satiety);
@@ -72,7 +73,12 @@ export function createCare(species, { key=DEFAULT_KEY }={}){
   }
   // 亲密度只增不减，离线不衰减
   let bond=Math.max(0, Math.floor(Number(saved.bond)||0));
-  let milestonesDone=clamp(Math.floor(Number(saved.milestones)||0), 0, MILESTONES.length);
+  const savedMilestones=clamp(Math.floor(Number(saved.milestones)||0), 0, MILESTONES.length);
+  let milestonesDone=Math.max(savedMilestones, clamp(Math.floor(Number(milestonesFloor)||0), 0, MILESTONES.length));
+  if(milestonesDone>savedMilestones){
+    bond=Math.max(bond, MILESTONES[milestonesDone-1]);   // 已领到的里程碑，亲密度至少到它的阈值
+    dirty=true;
+  }
   let saveTimer=SAVE_INTERVAL;
   // 最近一次把饱食度结算到"现在"的墙钟时间：标签页在后台时 rAF 停摆、dt 被钳，
   // 回来后（或后台直接关页）按墙钟补扣，和关掉重开的离线衰减一致

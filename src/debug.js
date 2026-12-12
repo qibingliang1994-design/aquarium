@@ -60,6 +60,7 @@ export function installDebug(/** @type {any} */  d){
     bond:()=>{ const c=care(); return { level:c.bondLevel, due:c.milestoneDue(),
       progress:+c.bondProgress().toFixed(3), gloss:+c.glossK().toFixed(3) }; },
     addFish:(/** @type {string} */ id)=>!!runtime.addFish(id),
+    careObj:care,                       // 当前水景的饲养对象（喂到里程碑、验证发鱼落盘）
     feed:()=>input.feedAt(d.randomFeedPoint()),
     tpFish:(/** @type {number} */ si,/** @type {number} */ ii,/** @type {number} */ x,/** @type {number} */ y,/** @type {number} */ z)=>{ const s=schools[si]; s.pos[ii].set(x,y,z); s.vel[ii].set(0.15,0,0);
       if(s.glbMode && s.fishes[ii]){ s.fishes[ii].position.copy(s.pos[ii]); } },

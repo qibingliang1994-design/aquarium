@@ -13,6 +13,8 @@ import { cloneDoc } from '../scenes/scene-doc.js';
  *    失败则撤回加鱼、不消耗里程碑、退避 RETRY_MS 后再试，不提示成功
  * 2. 再消耗 care 里程碑并落盘；这一步失败或两次写之间重载，
  *    下次 createCare 以文档里的 milestones 为下限，同一里程碑不会领两次
+ * 存档只读（另一个窗口持锁 / 场景存档来自更新版本）时不领取：提交点写不进去，
+ * 新鱼只活在内存里，每次打开都会再"入缸"一次并提示；里程碑留给能写盘的窗口
  * ================================================================ */
 
 const RETRY_MS=30000;
@@ -29,7 +31,7 @@ export function createArrival({ runtime, store, toast, sound, updateHud, now=()=
    * @returns {boolean} 本次是否领取了里程碑 */
   function grant(){
     const care=runtime.care;
-    if(now()<retryAt || !care.milestoneDue()) return false;
+    if(store.readOnly || now()<retryAt || !care.milestoneDue()) return false;
     const present=SPECIES.filter(s=>runtime.doc.fish[s.id]>0);
     const start=care.bondLevel%Math.max(1,present.length);
     const before=cloneDoc(runtime.doc);

@@ -122,6 +122,23 @@ describe('里程碑发鱼（1E）', () => {
     expect(total(rt.doc)).toBe(total(store.active()));
   });
 
+  it('只读（另一个窗口持锁 / 场景存档来自更新版本）：不发鱼、不提示、不消耗里程碑', async () => {
+    vi.stubGlobal('navigator', { locks: { request: (_n, _o, cb) => Promise.resolve(cb(null)) } });
+    const { acquireWriter } = await import('../src/systems/write-lock.js');
+    expect(await acquireWriter()).toBe(false);
+    const { store, rt, total } = await boot();
+    expect(store.readOnly).toBe(true);
+    const { arrival, toast } = await makeArrival(rt, store, { t: 0 });
+    feed(rt.care, 80);
+    const n0 = total(rt.doc);
+    expect(arrival.grant()).toBe(false);
+    expect(rt.addFish).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();                 // 存不下来的鱼不提示“入缸了”，否则每次打开都会再来一条
+    expect(total(rt.doc)).toBe(n0);
+    expect(rt.care.bondLevel).toBe(0);
+    expect(rt.care.milestoneDue()).toBe(true);            // 里程碑留给能写盘的窗口去领
+  });
+
   it('清洗：milestones 取非负整数并保留', async () => {
     const { sanitizeDoc } = await import('../src/scenes/scene-doc.js');
     const base = { id: 'x', name: 'n', theme: 'fresh', fish: {}, items: [] };

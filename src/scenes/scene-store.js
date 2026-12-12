@@ -121,12 +121,15 @@ export function createSceneStore(){
     get activeId(){ return activeId; },
     active: () => cloneDoc(/** @type {SceneDoc} */ (get(activeId))),
     canAdd: () => scenes.length < MAX_SCENES,
-    /** @param {string} id */
+    /** 设为活动场景；不存在或写盘失败（已回滚）返回 false。只读窗口只改内存，视为成功
+     * @param {string} id @returns {boolean} */
     activate(id){
-      if(!get(id)) return;
+      if(!get(id)) return false;
       const prev = activeId;
       activeId = id;
-      if(!persist()) activeId = prev;
+      if(persist()) return true;
+      activeId = prev;
+      return false;
     },
     /** 保存（新增或覆盖），返回清洗后的文档 @param {SceneDoc} doc */
     save(doc){

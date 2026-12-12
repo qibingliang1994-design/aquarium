@@ -32,6 +32,7 @@ import { acquireWriter } from './systems/write-lock.js';
 import { TANK_STYLES, NATURAL_CAMS, isNatural } from './scenes/tank-styles.js';
 import { boundsFor } from './scenes/tank-bounds.js';
 import { createSceneRuntime } from './scenes/scene-runtime.js';
+import { createSceneSwitcher } from './scenes/scene-switch.js';
 import { createSceneEditor } from './editor/scene-editor.js';
 import { renderEncyclopediaPreviews, modelPreviewStats, syncEncyclopediaCounts } from './ui/encyclopedia.js';
 import { createFishCard } from './ui/fish-card.js';
@@ -296,33 +297,26 @@ const syncHud=()=>{                               // 左上角水景名兼"我�
   hudScene.textContent=runtime.doc.name;
   bScenes.setAttribute('aria-label', `我的水景（当前：${runtime.doc.name}）`);
 };
-/** @type {boolean} */ let switching=false;
 /** 刚新建、还没保存过的空缸（放弃造景时删掉） @type {{ id:string, back:string }|null} */ let pendingNew=null;
-const MAX_PRECOMPILE_MS=1500;               // 切场景黑场里等着色器预编译的上限
-function switchScene(/** @type {string} */ id, /** @type {{ force?:boolean, then?:(()=>void)|null }} */ { force=false, then=null }={}){
-  if(switching || !store.get(id)) return;
-  if(id===store.activeId && !force){ then?.(); return; }
-  switching=true;
-  fadeEl.classList.add('on');
-  setTimeout(()=>{
-    if(paused) setPaused(false);
-    store.activate(id);
-    feeder.clear(); bubbles.reset(); fishCard.hide();
-    runtime.apply(store.active(), { fresh:true });
+const switcher=createSceneSwitcher({ store,
+  fade:{ show:()=>fadeEl.classList.add('on'), hide:()=>fadeEl.classList.remove('on') },
+  prepare:()=>{ if(paused) setPaused(false); feeder.clear(); bubbles.reset(); fishCard.hide(); },
+  apply:(doc)=>{
+    runtime.apply(doc, { fresh:true });
     syncHud(); updateCareHud();
     camIdx=0; tweenCam(camPresets()[0], 1.8);
-    const reveal=()=>{
-      fadeEl.classList.remove('on');
-      switching=false;
-      ambience.enterScene(id);                  // 第一次来的水景（含新建空缸）：水由微浊转清
-      if(then) then(); else { toast(`欢迎来到「${runtime.doc.name}」`); thumbs.schedule(); }
-    };
-    // 黑场期间预编译新场景用到的着色器（并行编译扩展可用时不阻塞主线程），揭幕后第一帧不再卡顿；
-    // 最多等 MAX_PRECOMPILE_MS，超时照常揭幕（剩下的由首帧同步编译兜底）
-    Promise.race([renderer.compileAsync(scene, camera), new Promise(r=>setTimeout(r, MAX_PRECOMPILE_MS))])
-      .catch(err=>console.warn('[scene] 预编译着色器失败', err))
-      .finally(reveal);
-  }, 420);
+  },
+  // 黑场期间预编译新场景用到的着色器（并行编译扩展可用时不阻塞主线程），揭幕后第一帧不再卡顿
+  precompile:()=>renderer.compileAsync(scene, camera),
+  reveal:(id, then)=>{
+    ambience.enterScene(id);                  // 第一次来的水景（含新建空缸）：水由微浊转清
+    if(then) then(); else { toast(`欢迎来到「${runtime.doc.name}」`); thumbs.schedule(); }
+  },
+  fail:()=>toast('切换水景失败：存储空间可能已满，已留在当前水景'),
+});
+/** 切换水景；失败时停在原场景并提示（不会调用 then） */
+function switchScene(/** @type {string} */ id, /** @type {{ force?:boolean, then?:(()=>void)|null }} */ opts={}){
+  return switcher.switchTo(id, opts);
 }
 
 /* ---------- 造景编辑器 / 水景选择 ---------- */
@@ -501,7 +495,7 @@ function frame(){
     // 兴奋度：有饲料 → 升到食欲上限（饿 → 疯抢，饱 → 懒散）
     const care=runtime.care;
     care.update(dt);
-    if(care.milestoneDue() && !editor.active && !switching) arrival.grant();
+    if(care.milestoneDue() && !editor.active && !switcher.switching) arrival.grant();
     runtime.setGloss(care.glossK());            // 里程碑领完后的余量换光泽（同值不重设）
     const appetite=care.appetite();
     const active=feeder.pellets;

@@ -130,7 +130,8 @@ export function createScenePicker({ store, onSwitch, onEdit, onCreate=onEdit, to
     if(confirmId===doc.id){
       acts.className='scene-confirm';
       acts.append('删除后无法找回，确定？',
-        btn('删除','danger',()=>{ const wasActive=store.activeId===doc.id; store.remove(doc.id); confirmId=null;
+        btn('删除','danger',()=>{ const wasActive=store.activeId===doc.id; confirmId=null;
+          if(!store.remove(doc.id)){ render(); toast('删除失败：存储空间可能已满'); return; }   // 写盘失败已回滚，如实提示
           if(wasActive) onSwitch(store.activeId, { force:true }); render(); toast(`已删除「${doc.name}」`); }),
         btn('取消','',()=>{ confirmId=null; render(); }));
     } else {

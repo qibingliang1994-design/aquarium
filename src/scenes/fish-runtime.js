@@ -11,15 +11,16 @@ import { FISH_MAX, FISH_TOTAL_MAX } from './scene-doc.js';
  * - care 按场景隔离：切景（reset）先 dispose 旧的（落盘 + 摘掉 pagehide 监听），反复切景不累积监听器；
  *   同场景改鱼数只 resize，不重建（编辑器减鱼再取消、只读窗口里都不丢成长）
  * - School 类由调用方传入：真实场景用 entities/fish/school.js，单测用不碰 WebGL 的替身
+ * - canSave 原样交给每个 care：场景存档版本只读时饲养存档也不落盘（写锁由 care 自己检查）
  * ================================================================ */
 
 /** @typedef {{ swim:{x:number,z:number}, yCeil:number, waterY:number }} SwimBox */
 
 /**
  * @param {{ School:any, tankGroup:{ add:(o:any)=>void }, glbMap:Record<string, any>, schools:any[], obstacles:any[],
- *   box:()=>SwimBox, glass:()=>({x:number,z:number}|null), onSchools?:()=>void }} deps
+ *   box:()=>SwimBox, glass:()=>({x:number,z:number}|null), onSchools?:()=>void, canSave?:()=>boolean }} deps
  */
-export function createFishRuntime({ School, tankGroup, glbMap, schools, obstacles, box, glass, onSchools }){
+export function createFishRuntime({ School, tankGroup, glbMap, schools, obstacles, box, glass, onSchools, canSave }){
   /** @type {any} */ let care=null;
   const countsOf=(/** @type {Record<string, number>} */ fish)=>SPECIES.map(s=>fish[s.id] ?? 0);
 
@@ -40,7 +41,7 @@ export function createFishRuntime({ School, tankGroup, glbMap, schools, obstacle
     const specs=SPECIES.map((s,i)=>({ ...s, count:counts[i] }));
     const key=careKey(doc.id);
     if(!reset && care?.key===key) care.resize(specs);   // 同场景改鱼数：沿用内存里的饲养状态（成长不丢、不重读存档）
-    else{ care?.dispose(); care=createCare(specs, { key, milestonesFloor:doc.milestones }); }
+    else{ care?.dispose(); care=createCare(specs, { key, milestonesFloor:doc.milestones, canSave }); }
     const b=box();
     const old=new Map(schools.map((/** @type {any} */ s)=>[s.spec.id, s]));
     const next=[];

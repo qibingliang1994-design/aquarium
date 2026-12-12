@@ -157,7 +157,8 @@ function limitPolar(){
 const runtime=createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles, air, renderer,
   onTheme:(/** @type {any} */ t)=>dayNight.setTheme(t),
   onTank:(/** @type {any} */ t, /** @type {string} */ id)=>{ dayNight.setTank(t); setHint(t.kind==='natural'); applyWaterMode(); applyTankChrome(id); },
-  onSchools:()=>dayNight.refresh() });
+  onSchools:()=>dayNight.refresh(),
+  canSave:()=>!store.readOnly });             // 场景存档来自更新版本：饲养存档也只读
 runtime.apply(store.active(), { fresh:true });
 restModels.then(rest=>{
   // 补载期间可能已切景：当前场景里仍是程序化身体的物种（不只锦鲤）都原位换上

@@ -43,8 +43,9 @@ function loadState(key){
 
 /** 每个场景一份存档：key 由场景系统传入（scenes/scene-store.js careKey）
  * milestonesFloor：场景文档里已随新鱼落盘的里程碑数（SceneDoc.milestones），饲养存档落后时以它为准
- * @param {SpeciesLike[]} species @param {{ key?:string, milestonesFloor?:number }} [opts] */
-export function createCare(species, { key=DEFAULT_KEY, milestonesFloor=0 }={}){
+ * canSave：额外的落盘许可（场景存档来自更新版本时 scene-store 只读，饲养存档也跟着不写）；写锁 canWrite 始终另外检查
+ * @param {SpeciesLike[]} species @param {{ key?:string, milestonesFloor?:number, canSave?:()=>boolean }} [opts] */
+export function createCare(species, { key=DEFAULT_KEY, milestonesFloor=0, canSave=()=>true }={}){
   const saved=loadState(key);
   const elapsed=typeof saved.t==='number' && Number.isFinite(saved.t) ? Math.max(0,(Date.now()-saved.t)/1000) : 0;
   const savedSatiety=Number(saved.satiety);
@@ -107,7 +108,7 @@ export function createCare(species, { key=DEFAULT_KEY, milestonesFloor=0 }={}){
 
   function save(){
     if(Date.now()-lastT>STALL_SECS*1000) settle(0);   // 后台挂着直接关页：先补扣再落盘，否则这段时间永久丢失
-    if(!canWrite()) return;                       // 另一个窗口持有写锁：只读
+    if(!canWrite() || !canSave()) return;         // 另一个窗口持有写锁 / 场景存档来自更新版本：只读
     try{ localStorage.setItem(key, JSON.stringify({ satiety, t:Date.now(), fed, since, bond, milestones:milestonesDone })); dirty=false; }
     catch(err){ console.warn('[care] 保存饲养存档失败', err); }
   }

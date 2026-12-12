@@ -29,7 +29,7 @@ import { lanternGlow, fireflyMat } from './items/shore.js';
 
 
 /** @param {any} opts */
-export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles, air, renderer, onTheme, onTank, onSchools }){
+export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles, air, renderer, onTheme, onTank, onSchools, canSave }){
   const itemsGroup=new THREE.Group();
   itemsGroup.name='scene-items';
   tankGroup.add(itemsGroup);
@@ -231,7 +231,7 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
 
   /* ---------- 鱼群与饲养（生命周期见 fish-runtime.js） ---------- */
   const fish=createFishRuntime({ School, tankGroup, glbMap, schools, obstacles,
-    box:()=>{ const b=boxOf(); return { swim:b.swim, yCeil:b.yCeil, waterY:b.waterY }; }, glass:glassOf, onSchools });
+    box:()=>{ const b=boxOf(); return { swim:b.swim, yCeil:b.yCeil, waterY:b.waterY }; }, glass:glassOf, onSchools, canSave });
 
   /** 应用文档。fresh=true 用于切换场景（鱼群全部重生）；否则只做差量更新（编辑器预览） */
   function apply(/** @type {any} */ nextDoc, /** @type {{ fresh?:boolean }} */ { fresh=false }={}){

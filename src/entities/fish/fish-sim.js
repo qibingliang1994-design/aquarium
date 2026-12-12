@@ -1,6 +1,7 @@
 // @ts-check
 import * as THREE from 'three';
 import { rand, clamp, wrapPI } from '../../utils.js';
+import { random } from '../../systems/random.js';
 import { smoothHeading, boidsAccumulate, crossSeparate, wanderAcc, boundaryAcc, obstacleAcc, huntTarget, lureAcc, swimLimits, columnBand, wallFlat, SWIM } from './steering.js';
 import { clingState, stepCling, breathState, stepBreath } from './habits.js';
 import { TANK } from '../../scene/tank-dims.js';
@@ -230,7 +231,7 @@ export class FishSim {
       if(C){
         const sp=this._clingSp;
         if(this.glass){ sp.glass.x=this.glass.x; sp.glass.z=this.glass.z; sp.y0=col.floor+0.1; sp.y1=this.yCeil-0.2; }
-        clinging=stepCling(C, p, v, _hab, dt, ctx.time*0.9+i*1.7, this.glass && fear<0.3 ? sp : null, Math.random);
+        clinging=stepCling(C, p, v, _hab, dt, ctx.time*0.9+i*1.7, this.glass && fear<0.3 ? sp : null, random);
       }
       const stuck=clinging && /** @type {any} */ (C).mode===2;
       if(R && !clinging){
@@ -265,7 +266,7 @@ export class FishSim {
       // 迷鳃鱼换气：上浮期间水层上限放到水面
       const B=this.breath ? this.breath[i] : null;
       const surfY=this.waterY-spec.H*0.35;
-      const breathing=B ? stepBreath(B, p, v, _acc, dt, surfY, fear<0.1 && !resting, Math.random, ctx.onGulp) : false;
+      const breathing=B ? stepBreath(B, p, v, _acc, dt, surfY, fear<0.1 && !resting, random, ctx.onGulp) : false;
       let band=col.band;
       if(breathing){ _band[0]=col.band[0]; _band[1]=surfY+0.1; band=_band; }
       boundaryAcc(p, band, _acc, this.lim, floorY, v);   // 边界软约束 + 贴墙侧向转弯
@@ -289,7 +290,7 @@ export class FishSim {
       }
       if(lure && !resting && !clinging && !breathing && !targeting && fear<0.3){   // 逗鱼：追光点盘旋，凑近轻咬一口
         const d=lureAcc(p, lure, _acc);
-        if(d>=0 && d<NIBBLE_R && Math.random()<dt*1.6){
+        if(d>=0 && d<NIBBLE_R && random()<dt*1.6){
           this.biteT[i]=BITE_DUR;
           this.vel[i].addScaledVector(this.smv[i], spec.maxSpeed*0.35);
           lure.nibble();

@@ -15,7 +15,8 @@ import { biteEnvelope, BITE_DUR } from './fish-sim.js';
  * 程序化兜底在 school-view-procedural.js。接口见 fish-sim.js 的 FishView：
  *   fish(sim,i,dt,ctx) 每条鱼模拟完立刻调用；finish(sim,dt,ctx) 全部鱼之后；bite(i) 咬食开始；
  *   added(sim,i) 入缸；adopt(sim) 换模型时接手已有模拟；setGloss(k)；dispose()；pickRay(ray,n)
- * 构造顺序不能动：three 对象的 uuid 与 rand() 都消耗 Math.random，改顺序会错开同种子下的轨迹。
+ * 构造顺序不能动：没设种子时 three 对象的 uuid 与 rand() 都消耗 Math.random，改顺序会错开 mock Math.random 的轨迹快照
+ *（systems/random.js 设了种子后模拟只吃种子源，多建对象不影响回放）。
  * ================================================================ */
 
 /** @typedef {import('./fish-sim.js').FishSim} FishSim */

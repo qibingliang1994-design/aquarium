@@ -6,10 +6,9 @@ import struct
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-GLB_PATH = os.path.join(ROOT, 'public', 'fish-models', 'species', 'species-panda.glb')
-SCRATCH = 'C:/Users/qibingliang/.gemini/antigravity/brain/99e7bed6-4ffa-4a35-8237-fd052b506b9a/scratch/panda_fix'
-BAK_PATH = os.path.join(SCRATCH, 'species-panda.orig.glb')
+from panda_paths import parse
+
+ARGS = None   # 入口处由 panda_paths.parse() 填好（源素材路径不再写死）
 
 
 def flood_outside(solid_bool):
@@ -47,7 +46,7 @@ def bleed(rgb, known, todo=None, radii=(1, 2, 4, 8, 16, 32)):
 
 
 def fix_panda():
-    src = BAK_PATH if os.path.exists(BAK_PATH) else GLB_PATH
+    src = ARGS.orig
     with open(src, 'rb') as f:
         buf = f.read()
 
@@ -155,7 +154,7 @@ def fix_panda():
     cmp_tex = Image.new('RGB', (im.width * 2, im.height))
     cmp_tex.paste(bg_before, (0, 0))
     cmp_tex.paste(bg_after, (im.width, 0))
-    cmp_tex.save(os.path.join(SCRATCH, 'panda_tex_compare.png'))
+    cmp_tex.save(os.path.join(ARGS.work, 'panda_tex_compare.png'))
 
     # ---------- 4. 重新打包写回 GLB 2.0 ----------
     webp_buf = io.BytesIO()
@@ -181,11 +180,12 @@ def fix_panda():
     json_chunk = struct.pack('<II', len(new_json_bytes), 0x4E4F534A) + new_json_bytes
     bin_chunk = struct.pack('<II', len(new_bin), 0x004E4942) + bytes(new_bin)
 
-    with open(GLB_PATH, 'wb') as f:
+    with open(ARGS.out, 'wb') as f:
         f.write(header + json_chunk + bin_chunk)
 
-    print(f'Fixed {GLB_PATH}: img {blen} -> {len(new_img_bytes)} bytes, holes filled: {int(holes.sum())}')
+    print(f'Fixed {ARGS.out}: img {blen} -> {len(new_img_bytes)} bytes, holes filled: {int(holes.sum())}')
 
 
 if __name__ == '__main__':
+    ARGS = parse(__doc__)
     fix_panda()

@@ -6,13 +6,9 @@ import struct
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-GLB_PATH = os.path.join(ROOT, 'public', 'fish-models', 'species', 'species-panda.glb')
-ART = 'C:/Users/qibingliang/.gemini/antigravity/brain/99e7bed6-4ffa-4a35-8237-fd052b506b9a'
-BAK_PATH = os.path.join(ART, 'scratch', 'panda_fix', 'species-panda.orig.glb')
-SCRATCH = os.path.join(ART, 'scratch', 'panda_hd')
-BODY_HD = os.path.join(ART, 'body_hd_1796990902124.jpg')
-FINS_HD = os.path.join(ART, 'fins_hd_1796990839487.jpg')
+from panda_paths import parse
+
+ARGS = None   # 入口处由 panda_paths.parse(need_hd=True) 填好（源素材路径不再写死）
 
 
 def flood_outside(solid_bool):
@@ -50,7 +46,7 @@ def bleed(rgb, known, todo=None, radii=(1, 2, 4, 8, 16, 32)):
 
 
 def upgrade_hd():
-    src = BAK_PATH if os.path.exists(BAK_PATH) else GLB_PATH
+    src = ARGS.orig
     with open(src, 'rb') as f:
         buf = f.read()
 
@@ -66,7 +62,7 @@ def upgrade_hd():
     orig_arr = np.asarray(orig_im).astype(np.float32)
 
     # ---------- 1. 生成 2048x1536 高清躯干 ----------
-    body_hd_im = Image.open(BODY_HD).convert('RGB').resize((2048, 1536), Image.LANCZOS)
+    body_hd_im = Image.open(ARGS.body).convert('RGB').resize((2048, 1536), Image.LANCZOS)
     body_rgb = np.asarray(body_hd_im).astype(np.float32) / 255.0
 
     # 淡化上下腹缘残留的旧胸鳍与臀鳍印记（在 2048x1536 坐标系下等价 x2）
@@ -174,7 +170,7 @@ def upgrade_hd():
     # 8-连通域过滤已清除所有游离杂点，这里保留第 0 行完整鳍根（跨区渗边由 fish-parts.js uv.y >= 0.7515 隔离）
 
     # ---------- 3. 裁切并缩放高清鳍片 RGB (2048x512)，与 Alpha 合成 ----------
-    fins_hd_full = Image.open(FINS_HD).convert('RGB')
+    fins_hd_full = Image.open(ARGS.fins).convert('RGB')
     fw, _ = fins_hd_full.size
     fins_rgb = np.asarray(fins_hd_full.crop((0, 0, fw, int(round(fw / 4)))).resize((2048, 512), Image.LANCZOS)).astype(np.float32) / 255.0
 
@@ -204,7 +200,7 @@ def upgrade_hd():
     # 输出检查图
     bg = Image.new('RGB', (2048, 2048), (60, 140, 240))
     bg.paste(out_im, (0, 0), out_im)
-    bg.resize((1024, 1024), Image.LANCZOS).save(os.path.join(SCRATCH, 'panda_hd_tex_check.png'))
+    bg.resize((1024, 1024), Image.LANCZOS).save(os.path.join(ARGS.work, 'panda_hd_tex_check.png'))
 
     webp_buf = io.BytesIO()
     out_im.save(webp_buf, format='WEBP', quality=95, method=6)
@@ -228,11 +224,12 @@ def upgrade_hd():
     json_chunk = struct.pack('<II', len(new_json_bytes), 0x4E4F534A) + new_json_bytes
     bin_chunk = struct.pack('<II', len(new_bin), 0x004E4942) + bytes(new_bin)
 
-    with open(GLB_PATH, 'wb') as f:
+    with open(ARGS.out, 'wb') as f:
         f.write(header + json_chunk + bin_chunk)
 
-    print(f'Upgraded {GLB_PATH} to 2048x2048 HD: {blen} -> {len(new_img_bytes)} bytes')
+    print(f'Upgraded {ARGS.out} to 2048x2048 HD: {blen} -> {len(new_img_bytes)} bytes')
 
 
 if __name__ == '__main__':
+    ARGS = parse(__doc__, need_hd=True)
     upgrade_hd()

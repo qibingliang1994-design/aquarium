@@ -2,7 +2,7 @@
 /* ================================================================
  * 宣传片导演模式（?promo=1 才激活，正常启动零开销）
  * 原理（"代码即视频"）：
- *  1) 把 clock.getDelta() 钉成固定步长 —— 模拟时间与墙钟解耦，每帧可复现；
+ *  1) 把帧间隔钉成固定步长（time.fix），模拟随机源换成固定种子 —— 模拟与墙钟解耦，同一起点每帧可复现；
  *  2) 停掉 three 的动画循环，由这里逐帧调 frame()（主循环原函数）；
  *  3) 每帧把 WebGL 画面 + 2D 文字层合成到离屏画布，写一张 PNG；
  *  4) 分镜同时记下声音事件（落石/长草/放鱼…），录完推 events.json，
@@ -13,15 +13,17 @@
 import { FPS, BEAT, SEC } from './timeline.js';
 import { createStory } from './story.js';
 import { createOverlay } from './overlay.js';
+import { seedRandom, setRandomSource } from '../systems/random.js';
 
 const DT=1/FPS;
+const SEED=20260601;                    // 模拟随机源的固定种子（录制 / 预览同一套）
 const W=1080, H=1920;                   // 竖屏成片分辨率（画布即此尺寸，网页里等比缩放显示）
 const SCENE='iwagumi';                  // 造的是 ADA 岩组缸
 const PNG=('showDirectoryPicker' in window);
 const PUSH=new URLSearchParams(location.search).get('push');   // ?push=http://127.0.0.1:8124：帧推本地服务，全自动出片
 
-/** @param {{ clock:any, renderer:any, composer:any, camera:any, controls:any, photo:any, settings:any, quality:any }} d */
-export function createPromo({ clock, renderer, composer, camera, controls, photo, settings, quality }){
+/** @param {{ time:{ fix:(dt:number)=>void, release:()=>void }, renderer:any, composer:any, camera:any, controls:any, photo:any, settings:any, quality:any }} d */
+export function createPromo({ time, renderer, composer, camera, controls, photo, settings, quality }){
   if(!new URLSearchParams(location.search).has('promo')) return {};
   const dbg=()=>/** @type {any} */ (window).__aqDebug;
 
@@ -31,7 +33,7 @@ export function createPromo({ clock, renderer, composer, camera, controls, photo
 
   /* ---------- 状态 ---------- */
   let active=false, abort=false, prevAspect=0;
-  /** @type {any} */ let prevGetDelta=null;
+  /** @type {(()=>number)|null} */ let prevRandom=null;
   /** @type {any} */ let prevQualityMode=null;
   /** @type {FileSystemDirectoryHandle|null} */ let outDir=null;
 
@@ -144,7 +146,6 @@ export function createPromo({ clock, renderer, composer, camera, controls, photo
     if(active) return;
     const d=dbg(); if(!d){ say('主循环未就绪'); return; }
     active=true; abort=false; events=[]; followShot=-1;
-    prevGetDelta=clock.getDelta.bind(clock);
     prevQualityMode=settings.qualityMode;
     prevAspect=camera.aspect;
     settings.qualityMode=6; quality.force(0);                            // 锁高清 + 关自动降档
@@ -157,7 +158,7 @@ export function createPromo({ clock, renderer, composer, camera, controls, photo
       catch{ say('未选目录：帧将分批下载到"下载"文件夹'); }
     }
     bRun.style.display='none'; bStop.style.display='';
-    clock.getDelta=()=>DT;                                               // ★ 确定性时钟
+    time.fix(DT); prevRandom=seedRandom(SEED);                          // ★ 确定性时钟 + 随机源
     renderer.setAnimationLoop(null);
     try{
       say('准备岩组缸…');
@@ -184,7 +185,7 @@ export function createPromo({ clock, renderer, composer, camera, controls, photo
   }
   function restore(){
     const d=dbg();
-    clock.getDelta=prevGetDelta;
+    time.release(); setRandomSource(prevRandom);
     settings.qualityMode=prevQualityMode;                                // 不落盘
     if(d){
       if(story.full) d.applyDoc(story.full);                              // 搭到一半停下也还原成品缸
@@ -204,9 +205,9 @@ export function createPromo({ clock, renderer, composer, camera, controls, photo
   async function seek(/** @type {number} */ tSec){
     const d=dbg(); if(!d || active) return;
     active=true;
-    prevGetDelta=clock.getDelta.bind(clock); prevQualityMode=settings.qualityMode; prevAspect=camera.aspect;
+    prevQualityMode=settings.qualityMode; prevAspect=camera.aspect;
     setStage(); photo.set(true); controls.enabled=false;
-    clock.getDelta=()=>DT; renderer.setAnimationLoop(null);
+    time.fix(DT); prevRandom=seedRandom(SEED); renderer.setAnimationLoop(null);
     events=[]; followShot=-1;
     try{
       await ready();
@@ -220,7 +221,7 @@ export function createPromo({ clock, renderer, composer, camera, controls, photo
         else if(fi%20===0) await tick0();
       }
     } finally {
-      clock.getDelta=prevGetDelta; settings.qualityMode=prevQualityMode;
+      time.release(); setRandomSource(prevRandom); settings.qualityMode=prevQualityMode;
       active=false;                                                      // 舞台保留，方便看 snap；restore() 才复原
     }
   }

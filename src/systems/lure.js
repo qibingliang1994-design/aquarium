@@ -1,6 +1,7 @@
 // @ts-check
 import * as THREE from 'three';
 import { rand } from '../utils.js';
+import { random } from './random.js';
 
 /* ================================================================
  * 逗鱼光点：开启后光标化作水中一枚发光的小光点（"逗猫棒"），
@@ -39,7 +40,7 @@ export function createLure({ tankGroup, camera, canvas }){
   moteMesh.frustumCulled=false;
   group.add(moteMesh);
   /** @type {{ r:number, w:number, ph:number, y:number, s:number }[]} */
-  const motes=Array.from({length:MOTES},()=>({ r:rand(0.07,0.16), w:rand(0.6,1.6)*(Math.random()<0.5?-1:1), ph:rand(6.283), y:rand(-0.1,0.1), s:rand(0.6,1.3) }));
+  const motes=Array.from({length:MOTES},()=>({ r:rand(0.07,0.16), w:rand(0.6,1.6)*(random()<0.5?-1:1), ph:rand(6.283), y:rand(-0.1,0.1), s:rand(0.6,1.3) }));
   // 一盏小点光：靠近的鱼身与沙面被照亮
   const light=new THREE.PointLight(0x7fd8ff, 0, 2.4, 2);
   group.add(light);

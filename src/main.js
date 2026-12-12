@@ -25,6 +25,7 @@ import { loadSpeciesModels } from './entities/fish/species-models.js';
 import { modelLoadPlan } from './entities/fish/catalog.js';
 import { adoptLateModels } from './entities/fish/late-models.js';
 import { createFrameClock } from './systems/frame-clock.js';
+import { createTimeSource } from './systems/time-source.js';
 import { SPECIES_META } from './ui/encyclopedia.js';
 import { MILESTONES } from './systems/care.js';
 import { createArrival } from './systems/arrival.js';
@@ -422,7 +423,7 @@ addEventListener('keydown',e=>{
 /* ================================================================
  * 主循环
  * ================================================================ */
-const clock=new THREE.Clock();
+const time=createTimeSource();                   // 帧间隔来源：墙钟，宣传片 / 调试可钉成固定步长（systems/time-source.js）
 const statsEl=$('stats'), careFill=$('careFill'), careText=$('careText');
 $('verText').textContent=`Aquarium ${VERSION}`;
 const frameClock=createFrameClock();             // 画面 dt / 模拟 simDt / 真实 realT + FPS 采样窗（systems/frame-clock.js）
@@ -465,7 +466,7 @@ thumbs.schedule();
 
 function frame(){
   renderer.info.reset();                          // 与 autoReset=false 配对：统计覆盖主场景+阴影+后期整帧
-  const ft=frameClock.tick(clock.getDelta(), paused);   // 宣传片模式会把 getDelta 钉成固定步长
+  const ft=frameClock.tick(time.delta(), paused);
   const rawDt=ft.rawDt, dt=ft.dt;
   U.time.value+=ft.simDt;
   const t=U.time.value;
@@ -561,7 +562,7 @@ addEventListener('resize',()=>{
 installDebug({ composer, schools, obstacles, air, feeder, dayNight, ambience, settings, input, fishCard, runtime, store, editor, camera, controls, waterPass, lure, renderPass,
   bloom, lens, scene, hoodSpot, waterMesh, glassHigh, modelPreviewStats, updateCareHud, switchScene, randomFeedPoint,
   sky, reflect,
-  stopCamTween:()=>{ camTween=null; }, renderer, loopFrame:frame, quality,
+  stopCamTween:()=>{ camTween=null; }, renderer, loopFrame:frame, quality, time,
   isPaused:()=>paused, setPaused,
   setCycle:(/** @type {boolean} */ on)=>{ settings.cycle=on; },   // 只改本次运行，不落盘
   settingsPanel,
@@ -580,4 +581,4 @@ installDebug({ composer, schools, obstacles, air, feeder, dayNight, ambience, se
   restartLoop(){ renderer.setAnimationLoop(null); renderer.setAnimationLoop(frame); } });
 
 /* ---------- 宣传片导演模式：?promo=1 才激活（分镜/逐帧导出，见 promo/promo.js），正常启动零开销 ---------- */
-createPromo({ clock, renderer, composer, camera, controls, photo, settings, quality });
+createPromo({ time, renderer, composer, camera, controls, photo, settings, quality });

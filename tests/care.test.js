@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createCare, MILESTONES, daysInTank } from '../src/systems/care.js';
+import { createTimeSource } from '../src/systems/time-source.js';
+import { createFrameClock } from '../src/systems/frame-clock.js';
 
 const KEY = 'aquarium.care';
 const SPECIES = [{ id: 'gold', count: 4 }, { id: 'tetra', count: 2 }];
@@ -224,5 +226,34 @@ describe('createCare', () => {
     expect(daysInTank(new Date(2026, 9, 19, 0, 5).getTime(), now)).toBe(1);
     expect(daysInTank(new Date(2026, 9, 18, 23, 59).getTime(), now)).toBe(2);
     expect(daysInTank(now + 5e6, now)).toBe(1);
+  });
+});
+
+describe('固定步长（回放 / 宣传片）下饲养仍按现实时间（迁移阶段 8）', () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-16T12:00:00Z')); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('模拟只走了 1 秒、墙钟走了 90 秒：饱食度按墙钟扣，关页重开的离线衰减与在缸天数也按墙钟', () => {
+    const store = stubBrowser();
+    const ts = createTimeSource({ now: () => Date.now() / 1000 }), fc = createFrameClock();
+    ts.fix(1 / 30);
+    const care = createCare(SPECIES);
+    care.satiety = 1;
+    care.arrive('gold', 0);
+    ts.delta();
+    let sim = 0;
+    for (let k = 0; k < 30; k++) {
+      vi.setSystemTime(new Date(Date.now() + 3000));      // 每帧墙钟 3 秒（逐帧导出很慢）
+      const { simDt } = fc.tick(ts.delta(), false);
+      sim += simDt; care.update(simDt);
+    }
+    expect(sim).toBeCloseTo(1, 10);
+    expect(care.satiety).toBeCloseTo(0.5, 2);
+    care.save();
+    vi.setSystemTime(new Date(Date.now() + 90_000));
+    expect(createCare(SPECIES).satiety).toBeCloseTo(0, 2);
+    vi.setSystemTime(new Date('2026-10-18T12:00:00Z'));
+    expect(JSON.parse(store.get(KEY)).since.gold[0]).toBe(new Date('2026-10-16T12:00:00Z').getTime());
+    expect(createCare(SPECIES).daysOf('gold', 0)).toBe(3);
   });
 });

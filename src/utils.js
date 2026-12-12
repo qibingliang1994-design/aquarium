@@ -1,9 +1,10 @@
 // @ts-check
 /* ================================================================
- * 共享工具函数（纯函数）
+ * 共享工具函数（纯函数；rand 走 systems/random.js 的可控随机源）
  * ================================================================ */
+import { random } from './systems/random.js';
 /** 单参数：[0,a)；双参数：[a,b) @type {(a?:number, b?:number)=>number} */
-export const rand    = (a=1,b)=> b===undefined ? Math.random()*a : a+Math.random()*(b-a);
+export const rand    = (a=1,b)=> b===undefined ? random()*a : a+random()*(b-a);
 /** @type {(v:number, a:number, b:number)=>number} */
 export const clamp   = (v,a,b)=> v<a?a:(v>b?b:v);
 /** @type {(a:number, b:number, t:number)=>number} */
@@ -23,18 +24,7 @@ export function vnoise(x,y){
   return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;
 }
 
-/** 可复现随机数（mulberry32）：同一 seed 生成同一序列，场景物件据此"同种子同模样"
- * @param {number} seed @returns {()=>number} [0,1) */
-export function makeRng(seed){
-  let a=(seed>>>0)||0x9e3779b9;
-  return ()=>{
-    a=(a+0x6d2b79f5)>>>0;
-    let t=a;
-    t=Math.imul(t^(t>>>15), t|1);
-    t^=t+Math.imul(t^(t>>>7), t|61);
-    return ((t^(t>>>14))>>>0)/4294967296;
-  };
-}
+export { makeRng } from './systems/random.js';
 /** 区间随机 @param {()=>number} rng @param {number} a @param {number} b */
 export const rrange=(rng,a,b)=> a+rng()*(b-a);
 

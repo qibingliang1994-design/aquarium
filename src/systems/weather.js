@@ -1,5 +1,6 @@
 // @ts-check
 import { clamp, lerp } from '../utils.js';
+import { random } from './random.js';
 
 /* ================================================================
  * 天气（纯逻辑，不碰 three / DOM）。
@@ -119,7 +120,7 @@ export function createWeather(initial){
     setAuto(on){ auto = !!on; if(!auto) cycleT = 0; },
     /** 推进一步。changed：自动轮换刚切了天气（调用方据此落盘，不要每帧写）
      * @param {number} dt @param {()=>number} [rng] */
-    step(dt, rng=Math.random){
+    step(dt, rng=random){
       wet = stepWet(wet, weatherFrame(mode, intensity), dt);
       let changed = false;
       if(auto){

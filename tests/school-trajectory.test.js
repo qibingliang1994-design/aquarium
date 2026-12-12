@@ -58,10 +58,12 @@ const PHOTO_SWIM = { length: 0.04, freq: 4.5 };
 /** [物种, 条数, 照片皮?]：覆盖 burst 步态、领地、趴底 + 贴底、吸玻璃、迷鳃换气 */
 const CAST = [['tetra', 10, true], ['angel', 3, false], ['cory', 5, false], ['betta', 1, true], ['oto', 4, true], ['ram', 2, true], ['gourami', 2, false]];
 
-async function runScenario() {
+/** @param {{ seed?:number, noise?:boolean }} [o] seed：改走 systems/random.js 的种子源（不 mock Math.random）；
+ * noise：途中多调 Math.random、多建 three 对象（模拟外的随机消耗），种子回放不该受影响 */
+async function runScenario({ seed, noise = false } = {}) {
   vi.resetModules();
-  const rng = mulberry32(20261212);
-  vi.spyOn(Math, 'random').mockImplementation(rng);
+  if (seed === undefined) vi.spyOn(Math, 'random').mockImplementation(mulberry32(20261212));
+  else (await import('../src/systems/random.js')).seedRandom(seed);
   const { setGround } = await import('../src/scene/ground.js');
   const { SPECIES } = await import('../src/entities/fish/species.js');
   const { School } = await import('../src/entities/fish/school.js');
@@ -92,6 +94,7 @@ async function runScenario() {
     if (step > 200) fear = Math.max(0, fear - DT / 2);
     if (step === 250) { schools[0].addFish(); schools[1].addFish(); }
     if (step === 260) schools[2].setGrowth(1, 0.7);
+    if (noise && step % 50 === 7) { for (let k = 0; k < 13; k++) Math.random(); new THREE.Mesh(); THREE.MathUtils.generateUUID(); }
     const sleep = step >= 600 && step < 720 ? 0.7 : 0;
     const flow = step >= 720 ? 0.12 : 0;
     const ctx = { obstacles, pellets, feeder, excite: pellets.length ? 0.6 : 0, time: t, schools, current: flow,
@@ -140,5 +143,23 @@ describe('鱼群基准轨迹', () => {
   it('同一种子跑两遍完全一致（模拟本身可复现）', async () => {
     const a = await runScenario(), b = await runScenario();
     expect(a.hashes).toEqual(b.hashes);
+  });
+});
+
+describe('种子回放（迁移阶段 8：systems/random.js）', () => {
+  afterEach(async () => { vi.restoreAllMocks(); (await import('../src/systems/random.js')).seedRandom(null); });
+
+  it('相同种子 + 相同输入：逐步一致；途中别处多消耗 Math.random / 多建 three 对象也不偏', async () => {
+    const a = await runScenario({ seed: 7 }), b = await runScenario({ seed: 7, noise: true });
+    expect(b.hashes).toEqual(a.hashes);
+    expect(b.stats).toEqual(a.stats);
+    expect(a.stats.eaten).toBeGreaterThan(5);
+  });
+
+  it('换种子轨迹不同；不设种子时 Math.random 的 mock 照样生效（晚绑定）', async () => {
+    const a = await runScenario({ seed: 7 }), c = await runScenario({ seed: 8 });
+    expect(c.hashes[STEPS - 1]).not.toBe(a.hashes[STEPS - 1]);
+    const m = await runScenario(), base = JSON.parse(readFileSync(FIXTURE, 'utf8'));
+    expect(m.hashes).toEqual(base.hashes);
   });
 });

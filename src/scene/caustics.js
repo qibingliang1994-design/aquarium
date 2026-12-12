@@ -1,6 +1,7 @@
 // @ts-check
 import * as THREE from 'three';
 import { CAU_U, CAUSTICS_GLSL } from './caustics-gen.js';
+import { random } from '../systems/random.js';
 
 /* ================================================================
  * Voronoi 网纹贴图（程序生成）：现在只给水面着色器当噪声用。
@@ -8,7 +9,7 @@ import { CAU_U, CAUSTICS_GLSL } from './caustics-gen.js';
  * ================================================================ */
 function makeCausticsTexture(size=256, pts=26){
   const P = [];
-  for(let i=0;i<pts;i++) P.push([Math.random()*size, Math.random()*size, 0.65+Math.random()*0.6]);
+  for(let i=0;i<pts;i++) P.push([random()*size, random()*size, 0.65+random()*0.6]);
   const cv = document.createElement('canvas'); cv.width=cv.height=size;
   const ctx = /** @type {CanvasRenderingContext2D} */ (cv.getContext('2d'));
   const img = ctx.createImageData(size,size);

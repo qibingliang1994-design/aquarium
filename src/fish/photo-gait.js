@@ -1,4 +1,5 @@
 // @ts-check
+import { random } from '../systems/random.js';
 /* ================================================================
  * 照片皮鱼的步态（纯逻辑，Node 可测）：由鱼真实的运动反推尾摆、身体弯曲和各鳍的姿态
  * 档位取自 aquarium-editor 的 FishMotion（MIT License，Copyright (c) 2026 SkentSun）：
@@ -27,7 +28,7 @@ export function tailHz(raw){
 
 export class PhotoGait {
   /** @param {number} capacity @param {GaitSwim} swim @param {GaitOpts} [opts] */
-  constructor(capacity, swim, { pectSwim=0.5, burst=0, rng=Math.random }={}){
+  constructor(capacity, swim, { pectSwim=0.5, burst=0, rng=random }={}){
     this.swim = swim; this.ps = clamp(pectSwim, 0, 1); this.burst = burst; this.rng = rng;
     const f = ()=>new Float32Array(capacity);
     this.tail = f(); this.amp = f(); this.freq = f(); this.bend = f(); this.open = f();

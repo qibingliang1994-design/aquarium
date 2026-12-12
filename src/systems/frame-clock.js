@@ -5,7 +5,7 @@
  * - simDt：模拟时间增量，暂停时为 0（主循环据此推进 U.time 与鱼群/饲料/特效）
  * - realT：累计真实秒（不钳），自动画质的门槛与迟滞按它计——低帧率下模拟时间会被钳位拖慢
  * FPS 每 fpsWindow 秒出一个样；超过 gap 的大间隔（页面隐藏回来）整窗作废重计
- * 原始间隔由调用方给（main 里是 clock.getDelta()，宣传片模式会把它钉成固定步长）
+ * 原始间隔由调用方给（main 里是 systems/time-source.js 的 delta()，宣传片 / 回放可钉成固定步长）
  * ================================================================ */
 
 /** @typedef {{ rawDt:number, dt:number, simDt:number, realT:number, fps:number|null }} FrameTime */

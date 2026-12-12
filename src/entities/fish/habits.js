@@ -1,5 +1,6 @@
 // @ts-check
 import * as THREE from 'three';
+import { random } from '../../systems/random.js';
 
 /* ================================================================
  * 物种习性（纯逻辑，Node 可测；School 按物种字段调用）
@@ -14,7 +15,7 @@ const clamp = (/** @type {number} */ v, /** @type {number} */ a, /** @type {numb
 /** mode：0 自由游 / 1 游向吸附点 / 2 吸在玻璃上；w = 吸附姿态权重（0..1，School 用它在游姿与贴玻璃姿态间插值）
  * @typedef {{ t:number, mode:number, w:number, dur:number, a:THREE.Vector3, n:THREE.Vector3, f:THREE.Vector3 }} ClingState */
 /** @param {()=>number} [rng] @returns {ClingState} */
-export function clingState(rng=Math.random){
+export function clingState(rng=random){
   return { t:3+rng()*8, mode:0, w:0, dur:0, a:new THREE.Vector3(), n:new THREE.Vector3(0,0,-1), f:new THREE.Vector3(0,1,0) };
 }
 
@@ -63,7 +64,7 @@ export function stepCling(c, p, v, acc, dt, phase, sp, rng){
 
 /** mode：0 平常 / 1 上浮中 / 2 在水面吞气 @typedef {{ t:number, mode:number }} BreathState */
 /** @param {()=>number} [rng] @returns {BreathState} */
-export function breathState(rng=Math.random){ return { t:8+rng()*30, mode:0 }; }
+export function breathState(rng=random){ return { t:8+rng()*30, mode:0 }; }
 
 /** 一帧换气逻辑：往 acc 里加上浮力，返回 true 表示正在换气（School 把水层上限放到 surfaceY）
  * onGulp(p) 在嘴碰到水面的那一刻调用一次（涟漪/气泡）

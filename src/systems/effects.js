@@ -1,6 +1,7 @@
 // @ts-check
 import * as THREE from 'three';
 import { rand, makeRng } from '../utils.js';
+import { random } from './random.js';
 import { precipBudget } from './weather.js';
 import { U } from '../uniforms.js';
 import { causticsOn, CAU_U, CAUSTICS_GLSL } from '../scene/caustics.js';
@@ -55,7 +56,7 @@ class Bubbles {
       this.timer-=0.04;
       this.items[this.head]={
         p:new THREE.Vector3(this.air.x+rand(-0.045,0.045), this.sandHeight(this.air.x,this.air.z)+0.05, this.air.z+rand(-0.045,0.045)),
-        r:0.004+0.013*Math.random()**2, ph:rand(6.283), sp:rand(0.9,1.2),
+        r:0.004+0.013*random()**2, ph:rand(6.283), sp:rand(0.9,1.2),
       };
       this.head=(this.head+1)%this.N;
     }
@@ -86,7 +87,7 @@ class MarineSnow {
     for(let i=0;i<this.N;i++){
       pos[i*3]=rand(-1.7,1.7); pos[i*3+1]=rand(0.4,1.6); pos[i*3+2]=rand(-0.62,0.62);
       this.sp[i]=rand(0.006,0.02);
-      const r=Math.random(); size[i]=0.0025+0.007*r*r; seed[i]=rand(10);   // 绝大多数是细屑，偶有大一点的絮
+      const r=random(); size[i]=0.0025+0.007*r*r; seed[i]=rand(10);   // 绝大多数是细屑，偶有大一点的絮
     }
     this.geo=new THREE.BufferGeometry();
     this.geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
@@ -143,8 +144,8 @@ class MarineSnow {
     this.hx=hx; this.hz=hz;
     const p=this.geo.attributes.position.array;
     for(let i=0;i<this.N;i++){
-      p[i*3]=(Math.random()*2-1)*hx;
-      p[i*3+2]=(Math.random()*2-1)*hz;
+      p[i*3]=(random()*2-1)*hx;
+      p[i*3+2]=(random()*2-1)*hz;
     }
     this.geo.attributes.position.needsUpdate=true;
   }
@@ -288,21 +289,21 @@ function createPrecip(scene, ripples){
           let x=pos[i*3]+st.wind*dt*2.2;
           let z=pos[i*3+2];
           if(!Number.isFinite(y) || y<0.15){
-            x=(Math.random()*2-1)*16; z=(Math.random()*2-1)*12; y=10+Math.random()*8;
+            x=(random()*2-1)*16; z=(random()*2-1)*12; y=10+random()*8;
           }
           pos[i*3]=x; pos[i*3+1]=y; pos[i*3+2]=z;
         }
         rGeo.attributes.position.needsUpdate=true;
         rippleAcc+=dt*st.rain*3.5;
         let n=0;
-        while(rippleAcc>=1 && n<3){ rippleAcc-=1; n++; ripples.spawn((Math.random()*2-1)*6, (Math.random()*2-1)*4); }
+        while(rippleAcc>=1 && n<3){ rippleAcc-=1; n++; ripples.spawn((random()*2-1)*6, (random()*2-1)*4); }
       }else rippleAcc=0;
       if(sCount){
         const pos=/** @type {Float32Array} */ (nGeo.attributes.position.array);
         for(let i=0;i<sCount;i++){
           let y=pos[i*3+1]-(1.1+(i%5)*0.12)*dt;
           if(!Number.isFinite(y) || y<0.2){
-            pos[i*3]=(Math.random()*2-1)*18; pos[i*3+2]=(Math.random()*2-1)*14; y=8+Math.random()*8;
+            pos[i*3]=(random()*2-1)*18; pos[i*3+2]=(random()*2-1)*14; y=8+random()*8;
           }
           pos[i*3+1]=y;
         }

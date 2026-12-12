@@ -7,6 +7,7 @@ import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 /** @param {import('three/addons/postprocessing/ShaderPass.js').ShaderPass} grade */
 export function createBloom(grade){
   const levels=Array.from({length:3},()=>new THREE.WebGLRenderTarget(1,1,{ type:THREE.HalfFloatType, depthBuffer:false }));
+  levels.forEach((rt,i)=>{ rt.texture.name=`bloom.${i}`; });
   const mat=new THREE.ShaderMaterial({
     depthTest:false, depthWrite:false,
     uniforms:{ tSrc:{ value:null }, uStep:{ value:new THREE.Vector2() }, uExtract:{ value:true } },

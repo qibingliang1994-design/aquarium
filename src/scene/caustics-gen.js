@@ -143,8 +143,8 @@ function gridGeometry(/** @type {number} */ grid){
   return geo;
 }
 
-/** @param {number} res @param {boolean} half */
-function makeTarget(res, half){
+/** @param {number} res @param {boolean} half @param {string} name 渲染审计里的标签 */
+function makeTarget(res, half, name){
   const rt = new THREE.WebGLRenderTarget(res, res, {
     type: half ? THREE.HalfFloatType : THREE.UnsignedByteType,
     format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false,
@@ -152,14 +152,15 @@ function makeTarget(res, half){
     wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping,
   });
   rt.texture.anisotropy = 4;   // 底面多半是掠射着看：沿视线方向滤波，横向保持锐利
+  rt.texture.name = name;
   return rt;
 }
 
 class CausticLayer {
-  /** @param {LayerSpec} spec @param {THREE.Vector3} lightDir @param {{value:number}} amp */
-  constructor(spec, lightDir, amp){
-    this.spec = spec;
-    this.rt = makeTarget(spec.res, true);
+  /** @param {LayerSpec} spec @param {THREE.Vector3} lightDir @param {{value:number}} amp @param {string} name */
+  constructor(spec, lightDir, amp, name){
+    this.spec = spec; this.name = name;
+    this.rt = makeTarget(spec.res, true, name);
     this.ph = new Float32Array(spec.waves.length);
     const K = spec.waves.map(w => new THREE.Vector4(w.kx, w.kz, w.a, 0));
     this.out = { value: 1 };
@@ -194,7 +195,7 @@ class CausticLayer {
   /** 半精度浮点 RT 不可渲染/混合的老设备：退回 8 位，存 I/SOFT，查找时乘回 */
   useBytes(){
     this.rt.dispose();
-    this.rt = makeTarget(this.spec.res, false);
+    this.rt = makeTarget(this.spec.res, false, this.name);
     this.out.value = 1 / SOFT;
   }
 }
@@ -203,8 +204,8 @@ class CausticLayer {
  *  CAU_U：所有采样焦散的材质共享的 uniform（贴图、tile、水面高、灯光方向、8 位回退倍率） */
 const lightDir = new THREE.Vector3(0.05, -1, 0.1).normalize();
 const amp = { value: 1 };
-const fine = new CausticLayer(FINE, lightDir, amp);
-const broad = new CausticLayer(BROAD, lightDir, amp);
+const fine = new CausticLayer(FINE, lightDir, amp, 'caustics.fine');
+const broad = new CausticLayer(BROAD, lightDir, amp, 'caustics.broad');
 const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
 export const CAU_U = {

@@ -20,8 +20,10 @@ import { createGTAO } from './gtao.js';
 export function createScaledRenderPass({ scene, camera }){
   const rt=new THREE.WebGLRenderTarget(2,2,{type:THREE.HalfFloatType});
   rt.depthTexture=new THREE.DepthTexture(2,2);
+  rt.texture.name='scene.color'; rt.depthTexture.name='scene.depth';   // 渲染审计（render-audit.js）里的标签
   // 边缘抗锯齿：场景 RT 未开 MSAA 时在颜色上跑一遍 FXAA（写进 aaRT）；深度仍取场景 RT
   const aaRT=new THREE.WebGLRenderTarget(2,2,{type:THREE.HalfFloatType, depthBuffer:false});
+  aaRT.texture.name='scene.aa';
   const aa=createEdgeAA();
   // 环境光遮蔽：只读场景深度，结果在 FXAA 收尾时乘上（所以 AA 关的最低两档也没有 AO）
   const ao=createGTAO({ camera });

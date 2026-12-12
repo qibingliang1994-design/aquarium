@@ -6,6 +6,7 @@ import { mixNoteFor } from './ui/encyclopedia.js';
 import { vatSelfCheck } from './fish/fish-pose.js';
 import { causticStats } from './scene/caustics-gen.js';
 import { setMossShells } from './scenes/items/moss-shell.js';
+import { createRenderAudit, targetSequence } from './scene/render-audit.js';
 
 /* ================================================================
  * window.__aqDebug：自动化验证用的调试钩子
@@ -44,6 +45,15 @@ export function installDebug(/** @type {any} */  d){
     setSatiety:(/** @type {number} */ v)=>{ care().satiety=v; updateCareHud(); },
     appetite:()=>+care().appetite().toFixed(3),
     fear:()=>input.fear,
+    // 渲染读写审计：跑一帧，返回目标序列（连续写同一目标合并）、自读违规、链接失败的着色器程序
+    renderAudit:()=>{
+      const audit=createRenderAudit(renderer);
+      audit.start();
+      let res=null;
+      try{ loopFrame(performance.now()); } finally{ res=audit.stop(); }
+      const bad=(renderer.info.programs ?? []).filter((/** @type {any} */ p)=>p.diagnostics?.runnable===false).map((/** @type {any} */ p)=>p.name);
+      return { targets:targetSequence(res.draws), draws:res.draws.length, hits:res.hits, badPrograms:bad, programs:renderer.info.programs?.length ?? 0 };
+    },
     // —— 渲染尺度分离：场景 RT 的实际尺寸/MSAA/尺度（性能验证用）——
     sceneRT:()=>{ const rt=/** @type {any} */ (d.renderPass).target; return { size:[rt.width, rt.height], samples:rt.samples }; },
     // —— 逗鱼光点：play(on) 开关；playAt(x,y,z) 直接摆放；nibbles() 鱼咬光点计数（传 0 归零）——

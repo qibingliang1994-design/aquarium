@@ -2,9 +2,6 @@
 import * as THREE from 'three';
 import { OrbitControls }   from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { EffectComposer }  from 'three/addons/postprocessing/EffectComposer.js';
-import { createBloom } from './bloom.js';
-import { createGradePass } from './grading.js';
 import { installProgramSort } from './render-sort.js';
 import { installShadowOnlyLayer } from './shadow-layer.js';
 
@@ -73,14 +70,6 @@ const rim = new THREE.DirectionalLight(0x4a6f8a, 0.35);   // 冷色背光，勾�
 rim.position.set(-2.5, 2.5, -3.5);
 scene.add(rim);
 
-/* ---------- 后期：泛光（RenderPass 由 main 换成 render-scale 的降尺度版本） ---------- */
-const composer = new EffectComposer(renderer);
-const grade=createGradePass();
-const bloom=createBloom(grade);
-composer.addPass(bloom);
-composer.addPass(grade);
-
-  // MSAA 已随 v2.2.7 渲染尺度分离移到场景 RT（render-scale.js 的 setMSAA）；
-  // 后期链都是全屏四边形，不需要多采样
-  return { renderer, scene, camera, controls, hemi, hoodSpot, fillLight, waterGlow, composer, bloom, rim, grade };
+  // 后期链（降尺度场景 → 水体镜头 → 泛光 → 调色）在 post-chain.js，由 main 在建缸之后组装
+  return { renderer, scene, camera, controls, hemi, hoodSpot, fillLight, waterGlow, rim };
 }

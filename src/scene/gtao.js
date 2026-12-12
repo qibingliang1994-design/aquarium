@@ -126,6 +126,7 @@ export function createGTAO({ camera }){
   const rtRaw = new THREE.WebGLRenderTarget(2, 2, opt);
   const rtBlur = new THREE.WebGLRenderTarget(2, 2, opt);
   rtRaw.texture.minFilter = rtRaw.texture.magFilter = THREE.NearestFilter;   // 模糊按纹素中心取
+  rtRaw.texture.name = 'ao.raw'; rtBlur.texture.name = 'ao.blur';
   const u = {
     tDepth: { value: /** @type {THREE.Texture|null} */ (null) }, uProjInv: { value: new THREE.Matrix4() },
     uDepthPx: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2() },

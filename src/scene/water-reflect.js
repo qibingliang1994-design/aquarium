@@ -20,6 +20,7 @@ export function createWaterReflect({ renderer, scene, camera, waterMesh, waterUn
     type:THREE.UnsignedByteType, depthBuffer:true, samples:0,
   });
   rt.texture.generateMipmaps = false;
+  rt.texture.name = 'reflect';
   rt.texture.minFilter = THREE.LinearFilter;
   rt.texture.magFilter = THREE.LinearFilter;
   waterUniforms.uReflectMap.value = rt.texture;

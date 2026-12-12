@@ -7,7 +7,7 @@ import { groundY } from './scene/ground.js';
 import { createWorld } from './scene/setup.js';
 import { createDayNight } from './scene/daynight.js';
 import { setCausticsEnabled, causticsOn } from './scene/caustics.js';
-import { updateCaustics, setCausticsWaterY } from './scene/caustics-gen.js';
+import { setCausticsWaterY } from './scene/caustics-gen.js';
 import { createEffects } from './systems/effects.js';
 import { Feeder } from './systems/feeder.js';
 import { createLure } from './systems/lure.js';
@@ -45,8 +45,7 @@ import { createScenePicker } from './ui/scene-picker.js';
 import { createTankInput, randomFeedPoint } from './ui/tank-input.js';
 import { createPhotoMode } from './ui/photo-mode.js';
 import { createThumbnails } from './ui/thumbnails.js';
-import { createWaterPass } from './scene/water-pass.js';
-import { createScaledRenderPass } from './scene/render-scale.js';
+import { createPostChain } from './scene/post-chain.js';
 import { installDebug } from './debug.js';
 import { createPromo } from './promo/promo.js';
 import { holdDialog, releaseDialog } from './ui/dialog.js';
@@ -59,23 +58,17 @@ const VERSION='v2.3.0';
 const $=(/** @type {string} */ id)=>{ const el=document.getElementById(id); if(!el) throw new Error(`missing #${id}`); return el; };
 
 const world=createWorld();
-const { renderer, scene, camera, controls, hemi, hoodSpot, fillLight, waterGlow, composer, bloom, rim, grade }=world;
+const { renderer, scene, camera, controls, hemi, hoodSpot, fillLight, waterGlow, rim }=world;
 const tank=createTank(scene);
 const { tankGroup, waterUniforms, glassHigh, glassLow, sandMat, waterMesh, floorGlowMat }=tank;
-// 渲染尺度分离：场景渲进自己的降尺度 RT（画质档 0.6~0.9），后期链仍全画布分辨率——
-// 场景是每像素成本大头，几何边缘在折射/景深/颗粒下本就不锐；水面/光柱/散景保持全分辨率
-const renderPass=createScaledRenderPass({ scene, camera });
-composer.insertPass(renderPass, 0);
-// 水体合成 + 镜头 pass（学自 aquarium-editor，v2.2.4 与 lens 合并为单 pass）：折射/全内反射/
-// 掠射镜面/阴影光柱/吸收 + 景深（半分辨率螺旋）一体化，玻璃缸专用。
-// 读 composer A 的颜色+深度 + 自己的半分辨率副本、写 writeBuffer——任何被采样的目标都
-// 不在当前绘制目标上，不踩深度反馈环；也省掉一次全分辨率中间 RT 的写+读
-const waterPass=createWaterPass({ camera, scene, light:hoodSpot, waterY:TANK.waterY,
+// 后期链：降尺度场景（+ AO / FXAA）→ 水体镜头（折射/全内反射/光柱/吸收 + 景深）→ 泛光 → 调色上屏；
+// 各阶段读写哪些目标、谁负责释放见 scene/post-chain.js 的 FRAME_STAGES
+const chain=createPostChain({ renderer, scene, camera, light:hoodSpot, waterY:TANK.waterY,
   box:{ min:new THREE.Vector3(-TANK.W/2+TANK.glass, 0.02, -TANK.D/2+TANK.glass),
         max:new THREE.Vector3(TANK.W/2-TANK.glass, TANK.waterY, TANK.D/2+TANK.glass) },
-  waterUniforms, sourceRT:renderPass.source });
+  waterUniforms });
+const { composer, renderPass, waterPass, bloom, grade }=chain;
 const lens=waterPass;               // 镜头（景深/雾化）API 已并入水体 pass；保留别名，调用点不变
-composer.insertPass(waterPass, 1);
 const focusPt=new THREE.Vector3();
 setCausticsWaterY(TANK.waterY);
 
@@ -450,6 +443,7 @@ const reflect=createWaterReflect({ renderer, scene, camera, waterMesh, waterUnif
 const coarsePointer=matchMedia?.('(pointer:coarse)').matches ?? false;   // 触屏上限 1.5（与 setup.js 一致）
 const qualityFX=createQualityEffects({ renderer, composer, bloom, lens, tankGroup, glassHigh, glassLow,
   waterPass, renderPass, precip, reflect, runtime, tank, settings });   // 档位 → 渲染器/场景副作用（见 systems/quality-effects.js）
+chain.attach({ reflect, shadowTick:qualityFX.shadowTick });
 const quality=createQuality({ baseRatio:Math.min(devicePixelRatio, coarsePointer?1.5:2), onLevel:qualityFX.apply });
 
 // 手动画质锁：'auto' 交给阶梯，数字档位直接锁定（不再采样自动升降）
@@ -533,20 +527,10 @@ function frame(){
   sky.place(camera.position);
   reflect.setDim(reflectDim(dayNight.k, wxNow));
   runtime.glowShore(dayNight.k);                 // 先点灯，反射 pass 里的石灯才是亮的
-  reflect.render(natural && !editor.active && waterMesh.visible);
-
-  // 焦散：按实时波面重新泼溅（光子泼溅，学自 tidewater）。波随天气的浪与水流走；焦散关时不画
-  if(!paused) updateCaustics(renderer, hoodSpot, { t, dt, flow:U.flow.value, chop:U.chop.value, on:causticsOn.value>0 });
-
-  // 阴影贴图限频：鱼游得慢，降频更新肉眼看不出，省下大半帧的投影 pass（它要把全部投影物再画一遍）；
-  // 频率随画质档走（高清 30 Hz → 极速 10 Hz，学自 aquarium-editor 的分级阴影）
-  if(!paused) qualityFX.shadowTick(rawDt);
-
-  if(shake){                                    // 敲玻璃：镜头轻震（只影响本帧渲染）
-    camera.position.x+=shake.x; camera.position.y+=shake.y;
-    composer.render();
-    camera.position.x-=shake.x; camera.position.y-=shake.y;
-  } else composer.render();
+  // 反射 → 焦散泼溅（按实时波面，随浪与水流走；焦散关时不画）→ 阴影限频（频率随画质档）→ 后期链；
+  // 暂停时焦散与阴影都不更新。shake = 敲玻璃的镜头轻震，只影响本帧渲染
+  chain.render({ reflectOn:natural && !editor.active && waterMesh.visible, rawDt, shake,
+    sim:paused ? null : { t, dt, flow:U.flow.value, chop:U.chop.value, caustics:causticsOn.value>0 } });
 
   const w=(/** @type {any} */ (window));
   if(!w.__aqReady){                              // 首帧：隐藏加载层

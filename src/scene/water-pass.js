@@ -334,6 +334,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
     new THREE.WebGLRenderTarget(Math.max(1,Math.round(w)),Math.max(1,Math.round(h)),{type:THREE.HalfFloatType,depthBuffer:false});
   const rtHalf=hdr(2,2), rtMirror=hdr(1,1), rtSide=[hdr(1,1), hdr(1,1)];   // 先占位，首帧按绘制缓冲 setSize
   u.tHalf.value=rtHalf.texture;
+  rtHalf.texture.name='water.half'; rtMirror.texture.name='water.mirror'; rtSide[0].texture.name='water.side0'; rtSide[1].texture.name='water.side1';
   // 半分辨率副本的降采样：颜色 + 深度打包进 alpha
   const downMat=new THREE.ShaderMaterial({
     uniforms:{ tDiffuse:{value:null}, tDepth:{value:null} },

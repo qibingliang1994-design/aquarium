@@ -1,0 +1,83 @@
+// @ts-check
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { createScaledRenderPass } from './render-scale.js';
+import { createWaterPass } from './water-pass.js';
+import { createBloom } from './bloom.js';
+import { createGradePass } from './grading.js';
+import { updateCaustics } from './caustics-gen.js';
+
+/* ================================================================
+ * 每帧渲染的阶段表与后期链组装（迁移阶段 6）。执行顺序与拆分前逐条一致：
+ *   帧前：平面反射 → 焦散泼溅 → 阴影限频
+ *   后期链（EffectComposer）：降尺度场景（+ GTAO + FXAA）→ 水体镜头（镜像 / 半分辨率副本 / 合成）→ 泛光 → 调色上屏
+ * 每个阶段声明它写哪些目标、绑定哪些目标的纹理（标签 = 各模块给渲染目标起的名字），
+ * tests/post-chain.test.js 用 render-audit.js 在真实 pass 上录制绘制序列，核对声明与实际一致、
+ * 顺序不乱、没有任何一次绘制读自己正在写的目标。
+ * 释放责任：链上四个 pass 的私有目标归各自 pass（dispose 由本模块的 dispose 统一调用，应用生命周期内不调用）；
+ * composer 的两块乒乓目标归 composer；反射目标归 water-reflect.js，焦散目标是模块级常驻资源。
+ * 切景不重建任何一项（切景只换场景内容），所以重复切景后目标数量不变。
+ * ================================================================ */
+
+/** 乒乓缓冲（three 自己起的名字）：水体合成写其中一块，泛光 / 调色从同一块读 */
+const PING=['EffectComposer.rt1', 'EffectComposer.rt2'];
+/** 场景材质会绑定的帧内目标：焦散两层（注入 uniform）、自然水域倒影（水面材质） */
+const SCENE_READS=['caustics.fine', 'caustics.broad', 'reflect'];
+const SCENE_COLOR=['scene.color', 'scene.aa', 'scene.depth'];
+
+/** @typedef {{ id:string, writes:string[], reads:string[], when:string, owner:string }} FrameStage */
+/** @type {readonly FrameStage[]} 按执行顺序 */
+export const FRAME_STAGES=Object.freeze([
+  { id:'reflect',  writes:['reflect'], reads:['caustics.fine', 'caustics.broad'], when:'自然水域、水面可见、反射档开（隔帧）', owner:'water-reflect.js' },
+  { id:'caustics', writes:['caustics.fine', 'caustics.broad'], reads:[], when:'未暂停且焦散开（≥4 档隔帧）', owner:'caustics-gen.js（模块级常驻）' },
+  { id:'scene',    writes:['scene.color'], reads:SCENE_READS, when:'每帧', owner:'render-scale.js' },
+  { id:'ao',       writes:['ao.raw', 'ao.blur'], reads:['scene.depth', 'ao.raw'], when:'抗锯齿开且 AO 强度 > 0', owner:'gtao.js（经 render-scale）' },
+  { id:'edge-aa',  writes:['scene.aa'], reads:['scene.color', 'ao.blur'], when:'画质 ≤ 4 档', owner:'edge-aa.js（目标归 render-scale）' },
+  { id:'mirror',   writes:['water.mirror', 'water.side0', 'water.side1'], reads:SCENE_READS, when:'相机在水下（水面镜像）/ 整个在缸内（侧玻璃镜像）', owner:'water-pass.js' },
+  { id:'dof-half', writes:['water.half'], reads:SCENE_COLOR, when:'景深开', owner:'water-pass.js' },
+  { id:'water',    writes:PING, reads:[...SCENE_COLOR, 'water.half', 'water.mirror', 'water.side0', 'water.side1', 'caustics.fine', 'caustics.broad'], when:'每帧', owner:'water-pass.js' },
+  { id:'bloom',    writes:['bloom.0', 'bloom.1', 'bloom.2'], reads:[...PING, 'bloom.0', 'bloom.1'], when:'画质非最低档', owner:'bloom.js' },
+  { id:'grade',    writes:['screen'], reads:[...PING, 'bloom.1', 'bloom.2'], when:'每帧（链尾上屏）', owner:'grading.js' },
+]);
+
+/** 目标标签 → 写它的阶段 id（未登记的返回 null） @param {string} target */
+export function stageOfTarget(target){
+  return FRAME_STAGES.find(s=>s.writes.includes(target))?.id ?? null;
+}
+
+/**
+ * @param {{ renderer:any, scene:import('three').Scene, camera:import('three').PerspectiveCamera, light:import('three').SpotLight,
+ *   waterY:number, box:{ min:import('three').Vector3, max:import('three').Vector3 }, waterUniforms:any }} o
+ */
+export function createPostChain({ renderer, scene, camera, light, waterY, box, waterUniforms }){
+  const composer=new EffectComposer(renderer);
+  // 渲染尺度分离：场景渲进自己的降尺度 RT（画质档 0.6~0.85），后期链仍全画布分辨率
+  const renderPass=createScaledRenderPass({ scene, camera });
+  // 水体合成 + 镜头：读场景 RT 的颜色+深度与自己的半分辨率副本，写 composer 写缓冲——被采样的目标都不在当前绘制目标上
+  const waterPass=createWaterPass({ camera, scene, light, waterY, box, waterUniforms, sourceRT:renderPass.source });
+  const grade=createGradePass();
+  const bloom=createBloom(grade);                 // 泛光的两级柔光直接挂进调色 pass 的 uniform
+  for(const p of [renderPass, waterPass, bloom, grade]) composer.addPass(p);
+
+  /** 帧前阶段（反射 / 阴影由 main 晚些时候建好再接上） @type {{ reflect:{ render(on:boolean):void }|null, shadowTick:((dt:number)=>void)|null }} */
+  const pre={ reflect:null, shadowTick:null };
+  return {
+    composer, renderPass, waterPass, bloom, grade,
+    /** @param {{ reflect:{ render(on:boolean):void }, shadowTick:(dt:number)=>void }} p */
+    attach(p){ pre.reflect=p.reflect; pre.shadowTick=p.shadowTick; },
+    /** 渲染一帧（顺序见 FRAME_STAGES）。sim 为 null = 暂停：焦散与阴影都不更新；shake = 敲玻璃的本帧镜头偏移
+     * @param {{ reflectOn:boolean, sim:{ t:number, dt:number, flow:number, chop:number, caustics:boolean }|null, rawDt:number, shake:{ x:number, y:number }|null }} f */
+    render(f){
+      pre.reflect?.render(f.reflectOn);
+      if(f.sim){
+        updateCaustics(renderer, light, { t:f.sim.t, dt:f.sim.dt, flow:f.sim.flow, chop:f.sim.chop, on:f.sim.caustics });
+        pre.shadowTick?.(f.rawDt);
+      }
+      if(!f.shake){ composer.render(); return; }
+      camera.position.x+=f.shake.x; camera.position.y+=f.shake.y;
+      composer.render();
+      camera.position.x-=f.shake.x; camera.position.y-=f.shake.y;
+    },
+    /** 释放链上全部私有目标与材质（应用生命周期内不调用；测试与将来的热重建用） */
+    dispose(){ for(const p of [renderPass, waterPass, bloom, grade]) p.dispose(); composer.dispose(); },
+  };
+}

@@ -3,16 +3,15 @@ import * as THREE from 'three';
 import { clamp } from '../utils.js';
 import { contactFeet, createGravel } from './bed-contact.js';
 import { groundY } from '../scene/ground.js';
-import { SPECIES } from '../entities/fish/species.js';
 import { School } from '../entities/fish/school.js';
-import { createCare } from '../systems/care.js';
 import { buildItem, disposeItem } from './catalog.js';
 import { createItemBatch } from './item-batch.js';
 import { createContactShadows } from './contact-shadow.js';
 import { THEMES } from './themes.js';
 import { TANK_STYLES, isNatural } from './tank-styles.js';
-import { careKey } from './scene-store.js';
-import { cloneDoc, FISH_MAX, FISH_TOTAL_MAX } from './scene-doc.js';
+import { cloneDoc } from './scene-doc.js';
+import { createFishRuntime } from './fish-runtime.js';
+import { createSceneEnv } from './scene-env.js';
 import { ITEM_META } from './item-meta.js';
 import { boundsFor } from './tank-bounds.js';
 import { footprintOf, reachOf, rangeIn, symRange, clampTo } from './item-reach.js';
@@ -24,7 +23,8 @@ import { lanternGlow, fireflyMat } from './items/shore.js';
  * - 物件：每件一个根节点（userData.itemId），移动/旋转/缩放只改变换，换 seed/type 才重建
  * - obstacles / schools 数组原地修改（鱼群、识鱼卡片等持有的是同一个引用）
  * - air：第一个气石的位置（气泡发射点），没有气石时 air.on=false
- * - 饲养存档按场景隔离（careKey），切场景时落盘旧的、读取新的
+ * - 鱼群与饲养的生命周期在 fish-runtime.js（饲养存档按场景隔离，切场景时落盘旧的、读取新的）
+ * - 缸型 / 玻璃裁剪面 / 主题在 scene-env.js
  * ================================================================ */
 
 
@@ -39,7 +39,6 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
   /** @type {Map<string, { item:any, root:THREE.Group, local:{c:THREE.Vector3,r:number}[], ext:{x:number,z:number}, fp:number[], lim:import('./item-reach.js').Range, shadow?:import('./contact-shadow.js').ContactHandle|null }>} */
   const live=new Map();
   /** @type {any} */ let doc=null;
-  /** @type {any} */ let care=null;
   let shoreLevel=0;
 
   const scatter=createGravel(tankGroup);
@@ -47,30 +46,9 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
   /** 玻璃内壁（小精灵吸附用）；自然水域没有玻璃 */
   const glassOf=()=>isNatural(doc?.tank ?? 'classic') ? null : boxOf().glassInner;
 
-  function setTheme(/** @type {string} */ id){
-    const t=THEMES[id] ?? THEMES.fresh;
-    tank.setSandColors(t.sand[0], t.sand[1], t.sandTex, t.skirt);
-    tank.setBackdrop(t.backdrop, t.art, t.screen);
-    onTheme?.(t);
-  }
-
-  /* ---------- 玻璃裁剪面 ----------
-   * 水草按包络 55% 让开、还会摆，叶尖难免越过玻璃；硬物按轮廓摆放后也可能有摆动的触手、浮叶探出一点。
-   * 所有物件材质挂同一组四个裁剪面（玻璃内壁，往里 2 mm）：越界的部分被切掉，从缸外看就是叶子顶在玻璃上。
-   * 材质是按类型共享的，挂一次全场景生效；自然水域没有玻璃，四个面推到远处 */
-  renderer.localClippingEnabled=true;
-  const clip=[new THREE.Plane(), new THREE.Plane(), new THREE.Plane(), new THREE.Plane()];
-  const contact=createContactShadows(tankGroup, groundY, clip);
-  function setClip(){
-    const g=boxOf().glassInner, far=isNatural(doc?.tank ?? 'classic');
-    const gx=far ? 1e4 : g.x-0.002, gz=far ? 1e4 : g.z-0.002;
-    clip[0].set(new THREE.Vector3(-1,0,0), gx); clip[1].set(new THREE.Vector3(1,0,0), gx);
-    clip[2].set(new THREE.Vector3(0,0,-1), gz); clip[3].set(new THREE.Vector3(0,0,1), gz);
-  }
-  const clipMaterials=(/** @type {THREE.Object3D} */ object)=>object.traverse((/** @type {any} */ o)=>{
-    if(!o.material) return;
-    for(const m of Array.isArray(o.material) ? o.material : [o.material]) if(m.clippingPlanes!==clip){ m.clippingPlanes=clip; m.needsUpdate=true; }
-  });
+  // 环境：缸型外壳 + 玻璃裁剪面 + 主题（scene-env.js）
+  const env=createSceneEnv({ tank, renderer, onTheme, onTank });
+  const contact=createContactShadows(tankGroup, groundY, env.clip);
 
   /* ---------- 物件 ---------- */
   // 物件局部满幅（含 InstancedMesh 的每个实例）：build 时根节点还没有变换，量出来的就是本体的包络
@@ -149,7 +127,7 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
   }
   function build(/** @type {any} */ item){
     const { object, obstacles:local }=buildItem(item.type, item.seed);
-    clipMaterials(object);
+    env.clipMaterials(object);
     const root=new THREE.Group();
     root.matrixAutoUpdate=false;                 // 变换只在 place() 里更新
     root.userData.itemId=item.id;
@@ -251,31 +229,9 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
     batch.resync(on ? rootsOf() : rootsOf().filter((/** @type {any} */ r)=>r.visible));
   }
 
-  /* ---------- 鱼群 ---------- */
-  const countsOf=(/** @type {any} */ fish)=>SPECIES.map((/** @type {any} */ s)=>fish[s.id] ?? 0);
-  function setFish(/** @type {any} */ fish, /** @type {{ reset?:boolean }} */ { reset=false }={}){
-    const counts=countsOf(fish);
-    const specs=SPECIES.map((s,i)=>({ ...s, count:counts[i] }));
-    care?.dispose();
-    care=createCare(specs, { key:careKey(doc.id), milestonesFloor:doc.milestones });
-    const b=boxOf();
-    const old=new Map(schools.map((/** @type {any} */ s)=>[s.spec.id, s]));
-    const next=[];
-    for(const spec of specs){
-      const prev=old.get(spec.id);
-      if(prev && !reset && prev.spec.count===spec.count){ prev.setLimits(b.swim, b.yCeil, b.waterY, glassOf()); next.push(prev); old.delete(spec.id); continue; }
-      if(spec.count<=0) continue;
-      const s=new School(spec, obstacles, glbMap[spec.id],
-        { growth:care.growthArray(spec.id), capacity:FISH_MAX[spec.id] ?? spec.count, gloss:care.glossK(),
-          swim:b.swim, yCeil:b.yCeil, waterY:b.waterY, glass:glassOf() });
-      tankGroup.add(s.group);
-      next.push(s);
-    }
-    for(const s of old.values()) s.dispose();
-    schools.length=0;
-    schools.push(...next);
-    onSchools?.();
-  }
+  /* ---------- 鱼群与饲养（生命周期见 fish-runtime.js） ---------- */
+  const fish=createFishRuntime({ School, tankGroup, glbMap, schools, obstacles,
+    box:()=>{ const b=boxOf(); return { swim:b.swim, yCeil:b.yCeil, waterY:b.waterY }; }, glass:glassOf, onSchools });
 
   /** 应用文档。fresh=true 用于切换场景（鱼群全部重生）；否则只做差量更新（编辑器预览） */
   function apply(/** @type {any} */ nextDoc, /** @type {{ fresh?:boolean }} */ { fresh=false }={}){
@@ -283,21 +239,18 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
     doc=cloneDoc(nextDoc);
     const tankChanged=fresh || !prev || prev.tank!==doc.tank;
     if(tankChanged){
-      setClip();
-      tank.setShell(doc.tank);
-      onTank?.(TANK_STYLES[doc.tank] ?? TANK_STYLES.classic, doc.tank);
+      env.setTank(doc.tank);
     }
-    if(tankChanged || prev.theme!==doc.theme) setTheme(doc.theme);
+    if(tankChanged || prev.theme!==doc.theme) env.setTheme(doc.theme);
     syncItems(doc.items);
-    const fishChanged=!prev || countsOf(prev.fish).join()!==countsOf(doc.fish).join();
-    if(fresh || prev?.id!==doc.id || fishChanged) setFish(doc.fish, { reset:fresh || prev?.id!==doc.id });
-    else if(tankChanged){ const b=boxOf(); for(const s of schools) s.setLimits(b.swim, b.yCeil, b.waterY, glassOf()); }
+    if(fresh || prev?.id!==doc.id || fish.countsDiffer(prev, doc)) fish.set(doc, { reset:fresh || prev?.id!==doc.id });
+    else if(tankChanged) fish.relimit();
   }
 
   return {
     apply,
     get doc(){ return doc; },
-    get care(){ return care; },
+    get care(){ return fish.care; },
     itemsGroup,
     /** 编辑器进出时开关物件批处理：关 = 拆批恢复原网格（逐件拾取/拖拽），开 = 立即重批 */
     setBatching(/** @type {boolean} */ on){ batch.setEnabled(on); if(on) batch.resync(rootsOf()); },
@@ -318,51 +271,18 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
       place(e);
       refreshDerived();
     },
-    fishTotal: () => schools.reduce((/** @type {number} */ a,/** @type {any} */ s)=>a+s.spec.count, 0),
+    fishTotal: fish.fishTotal,
     /** 亲密度发鱼：原地给该物种加一条（不重建鱼群），并同步文档计数；
      * 调用方负责 store.save 持久化。返回命中的鱼群，失败返回 null */
-    addFish(/** @type {string} */ speciesId){
-      const s=schools.find((/** @type {any} */ x)=>x.spec.id===speciesId);
-      if(!s || doc.fish[speciesId]==null) return null;
-      if(s.spec.count>=s.capacity || fishTotalOf(doc)>=FISH_TOTAL_MAX) return null;
-      const i=s.addFish();
-      if(i<0) return null;
-      care?.arrive(speciesId, i);               // 在缸时长从这一刻算起
-      doc.fish[speciesId]=s.spec.count;
-      return s;
-    },
+    addFish:(/** @type {string} */ speciesId)=>fish.addFish(doc, speciesId),
     /** 光泽度变化时刷新全部鱼群（School 内部去重，同值不重设材质） */
-    setGloss(/** @type {number} */ k){ for(const s of /** @type {any[]} */ (schools)) s.setGloss(k); },
+    setGloss:fish.setGloss,
     applyShore,
     /** 自然水域外壳散布密度（草/卵石/岸石）。玻璃缸无标记 @param {number} level */
     applyShell(level){ tank.applyDensity?.(level); },
-    /** 后台模型到位后，把还在用程序化身体的该物种换成 GLB，并接上原来的位置和游速 @param {string} speciesId */
-    useModel(speciesId){
-      const idx=schools.findIndex((/** @type {any} */ s)=>s.spec.id===speciesId);
-      if(idx<0 || schools[idx].glbMode || !glbMap[speciesId] || !care) return false;
-      const prev=schools[idx];
-      const base=SPECIES.find(s=>s.id===speciesId);
-      if(!base) return false;
-      const spec={ ...base, count:prev.spec.count };
-      const b=boxOf();
-      const s=new School(spec, obstacles, glbMap[speciesId], {
-        growth:care.growthArray(spec.id), capacity:FISH_MAX[spec.id] ?? spec.count, gloss:care.glossK(),
-        swim:b.swim, yCeil:b.yCeil, waterY:b.waterY, glass:glassOf() });
-      const n=Math.min(s.spec.count, prev.pos.length);
-      for(let i=0;i<n;i++){
-        s.pos[i].copy(prev.pos[i]); s.vel[i].copy(prev.vel[i]); s.smv[i].copy(prev.smv[i]);
-        s.yaw[i]=prev.yaw[i]; s.bank[i]=prev.bank[i];
-        s.growth[i]=prev.growth[i]; s.growthTarget[i]=prev.growthTarget[i];
-      }
-      s.update(0, { obstacles, pellets:[], excite:0, time:0, schools });
-      tankGroup.add(s.group);
-      prev.dispose();
-      schools[idx]=s;
-      onSchools?.();
-      return true;
-    },
+    /** 后台模型到位后，把还在用程序化身体的该物种换成 GLB，并接上原来的位置和游速 */
+    useModel:fish.useModel,
     glowShore,
     setShoreVisible,
   };
 }
-const fishTotalOf=(/** @type {any} */ d)=>Object.values(d.fish).reduce((/** @type {number} */ a,/** @type {any} */ n)=>a+n,0);

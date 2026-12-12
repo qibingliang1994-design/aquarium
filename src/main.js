@@ -24,6 +24,7 @@ import { SPECIES } from './entities/fish/species.js';
 import { loadSpeciesModels } from './entities/fish/species-models.js';
 import { modelLoadPlan } from './entities/fish/catalog.js';
 import { adoptLateModels } from './entities/fish/late-models.js';
+import { createFrameClock } from './systems/frame-clock.js';
 import { SPECIES_META } from './ui/encyclopedia.js';
 import { MILESTONES } from './systems/care.js';
 import { createArrival } from './systems/arrival.js';
@@ -431,7 +432,7 @@ addEventListener('keydown',e=>{
 const clock=new THREE.Clock();
 const statsEl=$('stats'), careFill=$('careFill'), careText=$('careText');
 $('verText').textContent=`Aquarium ${VERSION}`;
-let fpsFrames=0, fpsTime=0, realT=0;
+const frameClock=createFrameClock();             // 画面 dt / 模拟 simDt / 真实 realT + FPS 采样窗（systems/frame-clock.js）
 renderer.info.autoReset=false;                    // 整帧统计（含阴影/后期）由主循环手动重置（__aqDebug.perf 用）
 
 /* ---------- 自然水域：天空穹顶 + 平面反射（玻璃缸不走这里） ---------- */
@@ -470,9 +471,9 @@ thumbs.schedule();
 
 function frame(){
   renderer.info.reset();                          // 与 autoReset=false 配对：统计覆盖主场景+阴影+后期整帧
-  const rawDt=clock.getDelta();
-  const dt=Math.min(rawDt,0.05);
-  if(!paused) U.time.value+=dt;
+  const ft=frameClock.tick(clock.getDelta(), paused);   // 宣传片模式会把 getDelta 钉成固定步长
+  const rawDt=ft.rawDt, dt=ft.dt;
+  U.time.value+=ft.simDt;
   const t=U.time.value;
 
   if(!paused) ambience.update(dt, t);             // 昼夜（自动循环 / 本地时间）+ 开缸浊度
@@ -556,15 +557,11 @@ function frame(){
   }
 
   // FPS / 自动画质：按真实帧间隔统计（页面隐藏回来的大间隔重置窗口，不计入）
-  realT+=rawDt;
-  fpsFrames++;
-  if(rawDt<=0.5) fpsTime+=rawDt; else fpsFrames=0;
-  if(fpsTime>=0.5){
-    const fps=Math.round(fpsFrames/fpsTime);
+  const fps=ft.fps;
+  if(fps!=null){
     statsEl.textContent=`实时 ${fps} FPS · ${quality.label}${settings.qualityMode==='auto' ? '（自动调节）' : '（已锁定）'} · ${runtime.fishTotal()} 条鱼`;   // 设置 › 画面
-    fpsFrames=0; fpsTime=0;
     updateCareHud();
-    if(settings.qualityMode==='auto') quality.sample(fps, realT);   // 门槛/迟滞按真实秒计：低帧率下模拟时间会被 clamp 拖慢
+    if(settings.qualityMode==='auto') quality.sample(fps, ft.realT);   // 门槛/迟滞按真实秒计：低帧率下模拟时间会被 clamp 拖慢
   }
 }
 renderer.setAnimationLoop(frame);

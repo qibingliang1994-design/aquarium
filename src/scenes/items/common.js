@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { U } from '../../uniforms.js';
 import { causticsOn, CAU_U, CAUSTICS_GLSL, CAUSTIC_LIFT_GLSL } from '../../scene/caustics.js';
-import { TANK } from '../../scene/tank.js';   // 循环依赖安全：TANK 只在着色器编译时（onBeforeCompile）读取
+import { TANK } from '../../scene/tank-dims.js';
 
 /* ================================================================
  * 造景物件公共件：共享材质缓存、摆动着色、渐变顶点色

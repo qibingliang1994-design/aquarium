@@ -1,5 +1,6 @@
 // @ts-check
 import { TANK_STYLES } from './tank-styles.js';
+import { TANK } from '../scene/tank-dims.js';
 
 /* ================================================================
  * 水体边界的单一来源。
@@ -14,8 +15,8 @@ import { TANK_STYLES } from './tank-styles.js';
  *   feedScatter:Half, feedReach:Half, yCeil:number, waterY:number,
  *   grid:{ min:{x:number,y:number,z:number}, max:{x:number,y:number,z:number} } }} TankBounds */
 
-/** 与 scene/tank.js 的 TANK 保持一致（这里不 import tank.js，避免转向逻辑的单测拉起画布） */
-export const DEFAULT_VOLUME = /** @type {TankVolume} */ ({ W:4.6, H:2.2, D:1.8, glass:0.035, waterY:1.84 });
+/** 默认玻璃缸体积 = scene/tank-dims.js 的 TANK（纯常量模块，单测不会拉起画布） */
+export const DEFAULT_VOLUME = /** @type {TankVolume} */ ({ ...TANK });
 
 /** 浮点噪声吸附：默认缸必须回到历史字面量（2.265 而不是 4.6/2-0.035 的 2.2649…）
  * @param {number} v @param {number} target */

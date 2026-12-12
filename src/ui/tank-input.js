@@ -1,7 +1,7 @@
 // @ts-check
 import * as THREE from 'three';
 import { rand, clamp } from '../utils.js';
-import { TANK } from '../scene/tank.js';
+import { TANK } from '../scene/tank-dims.js';
 
 /* ================================================================
  * 观赏模式下的画布交互：单击喂食/识鱼，快速双击敲玻璃（惊吓度 2 秒衰减 + 镜头轻震）

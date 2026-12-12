@@ -12,15 +12,10 @@ import { BED, bedHeight, createBed, pathWeight } from './bed.js';
 import { injectBedMaterial } from './bed-material.js';
 import { boundsFor } from '../scenes/tank-bounds.js';
 import { setGround, groundY } from './ground.js';
+import { TANK } from './tank-dims.js';
 
-/* ================================================================
- * 水族箱尺寸
- * ================================================================ */
-export const TANK = {
-  W: 4.6, H: 2.2, D: 1.8,          // 玻璃外尺寸
-  glass: 0.035,                    // 玻璃厚
-  waterY: 1.84,                    // 水面高度
-};
+/* 水族箱尺寸常量在 tank-dims.js（无依赖），这里转导出保持旧的 import 路径可用 */
+export { TANK };
 
 export function createTank(/** @type {any} */ scene){
 /* ================================================================

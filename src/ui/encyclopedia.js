@@ -1,3 +1,4 @@
+// @ts-check
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SPECIES } from '../entities/fish/species.js';
@@ -16,7 +17,7 @@ export function mixNoteFor(fish){
   return mixNote(fish, { lengths:Object.fromEntries(SPECIES.map(s=>[s.id, s.L])),
     names:Object.fromEntries(Object.entries(SPECIES_META).map(([id,m])=>[id, m.name])) });
 }
-const speciesGrid=document.getElementById('speciesGrid');
+const speciesGrid=/** @type {HTMLElement} */ (document.getElementById('speciesGrid'));
 function renderEncyclopedia(){
   speciesGrid.innerHTML=SPECIES.map(spec=>{
     const m=SPECIES_META[spec.id];
@@ -57,6 +58,7 @@ export function syncEncyclopediaCounts(fish){
 /* ---------- 图鉴模型预览：优先加载本地鱼种 GLB，失败回退程序化鱼体网格 ---------- */
 const fishPreviewEntries=new Map();
 const glbSpeciesEntries=new Map();
+/** @param {any} spec 物种定义 @param {HTMLCanvasElement} canvas */
 function createFishPreview(spec,canvas){
   const previewScene=new THREE.Scene();
   const bodyGeo=buildFishBody(spec);
@@ -108,6 +110,7 @@ function createFishPreview(spec,canvas){
   fishPreviewEntries.set(spec.id,entry);
   return entry;
 }
+/** @param {any} entry */
 function resizeFishPreview(entry){
   const width=Math.max(1,Math.round(entry.canvas.clientWidth||360));
   const height=Math.max(1,Math.round(entry.canvas.clientHeight||116));
@@ -119,7 +122,7 @@ function resizeFishPreview(entry){
 }
 function renderFishPreviews(){
   for(const spec of SPECIES){
-    const canvas=speciesGrid.querySelector(`canvas[data-species="${spec.id}"]`);
+    const canvas=/** @type {HTMLCanvasElement|null} */ (speciesGrid.querySelector(`canvas[data-species="${spec.id}"]`));
     if(!canvas) continue;
     const path=speciesModelPath(spec.id);
     if(path){
@@ -142,6 +145,7 @@ function renderFishPreviews(){
 /* ---------- GLB 预览渲染器：图鉴打开时懒加载，失败不影响其余预览 ---------- */
 const gltfLoader=new GLTFLoader();
 const modelPreviewEntries=new Map();
+/** @type {THREE.WebGLRenderer|null} */
 let modelPreviewRenderer=null;
 const modelPreviewCamera=new THREE.PerspectiveCamera(28,1,0.01,10);
 modelPreviewCamera.position.set(0,0.04,2.2);
@@ -155,6 +159,7 @@ function ensureModelPreviewRenderer(){
   modelPreviewRenderer.toneMappingExposure=1.08;
   return modelPreviewRenderer;
 }
+/** @param {{id:string, path:string, name:string}} model @param {HTMLCanvasElement} canvas */
 function createModelPreview(model,canvas){
   const previewScene=new THREE.Scene();
   previewScene.add(new THREE.HemisphereLight(0xbfefff,0x10232c,1.7));
@@ -168,6 +173,7 @@ function createModelPreview(model,canvas){
   modelPreviewEntries.set(model.id,entry);
   return entry;
 }
+/** @param {any} entry */
 function resizeModelPreview(entry){
   const width=Math.max(1,Math.round(entry.canvas.clientWidth||240));
   const height=Math.max(1,Math.round(entry.canvas.clientHeight||100));
@@ -175,6 +181,7 @@ function resizeModelPreview(entry){
   entry.width=width; entry.height=height;
   if(entry.context) entry.context.clearRect(0,0,width,height);
 }
+/** @param {any} entry */
 function renderModelPreviewEntry(entry){
   if(!entry.loaded || !entry.context) return;
   if(entry.mixer) entry.mixer.update(0.016);
@@ -186,13 +193,14 @@ function renderModelPreviewEntry(entry){
   entry.context.clearRect(0,0,entry.width,entry.height);
   entry.context.drawImage(renderer.domElement,0,0,entry.width,entry.height);
 }
+/** @param {any} entry */
 async function loadModelPreview(entry){
   try{
     const gltf=await gltfLoader.loadAsync(entry.model.path);
     // 照片皮模型：保留照片贴图，透明度改成镂空（同缸内）；头朝 +X 本来就是侧身。骨骼模型走缸内同一套调色与皮肤
     const photo=!!photoSource(gltf.scene);
     const group=photo ? gltf.scene : prepareFishModel(gltf.scene, entry.model.id);
-    group.traverse(obj=>{
+    group.traverse((/** @type {any} */ obj)=>{
       if(obj.isMesh){
         obj.visible=true;
         obj.frustumCulled=false;

@@ -10,7 +10,7 @@ import { VatFish } from '../../fish/fish-vat.js';
 import { PhotoFish } from '../../fish/photo-fish.js';
 import { PhotoGait } from '../../fish/photo-gait.js';
 import { clingState, stepCling, breathState, stepBreath } from './habits.js';
-import { TANK } from '../../scene/tank.js';
+import { TANK } from '../../scene/tank-dims.js';
 import { groundY } from '../../scene/ground.js';
 // @ts-check
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';

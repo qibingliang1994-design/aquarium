@@ -19,9 +19,11 @@ class FakeSchool {
     this.spec = spec; this.model = model; this.opts = opts; this.glbMode = !!model;
     this.capacity = opts.capacity; this.group = { id: `g${made}` }; this.disposed = false;
     const n = this.capacity;
-    this.pos = Array.from({ length: n }, vec); this.vel = Array.from({ length: n }, vec); this.smv = Array.from({ length: n }, vec);
-    this.yaw = new Float32Array(n); this.bank = new Float32Array(n);
-    this.growth = new Float32Array(n).fill(1); this.growthTarget = new Float32Array(n).fill(1);
+    // 真 School 的状态在 FishSim 里；换模型时 opts.sim 接手旧模拟
+    this.sim = opts.sim ?? { spec, pos: Array.from({ length: n }, vec), vel: Array.from({ length: n }, vec),
+      yaw: new Float32Array(n), growth: new Float32Array(n).fill(1), rest: null };
+    if (opts.sim) this.spec = opts.sim.spec;
+    this.pos = this.sim.pos; this.vel = this.sim.vel; this.yaw = this.sim.yaw; this.growth = this.sim.growth;
     this.limits = [];
   }
   setLimits(...a) { this.limits.push(a); }
@@ -87,7 +89,7 @@ describe('鱼群与饲养生命周期（阶段 4）', () => {
     expect(rt.countsDiffer(null, classic)).toBe(true);
   });
 
-  it('换上迟到模型：位置 / 速度 / 成长接续，旧 School 释放，替换在数组原位', async () => {
+  it('换上迟到模型：新 School 接手旧模拟（位置 / 速度 / 成长接续），旧 School 释放，替换在数组原位', async () => {
     const glbMap = {};
     const { rt, schools } = await setup(glbMap);
     rt.set(reef, { reset: true });
@@ -99,6 +101,8 @@ describe('鱼群与饲养生命周期（阶段 4）', () => {
     const now = schools[1];
     expect(now).not.toBe(old);
     expect(now.glbMode).toBe(true);
+    expect(now.sim).toBe(old.sim);
+    expect(now.opts.capacity).toBe(old.capacity);
     expect(old.disposed).toBe(true);
     expect(now.pos[0].x).toBe(0.5);
     expect(now.vel[0].z).toBe(-0.2);

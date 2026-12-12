@@ -22,12 +22,12 @@ export function createFishRuntime({ School, tankGroup, glbMap, schools, obstacle
   /** @type {any} */ let care=null;
   const countsOf=(/** @type {Record<string, number>} */ fish)=>SPECIES.map(s=>fish[s.id] ?? 0);
 
-  /** @param {any} spec @param {any} model */
-  function make(spec, model){
+  /** @param {any} spec @param {any} model @param {{ sim?:any }} [extra] 换模型时接手的旧模拟 */
+  function make(spec, model, extra={}){
     const b=box();
     const s=new School(spec, obstacles, model,
       { growth:care.growthArray(spec.id), capacity:FISH_MAX[spec.id] ?? spec.count, gloss:care.glossK(),
-        swim:b.swim, yCeil:b.yCeil, waterY:b.waterY, glass:glass() });
+        swim:b.swim, yCeil:b.yCeil, waterY:b.waterY, glass:glass(), ...extra });
     tankGroup.add(s.group);
     return s;
   }
@@ -75,21 +75,15 @@ export function createFishRuntime({ School, tankGroup, glbMap, schools, obstacle
     return s;
   }
 
-  /** 后台模型到位后，把还在用程序化身体的该物种换成模型，并接上原来的位置、游速与成长 @param {string} speciesId */
+  /** 后台模型到位后，把还在用程序化身体的该物种换成模型：新 School 直接接手旧模拟（FishSim），
+   * 位置、速度、停栖、吸附、换气、咬食、成长都原样延续，只换渲染视图 @param {string} speciesId */
   function useModel(speciesId){
     const idx=schools.findIndex((/** @type {any} */ s)=>s.spec.id===speciesId);
     if(idx<0 || schools[idx].glbMode || !glbMap[speciesId] || !care) return false;
     const prev=schools[idx];
     const base=SPECIES.find(s=>s.id===speciesId);
     if(!base) return false;
-    const s=make({ ...base, count:prev.spec.count }, glbMap[speciesId]);
-    const n=Math.min(s.spec.count, prev.pos.length);
-    for(let i=0;i<n;i++){
-      s.pos[i].copy(prev.pos[i]); s.vel[i].copy(prev.vel[i]); s.smv[i].copy(prev.smv[i]);
-      s.yaw[i]=prev.yaw[i]; s.bank[i]=prev.bank[i];
-      s.growth[i]=prev.growth[i]; s.growthTarget[i]=prev.growthTarget[i];
-    }
-    s.update(0, { obstacles, pellets:[], excite:0, time:0, schools });
+    const s=make({ ...base, count:prev.spec.count }, glbMap[speciesId], { sim:prev.sim });
     prev.dispose();
     schools[idx]=s;
     onSchools?.();

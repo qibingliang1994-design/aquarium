@@ -8,8 +8,8 @@
 | 文件 | 模型 | 用途 |
 | --- | --- | --- |
 | species-butterfly.glb | Butterfly Fish | 蝴蝶鱼（海水；已由照片皮替代，未引用） |
-| species-clown.glb | Clownfish | 小丑鱼 |
-| species-mandarin.glb | Mandarin Fish | 麒麟鱼（花斑连鳍䲗） |
+| species-clown.glb | Clownfish | 小丑鱼（已由照片皮替代，未引用） |
+| species-mandarin.glb | Mandarin Fish | 麒麟鱼（已由照片皮替代，未引用） |
 
 每个模型含 6 段动画（Swimming_Normal / Swimming_Fast / Attack / Death /
 Out_Of_Water / Swimming_Impulse），当前使用 Swimming_Normal，timeScale 随游速

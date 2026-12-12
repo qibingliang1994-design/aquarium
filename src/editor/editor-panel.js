@@ -3,7 +3,8 @@ import { ITEM_GROUPS, ITEM_META, ITEM_TYPES, MAX_ITEMS } from '../scenes/item-me
 import { THEMES, THEME_IDS } from '../scenes/themes.js';
 import { TANK_STYLES, TANK_IDS } from '../scenes/tank-styles.js';
 import { FISH_IDS, FISH_MAX, FISH_TOTAL_MAX, fishTotal } from '../scenes/scene-doc.js';
-import { SPECIES_META, mixNoteFor } from '../ui/encyclopedia.js';
+import { mixNoteFor } from '../ui/encyclopedia.js';
+import { fishOptions } from '../entities/fish/catalog.js';
 
 /* ================================================================
  * 造景编辑器的 DOM 层：顶栏、三个页签（造景/鱼群/水体）、检视器
@@ -75,15 +76,14 @@ export function createEditorPanel(h){
   /* ---------- 鱼群：步进器 ---------- */
   /** @type {Record<string, HTMLElement>} */ const fishRows={};
   fishEl.innerHTML='<p class="ed-group">放养数量</p>';
-  for(const id of FISH_IDS){
-    const m=SPECIES_META[id];
+  for(const { id, name, zone, max } of fishOptions()){
     const row=document.createElement('div');
     row.className='fish-row'; row.dataset.sp=id;
     row.innerHTML=`<i></i><div><b></b><small></small></div>
       <div class="stepper"><button data-d="-1" aria-label="减少"><svg class="icon"><use href="#i-minus"/></svg></button>
       <output></output><button data-d="1" aria-label="增加"><svg class="icon"><use href="#i-plus"/></svg></button></div>`;
-    /** @type {HTMLElement} */ (row.querySelector('b')).textContent=m?.name ?? id;
-    /** @type {HTMLElement} */ (row.querySelector('small')).textContent=`${m?.zone ?? ''} · 最多 ${FISH_MAX[id]} 条`;
+    /** @type {HTMLElement} */ (row.querySelector('b')).textContent=name;
+    /** @type {HTMLElement} */ (row.querySelector('small')).textContent=`${zone} · 最多 ${max} 条`;
     for(const b of /** @type {NodeListOf<HTMLButtonElement>} */ (row.querySelectorAll('button'))) b.addEventListener('click',()=>h.onFish(id, /** @type {any} */ (b).dataset.d));
     fishRows[id]=row;
     fishEl.appendChild(row);

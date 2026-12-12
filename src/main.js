@@ -22,6 +22,8 @@ import { createSky } from './scene/sky-dome.js';
 import { createWaterReflect } from './scene/water-reflect.js';
 import { SPECIES } from './entities/fish/species.js';
 import { loadSpeciesModels } from './entities/fish/species-models.js';
+import { modelLoadPlan } from './entities/fish/catalog.js';
+import { adoptLateModels } from './entities/fish/late-models.js';
 import { SPECIES_META } from './ui/encyclopedia.js';
 import { MILESTONES } from './systems/care.js';
 import { createArrival } from './systems/arrival.js';
@@ -93,10 +95,8 @@ const store=createSceneStore();
 
 // 预加载骨骼动画模型（失败物种自动回退程序化鱼）。
 // 渐进启动：只先等"当前场景用到的物种"，其余后台补载进同一个 map（后续建 School 自然用上）
-const presentIds=Object.entries(store.active().fish).filter(([,n])=>n>0).map(([id])=>id);
-// 锦鲤单文件 2.5MB，不挡首帧：先用程序化身体，模型到了再原位换上
-const DEFER_GLB=new Set(['koi']);
-const blocking=presentIds.filter(id=>!DEFER_GLB.has(id));
+// 锦鲤单文件 2.5MB，不挡首帧（catalog DEFER_MODELS）：先用程序化身体，模型到了再原位换上
+const { blocking }=modelLoadPlan(store.active().fish);
 const glbMap=await loadSpeciesModels(SPECIES, { only:blocking });
 console.info('[fish] GLB loaded:', blocking.filter(id=>/** @type {any} */ (glbMap)[id]).join(', ')||'none (procedural fallback)');
 const restModels=loadSpeciesModels(SPECIES, { skip:blocking });
@@ -165,10 +165,11 @@ const runtime=createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles, 
   onSchools:()=>dayNight.refresh() });
 runtime.apply(store.active(), { fresh:true });
 restModels.then(rest=>{
-  Object.assign(glbMap, rest);
-  for(const id of DEFER_GLB) if(rest[id]) runtime.useModel(id);
+  // 补载期间可能已切景：当前场景里仍是程序化身体的物种（不只锦鲤）都原位换上
+  const up=adoptLateModels(glbMap, rest, id=>runtime.useModel(id));
+  if(up.length) console.info('[fish] 原位换上模型:', up.join(', '));
   console.info('[fish] 其余物种 GLB 已后台就绪:', Object.keys(rest).filter(k=>/** @type {any} */ (rest)[k]).join(', ')||'none');
-});
+}).catch(err=>console.warn('[fish] 后台模型换装失败，保留程序化鱼', err));
 dayNight.setLamp(settings.lamp);               // 灯光亮度（设置面板滑杆），先于昼夜状态应用
 dayNight.jump(settings.night||0);              // 启动即应用已保存的昼晚状态
 dayNight.setWeather(weather.frame());          // 存档里的天气（默认晴天 = 恒等）

@@ -4,6 +4,7 @@ import { ITEM_META, placeLimits, MAX_ITEMS } from './item-meta.js';
 import { THEMES } from './themes.js';
 import { resolveTank } from './tank-styles.js';
 import { boundsFor } from './tank-bounds.js';
+import { FISH_IDS, FISH_MAX } from '../entities/fish/catalog.js';
 
 /* ================================================================
  * 场景文档：{ id, name, presetId?, theme, tank, fish:{物种:数量}, items:[物件] }
@@ -17,12 +18,8 @@ import { boundsFor } from './tank-bounds.js';
 // 饲养存档（另一个键）写失败或两次写之间重载时，care 以它为下限，保证同一里程碑不会领两次
 // homage：只出现在预设数据里（致敬的 IAPLC 原作与作者），存档清洗时丢弃
 
-// 与 entities/fish/species.js 的 SPECIES 顺序一致（单测校验）
-export const FISH_IDS = ['tetra','gold','angel','cory','koi','clown','mandarin','ytang','btang','idol','guppy','betta','harlequin',
-  'rummy','ember','oto','ram','scalare','gourami'];
-/** @type {Record<string, number>} */
-export const FISH_MAX = { tetra:40, gold:10, angel:8, cory:12, koi:6, clown:10, mandarin:6, ytang:6, btang:6, idol:4, guppy:10, betta:2, harlequin:24,
-  rummy:30, ember:40, oto:10, ram:4, scalare:6, gourami:4 };
+// 鱼种 ID（顺序 = SPECIES）与单种上限由物种目录统一给出，这里再导出保持旧接口
+export { FISH_IDS, FISH_MAX };
 export const FISH_TOTAL_MAX = 90;
 /** 已下架的物种 → 接替它的物种：旧存档里的数量换给接替者（接替者已有数量时不动） @type {Record<string, string>} */
 export const RETIRED_FISH = { lion:'idol', parrot:'btang' };

@@ -173,6 +173,8 @@ export function createSky({ renderer, scene, hemi }){
         return;
       }
       dome.visible = true;
+      // 从玻璃缸回来：天色没变就不会重建，得先把上次烘好的天空环境换回来，否则一直用着室内环境光（整片偏亮、影子发浅）
+      if(!shown && envTex) scene.environment = envTex;
       shown = true;
       const a = primed ? 1-Math.exp(-2.6*Math.max(0, Math.min(dt, 0.1))) : 1;
       primed = true;

@@ -55,9 +55,13 @@ export function injectBedMaterial(mat,kind){
         vec3 rock=texture2D(uChip,uv*1.48).rgb;
         vec3 stoneN=vec3(texture2D(uChipN,uv*1.48).xy*2.-1.,0.).xzy;
         stoneN.z=-stoneN.z;
+        vec2 detail=mix(texture2D(uFineN,uv).xy,texture2D(uFineN,coarse).xy,blend)*2.-1.;
+        vec3 bumpN=vec3(detail.x,0.,-detail.y);
         // 陡岸按世界法线混合两个竖向投影，平缓区只采顶面。
-        float cliff=smoothstep(0.12,0.52,slope);
-        vec3 q3=vWPos*1.48, gx=dFdx(q3), gy=dFdy(q3);
+        // 砾石用两层不同尺度、互相转开的投影叠混，岩块只成片露头，远岸不再像整面平铺的墙纸。
+        float cliff=smoothstep(0.05,0.24,slope);
+        vec3 p3=vWPos+0.05*sin(vWPos.yzx*vec3(5.3,4.1,4.7)+noise*2.);
+        vec3 q3=p3*1.13, gx=dFdx(q3), gy=dFdy(q3);
         if(cliff>0.){
           vec2 w=axis.xz*axis.xz;
           float side=w.x*w.x/max(dot(w,w),0.0001);
@@ -67,16 +71,24 @@ export function injectBedMaterial(mat,kind){
           vec2 nz=textureGrad(uChipN,q3.xy,gx.xy,gy.xy).xy*2.-1.;
           rock=mix(rock,mix(rz,rx,side),cliff);
           stoneN=mix(stoneN,mix(vec3(nz,0.),vec3(0.,nx.yx),side),cliff);
-          chip=mix(chip,1.,cliff*uRock);
+          mat2 turn=mat2(0.82,0.57,-0.57,0.82)*1.9;
+          vec2 a0=mix(p3.xy,p3.zy,step(0.5,side)), ax=mix(gx.xy,gx.zy,step(0.5,side))/1.13, ay=mix(gy.xy,gy.zy,step(0.5,side))/1.13;
+          vec2 b0=turn*a0+0.37, bx=turn*ax, by=turn*ay;
+          float patchy=0.5+0.27*sin(2.1*a0.x+1.7*sin(2.6*a0.y))+0.23*sin(3.9*a0.y+1.4*sin(1.7*a0.x)+1.);
+          float lay=0.2+0.6*patchy;
+          sand=mix(sand,mix(textureGrad(uFine,a0,ax,ay).rgb,textureGrad(uFine,b0,bx,by).rgb,lay)*uGain*1.6,cliff);
+          vec2 sn=mix(textureGrad(uFineN,a0,ax,ay).xy*2.-1.,(textureGrad(uFineN,b0,bx,by).xy*2.-1.)*turn/1.9,lay);
+          bumpN=mix(bumpN,side>0.5?vec3(0.,sn.y,sn.x):vec3(sn,0.),cliff);
+          chip=mix(chip,uRock*smoothstep(0.6,0.88,patchy)*0.8,cliff);
         }
         rock*=1.85;
         vec3 albedo=diffuseColor.rgb*mix(sand,rock*vec3(0.77,0.8,0.82),chip);
-        vec2 detail=mix(texture2D(uFineN,uv).xy,texture2D(uFineN,coarse).xy,blend);
         chip*=1.-vBed.y;
         vec2 dx=dFdx(coarse), dy=dFdy(coarse);
         if(vBed.y>0.){
           albedo=mix(albedo,vec3(0.65,0.51,0.33)*textureGrad(uWhite,coarse,dx,dy).rgb,vBed.y);
-          detail=mix(detail,textureGrad(uWhiteN,coarse,dx,dy).xy,vBed.y);
+          vec2 whiteN=textureGrad(uWhiteN,coarse,dx,dy).xy*2.-1.;
+          bumpN=mix(bumpN,vec3(whiteN.x,0.,-whiteN.y),vBed.y);
         }
         float deposit=1.-smoothstep(0.1,0.36,vWPos.y+noise*0.07);
         albedo*=(1.-deposit*0.19)*(1.-uFootAO*vBed.z);
@@ -85,8 +97,8 @@ export function injectBedMaterial(mat,kind){
         // 顺流沙脊的解析法线。投影宽度接近半周期前淡出，避免远处闪烁。
         float phase=64.*q.y+2.2*sin(q.x*4.2+q.y*2.)+5.*noise;
         float ripple=cos(phase)*uRipple*(1.-chip)*(1.-smoothstep(1.,3.1,fwidth(phase)));
-        vec2 bump=(detail*2.-1.)*0.68+vec2(0.12*ripple,ripple);
-        vec3 delta=mat3(viewMatrix)*mix(vec3(bump.x,0.,-bump.y),stoneN*0.68,chip);
+        vec3 bump=bumpN*0.68+vec3(0.12*ripple,0.,-ripple)*(1.-cliff);
+        vec3 delta=mat3(viewMatrix)*mix(bump,stoneN*0.68,chip);
         normal=normalize(normal+(delta-normal*dot(normal,delta))*cover);
         roughnessFactor=clamp(roughnessFactor-wet*(0.07+0.12*chip+0.06*noise),0.42,1.);
       }`);

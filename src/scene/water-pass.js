@@ -331,11 +331,15 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
             col*=exp(-sig*dn*uLightAtt);
           }
           col=col*T+S+uDeep*(1.-T)*0.32;
-          // ---- 弯月线：水面贴玻璃处一条银线 ----
+          // ---- 弯月线：表面张力把水沿玻璃提起一道薄边，上缘断续反光、下缘压一条折射暗带 ----
           if(th.x>0.0 && f0!=1){
-            float dy=pIn.y-uWaterY;
+            float along=pIn.x+pIn.z*1.3;
+            float swell=0.5+0.5*sin(along*3.1+sin(along*7.7+uTime*0.23)*1.1+uTime*0.31);
+            float dy=pIn.y-uWaterY+0.004+0.0022*sin(along*9.0+uTime*0.7);
+            float thick=mix(0.0045,0.0085,swell);
+            col*=1.0-0.3*smoothstep(-0.034,-0.012,dy)*(1.0-smoothstep(-0.010,0.0,dy));
             col+=(uLampCol*uLampK*0.8+vec3(0.2))*vec3(0.5,0.55,0.56)
-                *(1.0-smoothstep(0.0,0.008,abs(dy+0.004)));
+                *(1.0-smoothstep(0.0,thick,abs(dy)))*mix(0.10,0.62,swell*swell);
           }
         }
         // ---- 水体纵深雾化（自然水域的水面着色器已按水深处理通透度，玻璃缸由上面的吸收接管；

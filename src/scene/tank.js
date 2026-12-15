@@ -155,7 +155,7 @@ const waterMesh=new THREE.Mesh(
             if(!(refl.r<=4.0 && refl.g<=4.0 && refl.b<=4.0)) refl = uSky;
             float rl = dot(refl, vec3(0.2126, 0.7152, 0.0722));
             // 自然水域：天空倒影少一点饱和、往青绿拉（原样的纯天蓝倒影把池水铺成一张蓝紫色塑料布），池底和鱼透得出来
-            refl = mix(vec3(rl), refl, mix(1.42, 1.1, uClear));
+            refl = mix(vec3(rl), refl, mix(1.42, 0.78, uClear));
             refl *= mix(vec3(1.0), vec3(0.8, 1.0, 0.9), uClear);
             refl = mix(refl, vec3(rl)*uSky*1.9, 0.5*uClear);      // 俯视时倒影取的是天顶深蓝；一半拉向主题水色（溪流青、河湾茶、池塘绿），各水域各有自己的水色而不是同一块钴蓝
             float fmix = (mix(0.38, 0.22, uClear)+0.58*clamp(rfres, 0.0, 1.0))*clamp(uReflectDim, 0.0, 1.0);

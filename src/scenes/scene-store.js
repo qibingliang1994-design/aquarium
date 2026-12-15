@@ -64,6 +64,9 @@ const OLD_LAYOUTS = new Set([
   'garden:ming:574d3c51235fa62a', 'iwagumi:ada:486d16531b310a12',
   'donha:ada:d35383324be9def1', 'yururi:ada:8f013777058bb21e',
   'ashy:ada:fece1a33857fe3d9', 'outdoor:outdoor:7c15f807bcb5909e',
+  // 2026-12-15 布景中途（提交 ec1723c）的七份过渡布局，本机打开过开发版的存档也能换到定稿
+  'classic:classic:d9a0d534fd48f3d3', 'planted:rimless:b9f2d73c69c69408', 'iwagumi:ada:ec02d83dc8b4a7b9',
+  'donha:ada:3974614739c49ee0', 'yururi:ada:61ed1678e91df211', 'ashy:ada:f6aa9b07cee12d91', 'pond:zen:12a8f3efb9ea1bae',
 ]);
 /** @param {string} json */
 function layoutHash(json){

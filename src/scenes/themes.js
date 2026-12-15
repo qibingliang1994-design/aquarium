@@ -34,7 +34,7 @@ export const THEMES = {
   },
   stream: {
     label:'溪流清水', hint:'青灰卵石 · 清冽见底', sandTex:'s_oiso',
-    fog:0x0d3038, glow:0x58b8c8, sky:[0.55,0.74,0.8], deep:[0.03,0.14,0.17],
+    fog:0x17302f, glow:0x86b3ad, sky:[0.6,0.7,0.69], deep:[0.055,0.1,0.09],
     sand:[0x8f8a80,0x6c6860], backdrop:'90,160,175',
     gravel:[0xa8a49a,0x8a8478,0xc4bfb2,0x7b7468,0x9a9284],
   },

@@ -151,7 +151,7 @@ export function buildMossBall(/** @type {any} */ rng, /** @type {number} */ seed
   const r=0.075, base=new THREE.IcosahedronGeometry(r,4), o=(seed%577)*0.53;
   const g=mergeVertices(base.deleteAttribute('uv').deleteAttribute('normal'));
   const p=g.attributes.position, v=new THREE.Vector3(), col=new Float32Array(p.count*3);
-  const c1=new THREE.Color(0x2f5a22), c2=new THREE.Color(0x6f9c3c), tmp=new THREE.Color();
+  const c1=new THREE.Color(0x1f3818), c2=new THREE.Color(0x4f7030), tmp=new THREE.Color();
   for(let i=0;i<p.count;i++){
     v.set(p.getX(i),p.getY(i),p.getZ(i));
     const fuzz=vnoise(v.x*90+o, v.y*90+v.z*70)*0.5+vnoise(v.x*30+o, v.z*30+v.y*20)*0.5;

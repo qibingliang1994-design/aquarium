@@ -1,7 +1,8 @@
 // @ts-check
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { shared, injectSway, paintGradient, castAll } from './common.js';
+import { rrange } from '../../utils.js';
+import { shared, injectSway, paintGradient, castAll, UP } from './common.js';
 import { injectSurfaceTex, surfacePair, onTexPair } from './surface-tex.js';
 import { injectWet } from '../../scene/wet.js';
 
@@ -18,7 +19,13 @@ const BARK = () => shared('mat:bark', () => {
   return m;
 });
 const NEEDLE = () => shared('mat:needle', () => {
-  const m = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.88, metalness:0 });
+  const m = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.88, metalness:0, side:THREE.DoubleSide });
+  // 针叶法线按树冠外形给出，背面不翻转，整簇受光连续
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>',
+      THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
+  };
+  m.customProgramCacheKey = () => 'needle';
   injectWet(m, 'needle');
   return m;
 });
@@ -38,7 +45,7 @@ const GRASS = () => shared('mat:bankgrass', () => {
 });
 const STONE = () => shared('mat:lichen', () => {
   const m = new THREE.MeshStandardMaterial({ color:0xd5d0c8, roughness:0.9, metalness:0 });
-  injectSurfaceTex(m, { name:'r_lichen', scale:2.4, k:1, gain:1.15, key:'lichen' });
+  injectSurfaceTex(m, { name:'r_lichen', scale:2.4, k:1, gain:1.6, key:'lichen' });
   injectWet(m, 'lichen');
   return m;
 });
@@ -68,7 +75,8 @@ export function buildPine(rng, seed){
   const wood = [];
   /** @type {THREE.BufferGeometry[]} */
   const tufts = [];
-  const base = mergeVertices(new THREE.IcosahedronGeometry(1).deleteAttribute('uv').deleteAttribute('normal'));
+  const base = mergeVertices(new THREE.IcosahedronGeometry(1,1).deleteAttribute('uv').deleteAttribute('normal'));
+  base.computeVertexNormals();
   /** @param {THREE.Vector3} from @param {THREE.Vector3} to @param {number} r0 @param {number} r1 @param {boolean} [open] */
   function limb(from, to, r0, r1, open=false){
     const d = to.clone().sub(from), mid = from.clone().lerp(to, 0.5);
@@ -76,23 +84,49 @@ export function buildPine(rng, seed){
     part.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0), d.normalize()));
     wood.push(part.translate(mid.x, mid.y, mid.z));
   }
-  // 两侧针簇沿枝向内错开，向外斜展，层间留出透缝。
+  // 每团树冠 = 一小块暗色内芯 + 一圈向外上方张开的针束；层间留出透缝，轮廓是针尖而不是球面
   /** @param {THREE.Vector3} tip @param {number} a @param {number} r */
   function crown(tip, a, r){
     for(const side of [0,-1,1]){
-      const geo = base.clone(), p = geo.attributes.position;
-      for(let i=0;i<p.count;i++){
-        const k = 0.75+rng()*0.55;
-        const y = p.getY(i), spread = side ? k*(0.86+y*0.43) : k;
-        p.setXYZ(i, p.getX(i)*spread, y*k, p.getZ(i)*spread);
-      }
-      geo.computeVertexNormals();
-      paintGradient(geo, c0, c1.clone().multiplyScalar(0.7+tip.y*0.12+rng()*0.24), -0.65, 1);
-      const w = side ? r*(0.8+side*0.07) : r;
-      geo.scale(w, w*0.52, w*0.76).rotateZ((side ? 0.3 : 0.08)+rng()*0.24).rotateY(-side*0.65);
-      geo.translate(side ? -r*(0.36+side*0.14) : 0, side ? -r*(0.09+rng()*0.17) : r*0.22, side*r*0.57);
-      tufts.push(geo.rotateY(a).translate(tip.x, tip.y, tip.z));
+      const w = side ? r*0.78 : r, at = new THREE.Vector3(side ? -r*0.42 : 0, side ? -r*0.12 : r*0.16, side*r*0.62)
+        .applyAxisAngle(UP, a).add(tip);
+      const core = base.clone();
+      paintGradient(core, c0.clone().multiplyScalar(0.5), c0, -1, 1);
+      tufts.push(core.scale(w*0.66, w*0.27, w*0.6).translate(at.x, at.y, at.z));
+      tufts.push(needles(at, w));
     }
+  }
+  /** @param {THREE.Vector3} at @param {number} w */
+  function needles(at, w){
+    const bundles = 46, per = 6, n = bundles*per*3;
+    const pos = new Float32Array(n*3), nor = new Float32Array(n*3), col = new Float32Array(n*3);
+    const root = new THREE.Vector3(), out = new THREE.Vector3(), dir = new THREE.Vector3(), wide = new THREE.Vector3(), c = new THREE.Color();
+    let k = 0;
+    for(let i=0;i<bundles;i++){
+      const th = i*2.39996, h = 1-1.35*(i+0.5)/bundles, rr = Math.sqrt(Math.max(0, 1-h*h));
+      out.set(Math.cos(th)*rr, h, Math.sin(th)*rr);
+      root.set(out.x*w*0.62, out.y*w*0.25, out.z*w*0.56).add(at);
+      const tone = 0.74+0.3*rng()+0.24*h;
+      for(let j=0;j<per;j++){
+        dir.set(out.x+rrange(rng,-0.65,0.65), out.y*0.5+rrange(rng,0.05,0.75), out.z+rrange(rng,-0.65,0.65)).normalize();
+        wide.crossVectors(dir, UP).normalize().multiplyScalar(0.013+0.006*rng());
+        const L = w*rrange(rng, 0.34, 0.52);
+        const tri = [root.x-wide.x, root.y, root.z-wide.z, root.x+wide.x, root.y, root.z+wide.z, root.x+dir.x*L, root.y+dir.y*L, root.z+dir.z*L];
+        for(let v=0;v<3;v++){
+          pos.set(tri.slice(v*3, v*3+3), k*3);
+          nor.set([out.x*0.6, 0.55+out.y*0.5, out.z*0.6], k*3);
+          c.copy(v===2 ? c1 : c0).multiplyScalar(tone*(v===2 ? 1.12 : 0.85));
+          col.set([c.r, c.g, c.b], k*3);
+          k++;
+        }
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setIndex([...Array(n).keys()]);
+    return geo;
   }
   const fork = new THREE.Vector3(lean, 1.24, 0), top = new THREE.Vector3(-lean*0.4, 2.69, 0);
   const foot = new THREE.Vector3(0,-0.005,0);
@@ -230,29 +264,30 @@ export function buildBankGrass(rng, seed){
 export function buildLantern(_rng, seed){
   const g = new THREE.Group();
   const stone = STONE();
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.42), stone);
-  base.position.y = 0.04;
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.46, 6), stone);
-  post.position.y = 0.3;
-  const box = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.24, 0.3), stone);
-  box.position.y = 0.64;
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.22, 4), stone);
-  roof.position.y = 0.86;
-  roof.rotation.y = Math.PI/4;
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 0.08), stone);
-  cap.position.y = 1.0;
-  g.add(base, post, box, roof, cap);
+  // 六角石灯笼：基座、竿、中台、火室、起翘的笠、宝珠。每段由六边形截面叠成，棱面保持平直
+  /** @param {[number,number][]} pts 半径与高度 @param {number} [seg] */
+  const turned = (pts, seg=6) => {
+    const geo = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg).toNonIndexed();
+    geo.computeVertexNormals();
+    g.add(new THREE.Mesh(geo, stone));
+  };
+  turned([[0,0],[0.25,0],[0.25,0.06],[0.2,0.11],[0.12,0.13],[0,0.13]]);
+  turned([[0.085,0.12],[0.075,0.28],[0.09,0.3],[0.09,0.33],[0.075,0.35],[0.085,0.5]], 10);
+  turned([[0.09,0.49],[0.2,0.55],[0.21,0.6],[0.16,0.61],[0,0.61]]);
+  turned([[0.15,0.6],[0.145,0.82],[0,0.82]]);
+  turned([[0,0.8],[0.15,0.8],[0.335,0.845],[0.345,0.875],[0.24,0.905],[0.13,0.965],[0.06,1.0],[0,1.0]]);
+  turned([[0,0.99],[0.045,1.0],[0.06,1.04],[0.04,1.085],[0,1.12]], 10);
   const glow = lanternGlow();
-  for(let i=0;i<4;i++){
-    const w = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.14), glow);
-    const a = i*Math.PI/2;
-    w.position.set(Math.sin(a)*0.152, 0.64, Math.cos(a)*0.152);
+  for(let i=0;i<6;i++){
+    const w = new THREE.Mesh(new THREE.PlaneGeometry(0.085, 0.13), glow);
+    const a = (i+0.5)*Math.PI/3;
+    w.position.set(Math.sin(a)*0.1295, 0.71, Math.cos(a)*0.1295);
     w.rotation.y = a;
     w.castShadow = false;
     g.add(w);
   }
   const light = new THREE.PointLight(0xffb56a, 0, 8, 2);
-  light.position.y = 0.66;
+  light.position.y = 0.71;
   light.castShadow = false;
   light.userData.shoreLight = true;
   g.add(light);

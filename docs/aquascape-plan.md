@@ -2,21 +2,84 @@
 
 依据 [五维审查与实机截图](aquascape-review.md)。目标是让观众先看出造景的主次，再顺着鱼群看到水体的纵深。优先用现有物件调整轮廓、遮挡和留白，再处理在多个场景中重复出现的材质问题。
 
-**本轮进度 · 2026-12-15 暂停**　阶段 0、1 已完成，[经典混养样板验收](#经典混养样板验收)记录的是第一版样板。阶段 2 的 13 景布局已写入工作区，阶段 3 部分完成，阶段 4 尚未专项验收，阶段 5 的全量回归未完成。按用户要求停在此处，已关闭本轮 5198 端口的测试服务，未提交 Git。
+**进度 · 2026-12-15**　阶段 0 至 3、5 已完成，13 个场景见[全场景验收](#全场景验收)。阶段 4 只做了苔球配色，附叶微泡与沉木磨损未动。
 
-## 暂停时的工作区
+## 全场景验收
 
-| 范围 | 已完成 | 仍需核对 |
-| --- | --- | --- |
-| 目标图与基线 | 13 张 Nano Banana 3 目标图齐备，沿用经典混养原图，另生成 12 张。采集 13 景调整前的正面或俯视、斜侧图和性能基线 | 另 12 张原图与本轮实机截图仍在本机目录，尚未归档到仓库 |
-| 经典混养、荷兰草缸、ADA 岩组、苔石山、悠然、灰色山脉 | 调整石木主次、草丛高度与色块、砂路边缘和默认取景，经典混养在样板上继续调整 | 复核斜侧木根、砂缘、硬景与玻璃的间距 |
-| 珊瑚礁、锦鲤石庭、江南园林 | 调整双礁高差、立石与底床、桥洞与太湖石。水墨远山已收进背板，复拍确认正面不再伸出缸框 | 珊瑚体量、石庭右侧低石可见度、园林侧视仍待确认 |
-| 睡莲池塘、山间溪流、林间小河、大户外池塘 | 疏开浮叶，调整河槽、卵石和倒木。户外松树经两轮调整，第二轮提高思考强度，复拍可见错层树冠 | 户外默认机位仍裁到近岸和部分树梢，需再评估取景 |
-| 旧预设更新 | [存档逻辑](../src/scenes/scene-store.js)对照 14 份原装布局（含两版经典混养）。内存联调通过，微调过的布局保持原样 | 尚未在隔离浏览器中用旧存档验证刷新、切换和写入失败。最后改写了[迁移测试](../tests/scenes.test.js)，改写后未重跑 |
+目标图为 Nano Banana 3 概念图，不是实机画面。「通过」指构图、焦点和留白达到本计划的改动目标，不代表与概念图逐像素一致，差距列在最后一栏。
 
-**本机材料**　[经典混养目标图](aquascape-review-2026-12-15/classic-concept.jpg)已在项目中。其余材料位于 `%USERPROFILE%\.codex\visualizations\2026\12\15\aquarium-review\targets`。各景的 `<id>.jpg` 和 `<id>.json` 为目标图与生成记录，`base/` 是本轮改前基线（经典混养已是第一版样板），`try3/` 为 13 景试拍，`try4/` 仅更新江南园林与大户外池塘。试拍图不能用作性能或动态通过的依据。
+| 场景 | 结论 | 已达到 | 与目标图的差距 |
+| --- | --- | --- | --- |
+| 经典混养 | 通过 | 左岸沉木斜出，砂路到前沿收边自然 | 主枝仍比目标图细，缺粗壮树干 |
+| 荷兰草缸 | 通过 | 红草成焦点，前景矮草铺到前玻璃 | 草丛密度低于目标图 |
+| ADA 岩组 | 通过 | 主石挑向右上，砂谷由前往后收窄 | 石头缺白色石筋，水色偏青（沿用该景 100% 水色） |
+| 苔石山 | 通过 | 中央山脚与碎石谷口露出 | 石柱仍偏均匀，碎石棱角不足 |
+| 悠然 | 通过 | 左低右高，橙草过渡，草毯铺满前沿 | 树冠顶部分层弱于目标图 |
+| 灰色山脉 | 通过 | 粗枝角度错开，白砂连成一片 | 没有目标图那种一体的大树根 |
+| 珊瑚礁 | 通过 | 双礁高差与中央白砂水道清楚 | 礁石表面平滑，珊瑚种类少于目标图 |
+| 锦鲤石庭 | 通过 | 立石递降，右侧开阔 | 右侧低石偏小 |
+| 江南园林 | 通过 | 桥洞可见，远山收在背板内 | 太湖石孔洞不明显 |
+| 睡莲池塘 | 通过 | 两片浮叶让出中央鱼道，花色转粉 | 天光下花瓣仍略偏紫 |
+| 山间溪流 | 通过 | 河槽走势清楚，水色由钴蓝转灰青 | 两岸露石少于目标图 |
+| 林间小河 | 通过 | 倒木顺流，远岸为连续砾石坡 | 倒木体量小于目标图 |
+| 大户外池塘 | 通过 | 整片岸线入画，松树与石灯轮廓自然 | 锦鲤在全景里偏小 |
 
-**恢复顺序**　先复跑场景测试，用隔离环境加载 `legacy.json` 验证原装与手工编辑两种存档。随后复核上表未决画面，再用同目录 `audit.py` 在 5198 端口采集最终同机位图、斜侧图、帧间隔和鱼群运动数据。最后运行 `npm.cmd run check`，归档目标图与实机对照。工作区还包含此前的鱼模型、纹理等未提交改动，须保留。
+| 场景 | 目标图 | 调整前 | 调整后 | 斜侧 |
+| --- | --- | --- | --- | --- |
+| 经典混养 | ![经典混养目标图](aquascape-review-2026-12-15/classic-concept.jpg) | ![经典混养调整前](aquascape-review-2026-12-15/scenes/classic-before.jpg) | ![经典混养调整后](aquascape-review-2026-12-15/scenes/classic-after.jpg) | ![经典混养斜侧](aquascape-review-2026-12-15/scenes/classic-side.jpg) |
+| 荷兰草缸 | ![荷兰草缸目标图](aquascape-review-2026-12-15/scenes/planted-target.jpg) | ![荷兰草缸调整前](aquascape-review-2026-12-15/scenes/planted-before.jpg) | ![荷兰草缸调整后](aquascape-review-2026-12-15/scenes/planted-after.jpg) | ![荷兰草缸斜侧](aquascape-review-2026-12-15/scenes/planted-side.jpg) |
+| ADA 岩组 | ![ADA 岩组目标图](aquascape-review-2026-12-15/scenes/iwagumi-target.jpg) | ![ADA 岩组调整前](aquascape-review-2026-12-15/scenes/iwagumi-before.jpg) | ![ADA 岩组调整后](aquascape-review-2026-12-15/scenes/iwagumi-after.jpg) | ![ADA 岩组斜侧](aquascape-review-2026-12-15/scenes/iwagumi-side.jpg) |
+| 苔石山 | ![苔石山目标图](aquascape-review-2026-12-15/scenes/donha-target.jpg) | ![苔石山调整前](aquascape-review-2026-12-15/scenes/donha-before.jpg) | ![苔石山调整后](aquascape-review-2026-12-15/scenes/donha-after.jpg) | ![苔石山斜侧](aquascape-review-2026-12-15/scenes/donha-side.jpg) |
+| 悠然 | ![悠然目标图](aquascape-review-2026-12-15/scenes/yururi-target.jpg) | ![悠然调整前](aquascape-review-2026-12-15/scenes/yururi-before.jpg) | ![悠然调整后](aquascape-review-2026-12-15/scenes/yururi-after.jpg) | ![悠然斜侧](aquascape-review-2026-12-15/scenes/yururi-side.jpg) |
+| 灰色山脉 | ![灰色山脉目标图](aquascape-review-2026-12-15/scenes/ashy-target.jpg) | ![灰色山脉调整前](aquascape-review-2026-12-15/scenes/ashy-before.jpg) | ![灰色山脉调整后](aquascape-review-2026-12-15/scenes/ashy-after.jpg) | ![灰色山脉斜侧](aquascape-review-2026-12-15/scenes/ashy-side.jpg) |
+| 珊瑚礁 | ![珊瑚礁目标图](aquascape-review-2026-12-15/scenes/reef-target.jpg) | ![珊瑚礁调整前](aquascape-review-2026-12-15/scenes/reef-before.jpg) | ![珊瑚礁调整后](aquascape-review-2026-12-15/scenes/reef-after.jpg) | ![珊瑚礁斜侧](aquascape-review-2026-12-15/scenes/reef-side.jpg) |
+| 锦鲤石庭 | ![锦鲤石庭目标图](aquascape-review-2026-12-15/scenes/pond-target.jpg) | ![锦鲤石庭调整前](aquascape-review-2026-12-15/scenes/pond-before.jpg) | ![锦鲤石庭调整后](aquascape-review-2026-12-15/scenes/pond-after.jpg) | ![锦鲤石庭斜侧](aquascape-review-2026-12-15/scenes/pond-side.jpg) |
+| 江南园林 | ![江南园林目标图](aquascape-review-2026-12-15/scenes/garden-target.jpg) | ![江南园林调整前](aquascape-review-2026-12-15/scenes/garden-before.jpg) | ![江南园林调整后](aquascape-review-2026-12-15/scenes/garden-after.jpg) | ![江南园林斜侧](aquascape-review-2026-12-15/scenes/garden-side.jpg) |
+| 睡莲池塘 | ![睡莲池塘目标图](aquascape-review-2026-12-15/scenes/lotus-target.jpg) | ![睡莲池塘调整前](aquascape-review-2026-12-15/scenes/lotus-before.jpg) | ![睡莲池塘调整后](aquascape-review-2026-12-15/scenes/lotus-after.jpg) | ![睡莲池塘斜侧](aquascape-review-2026-12-15/scenes/lotus-side.jpg) |
+| 山间溪流 | ![山间溪流目标图](aquascape-review-2026-12-15/scenes/stream-target.jpg) | ![山间溪流调整前](aquascape-review-2026-12-15/scenes/stream-before.jpg) | ![山间溪流调整后](aquascape-review-2026-12-15/scenes/stream-after.jpg) | ![山间溪流斜侧](aquascape-review-2026-12-15/scenes/stream-side.jpg) |
+| 林间小河 | ![林间小河目标图](aquascape-review-2026-12-15/scenes/river-target.jpg) | ![林间小河调整前](aquascape-review-2026-12-15/scenes/river-before.jpg) | ![林间小河调整后](aquascape-review-2026-12-15/scenes/river-after.jpg) | ![林间小河斜侧](aquascape-review-2026-12-15/scenes/river-side.jpg) |
+| 大户外池塘 | ![大户外池塘目标图](aquascape-review-2026-12-15/scenes/outdoor-target.jpg) | ![大户外池塘调整前](aquascape-review-2026-12-15/scenes/outdoor-before.jpg) | ![大户外池塘调整后](aquascape-review-2026-12-15/scenes/outdoor-after.jpg) | ![大户外池塘斜侧](aquascape-review-2026-12-15/scenes/outdoor-side.jpg) |
+
+经典混养的「调整前」是第一版样板，最初布局见[样板验收](#经典混养样板验收)。大户外池塘前后用同一旧机位比较，新的默认机位见[这张图](aquascape-review-2026-12-15/scenes/outdoor-default.jpg)。
+
+### 共用效果的改动
+
+| 问题 | 处理 |
+| --- | --- |
+| 自然水域的远岸像整面平铺的墙纸 | [底床材质](../src/scene/bed-material.js)在陡坡上改用与河床同一种砾石，两层尺度、互相转开，岩块只成片露头 |
+| 水线是一条恒定白线 | [水体后期](../src/scene/water-pass.js)让亮边粗细与亮度起伏，下缘压一条折射暗带 |
+| 化妆砂像裁切的贴片 | [化妆砂](../src/scenes/items/sand-path.js)外圈逐粒变稀，露出底床 |
+| 草缸前沿露一条秃底 | 矮草与牛毛毡按实际的椭圆占地估算边界，可以种到前玻璃 |
+| 松树像层叠的球，石灯像木屋 | [岸边景物](../src/scenes/items/shore.js)改为针束树冠与六角石灯笼 |
+| 从自然水域进玻璃缸，再回到自然水域时画面偏亮、影子发浅 | 原有缺陷。[天空](../src/scene/sky-dome.js)再次进入时没换回天空环境光，已修复并补测试 |
+
+### 验证
+
+| 场景 | 帧间隔中位数 / P95 | 物件 |
+| --- | ---: | ---: |
+| 经典混养 | 16.7 / 16.8 ms | 41 |
+| 荷兰草缸 | 16.7 / 16.8 ms | 40 |
+| ADA 岩组 | 16.7 / 16.8 ms | 44 |
+| 苔石山 | 16.7 / 16.8 ms | 49 |
+| 悠然 | 16.7 / 16.9 ms | 58 |
+| 灰色山脉 | 16.7 / 16.8 ms | 50 |
+| 珊瑚礁 | 16.7 / 16.8 ms | 29 |
+| 锦鲤石庭 | 16.7 / 16.8 ms | 26 |
+| 江南园林 | 16.7 / 16.8 ms | 27 |
+| 睡莲池塘 | 16.7 / 16.8 ms | 23 |
+| 山间溪流 | 16.7 / 16.8 ms | 21 |
+| 林间小河 | 16.7 / 16.8 ms | 17 |
+| 大户外池塘 | 16.7 / 16.8 ms | 40 |
+
+- **条件**　Edge 无头模式，1440 × 810，日景 0 档。帧间隔受刷新率限制，只说明本机没有掉帧，未测低端设备。渲染审计未发现读写冲突或着色器链接失败。
+- **边界**　九个玻璃缸里，物件的静态网格都在玻璃内壁以内（半宽 2.265、半深 0.865）。未计入水草摆动的幅度。
+- **鱼群**　抽查经典混养、ADA 岩组、苔石山、灰色山脉、锦鲤石庭各 30 秒，所有鱼都在移动，路程最短的是斗鱼（3.37）和会吸附休息的耳斑鲶（约 4.7）。
+- **旧存档**　在隔离浏览器里载入 13 景的旧原装存档，首次打开即更新，刷新后稳定，鱼数与名称不变。挪动过物件的景保持原样。写入失败时旧布局与缩略图都不动。
+- **夜景与低画质**　抽查大户外池塘、ADA 岩组、林间小河的夜景，以及经典混养、ADA 岩组、林间小河、大户外池塘的第 3 档画质，未见闪块或缺失。
+
+### 可以继续做的
+
+按收益排序：粗壮的一体沉木模型（经典混养、灰色山脉、林间小河都缺），青龙石的石筋与棱角，礁石表面的孔洞，附叶微泡。
 
 ## 经典混养的目标画面
 

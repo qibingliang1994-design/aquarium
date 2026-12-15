@@ -57,7 +57,7 @@ export function padGeo(tint=1){
 
 /** 睡莲花：两轮尖瓣 + 黄色花心 */
 function flowerGeo(/** @type {any} */ rng){
-  const [c0,c1]=[[0xf2c6d8,0xfbe8f0],[0xfaf4ec,0xffffff],[0xe8889e,0xf8c8d6]][Math.floor(rng()*3)];
+  const [c0,c1]=[[0xec7a8a,0xffccc4],[0xfadcc0,0xfff1d6],[0xe0566c,0xffa8a8]][Math.floor(rng()*3)];
   const parts=[];
   for(const [n,len,tilt] of [[10,0.075,1.05],[8,0.065,0.55]]){
     for(let i=0;i<n;i++){
@@ -78,7 +78,7 @@ export function buildLily(/** @type {any} */ rng){
   // 叶片与花随水面波动（与水面同一波形，浪头不会盖过叶片）
   const padMat=shared('mat:lilyPad', ()=>{ const m=new THREE.MeshStandardMaterial({ color:0x508235, vertexColors:true, roughness:0.52, side:THREE.DoubleSide }); injectFloat(m, 'lilyPad'); injectTranslucency(m, { k:0.48 }); return m; });
   const stemMat=shared('mat:lilyStem', ()=>new THREE.MeshStandardMaterial({ color:0x3f5f2c, roughness:0.6 }));
-  const flowerMat=shared('mat:lilyFlower', ()=>{ const m=new THREE.MeshPhysicalMaterial({ vertexColors:true, roughness:0.45, sheen:0.8, sheenColor:new THREE.Color(0xffffff), side:THREE.DoubleSide }); injectFloat(m, 'lilyFlower'); injectTranslucency(m, { k:0.42, tint:[1,0.86,0.91] }); return m; });
+  const flowerMat=shared('mat:lilyFlower', ()=>{ const m=new THREE.MeshPhysicalMaterial({ vertexColors:true, roughness:0.6, sheen:0.2, sheenColor:new THREE.Color(0xffd9d2), envMapIntensity:0.4, side:THREE.DoubleSide }); injectFloat(m, 'lilyFlower'); injectTranslucency(m, { k:0.42, tint:[1,0.86,0.91] }); return m; });
   const group=new THREE.Group();
   const stemG=new THREE.CylinderGeometry(0.005,0.007,1,5).translate(0,0.5,0);
   const tops=[];

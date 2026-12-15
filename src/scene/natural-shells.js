@@ -215,8 +215,12 @@ function buildOutdoor(waterY){
   injectWet(mat, 'outdoor');
   const mesh=new THREE.Mesh(g, mat);
   mesh.receiveShadow=true;
-  const far=new THREE.Mesh(new THREE.RingGeometry(16, 90, 48, 1).rotateX(-Math.PI/2),
-    new THREE.MeshStandardMaterial({ color:new THREE.Color(0x4a6e30).multiplyScalar(0.85), roughness:1 }));
+  // 远景地面：近处受得到太阳，用草地本色；越远越照不到（太阳光锥有限），只剩天光，底色渐渐提亮偏暖，接上近处草地
+  const farGeo=new THREE.RingGeometry(16, 90, 48, 6).rotateX(-Math.PI/2);
+  const fp=farGeo.attributes.position, fc=new Float32Array(fp.count*3), near0=new THREE.Color(0x8b8a52).multiplyScalar(0.85), far0=new THREE.Color(1.5, 1.2, 0.36);
+  for(let i=0;i<fp.count;i++) c.copy(near0).lerp(far0, sstep(24, 42, Math.hypot(fp.getX(i), fp.getZ(i)))).toArray(fc, i*3);
+  farGeo.setAttribute('color', new THREE.BufferAttribute(fc, 3));
+  const far=new THREE.Mesh(farGeo, new THREE.MeshStandardMaterial({ vertexColors:true, roughness:1, envMapIntensity:0.35 }));
   far.position.y=flat-0.02;
   far.receiveShadow=true;
   mesh.add(far);

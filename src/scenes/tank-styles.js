@@ -49,7 +49,7 @@ export const TANK_STYLES = {
     light:{ spotCol:0xffdfb6, spotK:3.6, spotY:4.4, strip:0 },
     env:{ bg:0x9dbfcc, fog:0x93b6bf, fogD:0.026, hemi:0.6, fill:0.4, env:0.55, clear:1, current:0 } },
   stream:  { label:'山间溪流', hint:'卵石滩与岸石 · 清冽流水 · 鱼群顶流', kind:'natural',
-    light:{ spotCol:0xe1f6ff, spotK:3.9, spotY:4.4, strip:0 },
+    light:{ spotCol:0xfff3dc, spotK:3.9, spotY:4.4, strip:0 },
     env:{ bg:0xa7c8d8, fog:0x9cbfcd, fogD:0.016, hemi:0.62, fill:0.42, env:0.6, clear:1, current:0.16 } },
   river:   { label:'林间小河', hint:'沙滩缓岸 · 茶色河水 · 缓流', kind:'natural',
     light:{ spotCol:0xffe9c8, spotK:3.5, spotY:4.4, strip:0 },
@@ -63,12 +63,12 @@ export const TANK_STYLES = {
     shore:{ x:13.2, z:9.4 },
     rig:{ min:0.15, max:32, near:0.03, far:180 },
     cams:[
-      { pos:[3.4,11.9,11.5], tgt:[0,1.15,0] },
+      { pos:[1.5,11.4,14.2], tgt:[0.2,0.2,0.4] },
       { pos:[11,5.6,7.5], tgt:[0.4,0.2,-0.2] },
       { pos:[0,16.5,1.2], tgt:[0,0.1,0] },
       { pos:[-7.5,3.8,5.2], tgt:[1.2,0.6,-0.4] },
     ],
-    thumb:{ pos:[3.4,11.9,11.5], tgt:[0,1.15,0] } },
+    thumb:{ pos:[1.5,11.4,14.2], tgt:[0.2,0.2,0.4] } },
 };
 export const TANK_IDS = Object.keys(TANK_STYLES);
 

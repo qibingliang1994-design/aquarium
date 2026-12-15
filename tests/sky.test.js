@@ -1,4 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import * as THREE from 'three';
+import { createSky } from '../src/scene/sky-dome.js';
 import { skyKeys, discDirs, skySignature } from '../src/systems/sky.js';
 import { weatherFrame } from '../src/systems/weather.js';
 
@@ -68,5 +70,23 @@ describe('discDirs', () => {
     expect(night.moon[1]).toBeGreaterThan(day.moon[1]);
     expect(Math.hypot(...day.sun)).toBeCloseTo(1, 5);
     expect(Math.hypot(...night.moon)).toBeCloseTo(1, 5);
+  });
+});
+
+describe('createSky 环境光切换', () => {
+  it('自然水域 → 玻璃缸 → 自然水域：天色没变也要换回天空环境', () => {
+    const skyTex = new THREE.Texture(), room = new THREE.Texture();
+    vi.spyOn(THREE.PMREMGenerator.prototype, 'fromScene').mockReturnValue(/** @type {any} */ ({ texture: skyTex }));
+    const scene = new THREE.Scene();
+    scene.environment = room;
+    const sky = createSky(/** @type {any} */ ({ renderer: { shadowMap: {}, compile() {} }, scene, hemi: new THREE.HemisphereLight() }));
+    const step = natural => sky.update(0.05, 0, weatherFrame('sunny', 0.7), new THREE.Vector3(0, 5, 0), natural);
+    step(true);
+    expect(scene.environment).toBe(skyTex);
+    step(false);
+    expect(scene.environment).toBe(room);
+    step(true);
+    expect(scene.environment).toBe(skyTex);
+    vi.restoreAllMocks();
   });
 });

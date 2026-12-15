@@ -296,6 +296,7 @@ const bgTex=new THREE.CanvasTexture(bgCanvas); bgTex.colorSpace=THREE.SRGBColorS
 const BG_FAR={ w:12.9, h:6.9, y:1.9, z:-2.5, k:1 };
 // near 宽 8.4：作品照机位（z≈4.7）透过两侧玻璃看出去的视线在屏面落到 x≈±3.45，屏要比缸宽出这么多，侧玻璃里也是亮屏
 const BG_NEAR={ w:8.4, h:3.1, y:1.4, z:-TANK.D/2-0.09, k:1.55 };
+const BG_INK={ w:TANK.W, h:TANK.H, y:TANK.H/2, z:-TANK.D/2-0.01, k:1.45 };
 /** 背光幕重绘（主题色 'r,g,b'）：缺省 = 暗底 + 主题色辉光；art='ink' 水墨远山；art='screen' 背光磨砂屏（screen 选光型）
  * @param {string} rgb @param {string} [art] @param {string} [screen] */
 function setBackdrop(rgb, art='', screen=''){
@@ -315,9 +316,9 @@ function setBackdrop(rgb, art='', screen=''){
     ctx.fillStyle=r; ctx.fillRect(0,0,512,256);
   }
   ctx.restore();
-  featherEdges(ctx, near);
+  if(art!=='ink') featherEdges(ctx, near);
   bgTex.needsUpdate=true;
-  const L=near ? BG_NEAR : BG_FAR;
+  const L=art==='ink' ? BG_INK : near ? BG_NEAR : BG_FAR;
   backdrop.scale.set(L.w, L.h, 1); backdrop.position.set(0, L.y, L.z);
   backdrop.material.color.setScalar(L.k);
 }
@@ -368,12 +369,12 @@ function frostedScreen(ctx, rgb, screen){
   }
 }
 /** 水墨远山：雾色天光底 + 三重山（由远及近墨色渐浓，山脚化入雾里留白）+ 一轮淡日。
- * 透过水体与缸壁看过去是一幅压暗的山水立轴；四周仍压暗，与其他主题的"背光幕"同一个亮度结构
+ * 画幅贴合背板，避免山脊伸出两侧缸框。
  * @param {CanvasRenderingContext2D} ctx @param {string} rgb */
 function inkMountains(ctx, rgb){
   const [r,g,b]=rgb.split(',').map(Number);
   const sky=ctx.createLinearGradient(0,0,0,256);
-  sky.addColorStop(0,`rgb(${r*0.42|0},${g*0.42|0},${b*0.42|0})`); sky.addColorStop(0.62,`rgb(${r*0.7|0},${g*0.7|0},${b*0.7|0})`);
+  sky.addColorStop(0,`rgb(${r*0.67|0},${g*0.67|0},${b*0.67|0})`); sky.addColorStop(0.62,`rgb(${r},${g},${b})`);
   sky.addColorStop(1,`rgb(${r*0.5|0},${g*0.5|0},${b*0.5|0})`);
   ctx.fillStyle=sky; ctx.fillRect(0,0,512,256);
   ctx.fillStyle=`rgba(${Math.min(255,r+70)},${Math.min(255,g+60)},${Math.min(255,b+40)},0.35)`;   // 淡日
@@ -396,11 +397,11 @@ function inkMountains(ctx, rgb){
     grad.addColorStop(1,`rgba(${r*0.7|0},${g*0.7|0},${b*0.7|0},0)`);
     ctx.fillStyle=grad;
     ctx.beginPath(); ctx.moveTo(0,256);
-    for(let x=0;x<=512;x+=4) ctx.lineTo(x, ridge(x, L.base, L.hgt, L.f, L.o));
+    for(let x=0;x<=512;x++) ctx.lineTo(x, ridge(x, L.base, L.hgt, L.f, L.o));
     ctx.lineTo(512,256); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle=`rgba(${r*0.12|0},${g*0.15|0},${b*0.15|0},${0.18+L.ink*0.3})`; ctx.lineWidth=1.2;
+    ctx.strokeStyle=`rgba(${r*0.12|0},${g*0.15|0},${b*0.15|0},${0.08+L.ink*0.2})`; ctx.lineWidth=0.65;
     ctx.beginPath();
-    for(let x=0;x<=512;x+=4) x ? ctx.lineTo(x, ridge(x, L.base, L.hgt, L.f, L.o)) : ctx.moveTo(x, ridge(x, L.base, L.hgt, L.f, L.o));
+    for(let x=0;x<=512;x++) x ? ctx.lineTo(x, ridge(x, L.base, L.hgt, L.f, L.o)) : ctx.moveTo(x, ridge(x, L.base, L.hgt, L.f, L.o));
     ctx.stroke();
   }
   // 四周压暗（与其他主题同样的暗角，避免整面墙发亮抢戏）

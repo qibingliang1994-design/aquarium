@@ -202,6 +202,64 @@ describe('createSceneStore', () => {
   let mem;
   beforeEach(() => { mem = stubStorage(); });
 
+  // 改版前的 river，保留原始种子以覆盖播种时的清洗。
+  const river = PRESETS.find(p => p.id === 'river');
+  const oldRiver = sanitizeDoc({ ...river, name: '我的河', theme: 'fresh', fish: { tetra: 3 }, milestones: 2, items: [
+    ['wood', -0.55, -0.5, 1.2, 0.2, -1125],
+    ['wood', 0.9, -0.6, 0.8, 2.9, 6670],
+    ['kelp', -1.6, -0.62, 1, 0, -11102],
+    ['kelp', 0.2, -0.68, 1.1, 0, 1622],
+    ['kelp', 1.55, -0.6, 0.95, 0, 11970],
+    ['crown', -1.15, -0.25, 1.1, 0, -2600],
+    ['crown', 1.2, -0.2, 1, 0, 14840],
+    ['bush', -1.85, 0.1, 1, 0, -3495],
+    ['rock', -0.15, 0.2, 1.1, 1.3, 10595],
+    ['rock', 0.55, 0.35, 0.7, 3, 16190],
+    ['rock', 1.75, 0.15, 1.2, 4.8, 24180],
+    ['pebbles', -0.8, 0.4, 1.4, 0, 9580],
+    ['pebbles', 1.1, 0.45, 1.3, 2, 23735],
+    ['reeds', -1.95, -0.7, 1.2, 0, -13965],
+    ['reeds', -1.7, -0.5, 1, 2, -10260],
+    ['lily', 1.7, -0.35, 1.1, 0.8, 16895],
+    ['carpet', -1.35, 0.42, 1.1, 0, 4717],
+    ['carpet', 0.25, 0, 1, 0, 10525],
+  ].map(([type, x, z, s, rot, seed], i) => ({ id: `river-${i}`, type, x, z, s, rot, seed })) });
+
+  function loadRiver(doc, version = VERSION) {
+    mem.set('aquarium.scenes', JSON.stringify({ version, seeded: PRESETS.map(p => p.id), scenes: [doc] }));
+    mem.set('aquarium.thumbs', JSON.stringify({ river: 'old', copy: 'keep' }));
+    mem.set(careKey('river'), 'care');
+    return createSceneStore();
+  }
+
+  it('仅替换旧版原装布局，保留玩家数据和其他缩略图，不补回已删除的景', () => {
+    const store = loadRiver(oldRiver);
+    expect(store.list()).toEqual([{ ...oldRiver, items: sanitizeDoc(river).items }]);
+    expect(store.thumb('river')).toBeNull();
+    expect(JSON.parse(mem.get('aquarium.thumbs'))).toEqual({ copy: 'keep' });
+    expect(mem.get(careKey('river'))).toBe('care');
+    expect(JSON.parse(mem.get('aquarium.scenes')).scenes).toEqual(store.list());
+    store.setThumb('river', 'new');
+    expect(createSceneStore().thumb('river')).toBe('new');
+  });
+
+  it('保留复制、手工修改和只读的布局', () => {
+    for (const patch of [{ id: 'copy' }, { presetId: 'reef' }, { tank: 'classic' },
+      { items: oldRiver.items.map((it, i) => i ? it : { ...it, seed: it.seed + 1 }) }]) {
+      const doc = { ...oldRiver, ...patch };
+      expect(loadRiver(doc).active()).toEqual(doc);
+    }
+    expect(loadRiver(oldRiver, VERSION + 1).active()).toEqual(oldRiver);
+  });
+
+  it('布局更新写入失败时保留原布景和缩略图', () => {
+    vi.spyOn(localStorage, 'setItem').mockImplementationOnce(() => { throw new Error('quota'); });
+    const store = loadRiver(oldRiver);
+    expect(store.active()).toEqual(oldRiver);
+    expect(JSON.parse(mem.get('aquarium.scenes')).scenes).toEqual([oldRiver]);
+    expect(store.thumb('river')).toBe('old');
+  });
+
   it('首次运行用预设播种，并迁移旧饲养存档给经典场景', () => {
     mem.set('aquarium.care', '{"satiety":0.8}');
     const store = createSceneStore();

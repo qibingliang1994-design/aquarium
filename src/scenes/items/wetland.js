@@ -29,26 +29,29 @@ export function reedGeo(/** @type {any} */ rng, /** @type {boolean} */ lowPoly=f
     parts.push(paint(new THREE.CylinderGeometry(0.004,0.005,hgt,5).translate(x,hgt/2,z), 0x55703a));
     parts.push(paint(new THREE.CylinderGeometry(0.017,0.017,0.13,8).translate(x,hgt-0.1,z), 0x5b3a22));
   }
+  for(const stem of parts.slice(1)) stem.attributes.uv.array.fill(0);
   const out=mergeGeometries(parts);
   parts.forEach(g=>g.dispose());
   return out;
 }
 
-/** 睡莲叶：带缺口的圆叶，边缘微翘，叶脉放射状 */
-function padGeo(/** @type {any} */ rng){
-  const g=new THREE.CircleGeometry(1, 28, 0.18, Math.PI*2-0.36).rotateX(-Math.PI/2);
+/** 睡莲与岸边浮叶共用。顶点色只负责明暗和叶脉，底色由材质或实例给出。 */
+export function padGeo(tint=1){
+  const segments=60;
+  const g=new THREE.RingGeometry(0, 1, segments, 4, 0.12, Math.PI*2-0.24).rotateX(-Math.PI/2);
   const p=g.attributes.position, col=new Float32Array(p.count*3);
-  const a=new THREE.Color(0x2f5e22), b=new THREE.Color(0x5f8f34), c=new THREE.Color(), tint=rrange(rng,0.85,1.1);
   for(let i=0;i<p.count;i++){
     const x=p.getX(i), z=p.getZ(i), r=Math.hypot(x,z), ang=Math.atan2(z,x);
-    p.setY(i, r*r*0.06);                                           // 边缘微翘
-    const vein=Math.pow(Math.abs(Math.sin(ang*11)), 30)*0.35;
-    c.copy(a).lerp(b, 0.4+r*0.4+vein+(fbm3(x*4,0,z*4,2)-0.5)*0.3).multiplyScalar(tint);
-    if(r>0.93) c.multiplyScalar(0.7).lerp(new THREE.Color(0x7a3a2a), 0.4);   // 叶缘带一点红褐
-    col[i*3]=c.r; col[i*3+1]=c.g; col[i*3+2]=c.b;
+    const mott=fbm3(x*4,0,z*4,2)-0.5, rim=r**4;
+    const k=1+rim*(mott*0.12+Math.sin(ang*5)*0.035);
+    p.setXYZ(i, x*k, rim*(0.055+0.03*Math.sin(ang*5)), z*k*0.92);
+    const vein=(i%(segments+1))%5===0 ? 0.34*r : 0;
+    const light=tint*(0.68+0.38*r+vein+mott*0.42);
+    col[i*3]=light+rim*0.25; col[i*3+1]=light-rim*0.24; col[i*3+2]=light*0.87;
   }
   g.setAttribute('color', new THREE.BufferAttribute(col,3));
   g.computeVertexNormals();
+  for(let i=0;i<=segments;i++) g.attributes.normal.setXYZ(i,0,1,0);
   return g;
 }
 
@@ -73,7 +76,7 @@ function flowerGeo(/** @type {any} */ rng){
 
 export function buildLily(/** @type {any} */ rng){
   // 叶片与花随水面波动（与水面同一波形，浪头不会盖过叶片）
-  const padMat=shared('mat:lilyPad', ()=>{ const m=new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.52, side:THREE.DoubleSide }); injectFloat(m, 'lilyPad'); injectTranslucency(m, { k:0.48 }); return m; });
+  const padMat=shared('mat:lilyPad', ()=>{ const m=new THREE.MeshStandardMaterial({ color:0x508235, vertexColors:true, roughness:0.52, side:THREE.DoubleSide }); injectFloat(m, 'lilyPad'); injectTranslucency(m, { k:0.48 }); return m; });
   const stemMat=shared('mat:lilyStem', ()=>new THREE.MeshStandardMaterial({ color:0x3f5f2c, roughness:0.6 }));
   const flowerMat=shared('mat:lilyFlower', ()=>{ const m=new THREE.MeshPhysicalMaterial({ vertexColors:true, roughness:0.45, sheen:0.8, sheenColor:new THREE.Color(0xffffff), side:THREE.DoubleSide }); injectFloat(m, 'lilyFlower'); injectTranslucency(m, { k:0.42, tint:[1,0.86,0.91] }); return m; });
   const group=new THREE.Group();
@@ -82,7 +85,7 @@ export function buildLily(/** @type {any} */ rng){
   const n=4+Math.floor(rng()*3);
   for(let i=0;i<n;i++){
     const a=i/n*Math.PI*2+rrange(rng,-0.4,0.4), r=rrange(rng,0.08,0.26);
-    const pad=new THREE.Mesh(padGeo(rng), padMat);
+    const pad=new THREE.Mesh(padGeo(rrange(rng,0.85,1.1)), padMat);
     pad.scale.setScalar(rrange(rng,0.07,0.12)); pad.rotation.y=rng()*6.283;
     tops.push({ obj:pad, x:Math.cos(a)*r, z:Math.sin(a)*r, lift:0.003 });
   }
@@ -146,7 +149,7 @@ export function buildPebbles(/** @type {any} */ rng){
     const r=Math.sqrt(rng())*0.3, a=rng()*Math.PI*2, k=rrange(rng,0.022,0.07)*(1-r*1.2);
     const g=new THREE.IcosahedronGeometry(1,2);
     const p=g.attributes.position, col=new Float32Array(p.count*3), o=rng()*100;
-    c.setHex(pal[Math.floor(rng()*pal.length)]).multiplyScalar(rrange(rng,0.45,0.85));
+    c.setHex(pal[Math.floor(rng()*pal.length)]).multiplyScalar(rrange(rng,0.21,0.58));
     for(let j=0;j<p.count;j++){
       v.fromBufferAttribute(p,j).multiplyScalar(1+(fbm3(p.getX(j)*2+o,p.getY(j)*2,p.getZ(j)*2,2)-0.5)*0.25);
       p.setXYZ(j,v.x,v.y,v.z);

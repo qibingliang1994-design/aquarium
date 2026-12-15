@@ -1,7 +1,7 @@
 // @ts-check
 import * as THREE from 'three';
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
-import { rrange, fbm3, vnoise3 } from '../../utils.js';
+import { rrange, fbm3, vnoise3, sstep } from '../../utils.js';
 import { injectCaustics } from '../../scene/caustics.js';
 import { shared, castAll, injectSurfaceDetail } from './common.js';
 import { injectSurfaceTex } from './surface-tex.js';
@@ -29,7 +29,7 @@ function makeField(P){
   return (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ z)=>{
     const t=(y+0.92)/1.82;
     const cx=0.22*Math.sin(y*2.1+ph[0]), cz=0.14*Math.sin(y*1.7+ph[1]);
-    const r=0.25+0.08*Math.sin(y*3.4+ph[2])+0.1*t;                       // 上大下小，腰部收细（"瘦"）
+    const r=0.33+0.08*Math.sin(y*3.4+ph[2])+0.06*t-0.22*sstep(0.55,0.94,y);
     const dx=x-cx, dz=(z-cz)/0.72;
     let d=r-Math.hypot(dx, dz);
     d+=(fbm3(x*2.6+o, y*2.2, z*2.6-o, 3)-0.5)*0.3;                       // 大褶皱（"皱"）
@@ -60,7 +60,7 @@ export function buildTaihu(/** @type {any} */ rng, /** @type {number} */ seed){
     const y=rrange(rng,-0.55,0.65), a=rng()*Math.PI*2, tilt=rrange(rng,-0.5,0.5);
     const dir=new THREE.Vector3(Math.cos(a), tilt, Math.sin(a)*0.6).normalize();
     holes.push({ x:0.22*Math.sin(y*2.1+ph[0])+rrange(rng,-0.08,0.08), y, z:rrange(rng,-0.06,0.06),   // 孔心贴着扭动的主轴
-      dx:dir.x, dy:dir.y, dz:dir.z, len:rrange(rng,0.15,0.45), r:rrange(rng,0.06,0.12) });
+      dx:dir.x, dy:dir.y, dz:dir.z, len:rrange(rng,0.29,0.52), r:rrange(rng,0.08,0.145) });
   }
   const P={ ph, holes, o:(seed%613)*0.41 };
   const f=makeField(P);

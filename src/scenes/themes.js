@@ -17,19 +17,19 @@ export const THEMES = {
   fresh: {
     label:'淡水草缸', hint:'暖色细沙 · 清澈青水', sandTex:'s_aquasoil',
     fog:0x0a2430, glow:0x2e8fb0, sky:[0.45,0.62,0.72], deep:[0.02,0.09,0.13],
-    sand:[0xa28862,0x7e6647], backdrop:'58,138,160',
+    sand:[0xa28862,0x7e6647], backdrop:'31,75,98',
     gravel:[0xbcb09b,0x9d9281,0xd6cab4,0xab8d6c,0x857b6e],
   },
   reef: {
     label:'珊瑚海缸', hint:'珊瑚白沙 · 通透海蓝', sandTex:'s_white',
     fog:0x10234c, glow:0x527bff, sky:[0.36,0.62,0.98], deep:[0.018,0.06,0.19],
-    sand:[0xd6cebd,0xb3a991], backdrop:'48,110,198',
+    sand:[0xd6cebd,0xb3a991], backdrop:'26,74,142',
     gravel:[0xf4efe4,0xe2d9c6,0xd4c2a6,0xf0d8d0,0xc9c0b0],
   },
   pond: {
     label:'锦鲤石庭', hint:'青灰砂石 · 幽静池绿', sandTex:'s_oiso',
     fog:0x112a26, glow:0x4f9a82, sky:[0.5,0.64,0.58], deep:[0.03,0.09,0.08],
-    sand:[0x8d8f86,0x6a6c66], backdrop:'86,140,118',
+    sand:[0xaa9b7b,0x81735c], backdrop:'48,105,100',
     gravel:[0x9a9c95,0x7e807a,0xb6b7b0,0x6c6e69,0xa59a88],
   },
   stream: {
@@ -47,21 +47,21 @@ export const THEMES = {
   garden: {
     label:'园林墨韵', hint:'灰白细沙 · 水墨远山 · 碧玉池水', art:'ink', sandTex:'s_white',
     fog:0x12302a, glow:0x6fb39a, sky:[0.56,0.7,0.64], deep:[0.03,0.1,0.09],
-    sand:[0xa29e92,0x7f7c73], backdrop:'150,185,170',
+    sand:[0xb3a48a,0x877762], backdrop:'209,214,198',
     gravel:[0xb3b0a6,0x8f8c83,0xcfccc2,0x6e6c66,0x9c968a],
   },
   // ADA 自然水景：深褐水草泥 + 背光磨砂屏（缸后一整片柔亮的青白光，岩组与草毯在上面成剪影）
   nature: {
     label:'天然水景', hint:'深褐水草泥 · 背光磨砂屏 · 通透清水', art:'screen', sandTex:'s_aquasoil',
     fog:0x0c2a2c, glow:0x5fb8b8, sky:[0.58,0.76,0.78], deep:[0.03,0.11,0.12],
-    sand:[0x6e5a44,0x4c3d2d], backdrop:'176,214,222', skirt:{ edge:0.58, gran:true, base:0x9c8c76 },
+    sand:[0x6e5a44,0x4c3d2d], backdrop:'190,202,205', skirt:{ edge:0.58, gran:true, base:0x9c8c76 },
     gravel:[0x5a4a3a,0x463a2e,0x6e5e4c,0x3c3128,0x7a6a58],
   },
   // 深蓝背景：缸后的背光屏打成上亮下深的钴蓝，浅色苔石与草原在上面跳出来（致敬 IAPLC 2008《Mount. Donha》）
   azure: {
     label:'深蓝背景', hint:'钴蓝背光屏 · 深褐水草泥 · 清水', art:'screen', screen:'sky', sandTex:'s_aquasoil',
     fog:0x0a2140, glow:0x3f7fd0, sky:[0.42,0.58,0.82], deep:[0.02,0.06,0.16],
-    sand:[0x6e5a44,0x4c3d2d], backdrop:'46,100,205', skirt:{ edge:0.58, gran:true, base:0x9c8c76 },
+    sand:[0x6e5a44,0x4c3d2d], backdrop:'87,145,186', skirt:{ edge:0.58, gran:true, base:0x9c8c76 },
     gravel:[0x5a4a3a,0x463a2e,0x6e5e4c,0x3c3128,0x7a6a58],
   },
 };

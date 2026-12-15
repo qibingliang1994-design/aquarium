@@ -11,7 +11,7 @@ import { injectSurfaceDetail, injectTranslucency } from '../scenes/items/common.
 import { ribbons } from '../scenes/items/leaf-shapes.js';
 import { bladeMat, bladeDepth } from '../scenes/items/plants.js';
 import { makeRockGeo } from '../scenes/items/natural-geo.js';
-import { reedGeo } from '../scenes/items/wetland.js';
+import { padGeo, reedGeo } from '../scenes/items/wetland.js';
 import { shellCount } from '../systems/shell-lod.js';
 
 /* ================================================================
@@ -180,8 +180,8 @@ function buildOutdoor(waterY){
   concentrateGrid(g,0.54);
   const p=g.attributes.position, col=new Float32Array(p.count*3);
   const mud0=new THREE.Color(0x6d6248), mud1=new THREE.Color(0x4a4334);
-  const stone=new THREE.Color(0x8a8478), grass0=new THREE.Color(0x4f7a32), grass1=new THREE.Color(0x6e9444), dry=new THREE.Color(0x8d8458);
-  const meadow=new THREE.Color(0x9bac4e), lush=new THREE.Color(0x315a2a);
+  const stone=new THREE.Color(0x8a8478), grass0=new THREE.Color(0x555f36), grass1=new THREE.Color(0x8b9051), dry=new THREE.Color(0x9e8158);
+  const meadow=new THREE.Color(0xa8a35e), lush=new THREE.Color(0x354e2a);
   const c=new THREE.Color();
   const hMesh=(/** @type {number} */ x, /** @type {number} */ z)=>{
     const edge=clamp(Math.min(TW/2-Math.abs(x), TD/2-Math.abs(z))/2.4, 0, 1);
@@ -226,17 +226,17 @@ function buildOutdoor(waterY){
   injectCaustics(rockMat, 0.4, 'orock');
   injectSurfaceDetail(rockMat, { freq:12, k:0.4, ao:0.3, key:'orockdet' });
   injectWet(rockMat, 'orock');
-  const rockN=14;
+  const rockN=20;
   for(let k=0;k<3;k++){
     const geo=makeRockGeo(0.46, 800+k*91, 'river');
     const im=new THREE.InstancedMesh(geo, rockMat, rockN);
     const m=new THREE.Matrix4(), q=new THREE.Quaternion(), s=new THREE.Vector3(), v=new THREE.Vector3(), up=new THREE.Vector3(0,1,0);
     for(let i=0;i<rockN;i++){
       const a=(k*rockN+i)/(rockN*3)*Math.PI*2+rrange(rng, -0.05, 0.05);
-      const [x, z]=edgePoint(a, rrange(rng, 1.02, 1.14));
-      const sc=rrange(rng, 0.55, 1.15);
+      const [x, z]=edgePoint(a, rrange(rng, 1.052, 1.115));
+      const sc=rrange(rng, 0.78, 1.47);
       q.setFromAxisAngle(up, rng()*6.283);
-      im.setMatrixAt(i, m.compose(v.set(x, bed(x, z)-sc*0.12, z), q, s.set(sc, sc*rrange(rng, 0.45, 0.75), sc*rrange(rng, 0.8, 1.15))));
+      im.setMatrixAt(i, m.compose(v.set(x, bed(x, z)-sc*0.025, z), q, s.set(sc, sc*rrange(rng, 0.58, 0.92), sc*rrange(rng, 0.8, 1.15))));
     }
     im.castShadow=im.receiveShadow=true;
     im.userData.shellFull=rockN;
@@ -296,8 +296,8 @@ function buildOutdoor(waterY){
     padPts.push({ x, z });
   }
   if(padPts.length){
-    const pad=new THREE.CircleGeometry(1, 18, 0.3, Math.PI*2-0.45).rotateX(-Math.PI/2);
-    const padMat=new THREE.MeshStandardMaterial({ roughness:0.42, side:THREE.DoubleSide });
+    const pad=padGeo();
+    const padMat=new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.42, side:THREE.DoubleSide });
     injectTranslucency(padMat, { k:0.48 });
     injectFloat(padMat, 'outPad');
     const im=new THREE.InstancedMesh(pad, padMat, padPts.length);
@@ -305,7 +305,7 @@ function buildOutdoor(waterY){
     padPts.forEach((pt, i)=>{
       const sc=rrange(rng, 0.16, 0.32);
       q.setFromAxisAngle(up, rng()*6.283);
-      im.setMatrixAt(i, m.compose(v.set(pt.x, waterY+0.004, pt.z), q, s.set(sc, 1, sc)));
+      im.setMatrixAt(i, m.compose(v.set(pt.x, waterY+0.004, pt.z), q, s.setScalar(sc)));
       im.setColorAt(i, c.setHex(rng()<0.3 ? 0x7a5a2e : 0x3f6a2a).multiplyScalar(rrange(rng, 0.85, 1.12)));
     });
     im.receiveShadow=true;
@@ -387,18 +387,18 @@ export function buildNaturalShell(kind, dims, { waterY }){
   // 浮叶：浅滩水面上零星的睡莲叶（矩形外，不挡鱼）
   if(K.pads){
     const pts=scatter(rng, H, waterY, K.pads, (h,d)=>h<waterY-0.12 && d>0.15, 1.5);
-    const pad=new THREE.CircleGeometry(1,22,0.25,Math.PI*2-0.5).rotateX(-Math.PI/2);
-    const padMat=new THREE.MeshStandardMaterial({ roughness:0.42, side:THREE.DoubleSide });
+    const pad=padGeo();
+    const padMat=new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.42, side:THREE.DoubleSide });
     injectTranslucency(padMat, { k:0.48 });
     injectFloat(padMat, 'shorePad');                   // 随水面波动
     const mesh=new THREE.InstancedMesh(pad, padMat, pts.length);
     const m=new THREE.Matrix4(), q=new THREE.Quaternion(), s=new THREE.Vector3(), v=new THREE.Vector3(), up=new THREE.Vector3(0,1,0), c=new THREE.Color();
     mesh.userData.shellFull=pts.length;
     pts.forEach((pt,i)=>{
-      const k=rrange(rng,0.07,0.15);
+      const k=rrange(rng,0.055,0.115);
       q.setFromAxisAngle(up, rng()*6.283);
-      mesh.setMatrixAt(i, m.compose(v.set(pt.x,waterY+0.004,pt.z), q, s.set(k,1,k)));
-      mesh.setColorAt(i, c.setHex(rng()<0.25 ? 0x7a5a2e : 0x3f6a2a).multiplyScalar(rrange(rng,0.85,1.15)));
+      mesh.setMatrixAt(i, m.compose(v.set(pt.x,waterY+0.004,pt.z), q, s.setScalar(k)));
+      mesh.setColorAt(i, c.setHex(rng()<0.25 ? 0x667137 : 0x3f6a2a).multiplyScalar(rrange(rng,0.85,1.15)));
     });
     mesh.receiveShadow=true;
     group.add(mesh);

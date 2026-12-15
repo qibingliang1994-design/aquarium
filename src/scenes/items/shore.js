@@ -1,5 +1,6 @@
 // @ts-check
 import * as THREE from 'three';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { shared, injectSway, paintGradient, castAll } from './common.js';
 import { injectSurfaceTex, surfacePair, onTexPair } from './surface-tex.js';
 import { injectWet } from '../../scene/wet.js';
@@ -29,7 +30,7 @@ const LEAF = () => shared('mat:maple', () => {
 });
 const GRASS = () => shared('mat:bankgrass', () => {
   const pair = surfacePair('g_leaf');
-  const m = new THREE.MeshStandardMaterial({ map:pair.map, roughness:0.8, metalness:0, side:THREE.DoubleSide });   // 同上：只靠 instanceColor
+  const m = new THREE.MeshStandardMaterial({ map:pair.map, vertexColors:true, roughness:0.8, metalness:0, side:THREE.DoubleSide });
   onTexPair(pair, (/** @type {any} */ t) => { m.map = t.map; m.needsUpdate = true; });
   injectSway(m, 0.07, 2.2, 'bgrass', false, 0.42);
   injectWet(m, 'bgrass');
@@ -45,40 +46,68 @@ const STONE = () => shared('mat:lichen', () => {
 export const lanternGlow = () => shared('mat:lanternGlow', () => new THREE.MeshStandardMaterial({
   color:0x2a1408, emissive:new THREE.Color(0xffb060), emissiveIntensity:0.04, roughness:0.45, metalness:0,
 }));
-export const fireflyMat = () => shared('mat:firefly', () => new THREE.PointsMaterial({
-  color:0xc6ff8a, size:0.07, transparent:true, opacity:0, depthWrite:false, toneMapped:false, sizeAttenuation:true,
-}));
+export const fireflyMat = () => shared('mat:firefly', () => {
+  const m = new THREE.PointsMaterial({ color:0xc6ff8a, size:0.09, transparent:true, opacity:0, depthWrite:false, toneMapped:false });
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_particle_fragment>', `#include <map_particle_fragment>
+      float radius = length(gl_PointCoord - 0.5);
+      diffuseColor.a *= 1.0 - smoothstep(0.1, 0.5, radius);`);
+  };
+  return m;
+});
 
-/** @param {number} r @param {number} h @param {number} y @param {number} c0 @param {number} c1 */
-function cone(r, h, y, c0, c1){
-  const g = new THREE.ConeGeometry(r, h, 7);
-  g.translate(0, h/2, 0);
-  g.computeBoundingBox();
-  paintGradient(g, c0, c1, 0, h);
-  const mesh = new THREE.Mesh(g, NEEDLE());
-  mesh.position.y = y;
-  return mesh;
-}
-
-/** @param {any} rng @param {number} seed */
+/**
+ * @param {any} rng @param {number} seed
+ */
 export function buildPine(rng, seed){
   const g = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.15, 1.25, 6), BARK());
-  trunk.position.y = 0.62;
-  g.add(trunk);
-  const lean = (rng()-0.5)*0.08;
-  const layers = [[0.78, 0.95, 0.85], [0.62, 0.82, 1.45], [0.42, 0.7, 1.95], [0.24, 0.55, 2.4]];
-  // 每棵树一个冷暖偏移（蓝绿 ↔ 黄绿），层越高越亮越黄：向阳的新叶 vs 树冠下的阴影，原来整棵一个暗绿
-  const warm = rng();
-  const c0 = new THREE.Color(0x1d4226).lerp(new THREE.Color(0x2c4a22), warm);
-  const c1 = new THREE.Color(0x3f7a34).lerp(new THREE.Color(0x6a9a3a), warm*0.7);
-  for(const [li, [r, h, y]] of layers.entries()){
-    const up = li/(layers.length-1);
-    const c = cone(r*(0.92+rng()*0.16), h, y,
-      c0.clone().lerp(c1, up*0.35).getHex(), c1.clone().lerp(new THREE.Color(0x8fb24c), up*0.3).getHex());
-    c.rotation.z = lean;
-    g.add(c);
+  const lean = (rng()-0.5)*0.26, warm = rng();
+  const c0 = new THREE.Color(0x44532a).lerp(new THREE.Color(0x535a2c), warm);
+  const c1 = new THREE.Color(0x718a42).lerp(new THREE.Color(0x89994c), warm);
+  /** @type {THREE.BufferGeometry[]} */
+  const wood = [];
+  /** @type {THREE.BufferGeometry[]} */
+  const tufts = [];
+  const base = mergeVertices(new THREE.IcosahedronGeometry(1).deleteAttribute('uv').deleteAttribute('normal'));
+  /** @param {THREE.Vector3} from @param {THREE.Vector3} to @param {number} r0 @param {number} r1 @param {boolean} [open] */
+  function limb(from, to, r0, r1, open=false){
+    const d = to.clone().sub(from), mid = from.clone().lerp(to, 0.5);
+    const part = new THREE.CylinderGeometry(r1, r0, d.length(), 6, 1, open);
+    part.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0), d.normalize()));
+    wood.push(part.translate(mid.x, mid.y, mid.z));
   }
+  // 两侧针簇沿枝向内错开，向外斜展，层间留出透缝。
+  /** @param {THREE.Vector3} tip @param {number} a @param {number} r */
+  function crown(tip, a, r){
+    for(const side of [0,-1,1]){
+      const geo = base.clone(), p = geo.attributes.position;
+      for(let i=0;i<p.count;i++){
+        const k = 0.75+rng()*0.55;
+        const y = p.getY(i), spread = side ? k*(0.86+y*0.43) : k;
+        p.setXYZ(i, p.getX(i)*spread, y*k, p.getZ(i)*spread);
+      }
+      geo.computeVertexNormals();
+      paintGradient(geo, c0, c1.clone().multiplyScalar(0.7+tip.y*0.12+rng()*0.24), -0.65, 1);
+      const w = side ? r*(0.8+side*0.07) : r;
+      geo.scale(w, w*0.52, w*0.76).rotateZ((side ? 0.3 : 0.08)+rng()*0.24).rotateY(-side*0.65);
+      geo.translate(side ? -r*(0.36+side*0.14) : 0, side ? -r*(0.09+rng()*0.17) : r*0.22, side*r*0.57);
+      tufts.push(geo.rotateY(a).translate(tip.x, tip.y, tip.z));
+    }
+  }
+  const fork = new THREE.Vector3(lean, 1.24, 0), top = new THREE.Vector3(-lean*0.4, 2.69, 0);
+  const foot = new THREE.Vector3(0,-0.005,0);
+  limb(foot, fork, 0.15, 0.076);
+  limb(fork, top, 0.078, 0.018);
+  for(let i=0;i<9;i++){
+    const t = i/8, a = i*2.4+rng()*0.95, length = (0.49-0.15*t)*(0.86+rng()*0.21);
+    const y = 0.79+1.48*t+0.06*Math.sin(i*2.4);
+    const root = y<fork.y ? foot.clone().lerp(fork, (y-foot.y)/(fork.y-foot.y)) : fork.clone().lerp(top, (y-fork.y)/(top.y-fork.y));
+    const tip = new THREE.Vector3(length, 0.14+rng()*0.19, 0).applyAxisAngle(new THREE.Vector3(0,1,0), a).add(root);
+    limb(root, tip, 0.046-0.018*t, 0.012, true);
+    crown(tip, a, 0.4-0.1*t);
+  }
+  crown(top, rng()*Math.PI, 0.34);
+  g.add(new THREE.Mesh(mergeGeometries(wood), BARK()), new THREE.Mesh(mergeGeometries(tufts), NEEDLE()));
   g.rotation.y = (seed%7)*0.4;
   return { object:castAll(g), obstacles:[{ c:new THREE.Vector3(0, 0.5, 0), r:0.2 }] };
 }
@@ -91,8 +120,8 @@ function mapleLeafGeo(){
   return shared('geo:mapleleaf', () => {
     const N = 30, R = 0.15, pts = [];
     for(let i=0;i<N;i++){
-      const th = i/N*Math.PI*2, lobe = Math.abs(Math.cos(2.5*(th-Math.PI/2)));
-      const r = R*(0.34 + 0.66*Math.pow(lobe, 0.7));
+      const th = Math.PI/2+i/N*Math.PI*2, lobe = Math.abs(Math.cos(2.5*(th-Math.PI/2)));
+      const r = R*(0.35 + 0.65*lobe**4)*(0.85+0.25*Math.sin(th));
       pts.push(new THREE.Vector2(Math.cos(th)*r, Math.sin(th)*r));
     }
     const geo = new THREE.ShapeGeometry(new THREE.Shape(pts));
@@ -117,14 +146,18 @@ export function buildMaple(rng, seed){
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.13, 1.45, 6), BARK());
   trunk.position.y = 0.7;
   g.add(trunk);
+  // 主枝从树干向上分叉，叶簇围绕枝尖与树冠中心交替排布，低画质减叶后仍覆盖每枝。
+  const crowns = [new THREE.Vector3(0, 2.06, 0)];
   for(let i=0;i<3;i++){
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.04, 0.7, 5), BARK());
-    b.position.set(Math.cos(i*2.1)*0.15, 1.15, Math.sin(i*2.1)*0.15);
-    b.rotation.z = 0.7*(i%2===0 ? 1 : -1);
-    b.rotation.y = i;
+    const root = new THREE.Vector3(0, 0.96+i*0.11, 0);
+    const tip = new THREE.Vector3(Math.cos(i*2.1)*0.48, 1.68+i*0.08, Math.sin(i*2.1)*0.48);
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.052, root.distanceTo(tip), 5), BARK());
+    b.position.lerpVectors(root, tip, 0.5);
+    b.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), tip.clone().sub(root).normalize());
+    crowns.push(tip);
     g.add(b);
   }
-  const n = 44;
+  const n = 128;
   const leaf = mapleLeafGeo();
   const mesh = new THREE.InstancedMesh(leaf, LEAF(), n);
   mesh.userData.shore = { kind:'leaf', full:n, extra:false };
@@ -134,11 +167,11 @@ export function buildMaple(rng, seed){
   const col = new THREE.Color(), e = new THREE.Euler();
   const phases = new Float32Array(n);
   for(let i=0;i<n;i++){
-    const a = rng()*6.283, rad = 0.15+rng()*0.75, y = 1.55+rng()*0.85;
-    p.set(Math.cos(a)*rad, y, Math.sin(a)*rad*(0.75+rng()*0.3));
-    e.set(rng()*0.8, rng()*6.283, (rng()-0.5)*0.6);
+    const a = rng()*6.283, rad = Math.sqrt(rng())*0.37;
+    p.set(Math.cos(a)*rad, (rng()-0.3)*(0.62-rad), Math.sin(a)*rad).add(crowns[i%4]);
+    e.set(rng()*1.45, rng()*6.283, (rng()-0.5)*1.8);
     q.setFromEuler(e);
-    const k = 0.75+rng()*0.55;
+    const k = 0.95+rng()*0.65;
     s.set(k, k, k);
     mesh.setMatrixAt(i, m.compose(p, q, s));
     col.setHex(MAPLE_COLS[Math.floor(rng()*MAPLE_COLS.length)] ?? 0xc4492a);
@@ -155,18 +188,19 @@ export function buildMaple(rng, seed){
 
 /** @param {any} rng @param {number} seed */
 export function buildBankGrass(rng, seed){
-  const n = 26;
+  const n = 48;
   const blade = shared('geo:bankblade', () => {
-    const geo = new THREE.PlaneGeometry(0.07, 0.42, 1, 3);
+    const geo = new THREE.PlaneGeometry(0.045, 0.42, 1, 4);
     geo.translate(0, 0.21, 0);
     const p = geo.attributes.position;
     for(let i=0;i<p.count;i++){
       const y = /** @type {number} */ (p.getY(i));
       const k = y/0.42;
-      p.setX(i, /** @type {number} */ (p.getX(i))*(1-k*0.72));
-      p.setZ(i, Math.sin(k*1.15)*0.035);
+      p.setX(i, p.getX(i)*(1-k*k*0.98));
+      p.setZ(i, k*k*0.16);
     }
     geo.computeVertexNormals();
+    paintGradient(geo, 0x85925c, 0xfffaba, 0, 0.42);
     return geo;
   }).clone();
   const mesh = new THREE.InstancedMesh(blade, GRASS(), n);
@@ -182,7 +216,7 @@ export function buildBankGrass(rng, seed){
     const k = 0.7+rng()*0.6;
     s.set(k, k*(0.75+rng()*0.5), k);
     mesh.setMatrixAt(i, m.compose(p, q, s));
-    col.setHex(rng()<0.25 ? 0x8d9a48 : 0x3f7a32);
+    col.setHex(rng()<0.25 ? 0xdace82 : 0x94c05a);
     col.multiplyScalar(0.85+rng()*0.3);
     mesh.setColorAt(i, col);
     phases[i] = rng()*6.283;

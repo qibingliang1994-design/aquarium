@@ -89,7 +89,7 @@ export function stemPlant(rng, { height, nodes, leafLen, leafW, cStem, cLow, cHi
   const sc=new Float32Array(stem.attributes.position.count*3);
   _c.set(cStem); for(let i=0;i<sc.length;i+=3){ sc[i]=_c.r; sc[i+1]=_c.g; sc[i+2]=_c.b; }
   stem.setAttribute('color', new THREE.BufferAttribute(sc,3));
-  stem.deleteAttribute('uv'); parts.push(stem);
+  stem.attributes.uv.array.fill(0); parts.push(stem);
   for(let j=1;j<=nodes;j++){
     const y=height*j/(nodes+0.4), k=j/nodes;
     _a.set(cLow).lerp(_b.set(cHigh), Math.pow(k,1.4));
@@ -97,7 +97,6 @@ export function stemPlant(rng, { height, nodes, leafLen, leafW, cStem, cLow, cHi
     for(const side of [0,Math.PI]){
       const leaf=makeLeaf({ len:leafLen*(1.1-k*0.45), width:leafW*(1.05-k*0.3), tilt:0.9-k*0.5, bend:0.5,
         cBase:hex, cTip:hex, fold:0.3, segs:4, cols:2 });
-      leaf.deleteAttribute('uv');
       leaf.rotateY(side+j*1.5708+rrange(rng,-0.15,0.15));         // 十字对生：相邻两节转 90°
       leaf.translate(0,y,0);
       parts.push(leaf);
@@ -106,7 +105,7 @@ export function stemPlant(rng, { height, nodes, leafLen, leafW, cStem, cLow, cHi
   return mergeGeometries(parts);
 }
 
-/** 单根茎 + 若干轮生叶的公共部分：返回未合并的零件（茎没有 UV，叶也删掉 UV，合并要求属性一致）
+/** 单根茎 + 若干轮生叶的公共部分：茎的 UV 置零，合并后只在叶片上显示叶脉与透光
  * @param {any} rng @param {{ top:number, nodes:number, from:number, whorl:number, leaf:(k:number)=>any, cStem:number, r0?:number }} o */
 function whorlStem(rng, { top, nodes, from, whorl, leaf, cStem, r0=0.003 }){
   const parts=[];
@@ -114,13 +113,12 @@ function whorlStem(rng, { top, nodes, from, whorl, leaf, cStem, r0=0.003 }){
   const sc=new Float32Array(stem.attributes.position.count*3);
   _c.set(cStem); for(let i=0;i<sc.length;i+=3){ sc[i]=_c.r; sc[i+1]=_c.g; sc[i+2]=_c.b; }
   stem.setAttribute('color', new THREE.BufferAttribute(sc,3));
-  stem.deleteAttribute('uv'); parts.push(stem);
+  stem.attributes.uv.array.fill(0); parts.push(stem);
   for(let j=0;j<nodes;j++){
     const k=from+(1-from)*(j+0.5)/nodes;            // 0..1 沿茎的相对高度（只在 from 以上长叶）
     const off=j*0.7+rng()*0.4;
     for(let w=0;w<whorl;w++){
       const g=makeLeaf(leaf(k));
-      g.deleteAttribute('uv');
       g.rotateY(off+w*Math.PI*2/whorl+rrange(rng,-0.15,0.15));
       g.translate(0, top*k, 0);
       parts.push(g);
@@ -130,7 +128,7 @@ function whorlStem(rng, { top, nodes, from, whorl, leaf, cStem, r0=0.003 }){
 }
 
 const _q=new THREE.Quaternion(), _up=new THREE.Vector3(0,1,0), _d=new THREE.Vector3(), _p=new THREE.Vector3(), _n=new THREE.Vector3();
-/** 一根细茎段（3 棱，无 UV），从 a 到 b @param {THREE.Vector3} a @param {THREE.Vector3} b @param {number} r @param {number} col */
+/** 一根细茎段（3 棱），从 a 到 b @param {THREE.Vector3} a @param {THREE.Vector3} b @param {number} r @param {number} col */
 function stick(a, b, r, col){
   _d.subVectors(b, a); const L=_d.length();
   const g=new THREE.CylinderGeometry(r*0.7, r, L, 3, 1).translate(0, L/2, 0);
@@ -138,7 +136,7 @@ function stick(a, b, r, col){
   const sc=new Float32Array(g.attributes.position.count*3);
   _c.set(col); for(let i=0;i<sc.length;i+=3){ sc[i]=_c.r; sc[i+1]=_c.g; sc[i+2]=_c.b; }
   g.setAttribute('color', new THREE.BufferAttribute(sc,3));
-  g.deleteAttribute('uv');
+  g.attributes.uv.array.fill(0);
   return g;
 }
 
@@ -173,7 +171,6 @@ export function bushMass(rng, { rx, rz, h, stems, tips=3, nodes=5, tipLen=0.12, 
         for(let w=0;w<whorl;w++){
           const g=makeLeaf({ len:leafLen*sz2, width:leafW*sz2, tilt:0.95-0.6*k+rrange(rng,-0.12,0.12), bend:0.35,
             round, fold:0.25, cBase:hex, cTip:hex, segs:2, cols:1 });
-          g.deleteAttribute('uv');
           g.rotateY(j*0.785+w*Math.PI*2/whorl);          // 十字对生：相邻两节错开 45°
           g.translate(0, L*k, 0);
           tip.push(g);
@@ -182,7 +179,8 @@ export function bushMass(rng, { rx, rz, h, stems, tips=3, nodes=5, tipLen=0.12, 
       const g=mergeGeometries(tip);
       for(const p of tip) p.dispose();
       g.applyQuaternion(_q.setFromUnitVectors(_up, dir));
-      g.translate(head.x+rrange(rng,-0.01,0.01), head.y, head.z+rrange(rng,-0.01,0.01));
+      // 侧芽根落在剪口内（主茎顶半径约 0.002），保留同一种子的后续分布。
+      g.translate(head.x+rrange(rng,-0.001,0.001), head.y, head.z+rrange(rng,-0.001,0.001));
       parts.push(g);
     }
   }
@@ -214,7 +212,6 @@ export function carpetClump(rng, { n, radius, colors }){
     const h=0.05*(1-r/radius*0.6);
     const leaf=makeLeaf({ len:rrange(rng,0.032,0.05), width:rrange(rng,0.02,0.03), tilt:rrange(rng,0.5,1.3), bend:0.3,
       round:true, fold:0.15, cBase:cb, cTip:ct, segs:2, cols:2 });
-    leaf.deleteAttribute('uv');
     leaf.rotateY(rng()*Math.PI*2);
     leaf.translate(Math.cos(a)*r, h*rrange(rng,0.3,1), Math.sin(a)*r);
     parts.push(leaf);

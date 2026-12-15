@@ -31,16 +31,16 @@ const PLANTS = {
   // 圆叶节节菜：几十根细茎挤成一团修剪过的圆顶，细碎小叶，顶梢转橙红（自然水景的红色焦点）
   // 圆顶灌丛与草毯不投影（noCast）：叶子都贴着自身表面，阴影图里只是一团，省掉阴影 pass 里几万个三角形
   rotala:   { n:2, spread:[0.06,0.05], s:[0.85,1.15], noCast:true, unit:(/** @type {any} */ rng)=>bushMass(rng, { rx:0.24, rz:0.17, h:0.8, stems:34, tips:3, nodes:4,
-              tipLen:0.11, leafLen:0.034, leafW:0.022, whorl:2, round:true, cStem:0x5a3a22, cLow:0x6a6a2a, cHigh:0xe0603a }) },
+              tipLen:0.14, leafLen:0.055, leafW:0.029, whorl:2, round:true, cStem:0x5a3a22, cLow:0x86432b, cHigh:0xe6734b }) },
   // 珍珠草：极细小叶密生的浅绿圆顶，填在沉木下、有茎草前面做过渡
   pearl:    { n:2, spread:[0.07,0.05], s:[0.85,1.15], noCast:true, unit:(/** @type {any} */ rng)=>bushMass(rng, { rx:0.22, rz:0.16, h:0.5, stems:34, tips:3, nodes:5,
               tipLen:0.1, leafLen:0.024, leafW:0.011, whorl:2, cStem:0x3c6a2a, cLow:0x2e6a2a, cHigh:0xa8de64 }) },
   // 星状刺蕊草：每节一轮细长针叶水平散开，茎顶叠成星芒，亮黄绿；后景右侧成片
-  star:     { n:16, spread:[0.16,0.12], s:[0.8,1.2], unit:(/** @type {any} */ rng)=>starStem(rng, { height:0.78, nodes:12, leafLen:0.11, leafW:0.0065,
-              cStem:0x4a7a2a, cLow:0x3a742c, cHigh:0xdcee6a }) },
+  star:     { n:16, spread:[0.16,0.12], s:[0.8,1.2], unit:(/** @type {any} */ rng)=>starStem(rng, { height:0.78, nodes:12, leafLen:0.13, leafW:0.011,
+              cStem:0x65732a, cLow:0x586c26, cHigh:0xd5cd68 }) },
   // 迷你矮珍珠：圆叶小草簇，铺成前景地毯
   carpet:   { n:9, spread:[0.28,0.12], s:[0.9,1.3], noCast:true, unit:(/** @type {any} */ rng)=>carpetClump(rng, { n:56, radius:0.1,
-              colors:[[0x2c6a2a,0x6ec34c],[0x2f7430,0x82d05a]] }) },
+              colors:[[0x314f1e,0x81ac40],[0x395d21,0x90bb4d]] }) },
   // 牛毛毡：极细的针状叶成簇直立，一片连成草原（ADA 岩组缸的标准前中景）；低面数，单丛株数多
   hairgrass:{ n:18, spread:[0.32,0.16], s:[0.8,1.3], unit:(/** @type {any} */ rng)=>ribbons(rng, { n:28, len:[0.12,0.3], width:0.0038, twist:0.3,
               colors:[[0x24501e,0x7fc04a],[0x2f6426,0x9ad45e],[0x264a1c,0x6aa83c],[0x30581e,0xa8c858]], spread:0.04, segs:5, cols:1 }) },
@@ -61,7 +61,7 @@ export const bladeMat = () => shared('mat:blade', ()=>{
     sheen:0.5, sheenRoughness:0.45, sheenColor:new THREE.Color(0xb8f08a), specularIntensity:0.45});
   injectSway(m, 0.1, 2.1, 'blade', true);
   injectLeafDetail(m);
-  injectTranslucency(m, { k:1.2, mask:'step( 0.0001, vLfUV.y )' });   // 茎没有叶片 UV：不透光
+  injectTranslucency(m, { k:1.2, mask:'step( 0.0001, vLfUV.y )' });   // 茎的 UV 为零，不透光
   return m;
 });
 
@@ -78,10 +78,13 @@ function injectLeafDetail(/** @type {any} */ mat){
       vLfUV = uv;`);
     sh.fragmentShader='varying vec2 vLfUV;\n'+sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
+      // 叶宽投影不足以分辨细脉时淡出，避免细草随水流闪烁。
+      vec2 leafDU = vec2( dFdx( vLfUV.x ), dFdy( vLfUV.x ) );
+      float vein = 1.0 - smoothstep( 0.025, 0.075, abs(leafDU.x)+abs(leafDU.y) );
       if( vLfUV.y > 0.0 ){
         float u = vLfUV.x, v = vLfUV.y;
-        float lines = pow( abs( sin( u*3.14159*9.0 ) ), 10.0 );                  // 平行叶脉
-        float mid = 1.0 - smoothstep( 0.0, 0.05, abs( u-0.5 ) );                 // 中脉
+        float lines = pow( abs( sin( u*3.14159*9.0 ) ), 10.0 ) * vein;
+        float mid = ( 1.0 - smoothstep( 0.0, 0.05, abs( u-0.5 ) ) ) * vein;
         float mott = fract( sin( dot( floor( vSwW.xz*90.0 + vSwW.y*40.0 ), vec2( 12.9898, 78.233 ) ) )*43758.5 );
         diffuseColor.rgb *= 0.9 + 0.12*mott - 0.1*lines;
         diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb*vec3( 1.25, 1.22, 0.9 ), mid*0.5 );
@@ -89,11 +92,10 @@ function injectLeafDetail(/** @type {any} */ mat){
         diffuseColor.rgb *= 0.78 + 0.22*smoothstep( 0.0, 0.25, v );                // 叶基压暗（丛内自遮挡）
       }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      if( vLfUV.y > 0.0 ){
-        vec3 dpx = dFdx( vSwW ), dpy = dFdy( vSwW );
-        float du = dFdx( vLfUV.x ), dv = dFdy( vLfUV.x );
-        vec3 T = normalize( dpx*dv - dpy*du + 1e-6 );
-        normal = normalize( normal + T * cos( vLfUV.x*3.14159*9.0 ) * 0.12 );    // 叶脉起伏
+      vec3 dpx = dFdx( -vViewPosition ), dpy = dFdy( -vViewPosition );
+      if( vLfUV.y > 0.0 && vein > 0.0 ){
+        vec3 T = normalize( dpx*leafDU.x + dpy*leafDU.y + 1e-8 );
+        normal = normalize( normal + T * cos( vLfUV.x*3.14159*9.0 ) * 0.12 * vein );
       }`);
   };
 }

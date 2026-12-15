@@ -55,11 +55,30 @@ const writeJSON = (key, value) => writeRaw(key, JSON.stringify(value));
  * @param {SceneDoc} p @returns {SceneDoc} */
 const seedDoc = p => sanitizeDoc(cloneDoc(p)) ?? cloneDoc(p);
 
+// 改版前的预设（含两版 classic）：场景 id、缸型、清洗后完整 items 的 FNV-1a 64 指纹。
+const OLD_LAYOUTS = new Set([
+  'classic:classic:125daa616134b0ba', 'classic:classic:9158b778c9d3c026',
+  'reef:reef:77d561c49282a65e', 'pond:zen:5d7c59c5645b97f5',
+  'planted:rimless:13de583c2cc7baf9', 'lotus:pond:ec2a4bd872454fd8',
+  'stream:stream:b9488f15019f2a58', 'river:river:fe566cb2803cb4be',
+  'garden:ming:574d3c51235fa62a', 'iwagumi:ada:486d16531b310a12',
+  'donha:ada:d35383324be9def1', 'yururi:ada:8f013777058bb21e',
+  'ashy:ada:fece1a33857fe3d9', 'outdoor:outdoor:7c15f807bcb5909e',
+]);
+/** @param {string} json */
+function layoutHash(json){
+  let hash = 0xcbf29ce484222325n;
+  for(let i=0; i<json.length; i++) hash = BigInt.asUintN(64, (hash ^ BigInt(json.charCodeAt(i))) * 0x100000001b3n);
+  return hash.toString(16);
+}
+
 export function createSceneStore(){
   const rawStr = readRaw(KEY);
   const raw = parseJSON(rawStr);
   // 来自更新版本的存档：照常读（未知物件会被清洗掉），但本次运行一律不写回，避免抹掉新版本的数据
   const readOnly = typeof raw?.version==='number' && raw.version > VERSION;
+  /** @type {Map<SceneDoc, SceneDoc['items']>} */
+  const previousItems = new Map();
   /** @type {SceneDoc[]} */
   let scenes = (Array.isArray(raw?.scenes) ? raw.scenes : []).map(sanitizeDoc)
     .filter(/** @param {SceneDoc|null} d @returns {d is SceneDoc} */ d => d!==null).slice(0, MAX_SCENES);
@@ -79,6 +98,13 @@ export function createSceneStore(){
     for(const s of scenes){
       const p=s.presetId ? findPreset(s.presetId) : null;
       if(p && typeof p.absorb==='number' && typeof s.absorb!=='number') s.absorb=p.absorb;
+      if(readOnly || !canWrite() || !p || s.id!==p.id || s.tank!==p.tank) continue;
+      const items = JSON.stringify(s.items);
+      if(!OLD_LAYOUTS.has(`${s.id}:${s.tank}:${layoutHash(items)}`)) continue;
+      const fresh = seedDoc(p);
+      if(items===JSON.stringify(fresh.items)) continue;
+      previousItems.set(s, s.items);
+      s.items = fresh.items;
     }
   }else{
     scenes = PRESETS.map(seedDoc);
@@ -93,7 +119,6 @@ export function createSceneStore(){
   const snapshot = () => JSON.stringify({ version:VERSION, activeId, scenes, seeded });
   /** 只读时不写；写失败返回 false（调用方决定是否报错） */
   const persist = () => readOnly || !canWrite() || writeRaw(KEY, snapshot());
-  if(snapshot()!==rawStr) persist();          // 内容没变（清洗/补发都没改动）就不回写
   // 缩略图写满时淘汰最旧的几张再试（缩略图丢了会自动重拍，场景文档更重要）
   const writeThumbs = () => {
     if(readOnly || !canWrite()) return;
@@ -103,6 +128,18 @@ export function createSceneStore(){
       delete thumbs[ids[0]];
     }
   };
+
+  if(snapshot()!==rawStr){
+    if(!persist()){
+      for(const [scene, items] of previousItems) scene.items = items;
+    }else{
+      let changed = false;
+      for(const {id} of previousItems.keys()){
+        if(thumbs[id]){ delete thumbs[id]; changed = true; }
+      }
+      if(changed) writeThumbs();
+    }
+  }
 
   /** @param {string} id */
   const get = id => scenes.find(s=>s.id===id) ?? null;

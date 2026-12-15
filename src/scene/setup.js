@@ -25,14 +25,14 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x070b10);
 scene.fog = new THREE.FogExp2(0x0a2430, 0.052);
 
-const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.05, 60);
+const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.015, 60);
 camera.position.set(0, 2.6, 8.8);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 0.95, 0);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
-controls.minDistance = 1.0;
+controls.minDistance = 0.08;
 controls.maxDistance = 11;
 controls.maxPolarAngle = Math.PI * 0.49;
 

@@ -11,10 +11,10 @@ import { injectSurfaceTex } from './surface-tex.js';
  * 网格是极坐标环带（有内部顶点），摆放后由 scene-runtime 调 onGround 按沙面起伏贴合
  * ================================================================ */
 
-const RINGS=6, SEG=48;
+const RINGS=10, SEG=72;
 const sandMat=()=>shared('mat:sandPath', ()=>{
   const m=new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.96, metalness:0 });
-  injectCaustics(m, 0.5, 'sandpath');
+  injectCaustics(m, 0.32, 'sandpath');
   injectSurfaceDetail(m, { freq:70, k:0.2, ao:0.1, key:'sandpathdet' });
   // 白沙照片（世界坐标三平面）：一粒粒细砂与碎贝，取代原来平涂的一整片浅色
   injectSurfaceTex(m, { name:'s_white', scale:3.2, k:1.3, gain:1.3, key:'sandpathtex', world:true });
@@ -28,11 +28,13 @@ export function buildSandPath(rng, seed){
   /** @type {number[]} */ const col=[];
   /** @type {number[]} */ const base=[];
   /** @type {number[]} */ const idx=[];
-  const c=new THREE.Color(), lo=new THREE.Color(0xb3a892), hi=new THREE.Color(0xd4cbb8);
+  const c=new THREE.Color(), lo=new THREE.Color(0xa6967d), hi=new THREE.Color(0xc6b89d);
   const push=(/** @type {number} */ x, /** @type {number} */ z, /** @type {number} */ t)=>{
-    const y=0.014*(1-Math.pow(t,3)) - 0.006*Math.pow(t,6);   // 中间隆起，边缘压进底床
+    // 外圈混入深色底砂，起伏只作用在岸边，交叠处仍由较高的砂面覆盖。
+    const rim=Math.pow(t,5), grain=vnoise(x*43+o,z*43);
+    const y=0.014*(1-Math.pow(t,3)) - rim*(0.002+0.012*grain);
     pos.push(x, y, z); base.push(y);
-    c.copy(lo).lerp(hi, vnoise(x*9+o, z*9)).multiplyScalar(0.93+0.1*vnoise(x*40, z*40+o));
+    c.copy(lo).lerp(hi, vnoise(x*9+o, z*9)).multiplyScalar((0.89+0.18*grain)*(1-rim*0.94));
     col.push(c.r, c.g, c.b);
   };
   push(0, 0, 0);

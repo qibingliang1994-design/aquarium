@@ -1,6 +1,6 @@
 // @ts-check
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rrange, vnoise } from '../../utils.js';
 import { injectCaustics } from '../../scene/caustics.js';
 import { shared, castAll, injectSurfaceDetail, UP } from './common.js';
@@ -51,21 +51,24 @@ export function buildRock(/** @type {any} */ rng, /** @type {number} */ seed){
 export function buildRockTall(/** @type {any} */ rng, /** @type {number} */ seed){
   const r=0.14, g=makeRockGeo(r, seed+31, 'seiryu');
   g.scale(rrange(rng,0.7,0.9), rrange(rng,2.2,2.7), rrange(rng,0.65,0.85));
-  g.rotateZ(rrange(rng,-0.14,0.14));
+  const lean=rrange(rng,-0.44,0.44);
+  g.rotateZ(lean);
   g.translate(0, r*0.6, 0);
   const mesh=castAll(new THREE.Mesh(g, seiryuMat()));
-  return { object:mesh, obstacles:[
-    { c:new THREE.Vector3(0,0.12,0), r:0.13 }, { c:new THREE.Vector3(0,0.32,0), r:0.11 },
-  ] };
+  const obstacles=[0.04,0.22].map((y,i)=>({
+    c:new THREE.Vector3(-Math.sin(lean)*y, Math.cos(lean)*y+r*0.6, 0), r:i ? 0.11 : 0.13,
+  }));
+  return { object:mesh, obstacles };
 }
 
-/** 活石：海水缸礁岩，浅色多孔、带紫色珊瑚藻斑，扁平宽大便于叠礁 */
+/** 活石：同一组里有低平的裙礁和托起珊瑚的高礁。 */
 export function buildLiveRock(/** @type {any} */ rng, /** @type {number} */ seed){
   const r=0.22, g=makeRockGeo(r, seed+77, 'live');
-  g.scale(rrange(rng,1.1,1.4), rrange(rng,0.6,0.8), rrange(rng,0.9,1.15));
-  g.translate(0, r*0.2, 0);
+  const width=rrange(rng,1.1,1.4), height=rrange(rng,0.65,1.95);
+  g.scale(width, height, rrange(rng,0.9,1.15));
+  g.translate(0, r*height*0.24, 0);
   const mesh=castAll(new THREE.Mesh(g, lavaMat()));
-  return { object:mesh, obstacles:[{ c:new THREE.Vector3(0,r*0.4,0), r:r*1.1 }] };
+  return { object:mesh, obstacles:[{ c:new THREE.Vector3(0,r*height*0.42,0), r:r*1.1 }] };
 }
 
 /** 沉木材质（沉木拱 / 红沉木枝 / 灰沉木枝共用，一个批次画完）：几何自带顺枝条的 UV，漂木照片的木纹顺着枝条走；
@@ -144,7 +147,9 @@ export function buildMossBall(/** @type {any} */ rng, /** @type {number} */ seed
     return m;
   };
   const mat=shared('mat:moss', make);
-  const r=0.075, g=new THREE.IcosahedronGeometry(r,4), o=(seed%577)*0.53;
+  // 位移前先焊接同一点，避免相邻三角形各自抖动，绒毛壳层也沿共用的平滑法线生长。
+  const r=0.075, base=new THREE.IcosahedronGeometry(r,4), o=(seed%577)*0.53;
+  const g=mergeVertices(base.deleteAttribute('uv').deleteAttribute('normal'));
   const p=g.attributes.position, v=new THREE.Vector3(), col=new Float32Array(p.count*3);
   const c1=new THREE.Color(0x2f5a22), c2=new THREE.Color(0x6f9c3c), tmp=new THREE.Color();
   for(let i=0;i<p.count;i++){
@@ -173,10 +178,11 @@ export function buildAirstone(){
   const stone=new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.045,0.035,10), stoneMat);
   stone.position.y=0.02;
   group.add(stone);
+  // 气管从侧壁接出，弯回底砂下，避免管口截在半水中。
   const tube=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0,0.04,0), new THREE.Vector3(-0.07,0.08,-0.01),
-    new THREE.Vector3(-0.14,0.3,-0.02), new THREE.Vector3(-0.16,0.7,-0.02),
-  ]), 24, 0.012, 6), tubeMat);
+    new THREE.Vector3(-0.035,0.021,0), new THREE.Vector3(-0.09,0.036,-0.01),
+    new THREE.Vector3(-0.14,0.015,-0.02), new THREE.Vector3(-0.16,-0.12,-0.02),
+  ]), 12, 0.009, 6), tubeMat);
   group.add(tube);
   return { object:group, obstacles:[] };
 }

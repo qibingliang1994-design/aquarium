@@ -84,7 +84,7 @@ const coralMat = () => shared('mat:coral', ()=>{
     prev.call(m,sh,r);
     sh.fragmentShader=sh.fragmentShader.replace('#include <opaque_fragment>', `
       float tip=smoothstep(0.35,0.95,max(vColor.r,max(vColor.g,vColor.b)));
-      outgoingLight+=vColor.rgb*tip*0.36;
+      outgoingLight+=vColor.rgb*tip*0.18;
       #include <opaque_fragment>
       gl_FragColor.a=1.0-tip;
     `);
@@ -95,9 +95,9 @@ const coralMat = () => shared('mat:coral', ()=>{
 /** 鹿角珊瑚 */
 export function buildCoralBranch(/** @type {any} */ rng){
   const [c0,c1]=pick(rng, [[0xb2486e,0xffb6cc],[0x6a46b0,0xd6bcff],[0xc0702e,0xffd8a0],[0x2e9a86,0xb6f6e2]]);
-  const segs=growBranches(rng, { len:0.15, rad:0.03, depth:4, kids:[3,2,0.8], spread:0.7, planar:false });
+  const segs=growBranches(rng, { len:0.185, rad:0.028, depth:4, kids:[4,2,0.86], spread:0.81, planar:false });
   const mesh=castAll(new THREE.Mesh(branchGeometry(segs, c0, c1, 6), coralMat()));
-  return { object:mesh, obstacles:[{ c:new THREE.Vector3(0,0.22,0), r:0.22 }] };
+  return { object:mesh, obstacles:[{ c:new THREE.Vector3(0,0.28,0), r:0.26 }] };
 }
 
 /** 海扇：同一平面内的细密分叉，随水流整体轻摆 */

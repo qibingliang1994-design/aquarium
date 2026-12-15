@@ -39,7 +39,7 @@ export function bedHeight(kind,x,z){
   }
   if(kind==='pond' || kind==='zen'){
     const r=Math.hypot(x/2.45,z/1.12)+n*0.65;
-    const shelf=kind==='zen'?0.42+0.58*rear:1;
+    const shelf=kind==='zen'?0.25+0.26*rear:1;
     return 0.14+n+BED.basinRise*shelf*(0.63*sstep(0.18,1.1,r)+0.37*sstep(0.70,1.14,r));
   }
   if(kind==='reef'){

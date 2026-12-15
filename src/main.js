@@ -134,7 +134,7 @@ function applyTankChrome(id){
   grade.uniforms.uSat.value=style.grade?.[0] ?? 1.08;          // 调色随缸型：ADA 作品照更艳、反差更大
   grade.uniforms.uContrast.value=style.grade?.[1] ?? 1.06;
   if(rig){ controls.minDistance=rig.min; controls.maxDistance=rig.max; camera.near=rig.near; camera.far=rig.far; }
-  else { controls.minDistance=1; controls.maxDistance=11; camera.near=0.05; camera.far=60; }
+  else { controls.minDistance=0.08; controls.maxDistance=11; camera.near=0.015; camera.far=60; }
   camera.updateProjectionMatrix();
   applyAbsorb();                                    // 水色浓淡跟着景走（切景即生效）
   camLow=style.kind!=='natural';
@@ -213,7 +213,7 @@ lure.setOnNibble(()=>sound.pling());
 
 /* ---------- 相机预设 ---------- */
 const CAM_PRESETS=[
-  { pos:[0,1.55,6.1],  tgt:[0,1.05,0]  },
+  { pos:[0,1.4,4.6], tgt:[0,1.02,0], fit:[2.68,1.51,0.9] },
   { pos:[5.6,1.4,2.1], tgt:[0,1.0,0]   },
   { pos:[0.0,4.7,3.2], tgt:[0,0.8,0]   },
   { pos:[1.3,1.0,3.0], tgt:[0.3,0.95,0] },

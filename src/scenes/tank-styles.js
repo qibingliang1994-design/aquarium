@@ -61,14 +61,14 @@ export const TANK_STYLES = {
     env:{ bg:0x6aa4e4, fog:0x8eb6d8, fogD:0.0045, hemi:0.7, fill:0.4, env:0.62, clear:1, current:0, clarity:0.88 },
     volume:{ W:11.11, H:2.2, D:6.45, glass:0, waterY:1.84 },
     shore:{ x:13.2, z:9.4 },
-    rig:{ min:1.6, max:32, near:0.08, far:180 },
+    rig:{ min:0.15, max:32, near:0.03, far:180 },
     cams:[
-      { pos:[0,8.4,12.2], tgt:[0,0.35,0] },
+      { pos:[3.4,11.9,11.5], tgt:[0,1.15,0] },
       { pos:[11,5.6,7.5], tgt:[0.4,0.2,-0.2] },
       { pos:[0,16.5,1.2], tgt:[0,0.1,0] },
       { pos:[-7.5,3.8,5.2], tgt:[1.2,0.6,-0.4] },
     ],
-    thumb:{ pos:[0,8.4,12.2], tgt:[0,0.35,0] } },
+    thumb:{ pos:[3.4,11.9,11.5], tgt:[0,1.15,0] } },
 };
 export const TANK_IDS = Object.keys(TANK_STYLES);
 
@@ -79,7 +79,7 @@ const BY_PRESET = { classic:'classic', reef:'reef', pond:'zen' };
 
 /** 自然水域的机位：俯视水面为主（没有前玻璃可以平视） */
 export const NATURAL_CAMS = [
-  { pos:[0,4.1,3.5],   tgt:[0,1.1,0.1] },
+  { pos:[0,4.6,2.2],   tgt:[0,0.5,0] },
   { pos:[3.9,3.3,2.9], tgt:[0.2,1.1,0] },
   { pos:[0,5.2,1.3],   tgt:[0,1.1,0] },
   { pos:[-2.2,2.7,2.3], tgt:[-0.6,1.3,-0.1] },

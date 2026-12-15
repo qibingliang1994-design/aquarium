@@ -14,9 +14,13 @@ const _c=new THREE.Color(), _a=new THREE.Color(), _b=new THREE.Color(), _v=new T
 /**
  * 单片叶：len 长、width 宽；petiole 叶柄占比；tilt 起始外倾角、bend 总弯曲角（弧度）；
  * twist 沿长度扭转圈数（带状叶）；round=true 叶身更圆（矮生草）
+ * cut=true 给极小的圆叶用：几何是等宽的窄条，椭圆轮廓在片元里裁（u 加 CUT_U 作标记，见 plants.injectLeafDetail），两三段也不显多边形
  */
+/** 裁轮廓的叶片标记：加在 u 的整数部分 */
+export const CUT_U=200;
+
 /** @param {any} opts */
-export function makeLeaf({ len, width, petiole=0, tilt=0.2, bend=0.6, twist=0, fold=0.22, round=false,
+export function makeLeaf({ len, width, petiole=0, tilt=0.2, bend=0.6, twist=0, fold=0.22, round=false, cut=false,
   cBase, cTip, cVein=null, segs=14, cols=4 }){
   const g=new THREE.PlaneGeometry(1, 1, cols, segs);   // cols=2 用于极小的叶片（省三角形）
   const p=g.attributes.position, col=new Float32Array(p.count*3);
@@ -34,7 +38,7 @@ export function makeLeaf({ len, width, petiole=0, tilt=0.2, bend=0.6, twist=0, f
     // 叶宽轮廓：叶柄细、叶身两头尖（round 更钝圆）
     const u=petiole>0 ? Math.max(0,(t-petiole)/(1-petiole)) : t;
     const blade=round ? Math.sin(Math.PI*Math.min(1,u*0.92+0.08))**0.5 : Math.sin(Math.PI*Math.min(1,u*0.9+0.1))**0.8;
-    const w=(t<petiole ? 0.07 : 0.07+0.93*blade)*width/2;
+    const w=(cut ? 1 : t<petiole ? 0.07 : 0.07+0.93*blade)*width/2;
     const th=tilt+bend*t, ang=twist*Math.PI*2*t;
     // 横截面：沿局部 X，带 V 折，再绕中脉扭转
     const lx=side*w, lz=(1-Math.abs(side))*w*fold;
@@ -47,6 +51,7 @@ export function makeLeaf({ len, width, petiole=0, tilt=0.2, bend=0.6, twist=0, f
     else if(Math.abs(side)>0.99) _c.multiplyScalar(0.82);
     col[i*3]=_c.r; col[i*3+1]=_c.g; col[i*3+2]=_c.b;
   }
+  if(cut) for(let i=0, uv=g.attributes.uv;i<uv.count;i++) uv.setX(i, uv.getX(i)+CUT_U);
   g.setAttribute('color', new THREE.BufferAttribute(col,3));
   g.computeVertexNormals();
   return g;
@@ -170,7 +175,7 @@ export function bushMass(rng, { rx, rz, h, stems, tips=3, nodes=5, tipLen=0.12, 
         const sz2=(0.75+0.45*Math.sin(Math.PI*Math.min(1,k*1.15)))*rrange(rng,0.85,1.12);
         for(let w=0;w<whorl;w++){
           const g=makeLeaf({ len:leafLen*sz2, width:leafW*sz2, tilt:0.95-0.6*k+rrange(rng,-0.12,0.12), bend:0.35,
-            round, fold:0.25, cBase:hex, cTip:hex, segs:2, cols:1 });
+            round, cut:true, fold:0.25, cBase:hex, cTip:hex, segs:2, cols:1 });
           g.rotateY(j*0.785+w*Math.PI*2/whorl);          // 十字对生：相邻两节错开 45°
           g.translate(0, L*k, 0);
           tip.push(g);
@@ -211,7 +216,7 @@ export function carpetClump(rng, { n, radius, colors }){
     const r=Math.sqrt(rng())*radius, a=rng()*Math.PI*2, [cb,ct]=colors[Math.floor(rng()*colors.length)];
     const h=0.05*(1-r/radius*0.6);
     const leaf=makeLeaf({ len:rrange(rng,0.032,0.05), width:rrange(rng,0.02,0.03), tilt:rrange(rng,0.5,1.3), bend:0.3,
-      round:true, fold:0.15, cBase:cb, cTip:ct, segs:2, cols:2 });
+      round:true, cut:true, fold:0.15, cBase:cb, cTip:ct, segs:2, cols:2 });
     leaf.rotateY(rng()*Math.PI*2);
     leaf.translate(Math.cos(a)*r, h*rrange(rng,0.3,1), Math.sin(a)*r);
     parts.push(leaf);

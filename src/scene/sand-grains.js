@@ -39,6 +39,7 @@ export function createSandGrains({ heightAt, halfX, halfZ }){
   const g=new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(uniq,3));
   g.setIndex(idx);
+  g.rotateX(0.95).rotateZ(0.62);                                    // 放倒：尖顶不朝上，否则近看是一床小金字塔
   g.computeVertexNormals();
   geo.dispose();
 

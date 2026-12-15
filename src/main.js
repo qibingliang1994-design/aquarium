@@ -9,6 +9,8 @@ import { createDayNight } from './scene/daynight.js';
 import { setCausticsEnabled, causticsOn } from './scene/caustics.js';
 import { setCausticsWaterY } from './scene/caustics-gen.js';
 import { createEffects } from './systems/effects.js';
+import { createPearling } from './systems/pearling.js';
+import { pearlOn } from './scenes/items/plants.js';
 import { Feeder } from './systems/feeder.js';
 import { createLure } from './systems/lure.js';
 import { SoundEngine } from './systems/sound.js';
@@ -75,6 +77,7 @@ setCausticsWaterY(TANK.waterY);
 
 const air={ x:1.6, z:0.5, on:true };          // 气泡发射点：场景里第一个气石（scene-runtime 原地更新）
 const { bubbles, snow, ripples, precip }=createEffects({ tankGroup, air, sandHeight:groundY, waterY:TANK.waterY, scene });
+const pearling=createPearling({ parent:tankGroup, material:/** @type {any} */ (bubbles.mesh.material), waterY:TANK.waterY });   // 水草草尖的细气泡线
 const feeder=new Feeder({ tankGroup, sandHeight:groundY, waterY:TANK.waterY, ripples });
 const lure=createLure({ tankGroup, camera, canvas:renderer.domElement });   // 逗鱼光点（按钮 / P 开关）
 
@@ -100,7 +103,7 @@ const restModels=loadSpeciesModels(SPECIES, { skip:blocking });
 const { settings, save: saveSettings }=createSettingsStore();
 const weather=createWeather(settings);
 const sound=new SoundEngine(); sound.setEnabled(settings.sound);
-snow.pts.visible=settings.snow; setCausticsEnabled(settings.caustics);
+snow.pts.visible=settings.snow; pearlOn.value=settings.bubbles ? 1 : 0; setCausticsEnabled(settings.caustics);
 /** @type {number|null} */ let docAbsorb=null;                                // 当前水景自带的水色浓淡（scene-doc.absorb，ADA 致敬景默认 1）
 const applyAbsorb=()=>{ waterPass.uniforms.uSigmaK.value=settings.haze===false?0:(docAbsorb ?? settings.absorb); };   // 水体雾化总开关（关=吸收清零，更通透）× 水色浓淡（景内覆盖 > 全局滑杆）
 applyAbsorb();
@@ -154,10 +157,12 @@ function limitPolar(){
   controls.maxPolarAngle=Math.max(CAM_FLAT, Math.min(CAM_LOW_MAX, Math.PI/2+Math.asin(k)));
 }
 /** @type {ReturnType<typeof createTankInput>|null} */ let input=null;
+let pearlDirty=true;
 const runtime=createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles, air, renderer,
   onTheme:(/** @type {any} */ t)=>dayNight.setTheme(t),
   onTank:(/** @type {any} */ t, /** @type {string} */ id)=>{ dayNight.setTank(t); setHint(t.kind==='natural'); applyWaterMode(); applyTankChrome(id); },
   onSchools:()=>dayNight.refresh(),
+  onItems:()=>pearlDirty=true,                // 布景变了：下一帧重取出泡点（首次应用时 runtime 还没赋值）
   canSave:()=>!store.readOnly });             // 场景存档来自更新版本：饲养存档也只读
 runtime.apply(store.active(), { fresh:true });
 restModels.then(rest=>{
@@ -297,7 +302,7 @@ const syncHud=()=>{                               // 左上角水景名兼"我�
 /** 刚新建、还没保存过的空缸（放弃造景时删掉） @type {{ id:string, back:string }|null} */ let pendingNew=null;
 const switcher=createSceneSwitcher({ store,
   fade:{ show:()=>fadeEl.classList.add('on'), hide:()=>fadeEl.classList.remove('on') },
-  prepare:()=>{ if(paused) setPaused(false); feeder.clear(); bubbles.reset(); fishCard.hide(); },
+  prepare:()=>{ if(paused) setPaused(false); feeder.clear(); bubbles.reset(); pearling.reset(); fishCard.hide(); },
   apply:(doc)=>{
     runtime.apply(doc, { fresh:true });
     syncHud(); updateCareHud();
@@ -369,6 +374,7 @@ const settingsPanel=createSettingsPanel({ settings, lightMode, isBowl:()=>!!TANK
   settings[key]=value;
   if(key==='sound'){ sound.setEnabled(value); if(value){ sound.ensure(); sound.blip(); } }
   if(key==='snow') snow.pts.visible=value;
+  if(key==='bubbles') pearlOn.value=value ? 1 : 0;
   if(key==='caustics') setCausticsEnabled(value);
   if(key==='absorb' || key==='haze') applyAbsorb();   // 雾化总开关或浓度变了都重算吸收
   if(key==='shafts') waterPass.setShafts(qualityFX.bloom ? value : 0);
@@ -516,6 +522,9 @@ function frame(){
     feeder.update(dt,t);
     bubbles.mesh.visible=settings.bubbles && air.on;
     if(bubbles.mesh.visible) bubbles.update(dt,t);
+    if(pearlDirty){ pearlDirty=false; pearling.setSpots(runtime.pearlSpots()); }
+    pearling.mesh.visible=settings.bubbles;
+    if(settings.bubbles) pearling.update(dt, t, 1-dayNight.k);
     if(snow.pts.visible) snow.update(dt,t);
     ripples.update(dt);
     precip.update(dt, wxNow, t);

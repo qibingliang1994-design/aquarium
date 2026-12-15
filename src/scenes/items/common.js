@@ -32,7 +32,10 @@ export function injectSway(/** @type {any} */ mat, /** @type {number} */ amp, /*
       `#include <begin_vertex>
       {
         float hh = clamp( transformed.y / uHN, 0.0, 1.0 );
-        float ss = pow( hh, 1.45 );
+        // 软硬：aPhase 的整圈数是档位（plants.js 的 SOFT），没有标档的（岸草、香蒲、海葵）= 0 档，摆幅不变
+        float lvl = floor( aPhase/6.2832 );
+        float soft = lvl < 0.5 ? 1.0 : lvl < 1.5 ? 0.26 : lvl < 2.5 ? 0.55 : 1.3;
+        float ss = pow( hh, 1.45 ) * soft;
         // 水流：水下的草顺流（世界 +x）倒伏、摆得更急；实例和物件各自随机转过，倒伏方向要换到局部空间
         mat3 toW = mat3( modelMatrix );
         vec4 base = modelMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );

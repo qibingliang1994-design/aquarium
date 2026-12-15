@@ -2,6 +2,9 @@
 import { surfacePair, onTexPair } from '../scenes/items/surface-tex.js';
 import { BED } from './bed.js';
 
+/** 有岩岸的自然水域 */
+const NATURAL=new Set(['pond','stream','river','outdoor']);
+
 /** 沙床与水下地形共用。接在 injectCaustics 之后，保留原有接收焦散和湿岸逻辑。
  * @param {import('three').MeshStandardMaterial} mat @param {string} kind */
 export function injectBedMaterial(mat,kind){
@@ -16,6 +19,7 @@ export function injectBedMaterial(mat,kind){
   let current='';
   /** @param {string} name @param {string} style */
   function setStyle(name,style){
+    tex.uRock.value=NATURAL.has(style) ? BED.gravelMix : BED.gravelMix*0.2;   // 缸里是一整床同样的砂土，斜坡不露岩
     tex.uRipple.value=BED.rippleNormal*(style==='reef'?1:style==='stream'?0.85:0.24);
     if(name===current) return;
     current=name;

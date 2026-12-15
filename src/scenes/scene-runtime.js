@@ -27,11 +27,13 @@ import { lanternGlow, fireflyMat } from './items/shore.js';
  * - 缸型 / 玻璃裁剪面 / 主题在 scene-env.js
  * ================================================================ */
 
+/** 光合作用旺、会冒细气泡的水草 */
+const PEARLERS=new Set(['red','rotala','pearl','star','stemGreen','carpet','hairgrass']);
 /** 能被附着的硬物 */
 const PERCH_HOSTS=new Set(['liveRock','rock','rockTall','mossRock','slate','taihu','rootWood','logWood','branchWood','wood']);
 
 /** @param {any} opts */
-export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles, air, renderer, onTheme, onTank, onSchools, canSave }){
+export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles, air, renderer, onTheme, onTank, onSchools, onItems, canSave }){
   const itemsGroup=new THREE.Group();
   itemsGroup.name='scene-items';
   tankGroup.add(itemsGroup);
@@ -205,6 +207,7 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
     refreshDerived();
     batch.resync(rootsOf(),changed);           // 贴坡后的卵石和砂路顶点也会变化
     applyShore(shoreLevel);
+    onItems?.();
   }
 
   /** 植被按画质档减实例：岸边草叶 / 枫叶，加密草丛（seed%3===0）在低档整丛隐藏；缸内水草丛按 plantKeep 变稀（每丛至少一株）。
@@ -314,5 +317,18 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
     useModel:fish.useModel,
     glowShore,
     setShoreVisible,
+    /** 出细气泡的草尖（世界坐标）：按种子挑几丛水草各取一株 @param {number} [max] */
+    pearlSpots(max=7){
+      const out=[], m=new THREE.Matrix4(), v=new THREE.Vector3();
+      const list=[...live.values()].filter(e=>PEARLERS.has(e.item.type)).sort((a, b)=>a.item.seed%997-b.item.seed%997).slice(0, max);
+      for(const e of list){
+        const o=/** @type {any} */ (e.root.children[0]);
+        if(!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        o.getMatrixAt(e.item.seed%o.instanceMatrix.count, m);
+        v.set(0, o.geometry.boundingBox.max.y*0.92, 0).applyMatrix4(m).applyMatrix4(o.matrixWorld);
+        if(v.y<boxOf().waterY-0.1) out.push(v.clone());
+      }
+      return out;
+    },
   };
 }

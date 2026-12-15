@@ -1,8 +1,9 @@
 // @ts-check
 import * as THREE from 'three';
 import { makeRng, rrange } from '../../utils.js';
+import { U } from '../../uniforms.js';
 import { shared, injectSway, injectTranslucency, UP } from './common.js';
-import { rosette, ribbons, stemPlant, carpetClump, bushMass, starStem } from './leaf-shapes.js';
+import { rosette, ribbons, stemPlant, carpetClump, bushMass, starStem, CUT_U } from './leaf-shapes.js';
 
 /* ================================================================
  * 水草丛：一丛 = 一个 InstancedMesh，实例 = 一株（植株单元几何见 leaf-shapes.js）
@@ -55,7 +56,31 @@ export const PLANT_TYPES = Object.keys(PLANTS);
 const VARIANTS=3;
 
 // 植株模板：每种 3 个变体，按固定种子生成后缓存（物件之间共享，不释放）
-const unitGeo=(/** @type {string} */ type, /** @type {number} */ v)=>shared(`geo:${type}:${v}`, ()=>/** @type {any} */ (PLANTS)[type].unit(makeRng(9173+v*131+type.length*17)));
+const unitGeo=(/** @type {string} */ type, /** @type {number} */ v)=>shared(`geo:${type}:${v}`, ()=>tagLeaves(/** @type {any} */ (PLANTS)[type].unit(makeRng(9173+v*131+type.length*17))));
+/** 软硬档位（写进 aPhase 的整圈数，见 common.injectSway）：1 硬叶（宽厚的莲座）/ 2 有茎草 / 3 细软的长叶；没列的按默认
+ * @type {Record<string, number>} */
+const SOFT={ fern:1, crown:1, bush:1, carpet:1, red:2, stemGreen:2, rotala:2, pearl:2, star:2, kelp:3, seagrass:3, hairgrass:3 };
+
+/** 给每片叶编号：u 的整数部分 = 叶序号，叶面气泡才不会在每片叶的同一处重复。茎（UV 全 0）不动。
+ * makeLeaf 的顶点从叶尖（v=1）逐行排到叶基（v=0）：遇到 v=1 的一行就是新叶的开头 @param {THREE.BufferGeometry} g */
+export function tagLeaves(g){
+  const uv=g.attributes.uv, n=uv.count;
+  let k=0, i=0;
+  while(i<n){
+    if(uv.getY(i)<0.999){ i++; continue; }
+    let row=0;
+    while(i+row<n && uv.getY(i+row)>0.999) row++;
+    let end=i;
+    while(end<n && uv.getY(end)>1e-4) end++;             // 叶身；再带上叶基那一行
+    end=Math.min(n, end+row);
+    k=k%96+1;
+    for(let j=i;j<end;j++) uv.setX(j, uv.getX(j)+k);
+    i=end;
+  }
+  return g;
+}
+/** 叶面气泡开关（设置里的「气泡」） */
+export const pearlOn={ value:1 };
 export const bladeMat = () => shared('mat:blade', ()=>{
   const m=new THREE.MeshPhysicalMaterial({vertexColors:true, roughness:0.5, metalness:0, side:THREE.DoubleSide,
     sheen:0.5, sheenRoughness:0.45, sheenColor:new THREE.Color(0xb8f08a), specularIntensity:0.45});
@@ -67,22 +92,31 @@ export const bladeMat = () => shared('mat:blade', ()=>{
 
 /**
  * 叶面细节（叶片 UV：u 横跨叶宽、v 沿叶长；茎没有 UV，读到 0 时整段跳过）：
- * 平行叶脉细线 + 中脉提亮 + 叶面斑驳（世界坐标噪声）+ 叶尖略黄、叶基略暗；叶脉同时轻微扰动法线，近看有起伏
+ * 平行叶脉细线 + 中脉提亮 + 叶面斑驳（世界坐标噪声）+ 叶尖略黄、叶基略暗；叶脉同时轻微扰动法线，近看有起伏；
+ * 光合作用的小气泡附在叶面上：按叶片 UV 分格，慢慢长大再脱落；只在水下、白天，远到不足一个像素时淡出
  */
 function injectLeafDetail(/** @type {any} */ mat){
   const prev=mat.onBeforeCompile, prevKey=mat.customProgramCacheKey?.() ?? '';
   mat.customProgramCacheKey=()=>`${prevKey}_leaf`;
   mat.onBeforeCompile=(/** @type {any} */ sh, /** @type {any} */ r)=>{
     prev?.(sh, r);
+    sh.uniforms.uPearl=pearlOn; sh.uniforms.uNightP=U.night; sh.uniforms.uTimeP=U.time;
     sh.vertexShader='varying vec2 vLfUV;\n'+sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vLfUV = uv;`);
-    sh.fragmentShader='varying vec2 vLfUV;\n'+sh.fragmentShader
+    sh.fragmentShader='varying vec2 vLfUV;\nuniform float uPearl, uNightP, uTimeP;\n'+sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
       // 叶宽投影不足以分辨细脉时淡出，避免细草随水流闪烁。
       vec2 leafDU = vec2( dFdx( vLfUV.x ), dFdy( vLfUV.x ) );
       float vein = 1.0 - smoothstep( 0.025, 0.075, abs(leafDU.x)+abs(leafDU.y) );
+      if( vLfUV.x >= ${CUT_U.toFixed(1)} ){
+        // 小圆叶：等宽窄条裁成倒卵形（叶尖钝圆、叶基收窄），叶缘略暗
+        float cx = abs( fract( vLfUV.x )*2.0-1.0 ), cy = vLfUV.y*2.0-1.0;
+        float e = pow( cx/( 0.8+0.2*cy ), 2.2 ) + pow( abs( cy ), 3.0 );
+        if( e > 1.0 ) discard;
+        diffuseColor.rgb *= 1.0-0.2*smoothstep( 0.6, 1.0, e );
+      }
       if( vLfUV.y > 0.0 ){
-        float u = vLfUV.x, v = vLfUV.y;
+        float u = fract( vLfUV.x ), v = vLfUV.y;
         float lines = pow( abs( sin( u*3.14159*9.0 ) ), 10.0 ) * vein;
         float mid = ( 1.0 - smoothstep( 0.0, 0.05, abs( u-0.5 ) ) ) * vein;
         float mott = fract( sin( dot( floor( vSwW.xz*90.0 + vSwW.y*40.0 ), vec2( 12.9898, 78.233 ) ) )*43758.5 );
@@ -90,6 +124,27 @@ function injectLeafDetail(/** @type {any} */ mat){
         diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb*vec3( 1.25, 1.22, 0.9 ), mid*0.5 );
         diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb*vec3( 1.18, 1.1, 0.72 ), smoothstep( 0.8, 1.0, v )*0.45 );   // 叶尖泛黄
         diffuseColor.rgb *= 0.78 + 0.22*smoothstep( 0.0, 0.25, v );                // 叶基压暗（丛内自遮挡）
+      }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      if( uPearl > 0.0 && uNightP < 0.6 && vLfUV.y > 0.0 && vSwW.y < 1.8 ){
+        // 由屏幕导数反推叶面上 u、v 各方向的真实长度，气泡才是圆的
+        vec3 px = dFdx( vSwW ), py = dFdy( vSwW );
+        vec2 ux = dFdx( vLfUV ), uy = dFdy( vLfUV );
+        float det = ux.x*uy.y - uy.x*ux.y;
+        if( abs( det ) > 1e-9 ){
+          vec2 len = vec2( length( ( px*uy.y - py*ux.y )/det ), length( ( py*ux.x - px*uy.x )/det ) );
+          vec2 grid = vec2( 3.0, 8.0 ), id = floor( vLfUV*grid );
+          vec4 h = fract( sin( vec4( dot(id,vec2(127.1,311.7)), dot(id,vec2(269.5,183.3)), dot(id,vec2(419.2,371.9)), dot(id,vec2(87.3,223.1)) ) )*43758.5453 );
+          float life = fract( uTimeP*( 0.012+0.02*h.y ) + h.w );
+          float r = min( mix( 0.0026, 0.006, h.z )*sqrt( life ), 0.4*min( len.x/grid.x, len.y/grid.y ) );
+          vec2 q = ( vLfUV - ( id+0.32+0.36*h.yz )/grid )*len/max( r, 1e-5 );
+          float pix = r/max( length( fwidth( vSwW ) ), 1e-6 );
+          float on = step( 0.87, h.x )*smoothstep( 0.45, 1.3, pix )*( 1.0-smoothstep( 0.2, 0.6, uNightP ) )*uPearl;
+          float d = length( q ), body = on*( 1.0-smoothstep( 0.82, 1.08, d ) );
+          float spark = 1.0-smoothstep( 0.0, 0.42, length( q-vec2( -0.28, 0.34 ) ) );
+          diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb*0.7+vec3( 0.1, 0.13, 0.13 ), body );
+          totalEmissiveRadiance += vec3( 0.75, 0.9, 0.95 )*body*( 0.34*smoothstep( 0.45, 0.95, d )+0.9*spark );
+        }
       }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       vec3 dpx = dFdx( -vViewPosition ), dpy = dFdy( -vViewPosition );
@@ -121,7 +176,7 @@ export function buildPlant(type, rng){
     // 丛内分布：中心密、边缘疏（两次随机取均值）；中心株略高
     const x=(rng()+rng()-1)*spec.spread[0], z=(rng()+rng()-1)*spec.spread[1];
     const centre=1-Math.min(1,Math.hypot(x/spec.spread[0], z/spec.spread[1]))*0.25;
-    phases[i]=rng()*6.283;
+    phases[i]=rng()*6.283+6.2832*(SOFT[type] ?? 0);
     q.setFromAxisAngle(UP, rng()*6.283);
     const k=rrange(rng,spec.s[0],spec.s[1]);
     s.set(k, k*centre*rrange(rng,0.9,1.1), k);

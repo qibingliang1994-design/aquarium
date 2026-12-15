@@ -4,7 +4,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { rrange, vnoise } from '../../utils.js';
 import { injectCaustics } from '../../scene/caustics.js';
 import { shared, castAll, injectSurfaceDetail, UP } from './common.js';
-import { injectSurfaceTex, injectUvTex } from './surface-tex.js';
+import { injectSurfaceTex, injectUvTex, injectVeins } from './surface-tex.js';
 import { makeRockGeo } from './natural-geo.js';
 import { woodTube, growLimb, forkOf, exitOf } from './wood-geo.js';
 import { addMossShells } from './moss-shell.js';
@@ -31,25 +31,6 @@ const seiryuMat = () => shared('mat:rockSeiryu', ()=>{
   injectVeins(m);
   return m;
 });
-/** 方解石白筋：三组斜插岩体的薄面与表面相交成的细线，随噪声弯折、时断时续。用到前两步注入的 vOPos 与 dN3 @param {any} m */
-function injectVeins(m){
-  const prev=m.onBeforeCompile, key=m.customProgramCacheKey();
-  m.customProgramCacheKey=()=>`${key}_vein`;
-  m.onBeforeCompile=(/** @type {any} */ sh, /** @type {any} */ rd)=>{
-    prev.call(m, sh, rd);
-    sh.fragmentShader=sh.fragmentShader.replace('#include <lights_physical_fragment>', `{
-        vec3 q=vOPos+0.07*(vec3(dN3(vOPos*7.),dN3(vOPos*7.+17.),dN3(vOPos*7.+31.))-0.5);
-        vec3 f=vec3(dot(q,vec3(0.52,0.78,0.35))*4.3, dot(q,vec3(-0.71,0.46,0.53))*3.1+0.3, dot(q,vec3(0.28,-0.35,0.89))*3.7+0.6);
-        vec3 d=abs(fract(f)-0.5)/vec3(4.3,3.1,3.7);
-        vec3 on=smoothstep(0.42,0.62,vec3(dN3(vOPos*3.3),dN3(vOPos*3.3+9.),dN3(vOPos*3.3+23.)));
-        vec3 w=0.001+0.0032*on*(0.5+dN3(vOPos*11.));
-        vec3 line=(1.-smoothstep(w*0.45,w+fwidth(q.x+q.y+q.z)*0.5,d))*on;
-        float v=max(line.x,max(line.y,line.z));
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.56,0.57,0.54),v*0.72);
-      }
-      #include <lights_physical_fragment>`);
-  };
-}
 const lavaMat = () => shared('mat:rockLava', ()=>{
   const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.9, metalness:0.02});
   injectCaustics(m, 0.55, 'rock');

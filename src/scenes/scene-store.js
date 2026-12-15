@@ -69,6 +69,8 @@ const OLD_LAYOUTS = new Set([
   'donha:ada:3974614739c49ee0', 'yururi:ada:61ed1678e91df211', 'ashy:ada:f6aa9b07cee12d91', 'pond:zen:12a8f3efb9ea1bae',
   // 提交 f72b4d3：换上老根沉木之前
   'classic:classic:4b7fd513774da29e', 'river:river:68b38439318afd84', 'ashy:ada:ae14af074e8c77ad',
+  // 提交 2e8c9b2：石材换成岩峰 / 板岩之前
+  'classic:classic:b2bda1f848262b26', 'donha:ada:c7d66b5254a3a3b3',
 ]);
 /** @param {string} json */
 function layoutHash(json){

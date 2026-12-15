@@ -143,3 +143,26 @@ varying vec2 vTexUv; varying float vBark;\n`
   };
   return mat;
 }
+
+/** 岩脉 / 裂隙：三组斜插岩体的薄面与表面相交成的细线，随噪声弯折、时断时续（青龙石的方解石白筋、砂岩的暗裂缝）。
+ * 接在 injectSurfaceDetail 与 injectSurfaceTex 之后，用到它们的 dN3 与 vOPos
+ * @param {any} m @param {{ color?:string, k?:number, f?:number, w?:number, key?:string }} [o] color GLSL 颜色；k 浓度；f 疏密倍率；w 线宽倍率 */
+export function injectVeins(m, { color='vec3(0.56,0.57,0.54)', k=0.72, f=1, w=1, key:tag='vein' }={}){
+  const prev=m.onBeforeCompile, key=m.customProgramCacheKey();
+  m.customProgramCacheKey=()=>`${key}_${tag}`;
+  m.onBeforeCompile=(/** @type {any} */ sh, /** @type {any} */ rd)=>{
+    prev.call(m, sh, rd);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <lights_physical_fragment>', `{
+        vec3 q=vOPos+0.07*(vec3(dN3(vOPos*7.),dN3(vOPos*7.+17.),dN3(vOPos*7.+31.))-0.5);
+        vec3 fq=vec3(4.3,3.1,3.7)*${f.toFixed(2)};
+        vec3 f=vec3(dot(q,vec3(0.52,0.78,0.35)), dot(q,vec3(-0.71,0.46,0.53)), dot(q,vec3(0.28,-0.35,0.89)))*fq+vec3(0.,0.3,0.6);
+        vec3 d=abs(fract(f)-0.5)/fq;
+        vec3 on=smoothstep(0.42,0.62,vec3(dN3(vOPos*3.3),dN3(vOPos*3.3+9.),dN3(vOPos*3.3+23.)));
+        vec3 w=(0.001+0.0032*on*(0.5+dN3(vOPos*11.)))*${w.toFixed(2)};
+        vec3 line=(1.-smoothstep(w*0.45,w+fwidth(q.x+q.y+q.z)*0.5,d))*on;
+        float v=max(line.x,max(line.y,line.z));
+        diffuseColor.rgb=mix(diffuseColor.rgb,${color},v*${k.toFixed(2)});
+      }
+      #include <lights_physical_fragment>`);
+  };
+}

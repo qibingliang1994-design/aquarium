@@ -86,7 +86,7 @@ const lure=createLure({ tankGroup, camera, canvas:renderer.domElement });   // �
 /** @type {any[]} */ const obstacles=[];
 /** @type {ReturnType<typeof createFishGrid>} */ let fishGrid=createFishGrid();
 const dayNight=createDayNight({ scene, lights:{ hoodSpot, hemi, fillLight, waterGlow, rim },
-  waterUniforms, sandMat, shell:tank.shell, floorGlowMat, schools, fishRim });
+  waterUniforms, sandMat, shell:tank.shell, floorGlowMat, schools, fishRim, dimBackdrop:tank.dimBackdrop });
 // 多窗口单写者：必须在第一次写存档（createSceneStore 启动时会回写）之前拿锁
 const isWriter=await acquireWriter();
 const store=createSceneStore();

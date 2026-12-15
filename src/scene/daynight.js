@@ -21,7 +21,7 @@ const SUN={ x:-3.2, y:7.6, z:-2.6 };
 const SAND_CAUSTIC=0.38;
 
 /** @param {any} opts */
-export function createDayNight({ scene, lights, waterUniforms, sandMat, shell, floorGlowMat, schools, fishRim }){
+export function createDayNight({ scene, lights, waterUniforms, sandMat, shell, floorGlowMat, schools, fishRim, dimBackdrop }){
   const { hoodSpot, hemi, fillLight, waterGlow, rim }=lights;
   const DAY={ spot:16, spotCol:new THREE.Color(0xfff2dc), hemi:0.35, fill:0.5, env:0.45,
     glow:new THREE.Color(0x2e8fb0), glowI:0.9, strip:2.8, bg:new THREE.Color(0x070b10),
@@ -87,6 +87,7 @@ export function createDayNight({ scene, lights, waterUniforms, sandMat, shell, f
     rim.intensity=lerp(0.35,0.15,k);
     if(shell.lightMat) shell.lightMat.emissiveIntensity=lerp(DAY.strip,NIGHT.strip,k)*lampK;   // 灯具发光面夜间变暗
     waterUniforms.uLampK.value=lerp(1,0.22,k)*lampK;   // 水面的灯带反射/弯月线跟着灯具一起调光
+    dimBackdrop?.(k);                                           // 缸后的背光屏夜里一起暗下来
     floorGlowMat.opacity=Math.min(1, lerp(1,0.45,k)*lampK);     // 地面漏光随缸内亮度变化
   }
 

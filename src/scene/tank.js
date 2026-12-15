@@ -320,7 +320,16 @@ function setBackdrop(rgb, art='', screen=''){
   bgTex.needsUpdate=true;
   const L=art==='ink' ? BG_INK : near ? BG_NEAR : BG_FAR;
   backdrop.scale.set(L.w, L.h, 1); backdrop.position.set(0, L.y, L.z);
-  backdrop.material.color.setScalar(L.k);
+  backLit=L===BG_FAR ? 0 : 1; backK=L.k;
+  dimBackdrop(backNight);
+}
+let backLit=0, backK=1, backNight=0;
+/** 背光屏跟着昼夜调光：发光的背板（磨砂屏、水墨远山）夜里暗成月光蓝；暗底背板本来就暗，不动
+ * @param {number} k 昼夜 0..1 */
+function dimBackdrop(k){
+  backNight=k;
+  const t=k*backLit;
+  backdrop.material.color.setRGB(1-0.88*t, 1-0.82*t, 1-0.7*t).multiplyScalar(backK);
 }
 /** 背光幕外缘羽化到透明：缸体外露出的那圈不是一张有硬边的卡片，而是光洒在后墙上、化进房间暗处。
  * far：核心（横向 15%~85%、纵向 25% 以下）不透明；near：只羽化最外一圈（x 超出 ±3.6 / 缸沿以上 0.45 起）
@@ -519,7 +528,7 @@ function sculpt(feet){
   }else shell.group.userData.fitPebbles?.();
   return true;
 }
-  return { tankGroup, waterUniforms, glassHigh, glassLow, sandMat, waterMesh, floorGlowMat, setSandColors, setBackdrop, shell, setShell, sculpt,
+  return { tankGroup, waterUniforms, glassHigh, glassLow, sandMat, waterMesh, floorGlowMat, setSandColors, setBackdrop, dimBackdrop, shell, setShell, sculpt,
     /** 自然水域外壳的草/石密度跟画质档。玻璃缸上没有标记，遍历是空操作 @param {number} level */
     applyDensity(level){ if(shell.group) applyShellDensity(shell.group, level); },
     /** 沙面立体颗粒数量跟画质档（最低档不画） @param {number} level */

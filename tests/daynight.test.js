@@ -22,6 +22,17 @@ const makeDayNight = () => {
   return { dn, ...lights, waterUniforms, lightMat, floorGlowMat };
 };
 
+it('背光屏跟着昼夜走：切换、缓动都把当前 k 传出去', () => {
+  const seen = [], scene = new THREE.Scene();
+  scene.background = new THREE.Color(0); scene.fog = new THREE.FogExp2(0, 0.05);
+  const L = () => new THREE.PointLight();
+  const dn = createDayNight({ scene, lights: { hoodSpot: new THREE.SpotLight(), hemi: new THREE.HemisphereLight(), fillLight: L(), waterGlow: L(), rim: L() },
+    waterUniforms: { uSky: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uLampK: { value: 1 } }, sandMat: { userData: {} },
+    shell: {}, floorGlowMat: {}, schools: [], fishRim: { k: { value: 0 } }, dimBackdrop: k => seen.push(k) });
+  dn.jump(1); expect(seen.at(-1)).toBe(1);
+  dn.jump(0); expect(seen.at(-1)).toBe(0);
+});
+
 describe('dayNight 灯光亮度', () => {
   it('默认 lamp=1：亮度就是昼夜表原值', () => {
     const { dn, hoodSpot, waterUniforms, lightMat } = makeDayNight();

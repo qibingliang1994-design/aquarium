@@ -1,0 +1,2 @@
+base {"stream": {"flicker_p99": 13.0, "flicker_mean": 1.96}, "river": {"flicker_p99": 11.0, "flicker_mean": 1.859}, "planted": {"flicker_p99": 19.0, "flicker_mean": 2.201}, "outdoor": {"flicker_p99": 10.0, "flicker_mean": 1.77}}
+work {"stream": {"flicker_p99": 13.0, "flicker_mean": 1.937}, "river": {"flicker_p99": 15.0, "flicker_mean": 2.187}, "planted": {"flicker_p99": 20.0, "flicker_mean": 2.248}, "outdoor": {"flicker_p99": 10.0, "flicker_mean": 1.768}}

@@ -128,3 +128,54 @@ export function growStump(rng, seed, tint){
   const obstacles=[{ c:V(0,0.08,0), r:0.16 }, { c:trunk.getPointAt(0.32), r:0.13 }, { c:trunk.getPointAt(0.62), r:0.1 }];
   return { geometry, girth, obstacles };
 }
+
+/**
+ * 倒木骨架：根盘朝 -x 抓着岸土，主干沿 +x 伸出去，越往前分杈越密，枝梢探到水底。
+ * 局部 y=0 是两个落点 (∓1,0) 的连线；运行时按两端地面高差整体倾斜（scene-runtime 的 place），所以枝条都在这条线以上
+ * @param {() => number} rng @param {number} seed @param {import('./wood-geo.js').WoodTint} tint
+ */
+export function growFallen(rng, seed, tint){
+  /** @type {THREE.BufferGeometry[]} */ const geos=[];
+  /** @type {Limb[]} */ const trace=[];
+  const V=(/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ z)=>new THREE.Vector3(x, y, z);
+  const r0=rrange(rng, 0.092, 0.102), sway=rrange(rng, -0.1, 0.1);
+  const trunk=new THREE.CatmullRomCurve3([V(-1.3,0.1,0), V(-0.95,0.13,0.01), V(-0.45,0.2,sway), V(0.05,0.2,sway*0.4), V(0.5,0.13,-sway*0.6), V(1,0.03,-sway)], false, 'centripetal');
+  /** @type {import('./wood-geo.js').TreeOpts} */
+  const limb={ tint, trace, spread:[0.45,0.68], kids:[0,3,4], curl:0.34, top:0.95, tipK:0.12, brk:0.1, stub:[0.3,0.55], twigs:0.5, up:0.45,
+    zMax:0.95, density:2.6, oval:0.16, ridgeK:0.09, knots:1, bark:0.3 };
+  const side=rng()<0.5 ? -1 : 1;
+  /** @type {{ t:number, yaw:number, elev:number, l:number, k:number, depth:number }[]} */
+  const heads=[
+    { t:0.3, yaw:rrange(rng,0.8,1.05)*side,  elev:rrange(rng,0.2,0.4),  l:rrange(rng,0.7,0.85), k:0.5, depth:2 },
+    { t:0.42, yaw:rrange(rng,0.6,0.85)*-side, elev:rrange(rng,0.35,0.55), l:rrange(rng,0.95,1.1), k:0.66, depth:2 },
+    { t:0.54,  yaw:rrange(rng,0.45,0.7)*side, elev:rrange(rng,0.3,0.5),  l:rrange(rng,0.85,1),  k:0.7, depth:2 },
+    { t:0.7, yaw:rrange(rng,0.4,0.7)*-side,  elev:rrange(rng,0.1,0.3),  l:rrange(rng,0.55,0.7), k:0.7, depth:2 },
+  ];
+  const rad=(/** @type {number} */ t)=>{
+    let k=r0*(1-0.5*Math.pow(t, 0.95))*(1-0.7*Math.max(0, (t-0.8)/0.2)**1.4)+0.045*Math.max(0, 1-t/0.16)**2;
+    for(const h of heads) k*=1-(1-Math.sqrt(1-0.5*h.k*h.k))*clamp((t-h.t)/0.08, 0, 1);
+    return k;
+  };
+  geos.push(woodTube(trunk, rad, { segs:52, radial:18, seed, tint, density:2.4, oval:0.14, ridges:7, ridgeK:0.1, cracks:2, knots:4, bark:0.45, end:'tip', start:'none',
+    forks:heads.map(h=>forkOf(h.t, rad(h.t)*h.k, rad(h.t))) }));
+  trace.push({ curve:trunk, rad });
+  for(const h of heads){
+    const rp=rad(h.t), dir=V(Math.cos(h.yaw)*Math.cos(h.elev), Math.sin(h.elev), Math.sin(h.yaw)*Math.cos(h.elev));
+    growLimb(rng, seed, limb, geos, trunk.getPointAt(h.t), dir, h.l, rp*h.k, h.depth, false, exitOf(rp, trunk.getTangentAt(h.t).angleTo(dir)));
+  }
+  // 根盘：从干脚向后、向两侧、向下摊开，末端扎进岸土
+  const n=8, a0=rng()*6.283;
+  for(let i=0;i<n;i++){
+    const a=a0+(i+rrange(rng,-0.25,0.25))*6.283/n, l=rrange(rng,0.3,0.48), r=rrange(rng,0.026,0.046);
+    const y=Math.sin(a)>0 ? Math.sin(a)*0.45 : Math.sin(a), z=Math.cos(a), s=V(-1.16,0.1,0);
+    const curve=new THREE.CatmullRomCurve3([s, V(s.x-0.08,s.y+y*l*0.3,z*l*0.35), V(s.x-0.14,s.y+y*l*0.45,z*l*0.72), V(s.x-0.1,-0.16,z*l*1.05)], false, 'centripetal');
+    const rr=(/** @type {number} */ t)=>r*(1-0.72*Math.pow(t, 0.8));
+    geos.push(woodTube(curve, rr, { segs:16, radial:9, seed:seed+geos.length*31, tint, density:2.6, oval:0.2, ridges:4, ridgeK:0.08, knots:0, end:'tip', start:'none' }));
+    trace.push({ curve, rad:rr });
+  }
+  const girth=fuseLimbs(geos, trace), geometry=mergeGeometries(geos, false);
+  if(!geometry) throw new Error('growFallen: merge failed');
+  for(const g of geos) g.dispose();
+  const obstacles=[0.25,0.42,0.58,0.74].map(t=>({ c:trunk.getPointAt(t), r:rad(t)+0.07 }));
+  return { geometry, girth, obstacles };
+}

@@ -95,6 +95,11 @@ export function stepBreath(b, p, v, acc, dt, surfaceY, calm, rng, onGulp){
 /** @param {()=>number} rng @returns {ThreadState} */
 export function threadState(rng){ return { t:6+rng()*80, mode:0, side:1, at:null }; }
 
+/** 鱼心在洞里能走的高度区间：上让拱顶、下让砂面各半个体高再留余量（拱顶有凹凸，多让一点）；lo>hi = 这条鱼过不去
+ * @param {Passage} g @param {number} H @param {number} floor */
+export function threadGap(g, H, floor){
+  return { lo:Math.max(floor, g.c.y-g.h*0.5+H*0.5+0.02), hi:g.c.y+g.h*0.5-H*0.5-0.05 };
+}
 const THREAD_RANGE = 1.5, _goal = new THREE.Vector3();
 
 /** 一帧钻洞逻辑。返回 0 = 没接管，1 = 游向洞口（调用方再叠加避障），2 = 正在穿（只听这里的）
@@ -108,14 +113,15 @@ export function stepThread(T, p, v, acc, dt, list, { H, speed, floor, lim }, cal
     if((T.t -= dt)>0) return 0;
     T.t = 3;
     if(!calm) return 0;
-    const ok = list.filter(g => g.w>H*1.1+0.08 && g.c.y+g.h*0.5-H*0.5-0.02>floor && Math.hypot(g.c.x-p.x, g.c.z-p.z)<THREAD_RANGE);
+    const fits = (/** @type {Passage} */ g) => { const { lo, hi } = threadGap(g, H, floor); return lo<=hi; };
+    const ok = list.filter(g => g.w>H*1.1+0.08 && fits(g) && Math.hypot(g.c.x-p.x, g.c.z-p.z)<THREAD_RANGE);
     if(!ok.length) return 0;
     T.at = ok[Math.floor(rng()*ok.length)];
     T.side = (p.x-T.at.c.x)*T.at.n.x+(p.z-T.at.c.z)*T.at.n.z>=0 ? 1 : -1;
     T.mode = 1; T.t = 9;
   }
   const g = /** @type {Passage} */ (T.at), s = T.mode===1 ? T.side : -T.side;
-  const y = clamp(g.c.y, floor, Math.max(floor, g.c.y+g.h*0.5-H*0.5-0.02));
+  const { lo, hi } = threadGap(g, H, floor), y = clamp(g.c.y, lo, Math.max(lo, hi));
   _goal.copy(g.c).addScaledVector(g.n, s*(g.len+0.16)); _goal.y = y;
   _goal.x = clamp(_goal.x, -lim.x, lim.x); _goal.z = clamp(_goal.z, -lim.z, lim.z);
   const dist = p.distanceTo(_goal);
@@ -124,7 +130,8 @@ export function stepThread(T, p, v, acc, dt, list, { H, speed, floor, lim }, cal
   acc.copy(_d).multiplyScalar(speed).sub(v).multiplyScalar(T.mode===1 ? 2.2 : 3.5);
   const along = ((p.x-g.c.x)*g.n.x+(p.z-g.c.z)*g.n.z)*T.side;
   if(T.mode===1){
-    if(dist<0.11){ T.mode = 2; T.t = 6; }
+    if(dist<0.11 && Math.abs(p.y-y)<0.035){ T.mode = 2;   // 高度对准了才进洞，免得背鳍擦着拱顶
+      T.t = 6; }
     else if((T.t -= dt)<=0){ T.mode = 0; T.at = null; T.t = 15+rng()*40; return 0; }
   } else if(along<-g.len-0.04 || (T.t -= dt)<=0){ T.mode = 0; T.at = null; T.t = 60+rng()*110; }
   return T.mode;

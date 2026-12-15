@@ -30,7 +30,7 @@ import { lanternGlow, fireflyMat } from './items/shore.js';
 /** 光合作用旺、会冒细气泡的水草 */
 const PEARLERS=new Set(['red','rotala','pearl','star','stemGreen','carpet','hairgrass']);
 /** 能被附着的硬物 */
-const PERCH_HOSTS=new Set(['liveRock','reefArch','rock','rockTall','mossRock','slate','taihu','rootWood','logWood','branchWood','wood']);
+const PERCH_HOSTS=new Set(['liveRock','reefArch','rock','rockTall','rockLow','mossRock','slate','taihu','rootWood','logWood','branchWood','wood','fallenWood']);
 
 /** @param {any} opts */
 export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles, air, renderer, onTheme, onTank, onSchools, onItems, canSave }){
@@ -112,10 +112,10 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
   function place(/** @type {any} */ e){
     const it=e.item, seat=it.perch ? perchOn(it) : null;
     let y=groundY(it.x,it.z), tilt=0;
-    if(it.type==='wood'){
+    if(it.type==='wood' || it.type==='fallenWood'){
       const [a,b]=contactFeet(it);
       const left=groundY(a.x,a.z), right=groundY(b.x,b.z);
-      tilt=Math.atan2(right-left,1.5*it.s);
+      tilt=Math.atan2(right-left,Math.hypot(b.x-a.x,b.z-a.z));   // 两个落点各自贴地：倒木一头在岸、一头在水底
       y=(left+right)*0.5;
     }else if(it.type==='branchWood' || it.type==='logWood'){
       const [a]=contactFeet(it);

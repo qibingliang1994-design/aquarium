@@ -8,6 +8,7 @@
  * light.sun：有则按给定位置做平行太阳，不再按 spotY 做距离平方衰减（高太阳会被除没）
  * env（仅自然水域）：天空/雾色、雾浓度、环境光、水面通透度 clear、水流速度 current（+x 方向）
  *   clarity：只给大户外池塘的水色着色（见 weather.pondTint），不进饲养、不扣分
+ * shore：岸边物件（item-meta 的 land）能摆到的半宽；不带 volume 的自然水域也可以单独给，鱼与水中物件的边界不变
  * rig / cams / thumb：只在需要不同于默认机位的大场景上填
  * ================================================================ */
 
@@ -47,13 +48,32 @@ export const TANK_STYLES = {
     ] },
   pond:    { label:'山野池塘', hint:'草岸芦苇 · 水面清澈见底 · 静水', kind:'natural',
     light:{ spotCol:0xffdfb6, spotK:3.6, spotY:4.4, strip:0 },
-    env:{ bg:0x9dbfcc, fog:0x93b6bf, fogD:0.026, hemi:0.6, fill:0.4, env:0.55, clear:1, current:0 } },
+    env:{ bg:0x9dbfcc, fog:0x93b6bf, fogD:0.026, hemi:0.6, fill:0.4, env:0.55, clear:1, current:0 },
+    cams:[                                                     // 从右前斜着看：两片浮叶一左上一右下，中间的水道对角穿过
+      { pos:[1.6,4.35,1.95], tgt:[0.12,0.8,-0.1] },
+      { pos:[3.9,3.3,2.9], tgt:[0.2,1.1,0] },
+      { pos:[0,5.2,1.3],   tgt:[0,1.1,0] },
+      { pos:[-2.2,2.7,2.3], tgt:[-0.6,1.3,-0.1] },
+    ] },
   stream:  { label:'山间溪流', hint:'卵石滩与岸石 · 清冽流水 · 鱼群顶流', kind:'natural',
     light:{ spotCol:0xfff3dc, spotK:3.9, spotY:4.4, strip:0 },
-    env:{ bg:0xa7c8d8, fog:0x9cbfcd, fogD:0.016, hemi:0.62, fill:0.42, env:0.6, clear:1, current:0.16 } },
+    env:{ bg:0xa7c8d8, fog:0x9cbfcd, fogD:0.016, hemi:0.62, fill:0.42, env:0.6, clear:1, current:0.16 },
+    cams:[                                                     // 抬高一点，两道错开的卵石滩和弯槽一起入画
+      { pos:[0.2,5.7,2.5], tgt:[0,0.6,-0.12] },
+      { pos:[3.9,3.3,2.9], tgt:[0.2,1.1,0] },
+      { pos:[0,5.2,1.3],   tgt:[0,1.1,0] },
+      { pos:[-2.2,2.7,2.3], tgt:[-0.6,1.3,-0.1] },
+    ] },
   river:   { label:'林间小河', hint:'沙滩缓岸 · 茶色河水 · 缓流', kind:'natural',
     light:{ spotCol:0xffe9c8, spotK:3.5, spotY:4.4, strip:0 },
-    env:{ bg:0xa9bfb0, fog:0x9fb5a6, fogD:0.028, hemi:0.56, fill:0.38, env:0.5, clear:0.85, current:0.06 } },
+    env:{ bg:0xa9bfb0, fog:0x9fb5a6, fogD:0.028, hemi:0.56, fill:0.38, env:0.5, clear:0.85, current:0.06 },
+    shore:{ x:5.4, z:3.6 },
+    cams:[                                                     // 左后岸的倒木与水线入画：只给小河，不动共用的 NATURAL_CAMS
+      { pos:[0.35,4.35,3.1], tgt:[-0.2,0.85,-0.5] },
+      { pos:[3.9,3.3,2.9], tgt:[0.2,1.1,0] },
+      { pos:[0,5.2,1.3],   tgt:[0,1.1,0] },
+      { pos:[-2.2,2.7,2.3], tgt:[-0.6,1.3,-0.1] },
+    ] },
   // 鱼的活动矩形内接在不规则岸线里（pondD<0.92）；视觉水面约 17×12，见 scene/pond-shape.js
   outdoor: { label:'大户外池塘', hint:'不规则石岸 · 开阔水面 · 晴雨雾雪', kind:'natural', bowl:true,
     light:{ spotCol:0xfff0d4, spotK:0.32, spotY:18, strip:0,
@@ -63,12 +83,12 @@ export const TANK_STYLES = {
     shore:{ x:13.2, z:9.4 },
     rig:{ min:0.15, max:32, near:0.03, far:180 },
     cams:[
-      { pos:[1.5,11.4,14.2], tgt:[0.2,0.2,0.4] },
+      { pos:[1.1,8.9,12.6], tgt:[0.45,0.5,-0.8] },
       { pos:[11,5.6,7.5], tgt:[0.4,0.2,-0.2] },
       { pos:[0,16.5,1.2], tgt:[0,0.1,0] },
       { pos:[-7.5,3.8,5.2], tgt:[1.2,0.6,-0.4] },
     ],
-    thumb:{ pos:[1.5,11.4,14.2], tgt:[0.2,0.2,0.4] } },
+    thumb:{ pos:[1.1,8.9,12.6], tgt:[0.45,0.5,-0.8] } },
 };
 export const TANK_IDS = Object.keys(TANK_STYLES);
 

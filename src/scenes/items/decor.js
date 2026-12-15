@@ -1,11 +1,12 @@
 // @ts-check
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rrange, vnoise } from '../../utils.js';
+import { makeRng, rrange, vnoise } from '../../utils.js';
 import { injectCaustics } from '../../scene/caustics.js';
 import { shared, castAll, injectSurfaceDetail, UP } from './common.js';
 import { injectSurfaceTex, injectUvTex, injectVeins } from './surface-tex.js';
 import { makeRockGeo } from './natural-geo.js';
+import { cragGeo } from './stone-geo.js';
 import { reefArchGeo } from './reef-arch-geo.js';
 import { woodTube, growLimb, forkOf, exitOf } from './wood-geo.js';
 import { addMossShells } from './moss-shell.js';
@@ -29,7 +30,7 @@ const seiryuMat = () => shared('mat:rockSeiryu', ()=>{
   injectCaustics(m, 0.55, 'rock');
   injectSurfaceDetail(m, { freq:14, k:0.3, ao:0.3, key:'rockdet' });
   injectSurfaceTex(m, { name:'r_seiryu', scale:3.0, k:1.2, gain:1.9, key:'seiryu' });   // 青龙石灰蓝底
-  injectVeins(m);
+  injectVeins(m, { k:0.5, w:0.8 });      // 白筋让位给断面：细一点、淡一点，不盖过石面转折
   return m;
 });
 const lavaMat = () => shared('mat:rockLava', ()=>{
@@ -51,8 +52,10 @@ export function buildRock(/** @type {any} */ rng, /** @type {number} */ seed){
 
 /** 立石（青龙石）：竖长、带竖向沟槽与白色石脉，石庭/山景的主石 */
 export function buildRockTall(/** @type {any} */ rng, /** @type {number} */ seed){
-  const r=0.14, g=makeRockGeo(r, seed+31, 'seiryu');
-  g.scale(rrange(rng,0.86,1.1), rrange(rng,2.5,3.05), rrange(rng,0.8,1.04));   // 断面削去一层，按体量补回来
+  const r=0.14, sx=rrange(rng,0.86,1.1), sy=rrange(rng,2.5,3.05), sz=rrange(rng,0.8,1.04);
+  // 岩峰几何：真平面、真棱，竖裂与层裂把主石分成错开的岩块
+  const g=cragGeo(seed+31, { w:r*1.12, h:r*sy*1.12, tint:SEIRYU, taper:rrange(makeRng(seed+5),0.25,0.5), detail:17 });
+  g.scale(sx, 1, sz); g.translate(0, -r*0.78, 0);
   const lean=rrange(rng,-0.44,0.44);
   g.rotateZ(lean);
   g.translate(0, r*0.6, 0);
@@ -61,6 +64,20 @@ export function buildRockTall(/** @type {any} */ rng, /** @type {number} */ seed
     c:new THREE.Vector3(-Math.sin(lean)*y, Math.cos(lean)*y+r*0.6, 0), r:i ? 0.11 : 0.13,
   }));
   return { object:mesh, obstacles };
+}
+
+const SEIRYU={ base:0x8b8983, dark:0x3a3a37, light:0xb6b4ac };   // 照片贴图本身偏蓝，底色取暖灰压回青灰
+/** 卧石（青龙石）：低阔、斜埋进砂里的岩块，层面断口朝上，给主石当陪衬与石脚 */
+export function buildRockLow(/** @type {any} */ rng, /** @type {number} */ seed){
+  const w=rrange(rng,0.17,0.2), h=rrange(rng,0.2,0.27), lean=rrange(rng,0.2,0.42)*(rng()<0.5 ? -1 : 1);
+  const a=cragGeo(seed+53, { w, h, tint:SEIRYU, taper:rrange(rng,0.2,0.45), detail:13 });
+  a.scale(1.35, 1, 0.9); a.rotateZ(lean); a.translate(0, -0.035, 0);
+  const b=cragGeo(seed+91, { w:w*0.5, h:h*0.5, tint:SEIRYU, taper:0.3, detail:8 }), sx=Math.sign(lean);
+  b.scale(1.3, 1, 1); b.rotateZ(lean*0.6); b.translate(sx*w*1.15, -0.02, rrange(rng,-0.05,0.09));
+  const g=mergeGeometries([a, b], false);
+  if(!g) throw new Error('buildRockLow: merge failed');
+  a.dispose(); b.dispose();
+  return { object:castAll(new THREE.Mesh(g, seiryuMat())), obstacles:[{ c:new THREE.Vector3(0, h*0.35, 0), r:w*0.95 }] };
 }
 
 /** 活石：同一组里有低平的裙礁和托起珊瑚的高礁。 */

@@ -392,11 +392,14 @@ function inkMountains(ctx, rgb){
     base - hgt*(0.55*vnoise(x*f+o, o)+0.3*vnoise(x*f*2.3+o, o*1.7)+0.15*vnoise(x*f*6+o, o*2.3))
       - hgt*0.6*Math.max(0, 1-Math.abs(x-o*37%512)/140)**2;     // 每重山一座主峰
   const layers=[
-    { base:170, hgt:110, f:0.012, o:3.1, ink:0.32, mist:0.55 },
-    { base:200, hgt:95,  f:0.017, o:8.7, ink:0.5,  mist:0.5 },
-    { base:236, hgt:70,  f:0.024, o:15.3, ink:0.72, mist:0.45 },
+    // 远淡近浓、远虚近实：最远一重化在天光里（blur），近处低丘只露一道，中间留白雾
+    { base:150, hgt:92,  f:0.009, o:21.4, ink:0.14, mist:0.6,  blur:2.2 },
+    { base:176, hgt:104, f:0.012, o:3.1, ink:0.28, mist:0.5,  blur:1.1 },
+    { base:204, hgt:78,  f:0.017, o:8.7, ink:0.46, mist:0.4,  blur:0.5 },
+    { base:236, hgt:44,  f:0.026, o:15.3, ink:0.62, mist:0.5, blur:0 },
   ];
   for(const L of layers){
+    ctx.filter=L.blur ? `blur(${L.blur*BG_W/512}px)` : 'none';
     // 山体：墨色自山脊向下渐淡（山腰起雾），山脊一道略深的皴线
     const top=L.base-L.hgt*1.2;
     const grad=ctx.createLinearGradient(0,top,0,L.base+10);
@@ -413,6 +416,7 @@ function inkMountains(ctx, rgb){
     for(let x=0;x<=512;x++) x ? ctx.lineTo(x, ridge(x, L.base, L.hgt, L.f, L.o)) : ctx.moveTo(x, ridge(x, L.base, L.hgt, L.f, L.o));
     ctx.stroke();
   }
+  ctx.filter='none';
   // 四周压暗（与其他主题同样的暗角，避免整面墙发亮抢戏）
   const v=ctx.createRadialGradient(256,140,60,256,140,300);
   v.addColorStop(0,'rgba(0,0,0,0)'); v.addColorStop(1,'rgba(0,0,0,0.75)');

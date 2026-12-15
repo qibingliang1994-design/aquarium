@@ -25,7 +25,13 @@ describe('默认缸边界（历史字面量，逐值不变）', () => {
   });
 
   it('旧的自然水域与玻璃缸共用同一份默认边界', () => {
-    for(const id of ['rimless','reef','zen','ming','pond','stream','river']) expect(boundsFor(id)).toBe(b);
+    for(const id of ['rimless','reef','zen','ming','pond','stream']) expect(boundsFor(id)).toBe(b);
+  });
+
+  it('只给 shore 的款式（小河）：除岸域外逐值等于默认边界', () => {
+    const r = boundsFor('river');
+    expect({ ...r, shore:null }).toEqual({ ...b, shore:null });
+    expect(r.shore.z).toBeGreaterThan(b.place.z);
   });
 
   it('deriveBounds(默认体积) 与字面量一致（吸附掉 IEEE 噪声）', () => {

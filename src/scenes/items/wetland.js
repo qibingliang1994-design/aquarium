@@ -77,16 +77,20 @@ function flowerGeo(/** @type {any} */ rng){
 export function buildLily(/** @type {any} */ rng){
   // 叶片与花随水面波动（与水面同一波形，浪头不会盖过叶片）
   const padMat=shared('mat:lilyPad', ()=>{ const m=new THREE.MeshStandardMaterial({ color:0x508235, vertexColors:true, roughness:0.52, side:THREE.DoubleSide }); injectFloat(m, 'lilyPad'); injectTranslucency(m, { k:0.48 }); return m; });
-  const stemMat=shared('mat:lilyStem', ()=>new THREE.MeshStandardMaterial({ color:0x3f5f2c, roughness:0.6 }));
+  const stemMat=shared('mat:lilyStem', ()=>new THREE.MeshStandardMaterial({ color:0x2e4524, roughness:0.75 }));
   const flowerMat=shared('mat:lilyFlower', ()=>{ const m=new THREE.MeshPhysicalMaterial({ vertexColors:true, roughness:0.6, sheen:0.2, sheenColor:new THREE.Color(0xffd9d2), envMapIntensity:0.4, side:THREE.DoubleSide }); injectFloat(m, 'lilyFlower'); injectTranslucency(m, { k:0.42, tint:[1,0.86,0.91] }); return m; });
   const group=new THREE.Group();
-  const stemG=new THREE.CylinderGeometry(0.005,0.007,1,5).translate(0,0.5,0);
+  // 茎带一道慢弯：每根绕自己的轴随机转开，不再是一束平行的直杆
+  const stemG=new THREE.CylinderGeometry(0.004,0.006,1,5,9).translate(0,0.5,0);
+  { const p=stemG.attributes.position; for(let i=0;i<p.count;i++){ const y=p.getY(i); p.setX(i, p.getX(i)+0.075*Math.sin(y*Math.PI)+0.022*Math.sin(y*Math.PI*3)); } stemG.computeVertexNormals(); }
   const tops=[];
   const n=4+Math.floor(rng()*3);
   for(let i=0;i<n;i++){
     const a=i/n*Math.PI*2+rrange(rng,-0.4,0.4), r=rrange(rng,0.08,0.26);
-    const pad=new THREE.Mesh(padGeo(rrange(rng,0.85,1.1)), padMat);
-    pad.scale.setScalar(rrange(rng,0.07,0.12)); pad.rotation.y=rng()*6.283;
+    const geo=padGeo(rrange(rng,0.78,1.08)), pick=rng(), hue=pick<0.14 ? [1.5,0.72,0.8] : pick<0.55 ? [0.82,0.98,1.1] : [1.08,1,0.85];   // 老叶泛红褐，其余冷绿 / 暖绿相间
+    const cols=geo.attributes.color; for(let j=0;j<cols.count;j++) cols.setXYZ(j, cols.getX(j)*hue[0], cols.getY(j)*hue[1], cols.getZ(j)*hue[2]);
+    const pad=new THREE.Mesh(geo, padMat);
+    pad.scale.setScalar(rrange(rng,0.07,0.13)); pad.rotation.y=rng()*6.283;
     tops.push({ obj:pad, x:Math.cos(a)*r, z:Math.sin(a)*r, lift:0.003 });
   }
   const nf=1+Math.floor(rng()*2);
@@ -96,17 +100,17 @@ export function buildLily(/** @type {any} */ rng){
     fl.scale.setScalar(rrange(rng,0.9,1.25));
     tops.push({ obj:fl, x:Math.cos(a)*r, z:Math.sin(a)*r, lift:0.02 });
   }
-  const stems=tops.map(t=>{ const m=new THREE.Mesh(stemG.clone(), stemMat); group.add(m, t.obj); return { m, t, bx:t.x*0.25, bz:t.z*0.25 }; });
+  const stems=tops.map(t=>{ const m=new THREE.Mesh(stemG.clone(), stemMat); group.add(m, t.obj); return { m, t, bx:t.x*0.25, bz:t.z*0.25, spin:rng()*6.283 }; });
   stemG.dispose();
-  const dir=new THREE.Vector3(), q=new THREE.Quaternion();
+  const dir=new THREE.Vector3(), q=new THREE.Quaternion(), roll=new THREE.Quaternion();
   // H：物件局部坐标下到水面的高度（叶片浮在水面，茎从根部斜拉上去）
   group.userData.onPlace=(/** @type {number} */ H, /** @type {(x:number,z:number)=>number} */ height)=>{
-    for(const { m, t, bx, bz } of stems){
+    for(const { m, t, bx, bz, spin } of stems){
       t.obj.position.set(t.x, H+t.lift, t.z);
       const y=height(bx,bz)-0.012;
       dir.set(t.x-bx, H-y, t.z-bz);
       const L=dir.length();
-      m.position.set(bx,y,bz); m.quaternion.copy(q.setFromUnitVectors(UP, dir.normalize())); m.scale.set(1,L,1);
+      m.position.set(bx,y,bz); m.quaternion.copy(q.setFromUnitVectors(UP, dir.normalize())).multiply(roll.setFromAxisAngle(UP, spin)); m.scale.set(1,L,1);
     }
   };
   castAll(group);

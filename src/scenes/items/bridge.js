@@ -10,9 +10,12 @@ import { shared, castAll, injectSurfaceDetail } from './common.js';
  * 长度沿局部 x，原点 = 沙面中点
  * ================================================================ */
 
-const L=1.0, W=0.24;                          // 桥长 / 桥宽
+const L=1.32, W=0.26;                          // 桥长 / 桥宽
 const R=0.27, ARCH_Y=-0.03;                   // 桥洞半径与圆心高度（略低于沙面，像券脚埋在沙里）
-const deckY=(/** @type {number} */ x)=>0.1+0.34*(0.5+0.5*Math.cos(Math.PI*x/(L/2)));   // 驼峰桥面
+const deckY=(/** @type {number} */ x)=>0.03+0.4*(0.5+0.5*Math.cos(Math.PI*Math.min(1,Math.abs(x)/(L/2))**1.12));   // 驼峰桥面，两端一路落到草石里
+const TREAD=0.052;                            // 踏步深
+/** 桥面实际轮廓：桥心平台以外是一级级石阶（与 deckY 同势，落在栏板里侧） @param {number} x */
+const stepY=x=>Math.abs(x)<0.11 ? deckY(0.06) : deckY((Math.floor((Math.abs(x)-0.11)/TREAD)+0.5)*TREAD+0.11);
 
 let _tex=/** @type {THREE.CanvasTexture|null} */ (null);
 /** 条石砌块：错缝的长条石 + 灰缝，块块色差 */
@@ -65,7 +68,9 @@ export function buildBridge(/** @type {any} */ rng){
   const sh=new THREE.Shape();
   const foot=-0.06, N=28;
   sh.moveTo(-L/2, foot);
-  for(let i=0;i<=N;i++){ const x=-L/2+L*i/N; sh.lineTo(x, deckY(x)); }
+  const n=Math.floor((L/2-0.11)/TREAD), xs=Array.from({ length:n+1 }, (_, i)=>0.11+i*TREAD);
+  for(const x of [...xs].reverse()){ sh.lineTo(-x, stepY(x+0.001)); sh.lineTo(-x, stepY(x-0.001)); }
+  for(const x of xs){ sh.lineTo(x, stepY(x-0.001)); sh.lineTo(x, stepY(x+0.001)); }
   sh.lineTo(L/2, foot);
   sh.lineTo(R+0.035, foot);
   for(let i=0;i<=24;i++){ const a=Math.PI*i/24; sh.lineTo(Math.cos(a)*R, ARCH_Y+Math.sin(a)*R); }
@@ -95,7 +100,7 @@ export function buildBridge(/** @type {any} */ rng){
     const bg=new THREE.ExtrudeGeometry(band, { depth:PT, bevelEnabled:true, bevelSize:0.004, bevelThickness:0.004, bevelSegments:1 });
     bg.translate(0,0,sz*(W/2-PT/2)-PT/2);
     group.add(new THREE.Mesh(bg, mat));
-    const posts=5;
+    const posts=7;
     for(let i=0;i<posts;i++){
       const x=X0+(X1-X0)*i/(posts-1), y=deckY(x);
       const post=new THREE.Mesh(new THREE.BoxGeometry(0.03, PH+0.035, 0.032), capMat);
@@ -115,7 +120,7 @@ export function buildBridge(/** @type {any} */ rng){
   group.rotation.y=rrange(rng,-0.04,0.04);
   castAll(group);
   const obstacles=[
-    { c:new THREE.Vector3(-0.4,0.06,0), r:0.13 }, { c:new THREE.Vector3(0.4,0.06,0), r:0.13 },
+    { c:new THREE.Vector3(-0.43,0.08,0), r:0.14 }, { c:new THREE.Vector3(0.43,0.08,0), r:0.14 },
     { c:new THREE.Vector3(0,0.38,0), r:0.12 }, { c:new THREE.Vector3(-0.22,0.3,0), r:0.1 }, { c:new THREE.Vector3(0.22,0.3,0), r:0.1 },
   ];
   return { object:group, obstacles, passages:[{ c:new THREE.Vector3(0, (ARCH_Y+R)*0.5, 0), w:R*1.7, h:ARCH_Y+R, len:W/2 }] };

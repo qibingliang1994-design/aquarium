@@ -1,6 +1,6 @@
 // @ts-check
 import * as THREE from 'three';
-import { clamp, makeRng, rrange, fbm3, vnoise3, sstep } from '../utils.js';
+import { clamp, makeRng, rrange, fbm3, vnoise, vnoise3, sstep } from '../utils.js';
 import { bedHeight, channelCenter, concentrateGrid, createBed, relief } from './bed.js';
 import { injectBedMaterial } from './bed-material.js';
 import { pondD, edgePoint, terrainHeight } from './pond-shape.js';
@@ -13,6 +13,7 @@ import { bladeMat, bladeDepth } from '../scenes/items/plants.js';
 import { makeRockGeo } from '../scenes/items/natural-geo.js';
 import { padGeo, reedGeo } from '../scenes/items/wetland.js';
 import { shellCount } from '../systems/shell-lod.js';
+import { createFarTrees } from './far-trees.js';
 
 /* ================================================================
  * 自然水域外壳：池塘 / 溪流 / 小河
@@ -26,10 +27,10 @@ import { shellCount } from '../systems/shell-lod.js';
 const KINDS={
   pond:   { shore:[0.55,1.15], lift:0.14, hill:0.6, front:0.25, beach:2.2, under:[0x6f6248,0x4b4333], land:[0x4c7a2e,0x6e9038,0x7d6a46],
             grass:1100, reeds:120, rocks:9, pebbles:160, pads:34, seed:11 },
-  stream: { shore:[0.90,1.24], lift:0.15, hill:0.8, front:0.3, beach:1.35, under:[0x8c877c,0x5e5a51], land:[0x7e7b72,0x5e6d3c,0x948c7c],
-            grass:380, reeds:0, rocks:26, pebbles:900, pads:0, seed:23, channel:true },
-  river:  { shore:[0.85,1.7], lift:0.13, hill:0.45, front:0.2, beach:1.6, under:[0x9a8462,0x6c5839], land:[0x5a7a32,0x88994e,0xb7a378],
-            grass:850, reeds:80, rocks:7, pebbles:260, pads:8, seed:37, channel:true },
+  stream: { shore:[0.90,1.24], lift:0.15, hill:0.8, front:0.3, beach:1.35, under:[0x9c9280,0x6b6353], land:[0x7e7b72,0x5e6d3c,0x948c7c],
+            grass:300, reeds:0, rocks:34, pebbles:3600, pads:0, seed:23, channel:true, shingle:true },
+  river:  { shore:[0.85,1.7], lift:0.13, hill:0.45, front:0.2, beach:1.6, under:[0xb39c72,0x8a7350], land:[0x5a7a32,0x88994e,0xb7a378],
+            grass:850, reeds:80, rocks:7, pebbles:150, pads:8, seed:37, channel:true },
 };
 export const NATURAL_KINDS=Object.keys(KINDS);
 export const WATER_EXTEND=1.8;
@@ -43,13 +44,17 @@ function heightField(K, { W, D, glass }, waterY, kind){
   const bend=(/** @type {number} */ x)=>K.channel ? Math.sign(x)*Math.sin(Math.max(0,Math.abs(x)-W2)*0.5)*0.55 : 0;
   return (/** @type {number} */ x, /** @type {number} */ z)=>{
     const zz=z-(kind==='stream' ? channelCenter(x) : bend(x));
-    const d=K.channel ? Math.max(0,Math.abs(zz)-D2-(kind==='stream'?0.16:0))
+    // 小河左后岸往前探出一块（倒木的根盘就长在上面）：坡脚只进到鱼群活动区边上，水下仍有够深的槽
+    const cape=kind==='river' && zz<0 ? Math.exp(-(((x+1.6)/0.95)**2)) : 0;
+    // 溪流两道卵石滩前后错开（右后、左前），把主槽夹成弯道
+    const bar=kind==='stream' ? Math.exp(-(((zz<0 ? x-1.15 : x+1.25)/0.95)**2)) : 0;
+    const d=K.channel ? Math.max(0,Math.abs(zz)-D2+cape*0.32+bar*0.08-(kind==='stream'?0.16:0))
       : Math.max(0,Math.cbrt((Math.abs(x)/W2)**3+(Math.abs(z)/D2)**3)-1.05)*1.32;
     const h0=bedHeight(kind,x,z);
     if(d===0) return h0;
     // 近岸连续放宽；池塘两端不随前滩展开，避免侧岸在中轴出现断崖。
     const beach=sstep(0,0.9,zz)*(K.channel ? 1 : sstep(W2,0.9,Math.abs(x)));
-    const sw=(K.shore[0]+(K.shore[1]-K.shore[0])*fbm3(x*0.35,0.7,z*0.35+5,3))*(1+beach*(K.beach-1));
+    const sw=(K.shore[0]+(K.shore[1]-K.shore[0])*fbm3(x*0.35,0.7,z*0.35+5,3))*(1+beach*(K.beach-1))*(1-0.5*cape)*(1-0.5*bar);
     const t=Math.min(1,d/sw), e=t*t*(3-2*t);
     let h=h0+(top-h0)*e+(vnoise3(x*3.1,0.5,z*3.1)-0.5)*0.035*Math.min(1,d*4);
     if(t>=1){
@@ -100,7 +105,7 @@ function terrain(/** @type {string} */ kind, /** @type {any} */ K, /** @type {an
     // 水下泥沙 → 水线湿泥 → 岸上（草地/土块/近岸裸土）按高度平滑过渡（此前三段硬切，岸线成一条锐利的色带边）
     cu.copy(u0).lerp(u1, fbm3(x*1.3,2,z*1.3,3)).multiplyScalar(1-Math.min(0.4,Math.max(0,waterY-h)*0.3));
     cl.copy(l0).lerp(l1, fbm3(x*0.7,3,z*0.7,3));
-    const bare=Math.max(fbm3(x*0.45+9,4,z*0.45,3)*1.6-0.75, 1-(h-waterY-0.05)/0.1);    // 水线上方一窄条裸土
+    const bare=Math.max(fbm3(x*0.45+9,4,z*0.45,3)*1.6-0.75, 1-(h-waterY-0.05)/0.1, K.shingle ? sstep(2.9,1.7,Math.abs(z)) : 0);    // 水线上方一窄条裸土
     cl.lerp(l2, clamp(bare,0,1));
     const w1=sstep(waterY-0.22, waterY-0.01, h), w2=sstep(waterY+0.02, waterY+0.1, h);
     c.copy(cu).lerp(cw, w1).lerp(cl, w2);
@@ -124,12 +129,12 @@ function terrain(/** @type {string} */ kind, /** @type {any} */ K, /** @type {an
 }
 
 /** 按条件撒点：在大范围内随机取样，离水越近越密 */
-function scatter(/** @type {any} */ rng, /** @type {any} */ H, /** @type {number} */ waterY, /** @type {number} */ n, /** @type {(h:number,d:number)=>boolean} */ ok, /** @type {number} */ falloff=3){
+function scatter(/** @type {any} */ rng, /** @type {any} */ H, /** @type {number} */ waterY, /** @type {number} */ n, /** @type {(h:number,d:number)=>boolean} */ ok, /** @type {number} */ falloff=3, /** @type {number} 镜头前的近岸丢掉多少 */ clear=0.92){
   const out=[];
   for(let tries=0; out.length<n && tries<n*30; tries++){
     const x=rrange(rng,-8.6,8.6), z=rrange(rng,-6.2,7.5), h=H(x,z);
     const d=Math.hypot(Math.max(Math.abs(x)-2.3,0), Math.max(Math.abs(z)-0.9,0));
-    if(d<0.05 || !ok(h,d) || (z>1.25 && Math.abs(x)<4.2 && rng()<0.92)) continue;   // 镜头前的近岸基本留空，不挡视线
+    if(d<0.05 || !ok(h,d) || (z>1.25 && Math.abs(x)<4.2 && rng()<clear)) continue;   // 镜头前的近岸基本留空，不挡视线
     if(rng()>Math.exp(-d/falloff)) continue;
     out.push({ x, z, h, d });
   }
@@ -236,9 +241,12 @@ function buildOutdoor(waterY){
     const im=new THREE.InstancedMesh(geo, rockMat, rockN);
     const m=new THREE.Matrix4(), q=new THREE.Quaternion(), s=new THREE.Vector3(), v=new THREE.Vector3(), up=new THREE.Vector3(0,1,0);
     for(let i=0;i<rockN;i++){
-      const a=(k*rockN+i)/(rockN*3)*Math.PI*2+rrange(rng, -0.05, 0.05);
-      const [x, z]=edgePoint(a, rrange(rng, 1.052, 1.115));
-      const sc=rrange(rng, 0.78, 1.47);
+      // 三种石形交错排一圈，再按低频噪声收放：石岬和几处岸段叠成堆，别处只剩零星几块，露出草坡入水
+      const a0=(k*rockN+i)/(rockN*3)*Math.PI*2, cape=Math.exp(-((((a0-5.08+9.425)%6.283-3.1416)/0.34)**2));
+      const a=a0+0.16*Math.sin(a0*5+1.3)+0.07*Math.sin(a0*11+0.4)+rrange(rng, -0.06, 0.06);
+      const heap=Math.max(cape, vnoise(a0*2.1+3, 0.7)), second=rng()<heap*0.45;
+      const [x, z]=edgePoint(a, second ? rrange(rng, 1.1, 1.19) : rrange(rng, 1.03, 1.1)-cape*0.04);
+      const sc=rrange(rng, 0.55, 0.9)+heap*rrange(rng, 0.35, z>3 ? 0.6 : 1.05)+cape*0.45;   // 近岸的石头离镜头近，别长太大
       q.setFromAxisAngle(up, rng()*6.283);
       im.setMatrixAt(i, m.compose(v.set(x, bed(x, z)-sc*0.025, z), q, s.set(sc, sc*rrange(rng, 0.58, 0.92), sc*rrange(rng, 0.8, 1.15))));
     }
@@ -246,6 +254,8 @@ function buildOutdoor(waterY){
     im.userData.shellFull=rockN;
     group.add(im);
   }
+
+  group.add(createFarTrees({ seed:19, n:150, r:[16.5,27], height:[3.6,6.4], arc:[-Math.PI*1.12,Math.PI*0.12], ground:(x,z)=>Math.abs(x)<TW/2 && Math.abs(z)<TD/2 ? bed(x,z) : flat-0.02 }));
 
   // 水下卵石（岸线以内），一网格实例化
   {
@@ -266,7 +276,7 @@ function buildOutdoor(waterY){
       const sc=rrange(rng, 0.025, 0.07);
       q.setFromEuler(e.set(rrange(rng, -0.3, 0.3), rng()*6.283, rrange(rng, -0.3, 0.3)));
       im.setMatrixAt(i, m.compose(v.set(pt.x, pt.h+sc*0.2, pt.z), q, s.set(sc*rrange(rng, 1, 1.4), sc*0.55, sc)));
-      im.setColorAt(i, c.setHex(pal[i%pal.length]).multiplyScalar(rrange(rng, 0.85, 1.1)));
+      im.setColorAt(i, c.setHex(pal[i%pal.length]).multiplyScalar(rrange(rng, 0.42, 0.75)));
     });
     im.receiveShadow=true;
     im.userData.shellFull=pts.length;
@@ -274,10 +284,11 @@ function buildOutdoor(waterY){
   }
 
   const grassPts=[];
-  for(let tries=0; grassPts.length<900 && tries<8000; tries++){
+  for(let tries=0; grassPts.length<1900 && tries<16000; tries++){
     const x=rrange(rng, -16, 16), z=rrange(rng, -13, 13), d=pondD(x, z), h=bed(x, z);
     if(d<1.06 || h<waterY+0.02) continue;
-    if(z>5 && Math.abs(x)<6 && rng()<0.8) continue;     // 镜头这一侧少挡视线
+    if(z>5 && Math.abs(x)<6 && rng()<0.45) continue;     // 镜头这一侧少挡视线
+    if(vnoise(x*0.55+4, z*0.55)<0.42+0.2*rng() && d>1.16) continue;      // 成片聚散，不均匀撒
     grassPts.push({ x, z, h, d });
   }
   const grassGeo=ribbons(rng, { n:5, len:[0.16, 0.34], width:0.016, twist:0.3, spread:0.05,
@@ -338,7 +349,7 @@ export function buildNaturalShell(kind, dims, { waterY }){
   // 草丛：岸上
   const grassGeo=ribbons(rng, { n:6, len:[0.12,0.3], width:0.014, twist:0.35, spread:0.04,
     colors:[[0x3d5e22,0x86a848],[0x4a6a28,0x9ab85a],[0x5a6a30,0xb0a868]], segs:5, cols:1 });   // 成片岸草：低面数
-  group.add(swayInstances(grassGeo, scatter(rng, H, waterY, K.grass, (/** @type {number} */ h)=>h>waterY+0.03, 3.5), rng, [0.7,1.5]));
+  group.add(swayInstances(grassGeo, scatter(rng, H, waterY, K.grass, (/** @type {number} */ h)=>h>waterY+0.03, 3.5, kind==='pond' ? 0.6 : 0.92), rng, [0.7,1.5]));
   // 芦苇香蒲：水线附近（一半站在浅水里）
   if(K.reeds) group.add(swayInstances(reedGeo(rng, true), scatter(rng, H, waterY, K.reeds, (h,d)=>d<1.6 && h>waterY-0.16 && h<waterY+0.12, 2), rng, [0.55,0.95], 0.02));
 
@@ -348,6 +359,8 @@ export function buildNaturalShell(kind, dims, { waterY }){
   injectSurfaceDetail(rockMat, { freq:14, k:0.45, ao:0.35, key:'rockdet' });
   injectWet(rockMat, 'rock');
   const rockPts=scatter(rng, H, waterY, K.rocks, (h)=>h>waterY-0.35 && h<waterY+0.35, 1.6);
+  // 溪流：滩头压两堆露出水面的石头，干石 → 湿石 → 水下一路连着
+  if(kind==='stream') for(const [x,z] of [[0.55,-1.3],[0.95,-1.18],[1.5,-1.22],[2.0,-1.5],[-0.75,1.42],[-1.2,1.3],[-1.75,1.18],[-2.3,1.45]]) rockPts.unshift({ x, z, h:H(x,z), d:0.5 });
   rockPts.forEach((pt,i)=>{
     const r=rrange(rng,0.22,0.5), g=makeRockGeo(r, Math.floor(rng()*1e6), 'river');
     g.scale(1, rrange(rng,0.55,0.85), rrange(rng,0.8,1.1));
@@ -359,7 +372,8 @@ export function buildNaturalShell(kind, dims, { waterY }){
   });
   // 卵石：浅滩与水线
   {
-    const pts=scatter(rng, H, waterY, K.pebbles, (h)=>h<waterY+0.1, 1.2)
+    // 溪流的干滩也铺满卵石：从岸上一直铺进水里
+    const pts=scatter(rng, H, waterY, K.pebbles, (h)=>h<waterY+(kind==='stream'?0.2:0.1), kind==='stream'?1.6:1.2, kind==='stream'?0.35:0.92)
       .filter(({x,z})=>Math.hypot(H(x+0.04,z)-H(x-0.04,z),H(x,z+0.04)-H(x,z-0.04))<0.08*0.85);
     const pebMat=new THREE.MeshStandardMaterial({ roughness:0.7 });
     injectCaustics(pebMat, 0.36, 'pebble');
@@ -369,7 +383,7 @@ export function buildNaturalShell(kind, dims, { waterY }){
     const m=new THREE.Matrix4(), q=new THREE.Quaternion(), s=new THREE.Vector3(), v=new THREE.Vector3(), e=new THREE.Euler(), c=new THREE.Color();
     const pal=[0x9a958a,0x7d776c,0xb4ab98,0x6a645b,0xa38f72];
     pts.forEach((pt,i)=>{
-      const k=0.014+0.042*rng()**1.6;
+      const k=kind==='stream' ? 0.011+0.07*rng()**4 : 0.014+0.042*rng()**1.6;     // 溪流多是碎砾，偶有大卵石
       q.setFromEuler(e.set(rrange(rng,-0.3,0.3), rng()*6.283, rrange(rng,-0.3,0.3)));
       mesh.setMatrixAt(i, m.compose(v.set(pt.x,pt.h+k*0.10,pt.z), q, s.set(k*rrange(rng,1,1.5),k*rrange(rng,0.45,0.7),k)));
       mesh.setColorAt(i, c.setHex(pal[Math.floor(rng()*pal.length)]).multiplyScalar(rrange(rng,0.33,0.72)));
@@ -407,6 +421,9 @@ export function buildNaturalShell(kind, dims, { waterY }){
     mesh.receiveShadow=true;
     group.add(mesh);
   }
+  // 远林挡住草场直接切到天际的那道线，低机位的水面也有树影可倒映
+  group.add(createFarTrees({ seed:K.seed, n:105, r:[9,16], cz:TZ, height:[2.2,3.7], arc:[-Math.PI*1.15,Math.PI*0.15],
+    ground:(x,z)=>Math.abs(x)<TW/2 && Math.abs(z-TZ)<TD/2 ? H(x,z) : waterY+K.lift-0.05 }));
   // 水面需要铺开的半宽（tank.setShell 读取）：河道一直铺到地形边缘
   const bend=K.channel ? 0.56 : 0;
   group.userData.water={ x:K.channel ? 9 : dims.W, z:dims.D/2+Math.max(WATER_EXTEND, K.shore[1]*K.beach+bend+0.2) };

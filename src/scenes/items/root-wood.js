@@ -5,20 +5,28 @@ import { castAll, UP } from './common.js';
 import { woodMat } from './decor.js';
 import { mossTuftMat, makeMossTuftMat, tuftGeo } from './hardscape.js';
 import { addMossShells } from './moss-shell.js';
-import { growStump } from './root-wood-geo.js';
+import { growStump, growFallen } from './root-wood-geo.js';
 
-/* 老根沉木（全缸主景用的整棵树桩）：几何见 root-wood-geo.js，这里配材质、色调与苔藓 */
+/* 老根沉木（全缸主景用的整棵树桩）与倒木（根盘在岸、枝干入水）：几何见 root-wood-geo.js，这里配材质、色调与苔藓 */
 
 const _n=new THREE.Vector3();
 
 const TONES={
-  ashy:{ base:0x75695e, dark:0x241d18, light:0xb5aca1 },      // 水泡褪色的灰褐
+  ashy:{ base:0x9a8d80, dark:0x3a3029, light:0xd2c8bb },      // 水泡褪色的灰褐
+  bank:{ base:0x6e5a45, dark:0x21170f, light:0x9a8468 },      // 带皮的岸边倒木
   warm:{ base:0x634031, dark:0x1f110b, light:0x7d6050 },      // 栗褐
 };
 
 /** 老根沉木：种子决定形状与色调（偶数灰褐、奇数栗褐） @param {() => number} rng @param {number} seed */
 export function buildRootWood(rng, seed){
-  const { geometry, girth, obstacles }=growStump(rng, seed, seed%2 ? TONES.warm : TONES.ashy);
+  return dress(growStump(rng, seed, seed%2 ? TONES.warm : TONES.ashy), seed);
+}
+
+/** 倒木：一头根盘抓着岸土，枝干斜伸进水里；种子奇数带皮褐、偶数灰白 @param {() => number} rng @param {number} seed */
+export function buildFallenWood(rng, seed){ return dress(growFallen(rng, seed, seed%2 ? TONES.bank : TONES.ashy), seed); }
+
+/** 配材质与苔藓 @param {ReturnType<typeof growStump>} wood @param {number} seed */
+function dress({ geometry, girth, obstacles }, seed){
   const group=new THREE.Group();
   group.add(new THREE.Mesh(geometry, woodMat()));
   // 苔藓：只长在干、粗枝和板根朝上的一面，成片

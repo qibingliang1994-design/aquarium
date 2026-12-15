@@ -52,9 +52,9 @@ export function buildTaihu(/** @type {any} */ rng, /** @type {number} */ seed){
   const nh=4+Math.floor(rng()*3);
   for(let i=0;i<nh;i++){
     const y=rrange(rng,-0.55,0.65), a=rng()*Math.PI*2, tilt=rrange(rng,-0.5,0.5);
-    const dir=new THREE.Vector3(Math.cos(a), tilt, Math.sin(a)*0.6).normalize();
+    const dir=new THREE.Vector3(Math.cos(a)*0.55, tilt*0.7, Math.sin(a)<0 ? -0.9 : 0.9).normalize();      // 多数孔前后贯通：正面就看得见洞眼
     holes.push({ x:0.22*Math.sin(y*2.1+ph[0])+rrange(rng,-0.08,0.08), y, z:rrange(rng,-0.06,0.06),   // 孔心贴着扭动的主轴
-      dx:dir.x, dy:dir.y, dz:dir.z, len:rrange(rng,0.29,0.52), r:rrange(rng,0.08,0.145) });
+      dx:dir.x, dy:dir.y, dz:dir.z, len:rrange(rng,0.4,0.62), r:rrange(rng,0.1,0.175) });
   }
   const P={ ph, holes, o:(seed%613)*0.41 };
   const f=makeField(P);
@@ -63,7 +63,7 @@ export function buildTaihu(/** @type {any} */ rng, /** @type {number} */ seed){
 
   // 顶点色：浅灰白石面，凹处/孔内积暗，底部带一点水绿
   const col=new Float32Array(n*3);
-  const light=new THREE.Color(0xcac6ba), base=new THREE.Color(0x9c998f), dark=new THREE.Color(0x45433d), moss=new THREE.Color(0x5d6b4a);
+  const light=new THREE.Color(0xbfc4c6), base=new THREE.Color(0x90959a), dark=new THREE.Color(0x45433d), moss=new THREE.Color(0x5d6b4a);
   const c=new THREE.Color();
   for(let i=0;i<n;i++){
     const x=pos[i*3], y=pos[i*3+1], z=pos[i*3+2];

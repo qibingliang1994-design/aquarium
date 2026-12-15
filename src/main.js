@@ -133,11 +133,13 @@ function applyTankChrome(id){
   waterPass.setDofScale(style.dof ?? 1);
   waterPass.uniforms.uWaterY.value=b.volume.waterY;
   waterPass.uniforms.uSigma.value.fromArray(id==='reef' ? [0.62,0.31,0.12] :
-    id==='stream' ? [0.28,0.11,0.09] : id==='pond' || id==='outdoor' ? [0.29,0.2,0.38] : [0.45,0.16,0.22]);
+    id==='stream' ? [0.13,0.09,0.15] : id==='river' ? [0.14,0.26,0.52] :   // 茶色水先吃蓝绿
+    id==='ada' ? [0.27,0.09,0.12] :          // 超白缸清水：只留一点青，石头和灰木不被染绿
+    id==='pond' || id==='outdoor' ? [0.29,0.2,0.38] : [0.45,0.16,0.22]);
   grade.uniforms.uSat.value=style.grade?.[0] ?? 1.08;          // 调色随缸型：ADA 作品照更艳、反差更大
   grade.uniforms.uContrast.value=style.grade?.[1] ?? 1.06;
   if(rig){ controls.minDistance=rig.min; controls.maxDistance=rig.max; camera.near=rig.near; camera.far=rig.far; }
-  else { controls.minDistance=0.08; controls.maxDistance=11; camera.near=0.015; camera.far=60; }
+  else { controls.minDistance=0.08; controls.maxDistance=15; camera.near=0.015; camera.far=60; }
   camera.updateProjectionMatrix();
   applyAbsorb();                                    // 水色浓淡跟着景走（切景即生效）
   camLow=style.kind!=='natural';
@@ -218,7 +220,7 @@ lure.setOnNibble(()=>sound.pling());
 
 /* ---------- 相机预设 ---------- */
 const CAM_PRESETS=[
-  { pos:[0,1.4,4.6], tgt:[0,1.02,0], fit:[2.68,1.51,0.9] },
+  { pos:[0,1.34,4.3], tgt:[0,1.05,0], fit:[2.46,1.385,0.9] },
   { pos:[5.6,1.4,2.1], tgt:[0,1.0,0]   },
   { pos:[0.0,4.7,3.2], tgt:[0,0.8,0]   },
   { pos:[1.3,1.0,3.0], tgt:[0.3,0.95,0] },
@@ -227,15 +229,19 @@ const CAM_PRESETS=[
 const FOV0=camera.fov;                           // 缺省视角；机位可带 fov（作品照用长焦），切到别的机位时缓回缺省
 /** 机位 fit:[半宽, 半高, 前玻璃 z]：按当前画面宽高比与该机位的 fov，把相机推到"缸宽正好撑满画面、水体高度也装得下"的距离
  * （作品照机位用，窄屏不会裁掉两侧，宽屏不会离得太远） @param {any} p */
-function camPos(p){
-  if(!p.fit) return p.pos;
-  const [hw, hh, z0]=p.fit, t=Math.tan(THREE.MathUtils.degToRad((p.fov ?? FOV0)/2));
-  return [p.pos[0], p.pos[1], z0+Math.max(hw/(t*camera.aspect), hh/t)];
+function framing(p){
+  const fov=p.fov ?? FOV0;
+  if(!p.fit) return { pos:p.pos, fov };
+  const [hw, hh, z0]=p.fit, half=Math.max(hw/camera.aspect, hh);
+  // 竖屏要退得很远才装得下缸宽：退到距离上限为止，剩下的靠放宽视角（否则被 maxDistance 截住，两侧裁掉）
+  const d=Math.min(half/Math.tan(THREE.MathUtils.degToRad(fov/2)), controls.maxDistance*0.97-z0);
+  return { pos:[p.pos[0], p.pos[1], z0+d], fov:THREE.MathUtils.radToDeg(Math.atan(half/d))*2 };
 }
 function tweenCam(/** @type {any} */ preset, /** @type {number} */ dur=1.4){
+  const f=framing(preset);
   camTween={ from:camera.position.clone(), fromT:controls.target.clone(),
-    to:new THREE.Vector3(...camPos(preset)), toT:new THREE.Vector3(...preset.tgt), t:0, dur,
-    fov0:camera.fov, fov1:preset.fov ?? FOV0 };
+    to:new THREE.Vector3(...f.pos), toT:new THREE.Vector3(...preset.tgt), t:0, dur,
+    fov0:camera.fov, fov1:f.fov };
 }
 const setFov=(/** @type {number} */ f)=>{ if(camera.fov!==f){ camera.fov=f; camera.updateProjectionMatrix(); } };
 controls.addEventListener('start',()=>{ if(camTween) setFov(camTween.fov1); camTween=null; });   // 手动接管：视角直接落到目标值

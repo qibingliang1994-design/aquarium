@@ -13,6 +13,7 @@ export function injectBedMaterial(mat,kind){
     uChip:{value:surfacePair('r_pale').map}, uChipN:{value:surfacePair('r_pale').nor},
     uWhite:{value:surfacePair('s_white').map}, uWhiteN:{value:surfacePair('s_white').nor},
     uGain:{value:1}, uRipple:{value:0}, uRock:{value:BED.gravelMix}, uFootAO:{value:BED.contactAO},
+    uDry:{value:kind==='stream'?0.9:kind==='river'?0.6:0.32},      // 水线以上还留多少砂石贴图：卵石滩最多，草岸只透一点
   };
   onTexPair(surfacePair('r_pale'),p=>{ tex.uChip.value=p.map; tex.uChipN.value=p.nor; });
   onTexPair(surfacePair('s_white'),p=>{ tex.uWhite.value=p.map; tex.uWhiteN.value=p.nor; });
@@ -29,7 +30,7 @@ export function injectBedMaterial(mat,kind){
       tex.uGain.value=name==='s_white'?1.25:name==='s_aquasoil'?2.2:1.8;
     });
   }
-  setStyle('s_oiso',kind);
+  setStyle(kind==='river'?'s_white':'s_oiso',kind);   // 小河是细沙底，其余自然水域是砾石
   const prev=mat.onBeforeCompile, key=mat.customProgramCacheKey();
   mat.customProgramCacheKey=()=>key+'_bed';
   mat.onBeforeCompile=(sh,r)=>{
@@ -40,7 +41,7 @@ export function injectBedMaterial(mat,kind){
     sh.fragmentShader=`
       varying vec3 vBed;
       uniform sampler2D uFine,uFineN,uChip,uChipN,uWhite,uWhiteN;
-      uniform float uGain,uRipple,uRock,uFootAO;
+      uniform float uGain,uRipple,uRock,uFootAO,uDry;
     `+sh.fragmentShader.replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       {
@@ -96,7 +97,7 @@ export function injectBedMaterial(mat,kind){
         }
         float deposit=1.-smoothstep(0.1,0.36,vWPos.y+noise*0.07);
         albedo*=(1.-deposit*0.19)*(1.-uFootAO*vBed.z);
-        float cover=0.32+0.68*wet;
+        float cover=mix(uDry,1.,wet);
         diffuseColor.rgb=mix(diffuseColor.rgb,albedo,cover);
         // 顺流沙脊的解析法线。投影宽度接近半周期前淡出，避免远处闪烁。
         float phase=64.*q.y+2.2*sin(q.x*4.2+q.y*2.)+5.*noise;

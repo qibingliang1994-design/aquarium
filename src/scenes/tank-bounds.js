@@ -50,12 +50,12 @@ export const GLASS_INNER = DEFAULT_BOUNDS.glassInner;
 /** @type {Map<string, TankBounds>} */
 const cache = new Map();
 
-/** 某缸型的边界。没有 volume 的款式共用默认对象（玻璃缸与旧的自然水域都是它）
+/** 某缸型的边界。volume 与 shore 都没给的款式共用默认对象（玻璃缸与多数自然水域都是它）
  * @param {string} id @returns {TankBounds} */
 export function boundsFor(id){
   const style = TANK_STYLES[id];
-  const vol = style?.volume;
-  if(!vol) return DEFAULT_BOUNDS;
+  const vol = style?.volume ?? DEFAULT_VOLUME;
+  if(!style?.volume && !style?.shore) return DEFAULT_BOUNDS;   // 只给 shore 的款式：水体仍是默认缸，只放宽岸边物件
   let hit = cache.get(id);
   if(!hit){
     hit = deriveBounds(vol);

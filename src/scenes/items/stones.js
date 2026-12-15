@@ -45,7 +45,7 @@ export function buildMossRock(/** @type {any} */ rng, /** @type {number} */ seed
     for(let k=0;k<p.count;k++){
       const up=nr.getY(k), x=p.getX(k), y=p.getY(k), z=p.getZ(k);
       if(up<0.3 || y<0.04) continue;
-      const m=sstep(0.5, 0.64, vnoise(x*9+o, z*9+y*6)+(up-0.55)*0.22)*sstep(0.3, 0.55, up);   // 成片，不是满顶
+      const m=sstep(0.52, 0.64, vnoise(x*7+o, z*7+y*9)+(0.62-up)*0.2-sstep(H*0.72, H*0.95, y)*0.22)*sstep(0.3, 0.5, up);   // 聚在肩台和裂隙，峰顶留出岩面
       if(m<=0) continue;
       tc.fromBufferAttribute(gc, k).lerp(deep, m*0.85); gc.setXYZ(k, tc.r, tc.g, tc.b);
       if(m>0.45) pick.push({ p:new THREE.Vector3(x,y,z), n:new THREE.Vector3(nr.getX(k),up,nr.getZ(k)) });
@@ -56,7 +56,7 @@ export function buildMossRock(/** @type {any} */ rng, /** @type {number} */ seed
   if(!geo) throw new Error('buildMossRock: merge failed');
   for(const g of parts) g.dispose();
   group.add(new THREE.Mesh(geo, paleMat()));
-  const N=Math.min(260, Math.round(pick.length*1.6));
+  const N=Math.min(230, Math.round(pick.length*1.3));
   if(!N) return { object:castAll(group), obstacles };
   const tuft=new THREE.InstancedMesh(tuftGeo(), mossTuftMat(), N);
   const m=new THREE.Matrix4(), q=new THREE.Quaternion(), s=new THREE.Vector3(), pos=new THREE.Vector3(), n=new THREE.Vector3(), col=new THREE.Color();

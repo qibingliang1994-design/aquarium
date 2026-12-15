@@ -22,6 +22,7 @@ export const ITEM_GROUPS = [
 export const ITEM_META = {
   rock:        { label:'河石',     group:'stone', radius:0.22, scale:[0.3,2.2] },
   rockTall:    { label:'青龙石',   group:'stone', radius:0.16, scale:[0.5,3.2], hint:'岩组主石可放到很大' },
+  rockLow:     { label:'青龙卧石', group:'stone', radius:0.3, depth:0.2, scale:[0.4,2.6], hint:'低阔、斜埋进砂里的断块，陪在主石脚边' },
   liveRock:    { label:'活石',     group:'stone', radius:0.3,  scale:[0.4,2.0], perch:true, hint:'海水缸礁岩，可叠放成礁' },
   reefArch:    { label:'礁拱',     group:'stone', radius:0.48, depth:0.26, scale:[0.6,2.0], hint:'带拱洞的礁岩，鱼能从中间穿过，顶上可以种珊瑚' },
   wood:        { label:'沉木拱',   group:'stone', radius:0.75, scale:[0.5,1.3] },
@@ -57,11 +58,12 @@ export const ITEM_META = {
   coralPlate:  { label:'叶片珊瑚', group:'coral', radius:0.19, scale:[0.4,1.8], perch:true, hint:'层叠的卷边薄片' },
   coralLeather:{ label:'皮革珊瑚', group:'coral', radius:0.17, scale:[0.5,1.8], perch:true, hint:'蘑菇伞上一层短触手，随水轻摆' },
   taihu:       { label:'太湖石',   group:'cn',    radius:0.18, scale:[0.5,1.8], hint:'瘦皱漏透，孔洞相通' },
-  bridge:      { label:'石拱桥',   group:'cn',    radius:0.62, scale:[0.6,1.4], hint:'驼峰单孔桥，鱼可穿过桥洞' },
+  bridge:      { label:'石拱桥',   group:'cn',    radius:0.76, depth:0.2, scale:[0.6,1.4], hint:'驼峰单孔桥，鱼可穿过桥洞' },
   porcelain:   { label:'青花瓷罐', group:'cn',    radius:0.26, scale:[0.6,1.6], hint:'倾倒半埋，鱼可钻进罐口' },
   airstone:    { label:'气石',     group:'gear',  radius:0.07, scale:[1,1], hint:'气泡从第一个气石冒出' },
   pine:        { label:'松树',     group:'shore', radius:0.8, scale:[0.75,1.6], land:true, hint:'岸上的针叶树，可摆到水线外' },
   maple:       { label:'秋枫',     group:'shore', radius:0.9, scale:[0.7,1.5], land:true, hint:'红橙枫冠，叶量随画质下降' },
+  fallenWood:  { label:'倒木',     group:'shore', radius:1.15, depth:0.5, scale:[0.6,1.5], land:true, hint:'根盘抓着岸土，枝干斜伸进水里；粗的一头朝岸' },
   bankGrass:   { label:'岸草',     group:'shore', radius:0.5, scale:[0.7,1.6], land:true, hint:'岸坡草丛，低画质减少叶片并藏起加密丛' },
   lantern:     { label:'石灯',     group:'shore', radius:0.32, scale:[0.7,1.5], land:true, hint:'石灯笼，入夜发光，倒影里也能看见' },
 };

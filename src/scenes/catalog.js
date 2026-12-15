@@ -1,7 +1,7 @@
 // @ts-check
 import { makeRng } from '../utils.js';
 import { buildPlant, PLANT_TYPES } from './items/plants.js';
-import { buildRock, buildRockTall, buildLiveRock, buildReefArch, buildWood, buildMossBall, buildAirstone } from './items/decor.js';
+import { buildRock, buildRockTall, buildRockLow, buildLiveRock, buildReefArch, buildWood, buildMossBall, buildAirstone } from './items/decor.js';
 import { buildLily, buildReeds, buildPebbles } from './items/wetland.js';
 import { buildCoralBranch, buildCoralFan, buildCoralBrain, buildAnemone } from './items/corals.js';
 import { buildCoralDome, buildCoralPlate, buildCoralLeather } from './items/coral-forms.js';
@@ -12,7 +12,7 @@ import { buildPine, buildMaple, buildBankGrass, buildLantern } from './items/sho
 import { buildSandPath } from './items/sand-path.js';
 import { buildBranchWood, buildLogWood } from './items/hardscape.js';
 import { buildMossRock, buildSlate, buildRubble } from './items/stones.js';
-import { buildRootWood } from './items/root-wood.js';
+import { buildRootWood, buildFallenWood } from './items/root-wood.js';
 import { ITEM_TYPES } from './item-meta.js';
 
 /* ================================================================
@@ -21,13 +21,13 @@ import { ITEM_TYPES } from './item-meta.js';
 
 /** @type {Record<string, (rng:any, seed:number)=>any>} */
 const BUILDERS = {
-  rock: buildRock, rockTall: buildRockTall, liveRock: buildLiveRock, reefArch: buildReefArch, wood: buildWood, mossBall: buildMossBall, airstone: buildAirstone,
+  rock: buildRock, rockTall: buildRockTall, rockLow: buildRockLow, liveRock: buildLiveRock, reefArch: buildReefArch, wood: buildWood, mossBall: buildMossBall, airstone: buildAirstone,
   lily: buildLily, reeds: buildReeds, pebbles: buildPebbles,
   taihu: buildTaihu, bridge: buildBridge, porcelain: buildPorcelain,
   coralBranch: buildCoralBranch, coralFan: buildCoralFan, coralBrain: buildCoralBrain, anemone: buildAnemone,
   coralDome: buildCoralDome, coralPlate: buildCoralPlate, coralLeather: buildCoralLeather,
   pine: buildPine, maple: buildMaple, bankGrass: buildBankGrass, lantern: buildLantern,
-  sandPath: buildSandPath, branchWood: buildBranchWood, logWood: buildLogWood, rootWood: buildRootWood, mossRock: buildMossRock, slate: buildSlate, rubble: buildRubble,
+  sandPath: buildSandPath, branchWood: buildBranchWood, logWood: buildLogWood, rootWood: buildRootWood, fallenWood: buildFallenWood, mossRock: buildMossRock, slate: buildSlate, rubble: buildRubble,
 };
 for(const t of PLANT_TYPES) BUILDERS[t] = (/** @type {any} */ rng) => buildPlant(t, rng);
 

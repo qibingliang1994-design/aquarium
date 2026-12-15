@@ -1,0 +1,652 @@
+{
+ "classic": {
+  "base": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 601,
+   "cost": [
+    3.7,
+    4.3
+   ],
+   "calls": 80,
+   "tris": 2301249,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 49
+  },
+  "work": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 603,
+   "cost": [
+    3.1,
+    3.5
+   ],
+   "calls": 80,
+   "tris": 2314033,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 49
+  }
+ },
+ "reef": {
+  "base": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 601,
+   "cost": [
+    3,
+    3.6
+   ],
+   "calls": 73,
+   "tris": 2310994,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 94
+  },
+  "work": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 601,
+   "cost": [
+    2.8,
+    3.2
+   ],
+   "calls": 74,
+   "tris": 2445446,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 94
+  }
+ },
+ "pond": {
+  "base": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 602,
+   "cost": [
+    2.6,
+    3
+   ],
+   "calls": 63,
+   "tris": 1794249,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 113
+  },
+  "work": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 601,
+   "cost": [
+    3,
+    3.8
+   ],
+   "calls": 68,
+   "tris": 1902481,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 113
+  }
+ },
+ "planted": {
+  "base": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 600,
+   "cost": [
+    3.4,
+    3.9
+   ],
+   "calls": 103,
+   "tris": 2083713,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 115
+  },
+  "work": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 599,
+   "cost": [
+    3.4,
+    3.9
+   ],
+   "calls": 121,
+   "tris": 2262949,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 115
+  }
+ },
+ "lotus": {
+  "base": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 600,
+   "cost": [
+    3.5,
+    4.6
+   ],
+   "calls": 51,
+   "tris": 1807829,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 128
+  },
+  "work": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 600,
+   "cost": [
+    3.5,
+    4.6
+   ],
+   "calls": 88,
+   "tris": 2430635,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 130
+  }
+ },
+ "stream": {
+  "base": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 600,
+   "cost": [
+    3.4,
+    4.1
+   ],
+   "calls": 41,
+   "tris": 1755605,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 126
+  },
+  "work": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 600,
+   "cost": [
+    2.7,
+    3.1
+   ],
+   "calls": 56,
+   "tris": 2048164,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 128
+  }
+ },
+ "river": {
+  "base": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 600,
+   "cost": [
+    2.6,
+    3
+   ],
+   "calls": 70,
+   "tris": 1977041,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 134
+  },
+  "work": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 600,
+   "cost": [
+    2.8,
+    3.2
+   ],
+   "calls": 96,
+   "tris": 2468923,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 142
+  }
+ },
+ "garden": {
+  "base": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 600,
+   "cost": [
+    2.7,
+    3.2
+   ],
+   "calls": 75,
+   "tris": 1819267,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 146
+  },
+  "work": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 600,
+   "cost": [
+    2.7,
+    3.1
+   ],
+   "calls": 80,
+   "tris": 1876167,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 152
+  }
+ },
+ "iwagumi": {
+  "base": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 600,
+   "cost": [
+    3.1,
+    3.5
+   ],
+   "calls": 104,
+   "tris": 1941711,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 148
+  },
+  "work": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 600,
+   "cost": [
+    3,
+    3.4
+   ],
+   "calls": 99,
+   "tris": 1954663,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 155
+  }
+ },
+ "donha": {
+  "base": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 600,
+   "cost": [
+    4.4,
+    4.9
+   ],
+   "calls": 270,
+   "tris": 3061715,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 151
+  },
+  "work": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 600,
+   "cost": [
+    4.2,
+    4.6
+   ],
+   "calls": 259,
+   "tris": 2925159,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 158
+  }
+ },
+ "yururi": {
+  "base": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 600,
+   "cost": [
+    3.7,
+    4.7
+   ],
+   "calls": 131,
+   "tris": 2260968,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 151
+  },
+  "work": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 600,
+   "cost": [
+    3.7,
+    4.1
+   ],
+   "calls": 139,
+   "tris": 2414816,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 160
+  }
+ },
+ "ashy": {
+  "base": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 600,
+   "cost": [
+    3.1,
+    3.5
+   ],
+   "calls": 105,
+   "tris": 1925537,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 151
+  },
+  "work": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 600,
+   "cost": [
+    3.2,
+    3.9
+   ],
+   "calls": 162,
+   "tris": 2334373,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 160
+  }
+ },
+ "outdoor": {
+  "base": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 607,
+   "cost": [
+    4,
+    4.9
+   ],
+   "calls": 127,
+   "tris": 2161889,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 225
+  },
+  "work": {
+   "interval": [
+    16.7,
+    16.8
+   ],
+   "frames": 603,
+   "cost": [
+    3.9,
+    5.7
+   ],
+   "calls": 75,
+   "tris": 2096187,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 235
+  }
+ }
+}

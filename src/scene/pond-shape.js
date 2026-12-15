@@ -11,7 +11,9 @@ export const POND_RX = 8.5, POND_RZ = 6;
 
 /** 岸线半径倍率（角度上的轻微起伏，不是正椭圆） @param {number} a */
 export function rOf(a){
-  return 1 + 0.12*Math.sin(2*a+0.6) + 0.07*Math.sin(3*a+1.9) + 0.04*Math.sin(5*a+0.3);
+  // 远岸偏右（x≈2.5）往池里探出一块石岬；不碰右后角，鱼的活动矩形整圈仍在 pondD<0.93 内（tank-bounds.test）
+  const cape = Math.atan2(Math.sin(a+1.2), Math.cos(a+1.2))/0.29;
+  return 1 + 0.12*Math.sin(2*a+0.6) + 0.07*Math.sin(3*a+1.9) + 0.04*Math.sin(5*a+0.3) - 0.17*Math.exp(-cape*cape);
 }
 
 /** 到岸线的归一化距离：<1 在水里，1 在岸上 @param {number} x @param {number} z */
@@ -35,5 +37,6 @@ export function terrainHeight(x, z){
   const dist = Math.hypot(x, z);
   const hills = fbm3(x*0.12+3, 0.4, z*0.12+5, 4)*1.6*sstep(1.3, 2.3, d)*(1-sstep(26, 34, dist));
   const outer = 0.2 + hills + (fbm3(x*0.5+11, 1.2, z*0.5-7, 2)-0.5)*0.08;
-  return -0.22 + (outer+0.22)*sstep(1, 1.12, d);
+  const knoll = 0.42*Math.exp(-(((x-2.7)/2.1)**2)-(((z+5.5)/1.2)**2))*sstep(1.04, 1.3, d);   // 石岬微微拱起，松、枫和石灯立在上面
+  return -0.22 + (outer+knoll+0.22)*sstep(1, 1.12, d);
 }

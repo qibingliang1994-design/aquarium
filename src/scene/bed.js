@@ -42,6 +42,10 @@ export function bedHeight(kind,x,z){
     const shelf=kind==='zen'?0.25+0.26*rear:1;
     return 0.14+n+BED.basinRise*shelf*(0.63*sstep(0.18,1.1,r)+0.37*sstep(0.70,1.14,r));
   }
+  if(kind==='river'){                                  // 左岸一道亮沙浅滩，往右落进深槽
+    const bar=sstep(0.75,-1.35,x-0.45*z+1.6*n);
+    return 0.16+n*0.8+0.5*bar+0.16*sstep(0.35,0.95,z);
+  }
   if(kind==='reef'){
     const wave=0.7*Math.sin(7*z+1.8*x+7*n)+0.3*Math.sin(5*x-3*z+1);
     return 0.225+rear*0.095+n*0.68+BED.dune*wave;
@@ -50,6 +54,10 @@ export function bedHeight(kind,x,z){
     const bank=sstep(0.16,1.45,Math.abs(x-0.23*Math.sin(z*4))+1.3*n);
     return BED.front+n+rear*(BED.plantedRise+BED.ridge*(bank-0.64))
       +0.115*bank*Math.exp(-5*(z-0.06)**2)-0.034*pathWeight(x,z);
+  }
+  if(kind==='ming'){                                   // 两处桥头堆起缓坡，石桥从岸上长出来；桥洞一线不动
+    const bank=(/** @type {number} */ cx, /** @type {number} */ cz, /** @type {number} */ rx, /** @type {number} */ rz)=>Math.exp(-(((x-cx)/rx)**2)-((z-cz)/rz)**2);
+    return BED.front+n+BED.rise*rear+0.2*bank(-0.75,-0.3,0.5,0.42)+0.17*bank(1.6,-0.22,0.48,0.45);
   }
   return BED.front+n+BED.rise*rear;
 }

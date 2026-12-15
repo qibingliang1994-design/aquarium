@@ -37,3 +37,7 @@
 | `r_dark(.webp/_n.webp)` | Poly Haven [dark_rock_02](https://polyhaven.com/a/dark_rock_02) diff + nor_gl | 圆石（河石，`rock`） |
 | `b_log(.webp/_n.webp)` | Poly Haven [bark_brown_02](https://polyhaven.com/a/bark_brown_02) diff + nor_gl | 沉木上成片的残留树皮（按顶点属性 `aBark` 与 `w_drift` 混合，UV × 2；目前只有灰沉木枝 `logWood` 有少量树皮片） |
 | `m_moss(.webp/_n.webp)` | ambientCG [Moss002](https://ambientcg.com/view?id=Moss002) Color + NormalGL | 苔石上的苔藓绒团（世界坐标采样） |
+
+## 2K 超分与 RNM 法线增强（2026-12-15）
+
+全部 14 套贴图（含 `_n.webp` 法线）已通过 Nano Banana 3 与 `scripts/upgrade-tex-hd.py` 升级至 2048²（WebP 质量 74 / 72）：保持与原图一致的 R/G/B 均值与标准差（锁定 `uTexGain` 亮度标定），经半周期平移余弦无缝融合并通过 `seam_ratio` 校验，同时将原 1K 宏观法线与 2K 微观斜率按 OpenGL `nor_gl` 约定通过 RNM（Reoriented Normal Mapping）融合重建。

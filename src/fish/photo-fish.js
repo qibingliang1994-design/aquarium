@@ -29,7 +29,7 @@ attribute vec3 _piv;
 attribute vec4 _partDetail;
 attribute vec4 aSwim;
 attribute vec4 aFin;
-varying float vFinP, vPart, vBreathPhase;
+varying float vFinP, vPart, vBreathPhase, vRidge;
 varying vec4 vDetail;
 varying vec3 vObjP;
 // 头→尾的行波；包络 A(s) = c0 + c1 s + c2 s²（s：吻端 0 .. 尾尖 1），cyc 以摆尾周期计
@@ -59,6 +59,12 @@ float cyc = sw.x, amp = sw.y * uSwimAmp, bend = sw.z;
 vec3 fishP = position;
 vec3 objectNormal = normal;
 vObjP = position;
+#ifdef PHOTO_GRID
+  // 自建海鱼左右体侧共用照片剪影。俯仰时才向内取色，正侧面保持原轮廓。
+  mat4 mvFish = modelViewMatrix * instanceMatrix;
+  vec3 sight = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(-mvFish[3].xyz);
+  vRidge = smoothstep(0.2, 0.8, abs(dot(normalize(mvFish[1].xyz), sight)));
+#endif
 float part = floor(_fin.x + 0.5);
 float fw = _fin.y;
 vec3 piv = vec3(_piv.x, _piv.z, -_piv.y);
@@ -124,11 +130,15 @@ fd += bend * bx * (-1.0);
 objectNormal = normalize(vec3(objectNormal.x - fd * objectNormal.z, objectNormal.y, objectNormal.z));
 `;
 
-/* 片元端逼真部位着色辅助（鳞片高度场 + 解析有限差分微法线 + 放射状鳍条骨架） */
+/* 片元端逼真部位着色辅助（鳞片高度场 + 屏幕导数微法线 + 放射状鳍条骨架） */
 const PART_FRAG_HEAD = /* glsl */`
-uniform float uRealism, uLen, uScaleF, uIrid, uFinRibs;
+uniform float uRealism, uLen, uSnout, uScaleF, uIrid, uFinRibs;
 uniform vec3 uIridTint;
-varying float vFinP, vPart, vBreathPhase;
+#ifdef SPLIT_FIN_ATLAS
+uniform sampler2D uFinMap;
+uniform float uFinSplitV;
+#endif
+varying float vFinP, vPart, vBreathPhase, vRidge;
 varying vec4 vDetail;
 varying vec3 vObjP;
 
@@ -178,17 +188,23 @@ float pfPhase = pfAng * uFinRibs * 0.22;
 float pfFwFin = fwidth(pfPhase);
 
 if (uRealism > 0.001) {
-  if (vDetail.z > 0.005 && uScaleF > 0.0) {
-    float lod = (1.0 - smoothstep(0.25, 0.65, pfFwQ)) * vDetail.z * uRealism;
+  if (uScaleF > 0.0) {
+    float lod = (1.0 - smoothstep(0.15, 0.48, pfFwQ)) * vDetail.z * uRealism;
+    // 在一致控制流里求导，鳞缘的跳变限幅，避免转身时出现单像素亮点。
+    float hgt = lod > 0.005 ? smoothstep(0.0, 0.26, pfScale(pfQ)) : 1.0;
+    vec2 dh = clamp(vec2(dFdx(hgt), dFdy(hgt)), -3.0*pfFwQ, 3.0*pfFwQ);
+    vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
     if (lod > 0.005) {
-      float hgt = smoothstep(0.0, 0.26, pfScale(pfQ));
-      float hx = smoothstep(0.0, 0.26, pfScale(pfQ + vec2(0.04, 0.0))) - smoothstep(0.0, 0.26, pfScale(pfQ - vec2(0.04, 0.0)));
-      float hy = smoothstep(0.0, 0.26, pfScale(pfQ + vec2(0.0, 0.04))) - smoothstep(0.0, 0.26, pfScale(pfQ - vec2(0.0, 0.04)));
-      vec3 bumpN = pfSafeNorm(normal + vec3(-hx, -hy, 0.0) * (1.8 * lod), normal);
-      normal = pfSafeNorm(mix(normal, bumpN, lod), normal);
-      diffuseColor.rgb *= mix(1.0, mix(0.90, 1.03, hgt), lod);
+      // 沿实际曲面投影鳞缘坡度，鱼转身时高光跟着鳞片走。照片本身已有鳞纹，只补微小起伏。
+      vec3 a = cross(dy, normal), b = cross(normal, dx);
+      float det = dot(dx, a);
+      float cellSize = length(vec2(length(dx), length(dy))) / max(pfFwQ, 1e-6);
+      vec3 slope = (a*dh.x + b*dh.y) * sign(det) / max(abs(det), 1e-12);
+      normal = pfSafeNorm(normal - slope * (cellSize * 0.018 * lod), normal);
+      diffuseColor.rgb *= mix(1.0, mix(0.95, 1.015, hgt), lod);
     }
-  } else if (vFinP > 0.5) {
+  }
+  if (vFinP > 0.5) {
     float lodC = (1.0 - smoothstep(0.28, 0.65, pfFwFin)) * uRealism;
     if (lodC > 0.005) {
       float ribClean = 0.5 + 0.5 * cos(pfPhase * 6.2831853);
@@ -206,7 +222,7 @@ if (uRealism > 0.001) {
   float pfNv = clamp(dot(normal, pfV), 0.0, 1.0);
   if (vPart > 5.5 && vPart < 6.5) {
     // 眼球玻璃体角膜锐利高光 + 轻柔虹膜边缘光学光泽（不盖黑瞳孔与眼罩）
-    float cornea = pow(max(pfNv, 1e-4), 14.0) * 0.10 + pow(max(pfNv, 1e-4), 64.0) * 0.35 + pow(max(1.0 - pfNv, 1e-4), 3.0) * 0.16;
+    float cornea = pow(max(pfNv, 1e-4), 96.0) * 0.085 + pow(max(1.0 - pfNv, 1e-4), 3.0) * 0.08;
     float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
     outgoingLight += mix(vec3(0.95, 0.98, 1.0), diffuseColor.rgb * 1.6, smoothstep(0.08, 0.35, lum)) * cornea * uRealism;
   } else if (vDetail.z > 0.005 && uIrid > 0.001) {
@@ -225,12 +241,106 @@ export function photoSource(root){
   /** @type {any} */ let mesh=null;
   root.traverse((/** @type {any} */ o)=>{ if(!mesh && o.isMesh && o.userData?.swim && o.geometry.attributes._fin) mesh=o; });
   if(!mesh?.material?.map) return null;
-  return { geometry:mesh.geometry, map:mesh.material.map, swim:mesh.userData.swim };
+  const map = mesh.material.map;
+  map.wrapS = THREE.ClampToEdgeWrapping;
+  map.wrapT = THREE.ClampToEdgeWrapping;
+  map.needsUpdate = true;
+  return { geometry:mesh.geometry, map, swim:mesh.userData.swim };
+}
+
+/** @type {WeakMap<THREE.Texture, { bodyMap:THREE.Texture, finMap:THREE.Texture, splitV:number } | null>} */
+const atlasSplitCache = new WeakMap();
+
+/** 将上下分区的照片图集物理拆分为独立的躯干贴图与鱼鳍贴图，彻底阻断 Mipmap 跨区渗色与底边环绕
+ * @param {THREE.Texture} map @param {number} splitV
+ * @returns {{ bodyMap:THREE.Texture, finMap:THREE.Texture, splitV:number } | null} */
+function splitPhotoAtlas(map, splitV){
+  if(!(splitV > 0) || typeof document === 'undefined' || !map?.image) return null;
+  if(atlasSplitCache.has(map)) return atlasSplitCache.get(map) ?? null;
+  const img = /** @type {any} */ (map.image);
+  const W = img.naturalWidth || img.videoWidth || img.width || 0;
+  const H = img.naturalHeight || img.videoHeight || img.height || 0;
+  if(!(W > 0 && H > 0)) return null;
+  const splitY = Math.round(splitV * H);
+  const finH = H - splitY;
+  if(!(splitY > 0 && finH > 0)){
+    atlasSplitCache.set(map, null);
+    return null;
+  }
+
+  const bodyCanvas = document.createElement('canvas');
+  bodyCanvas.width = W; bodyCanvas.height = splitY;
+  const bctx = bodyCanvas.getContext('2d');
+  if(!bctx) return null;
+  bctx.drawImage(img, 0, 0, W, splitY, 0, 0, W, splitY);
+  const bodyMap = new THREE.CanvasTexture(bodyCanvas);
+  bodyMap.flipY = false;
+  bodyMap.colorSpace = map.colorSpace;
+  bodyMap.wrapS = THREE.ClampToEdgeWrapping;
+  bodyMap.wrapT = THREE.ClampToEdgeWrapping;
+  bodyMap.minFilter = THREE.LinearMipmapLinearFilter;
+  bodyMap.magFilter = THREE.LinearFilter;
+  bodyMap.generateMipmaps = true;
+  bodyMap.anisotropy = 4;
+  bodyMap.needsUpdate = true;
+
+  const finCanvas = document.createElement('canvas');
+  finCanvas.width = W; finCanvas.height = finH;
+  const fctx = finCanvas.getContext('2d');
+  if(!fctx) return null;
+  fctx.drawImage(img, 0, splitY, W, finH, 0, 0, W, finH);
+  const imgData = fctx.getImageData(0, 0, W, finH);
+  const data = new Uint8Array(imgData.data.buffer);
+  const pxCount = W * finH;
+  const valid = new Uint8Array(pxCount);
+  for(let p = 0; p < pxCount; p++){
+    if(data[p * 4 + 3] >= 16) valid[p] = 1;
+  }
+  // 3 轮 4-邻域 RGB 边缘外扩溢色，防止 2D Canvas 预乘清零透明区 RGB 后引起鳍边黑晕
+  for(let pass = 0; pass < 3; pass++){
+    /** @type {number[]} */ const filled = [];
+    for(let y = 0; y < finH; y++){
+      const row = y * W;
+      for(let x = 0; x < W; x++){
+        const p = row + x;
+        if(valid[p]) continue;
+        let r = 0, g = 0, b = 0, cnt = 0;
+        if(x > 0 && valid[p - 1]){ const o = (p - 1) * 4; r += data[o]; g += data[o + 1]; b += data[o + 2]; cnt++; }
+        if(x + 1 < W && valid[p + 1]){ const o = (p + 1) * 4; r += data[o]; g += data[o + 1]; b += data[o + 2]; cnt++; }
+        if(y > 0 && valid[p - W]){ const o = (p - W) * 4; r += data[o]; g += data[o + 1]; b += data[o + 2]; cnt++; }
+        if(y + 1 < finH && valid[p + W]){ const o = (p + W) * 4; r += data[o]; g += data[o + 1]; b += data[o + 2]; cnt++; }
+        if(cnt > 0){
+          const o = p * 4;
+          data[o] = Math.round(r / cnt);
+          data[o + 1] = Math.round(g / cnt);
+          data[o + 2] = Math.round(b / cnt);
+          filled.push(p);
+        }
+      }
+    }
+    for(let k = 0; k < filled.length; k++) valid[filled[k]] = 1;
+  }
+  const finMap = new THREE.DataTexture(data, W, finH, THREE.RGBAFormat);
+  finMap.flipY = false;
+  finMap.colorSpace = map.colorSpace;
+  finMap.wrapS = THREE.ClampToEdgeWrapping;
+  finMap.wrapT = THREE.ClampToEdgeWrapping;
+  finMap.generateMipmaps = true;
+  finMap.minFilter = THREE.LinearMipmapLinearFilter;
+  finMap.magFilter = THREE.LinearFilter;
+  finMap.anisotropy = 4;
+  finMap.premultiplyAlpha = false;
+  finMap.needsUpdate = true;
+
+  const res = { bodyMap, finMap, splitV: splitY / H };
+  atlasSplitCache.set(map, res);
+  return res;
 }
 
 /** 本物种的着色器常量（逐材质一份；程序按源码共享）
- * @param {SwimInfo} swim @param {import('./fish-parts.js').FishPartSpec} partSpec */
-function swimUniforms(swim, partSpec){
+ * @param {SwimInfo} swim @param {import('./fish-parts.js').FishPartSpec} partSpec
+ * @param {{ bodyMap:THREE.Texture, finMap:THREE.Texture, splitV:number } | null} split */
+function swimUniforms(swim, partSpec, split){
   const env = swim.env ?? [0.02, -0.08, 0.16];
   return {
     uSwT:U.time, uSnout:{ value:swim.snout }, uLen:{ value:swim.length }, uLam:{ value:swim.lambda },
@@ -241,6 +351,7 @@ function swimUniforms(swim, partSpec){
     uIrid:{ value:partSpec.irid },
     uIridTint:{ value:new THREE.Vector3(...partSpec.iridTint) },
     uFinRibs:{ value:partSpec.finRibs ?? 42 },
+    ...(split ? { uFinMap:{ value:split.finMap }, uFinSplitV:{ value:split.splitV } } : {}),
   };
 }
 
@@ -252,6 +363,25 @@ const swimVertex = vs => vs
 
 /** @param {string} fs */
 const partFragment = fs => `${PART_FRAG_HEAD}\n${fs}`
+  .replace('#include <map_fragment>', `
+    #ifdef PHOTO_GRID
+      vec2 skinUV = vMapUv;
+      float z = abs(vObjP.z) / uLen;
+      if (vPart <= 1.0 && z > 1e-6) {
+        // 中线附近透明底色会被拉成锯齿。平面鳍、侧鳍及眼球不偏移。
+        float head = 1.0 - smoothstep(0.0, 0.24, (uSnout-vObjP.x)/uLen);
+        vec2 inset = vec2(0.009*head, 0.02*clamp(vObjP.y/(0.07*uLen), -1.0, 1.0));
+        skinUV += inset * vRidge * (1.0 - smoothstep(0.0, 0.055, z));
+      }
+      diffuseColor *= texture2D(map, skinUV);
+    #elif defined(SPLIT_FIN_ATLAS)
+      vec2 atlasUv = vFinP > 0.5
+        ? vec2(vMapUv.x, (vMapUv.y - uFinSplitV) / max(1.0 - uFinSplitV, 1e-4))
+        : vec2(vMapUv.x, vMapUv.y / max(uFinSplitV, 1e-4));
+      diffuseColor *= vFinP > 0.5 ? texture2D(uFinMap, atlasUv) : texture2D(map, atlasUv);
+    #else
+      #include <map_fragment>
+    #endif`)
   .replace('#include <color_fragment>', `#include <color_fragment>\n${PART_COLOR_FRAG}`)
   .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${PART_ROUGH_FRAG}`)
   .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${PART_NORMAL_FRAG}`)
@@ -287,21 +417,30 @@ export class PhotoFish {
     geo.setAttribute('aSwim', this.swimAttr); geo.setAttribute('aFin', this.finAttr);
     this.geo = geo;
     const map = src.map;
+    map.wrapS = THREE.ClampToEdgeWrapping;
+    map.wrapT = THREE.ClampToEdgeWrapping;
     map.anisotropy = 4;
-    const u = swimUniforms(src.swim, enhanced.spec);
+    map.needsUpdate = true;
+    const split = splitPhotoAtlas(map, enhanced.splitV);
+    const bodyMap = split ? split.bodyMap : map;
+    const hasSplit = Boolean(split);
+    const u = swimUniforms(src.swim, enhanced.spec, split);
     this.uniforms = u;
     // 照片贴图的透明度以 0/1 为主，但淡水鱼含半透明鳍膜；alphaTest 0.28 兼顾鳍膜保留与边缘 1px 低透明噪点过滤
-    const mat = new THREE.MeshPhysicalMaterial({ map, roughness:0.42, metalness:0, side:THREE.DoubleSide, alphaTest:0.28,
+    const mat = new THREE.MeshPhysicalMaterial({ map:bodyMap, roughness:0.42, metalness:0, side:THREE.DoubleSide, alphaTest:0.28,
       clearcoat:0.32, clearcoatRoughness:0.3, specularIntensity:0.5, envMapIntensity:0.85 });
+    const grid = speciesId && ['angel','clown','mandarin','ytang','btang','idol'].includes(speciesId);
     decorateFishMaterial(mat, { causticK, inst:true });
     const deco = /** @type {(sh:any, r:any)=>void} */ (mat.onBeforeCompile);
     mat.onBeforeCompile = (/** @type {any} */ sh, /** @type {any} */ r)=>{
+      if(grid) sh.defines.PHOTO_GRID = 1;
+      if(hasSplit) sh.defines.SPLIT_FIN_ATLAS = 1;
       Object.assign(sh.uniforms, u);
       sh.vertexShader = swimVertex(sh.vertexShader);
       deco(sh, r);
       sh.fragmentShader = partFragment(sh.fragmentShader);
     };
-    mat.customProgramCacheKey = ()=> `photofish_v2_${causticK ? 'c' : ''}`;
+    mat.customProgramCacheKey = ()=> `photofish_v4_${grid ? 'grid' : ''}_${causticK ? 'c' : ''}_${hasSplit ? 's' : ''}`;
     // 鳍膜很薄：逆光时透出自身颜色（与低模鳍同一套透光项，光色已含阴影；原来是按轮廓强度补的自发光，夜里也亮）
     injectTranslucency(mat, { k:FIN_TR, mask:'vFinP', tint:FIN_TINT });
     this.material = mat;
@@ -312,13 +451,23 @@ export class PhotoFish {
     mesh.castShadow = castShadow;
     if(castShadow){
       mat.shadowSide = THREE.DoubleSide;
-      const dm = new THREE.MeshDepthMaterial({ depthPacking:THREE.RGBADepthPacking, map, alphaTest:0.28, side:THREE.DoubleSide });
+      const dm = new THREE.MeshDepthMaterial({ depthPacking:THREE.RGBADepthPacking, map:bodyMap, alphaTest:0.28, side:THREE.DoubleSide });
       dm.onBeforeCompile = (/** @type {any} */ sh)=>{
         Object.assign(sh.uniforms, u);
         sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${SWIM_HEAD}`)
           .replace('#include <begin_vertex>', `${SWIM_BODY}\nvec3 transformed = fishP;`);
+        if(hasSplit){
+          sh.fragmentShader = sh.fragmentShader
+            .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D uFinMap;\nuniform float uFinSplitV;\nvarying float vFinP;')
+            .replace('#include <map_fragment>', `#ifdef USE_MAP
+              vec2 atlasUv = vFinP > 0.5
+                ? vec2(vMapUv.x, (vMapUv.y - uFinSplitV) / max(1.0 - uFinSplitV, 1e-4))
+                : vec2(vMapUv.x, vMapUv.y / max(uFinSplitV, 1e-4));
+              diffuseColor *= vFinP > 0.5 ? texture2D(uFinMap, atlasUv) : texture2D(map, atlasUv);
+            #endif`);
+        }
       };
-      dm.customProgramCacheKey = ()=> 'photofish_depth_v2';
+      dm.customProgramCacheKey = ()=> `photofish_depth_v3_${hasSplit ? 's' : ''}`;
       mesh.customDepthMaterial = dm;
     }
     this.mesh = mesh;

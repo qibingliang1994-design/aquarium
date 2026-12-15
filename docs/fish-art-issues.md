@@ -1,6 +1,8 @@
 # 照片皮鱼多角度美术与几何问题排查及修复指南
 
 > 基于熊猫鼠（`species-panda.glb`）俯视图与正视图特写审查，结合全部 18 种照片皮鱼 GLB 顶点与贴图数据的自动化普查整理。供后续修复或接手开发时逐项对照落地。
+>
+> **新增物种避坑规范**：上述历史排查及后续 `ember`、全量 3 批鱼类修复中沉淀的通用建模/贴图/法线/渲染规范，已整理至 [`docs/new-species-art-guide.md`](./new-species-art-guide.md)，新增物种前请优先对照该文档执行。
 
 ---
 
@@ -68,7 +70,7 @@
 ## 五、P3 · 后续可选深化优化（非阻塞）
 1. **正视眼球立体度**：淡水自带 `part 6` 眼球（如 `panda`）在正视图看偏扁贴脸，后续可在 `fish-parts.js` 中对现有 `part 6` 顶点略微外推隆起或补充微凸角膜罩。
 2. **单层侧鳍厚度感**：正视平看单层薄片鳍时较薄，可考虑极轻的双层微厚或边缘柔化。
-3. **其余淡水鱼低 Alpha 鳍膜孔洞精修**：此前全缸普查发现 `neon`、`rummy`、`ember`、`scalare`、`oto`、`harlequin`、`guppy` 等原始贴图内部仍有低 Alpha 孔洞，目前依赖 `alphaTest = 0.28` 缓解，后续可用 `upgrade-panda-hd.py` 的连通填洞管线批量精修。
+3. **其余淡水鱼低 Alpha 鳍膜孔洞精修**：此前全缸普查发现 `neon`、`rummy`、`ember`、`scalare`、`oto`、`harlequin`、`guppy` 等原始贴图内部仍有低 Alpha 孔洞，目前依赖 `alphaTest = 0.28` 缓解，后续可用 `upgrade-panda-hd.py` 的连通填洞管线批量精修。（**2026-12-15 已通过 `scripts/upgrade-fish-hd.py` 全部完成 2K 精修与孔洞修补**）
 
 ---
 
@@ -80,3 +82,9 @@
 - [x] P2 · 鳍图集 `v = 0.75` 跨区采样边界隔离（`fish-parts.js`、`49aba0c`）
 - [x] P3 · 熊猫鼠正面解剖轮廓精修（D 字形圆拱背/宽颊/平腹 + 微凸眼球 + 八字触须 + 吻下小嘴与头顶黑眼罩连贯）
 - [x] 三视角（俯视 / 正视 / 侧视）实机验收（`verify_panda_front_refined.png`）
+- [x] P3.3 · 全 17 种其余照片皮鱼（6 种海水珊瑚鱼 + 11 种淡水鱼）通过 Nano Banana 3 升级至 2K 贴图，同步完成低 Alpha 鳍膜补洞、8-连通域去噪与边缘外扩溢色（`scripts/upgrade-fish-hd.py`）
+- [x] P3.4 · 喷火灯（`species-ember.glb`）建模拆分与残留鳍修复：3D 尾柄向后延展至 `-6.45mm` 消除平口断层、收起误切入躯干的臀鳍鼓包并上提贴合独立臀鳍 `c5`、消除主体贴图胸鳍/臀鳍残留及胸底多余残鳍 `c7`（`scripts/fix-ember-model.py`），并补充背脊 `nz = 0` 阶梯高光与下缘光滑收口及水面/缸外重影修复（`src/scene/water-pass.js`）
+- [x] P3.5 · 其余鱼类全量审查后分 3 批修复与验收（`scripts/fix-freshwater-splits.py`、`scripts/fix-marine-splits.py`、`scripts/fix-legacy-freshwater.py`）：
+  - **Batch 1（P0 淡水精细鱼种：`rummy`、`harlequin`、`neon`/`tetra`、`panda`/`cory`）**：Nano Banana 3 清理主体胸/腹/脂鳍印记、移除 `z=0` 重影 2D 纸片鳍、修正 `neon` 脂鳍 `c8` 错标（`part 3 -> 1`）、尾柄 3D 延展水滴尖收口（两侧翼 `|z| >= 0.000104`、仅脊线 `< 1e-4`）及底部 `2px` `v=1.0` 安全淡出
+  - **Batch 2（P0/P1 海水珊瑚鱼：`mandarin`、`ytang`、`clown`）**：Nano Banana 3 清理主体胸鳍印记并对齐局部融合，坍缩 `mandarin` 颌下悬浮 4 顶点残片 `c1`
+  - **Batch 3（P1/P2 其余淡水/金鱼：`oto`、`guppy`、`ryukin`、`betta`、`gourami`）**：补齐底边 `2px` `v=1.0` 安全淡出与外扩溢色、`oto`/`guppy` 尾柄延展收口、移除 `oto` 胸部多余 `z=0` 纸片残鳍 `c6`、平滑 `ryukin` 尾柄侧面法线

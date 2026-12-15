@@ -80,3 +80,7 @@ blender -b --factory-startup --python scripts/photo-fish/blender_export.py -- _f
 
 每种鱼一份配置 `scripts/photo-fish/<id>.json`（`photoCredit` 字段记照片出处）。胸鳍 / 腹鳍是从照片里剪下的单独鳍片（贴图下方的图集条），左右各一片绕鳍基离开体侧，游动时划水开合。
 上面 Quaternius 剩下的三个卡通海鱼 glb 已全部被照片皮版本替代（狮子鱼、鹦鹉鱼两个物种已下架，文件删除），`species-models.js` 不再引用，暂留作对照。
+
+## 2K 贴图精修（2026-12-15）
+
+除已 2K 化的 `species-panda.glb` 与骨骼模型 `species-koi.glb` 外，其余 17 种在用照片皮模型（6 种海水珊瑚鱼 + 11 种淡水鱼）均已通过 Nano Banana 3 与 `scripts/upgrade-fish-hd.py` 完成 2× 分辨率精修：严格对齐原 UV/轮廓与 3D 眼球坐标，修补淡水鱼低 Alpha 鳍膜孔洞，清除 8-连通域孤立噪点并执行边缘前景色外扩溢色（WebP 88–90 质量写回）。

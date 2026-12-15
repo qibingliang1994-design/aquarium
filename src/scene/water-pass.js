@@ -160,21 +160,56 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
         if(fromTop){
           vec2 gr=waterGrad(pIn.xz, uTime, uFlow);
           refrN=normalize(vec3(-gr.x,1.0,-gr.y));
-          // 物理折射：波面与静水面的折射方向之差 × 水中路径长，投回屏幕得到采样偏移——
-          // 水越深晃得越多、相机越远晃得越少。原来是固定的屏幕比例 gr*0.55（均方约画面高 3%），
-          // 俯视时整缸像隔着哈哈镜；按物理算，1.5 深的水在 3 米外看只晃零点几个百分点
+          // 物理折射：用平滑连续的水体盒路径（不依赖 tDepth(vUv)，杜绝前景鱼与深背景间的深度跳变重影与波面折叠），
+          // 再以折射采样点的真实深度同步 P/tSc/tOut，确保光柱散射 S、吸收 T 与画面像素严格对齐、无原位暗剪影
           vec3 tw=refract(d, refrN, 0.75), tf=refract(d, vec3(0.0,1.0,0.0), 0.75);
-          vec4 sc=uVP*vec4(P+(tw-tf)*max(tSc-tIn, 0.0)*REFR_K, 1.0);
-          refrUv=clamp(sc.xy/max(sc.w,1e-4)*0.5+0.5, vec2(0.001), vec2(0.999));
+          float Lbox=max(th.y-tIn, 0.0);
+          float edgeFade=smoothstep(0.0, 0.06, min(min(pIn.x-uMin.x, uMax.x-pIn.x), min(pIn.z-uMin.z, uMax.z-pIn.z)));
+          float dEff=min(Lbox*0.42, 0.55)*edgeFade;
+          vec4 sc=uVP*vec4(pIn+(d+(tw-tf)*REFR_K)*dEff, 1.0);
+          vec2 uv=clamp(sc.xy/max(sc.w,1e-4)*0.5+0.5, vec2(0.001), vec2(0.999));
+          vec2 duv=uv-vUv;
+          float duvLen=length(duv);
+          if(duvLen>0.018) uv=vUv+duv*(0.018/duvLen);
+          float zR=texture2D(tDepth, uv).x;
+          if(zR<1.0){
+            vec4 vpR=uProjInv*vec4(vec3(uv, zR)*2.0-1.0, 1.0);
+            vec3 PR=(uViewInv*vec4(vpR.xyz/vpR.w, 1.0)).xyz;
+            float tScR=distance(PR, o);
+            if(PR.y<uWaterY+0.002 && tScR>tIn+1e-4){
+              refrUv=uv;
+              P=PR;
+              tSc=tScR;
+              tOut=min(th.y, tScR);
+            }
+          }
         }
         else if(inWater && th.x>0.0 && f0!=1){
-          // 平行玻璃的横向位移。限制到玻璃厚度量级，深度断层处回退，防止前景漏色。
+          // 平行玻璃的横向位移：使用平滑水体参考距离（不依赖 tDepth(vUv) 且不做非单调回退），
+          // 消除近景斜看玻璃时前景鱼重影，并同步折射采样点深度
           vec3 n=f0==0 ? vec3(-sign(d.x),0.,0.) : vec3(0.,0.,-sign(d.z));
           vec3 ray=refract(d,n,1.0/1.5);
-          vec4 sc=uVP*vec4(P+(ray-d)*0.028,1.);
-          vec2 uv=clamp(sc.xy/max(sc.w,1e-4)*0.5+0.5,vec2(0.001),vec2(0.999));
-          float dz=abs(viewZ(texture2D(tDepth,uv).x)-viewZ(z));
-          refrUv=mix(vUv,uv,1.-smoothstep(0.02,0.12,dz));
+          float eH=f0==0 ? min(pIn.z-uMin.z, uMax.z-pIn.z) : min(pIn.x-uMin.x, uMax.x-pIn.x);
+          float eV=min(pIn.y-uMin.y, uWaterY-pIn.y);
+          float edgeFade=smoothstep(0.0, 0.05, min(eH, eV));
+          float dRef=max(tIn+0.5*max(th.y-tIn, 0.0), 0.8);
+          vec4 sc=uVP*vec4(o+d*dRef+(ray-d)*(0.028*edgeFade), 1.0);
+          vec2 uv=clamp(sc.xy/max(sc.w,1e-4)*0.5+0.5, vec2(0.001), vec2(0.999));
+          vec2 duv=uv-vUv;
+          float duvLen=length(duv);
+          if(duvLen>0.008) uv=vUv+duv*(0.008/duvLen);
+          float zR=texture2D(tDepth, uv).x;
+          if(zR<1.0){
+            vec4 vpR=uProjInv*vec4(vec3(uv, zR)*2.0-1.0, 1.0);
+            vec3 PR=(uViewInv*vec4(vpR.xyz/vpR.w, 1.0)).xyz;
+            float tScR=distance(PR, o);
+            if(PR.y<uWaterY+0.002 && tScR>tIn+1e-4){
+              refrUv=uv;
+              P=PR;
+              tSc=tScR;
+              tOut=min(th.y, tScR);
+            }
+          }
         }
         vec4 center=texture2D(tScene,refrUv);
         float glow=clamp(1.-center.a,0.,1.);

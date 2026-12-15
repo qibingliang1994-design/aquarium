@@ -318,7 +318,7 @@ function sculptCoryProfile(bPos, bNorm, bUv, bFin, bPiv, srcIdx, snout, len, yMi
 /** 增强照片皮鱼几何体：计算鳃盖/鳃裂/鳞片顶点遮罩 _partDetail，并按需附加 3D 凸起眼球
  * @param {{ geometry:THREE.BufferGeometry, swim:{ snout:number, length:number } }} src
  * @param {string} [speciesId]
- * @returns {{ geometry:THREE.BufferGeometry, spec:FishPartSpec, hasSyntheticEye:boolean }} */
+ * @returns {{ geometry:THREE.BufferGeometry, spec:FishPartSpec, hasSyntheticEye:boolean, splitV:number }} */
 export function enhancePhotoGeometry(src, speciesId){
   const spec = getPartSpec(speciesId);
   const srcGeo = src.geometry;
@@ -463,18 +463,21 @@ export function enhancePhotoGeometry(src, speciesId){
     }
   }
 
-  // B2. 通用 UV 边界隔离：对于上下分区图集（躯干 maxV<=0.751 且鳍 minV>=0.749），
-  //     将鳍片 UV.y 下限钳制到 0.7515（2048 贴图下离开躯干约 3px），既阻断双线性/mipmap 跨过 v=0.75 渗边，又不裁切鳍根
+  // B2. 通用 UV 边界隔离：自动识别上下分区图集（如 v=0.75 或 v=0.625 分界：躯干 maxV 与鳍 minV 紧邻接壤），
+  //     将鳍片 UV.y 下限钳制到 splitV + 0.0015（2048 贴图下离开躯干约 2~3px），阻断双线性渗边并供 PhotoFish 物理拆分为双 Mipmap 贴图
   let bodyMaxV = -Infinity, finMinV = Infinity;
   for(let i = 0; i < baseCount; i++){
     const p = Math.round(bFin[i * 3]), v = bUv[i * 2 + 1];
     if(p === 0 && v > bodyMaxV) bodyMaxV = v;
     if(p >= 1 && p <= 5 && v < finMinV) finMinV = v;
   }
-  if(bodyMaxV <= 0.751 && finMinV >= 0.749 && finMinV < 0.7515){
+  const isSplitAtlas = bodyMaxV > 0.1 && bodyMaxV < 0.95 && finMinV >= bodyMaxV - 0.002 && finMinV <= bodyMaxV + 0.002;
+  const splitV = isSplitAtlas ? bodyMaxV : 0;
+  if(isSplitAtlas){
+    const safeMinV = splitV + 0.0015;
     for(let i = 0; i < baseCount; i++){
       const p = Math.round(bFin[i * 3]);
-      if(p >= 1 && p <= 5 && bUv[i * 2 + 1] < 0.7515) bUv[i * 2 + 1] = 0.7515;
+      if(p >= 1 && p <= 5 && bUv[i * 2 + 1] < safeMinV) bUv[i * 2 + 1] = safeMinV;
     }
   }
 
@@ -497,7 +500,7 @@ export function enhancePhotoGeometry(src, speciesId){
     geo.setAttribute('_piv', new THREE.BufferAttribute(bPiv, 3));
     if(srcGeo.index) geo.setIndex(srcGeo.index);
     geo.setAttribute('_partDetail', new THREE.BufferAttribute(baseDetail, 4));
-    return { geometry: geo, spec, hasSyntheticEye: false };
+    return { geometry: geo, spec, hasSyntheticEye: false, splitV };
   }
 
   const addCount = extra.pos.length / 3;
@@ -540,5 +543,5 @@ export function enhancePhotoGeometry(src, speciesId){
   geo.setAttribute('_piv', new THREE.BufferAttribute(mPiv, 3));
   geo.setAttribute('_partDetail', new THREE.BufferAttribute(mDet, 4));
   geo.setIndex(new THREE.BufferAttribute(mergedIdx, 1));
-  return { geometry: geo, spec, hasSyntheticEye };
+  return { geometry: geo, spec, hasSyntheticEye, splitV };
 }

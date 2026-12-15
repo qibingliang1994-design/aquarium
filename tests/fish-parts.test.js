@@ -1,7 +1,15 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import fs from 'fs';
+vi.mock('../src/scene/caustics.js', () => ({
+  causticsOn: () => {},
+  CAUSTIC_FACING: {},
+  CAU_U: '',
+  CAUSTICS_GLSL: '',
+  CAUSTIC_LIFT_GLSL: '',
+}));
 import { enhancePhotoGeometry, FISH_PART_SPECS, getPartSpec } from '../src/fish/fish-parts.js';
+import { photoSource } from '../src/fish/photo-fish.js';
 
 function loadGlbPhoto(file) {
   const buf = fs.readFileSync('public/fish-models/species/' + file);
@@ -191,5 +199,49 @@ describe('鱼类逼真部位几何增强 (fish-parts)', () => {
     // 触须根部必须紧贴/嵌入吻下腹底（不能往下脱离出缝隙）
     expect(barbTopY).toBeGreaterThanOrEqual(headBotY - 0.0002);
     for (let i = 0; i < idx.count; i++) expect(idx.getX(i)).toBeLessThan(pos.count);
+  });
+
+  it('通用 UV 分区隔离：0.75 与 0.625 图集均返回 splitV 并钳制鳍 UV 下限，海鱼返回 0', () => {
+    for (const [id, file, expectedSplit] of [
+      ['ember', 'species-ember.glb', 0.75],
+      ['guppy', 'species-guppy.glb', 0.625],
+      ['betta', 'species-betta.glb', 0.625],
+      ['gold', 'species-ryukin.glb', 0.625],
+      ['oto', 'species-oto.glb', 0.625],
+      ['ram', 'species-ram.glb', 0.625],
+      ['scalare', 'species-scalare.glb', 0.625],
+      ['gourami', 'species-gourami.glb', 0.625],
+      ['clown', 'species-clown-photo.glb', 0],
+    ]) {
+      const src = loadGlbPhoto(file);
+      const res = enhancePhotoGeometry(src, id);
+      if (expectedSplit === 0) {
+        expect(res.splitV, id).toBe(0);
+        continue;
+      }
+      expect(res.splitV, id).toBeCloseTo(expectedSplit, 3);
+      const uv = res.geometry.attributes.uv;
+      const fin = res.geometry.attributes._fin;
+      for (let i = 0; i < uv.count; i++) {
+        const p = Math.round(fin.getX(i));
+        if (p >= 1 && p <= 5) {
+          expect(uv.getY(i), `${id} fin uv.y`).toBeGreaterThanOrEqual(res.splitV + 0.0015 - 1e-6);
+        }
+      }
+    }
+  });
+
+  it('photoSource 强制照片贴图采用 ClampToEdgeWrapping，杜绝底/顶边环绕采样出横线', () => {
+    const tex = new THREE.Texture();
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('_fin', new THREE.BufferAttribute(new Float32Array([0, 0, 0]), 3));
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex }));
+    mesh.userData.swim = { snout: 0.02, length: 0.04, lambda: 0.9, freq: 6, amp: 0.1 };
+    const src = photoSource(mesh);
+    expect(src).not.toBeNull();
+    expect(src?.map.wrapS).toBe(THREE.ClampToEdgeWrapping);
+    expect(src?.map.wrapT).toBe(THREE.ClampToEdgeWrapping);
   });
 });

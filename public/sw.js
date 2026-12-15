@@ -7,7 +7,7 @@
  * - 运行时缓存有条数和体积上限，导航页与 manifest 不参与淘汰
  * 仅在生产构建注册（main.js 里以 import.meta.env.PROD 判断），dev 不介入
  * ================================================================ */
-const VERSION = 'v2.3.0';
+const VERSION = 'v2.4.0';
 /* 缓存归属：名字带上本安装的作用域（同源下可能部署着别的应用或另一份水族箱），
  * activate 只清理同前缀的旧版本；读取一律只查自己的缓存，不用全局 caches.match */
 const OWNER = `aquarium:${self.registration?.scope ?? location.href}:`;
@@ -18,7 +18,7 @@ const LEGACY = /^aquarium-v\d/;
 const matchOwn = async req => (await caches.open(CACHE)).match(req);
 const PRECACHE = ['./', './manifest.webmanifest'];
 const MAX_ENTRIES = 80;
-const MAX_BYTES = 32 * 1024 * 1024;
+const MAX_BYTES = 64 * 1024 * 1024;   // 要装得下整份构建产物（v2.4.0 约 35 MB），否则先淘汰的是最早写入的脚本，离线打不开
 
 function isHeavy(/** @type {URL} */ url){
   return /\.(glb|gltf|webp|png|jpe?g|ktx2)(\?|$)/i.test(url.pathname);

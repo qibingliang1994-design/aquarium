@@ -1,9 +1,9 @@
 // @ts-check
 import * as THREE from 'three';
 import { rand, clamp, wrapPI } from '../../utils.js';
-import { random } from '../../systems/random.js';
+import { makeRng, random } from '../../systems/random.js';
 import { smoothHeading, boidsAccumulate, crossSeparate, wanderAcc, boundaryAcc, obstacleAcc, huntTarget, lureAcc, swimLimits, columnBand, wallFlat, SWIM } from './steering.js';
-import { clingState, stepCling, breathState, stepBreath } from './habits.js';
+import { clingState, stepCling, breathState, stepBreath, threadState, stepThread } from './habits.js';
 import { TANK } from '../../scene/tank-dims.js';
 import { groundY } from '../../scene/ground.js';
 
@@ -85,6 +85,9 @@ export class FishSim {
     /** @type {import('./habits.js').ClingState[]|null} */
     this.cling = spec.cling ? Array.from({length:N},()=>clingState()) : null;     // 吸玻璃啃藻（小精灵）
     /** @type {import('./habits.js').BreathState[]|null} */
+    /** 钻洞状态（有洞时才逐条建） @type {import('./habits.js').ThreadState[]} */
+    this.thread = [];
+    /** @type {(()=>number)|null} */ this.threadRng = null;
     this.breath = spec.breathe ? Array.from({length:N},()=>breathState()) : null; // 迷鳃鱼上水面换气
     this._clingSp={ glass:{x:0,z:0}, gap:spec.H*0.5+0.006, y0:0, y1:0 };
     // 成长体型（当前值缓动到目标值）与咬食计时（容量预分配，addFish 原地追加）
@@ -274,6 +277,14 @@ export class FishSim {
       if(resting){                                // 趴底：忽略社交力，弹簧锚定沙面
         _acc.set(0,0,0);
         _acc.add(_v1.subVectors(/** @type {any} */ (R).p,p).multiplyScalar(3));
+      }
+      // 钻洞：缸里有礁拱 / 石桥时才有。自带随机源：没有洞的缸，随机序列与轨迹逐位不变
+      if(ctx.passages?.length){
+        this.threadRng??=makeRng(7919+spec.count*31);
+        const T=this.thread[i]??=threadState(this.threadRng);
+        const playful=!resting && !clinging && !breathing && fear<0.1 && sleep<0.3 && !lure && !hunting;
+        const m=stepThread(T, p, v, _hab, dt, ctx.passages, { H:spec.H, speed:spec.maxSpeed*0.55*calm, floor:col.floor, lim:this.lim }, playful, this.threadRng);
+        if(m){ _acc.copy(_hab); if(m===1) obstacleAcc(p, ctx.obstacles, _acc); }
       }
       if(clinging) _acc.copy(_hab);               // 吸附：游向吸附点 / 贴在玻璃上（群游力全部让位）
       if(this.gulpCool[i]>0) this.gulpCool[i]-=dt;

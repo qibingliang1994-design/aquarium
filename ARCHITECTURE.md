@@ -29,16 +29,16 @@
 
 ### 最近 10 条关键变更（新 → 旧）
 
-1. **礁拱与多分枝沉木**：新增带拱洞的 `reefArch`，老根沉木加大枝与分杈，珊瑚礁与经典混养换上。→ [造景物件](docs/architecture/04-造景物件.md)
-2. **背光屏跟昼夜**：磨砂屏与水墨远山夜里暗成月光蓝，不再整面发亮。→ [缸体与外壳与自然水域](docs/architecture/02-缸体与外壳与自然水域.md)
-3. **水草微细节**：叶面小气泡与草尖气泡线、圆叶按轮廓裁切、按软硬分档摆动。→ [造景物件](docs/architecture/04-造景物件.md)
-4. **珊瑚附着到礁石**：物件可选 `perch` 字段，珊瑚长在石面上；新增花椰 / 叶片 / 皮革珊瑚，珊瑚礁重排。→ [造景物件](docs/architecture/04-造景物件.md)
-5. **棱角石材**：苔石改成带竖裂的岩峰，新增板岩与碎岩，苔石山、经典混养按目标图重排。→ [造景物件](docs/architecture/04-造景物件.md)
-6. **老根沉木与岩石重做**：新增整棵带板根的 `rootWood`（枝条管子按距离场融合成一体，保留木纹 UV 与合批）；青龙石加断面与白筋，活石加孔洞。→ [造景物件](docs/architecture/04-造景物件.md)
-7. **13 景按目标图重新布景**：预设布局、默认机位与砂路 / 陡岸 / 水线 / 松树 / 石灯重做，旧存档按指纹只更新未改动的原装布局；修复切景后环境光停在室内。→ [04](docs/architecture/04-造景物件.md)
-8. **架构迁移收尾 · 可回放与工具链**（迁移阶段 2 / 8 / 9）：`scene/tank-dims.js` 打断导入环、src 全量 `@ts-check`、Node 24.12.0；`systems/random.js` 可设种子、`systems/time-source.js` 可钉固定步长（宣传片改用它）；CLAUDE.md 改正 CI / 类型 / 阴影说明，细节下沉 `docs/reference/`。→ [工程化与发布](docs/architecture/08-工程化与发布.md)
-9. **会话、编辑与后期链拆分**（迁移阶段 4 / 6 / 7）：`scene-runtime` 只做差量编排，鱼群与饲养归 `fish-runtime`、外壳与裁剪归 `scene-env`；后期链与帧内阶段收进 `scene/post-chain.js` 并有读写审计；造景草稿 / 历史 / 保存取消独立为 `editor/edit-session.js`。→ [场景文档与编辑器](docs/architecture/05-场景文档与编辑器.md)、[渲染与后期](docs/architecture/01-渲染与后期.md)
-10. **物种目录与 School 拆分**（迁移阶段 3 / 5）：`entities/fish/catalog.js` 统一 ID / 上限 / 模型清单，迟到模型作用于当前场景全部物种；`School` 拆为纯模拟 `FishSim` + 四种视图，900 步基准轨迹逐位一致，换模型不中断习性。→ [鱼与鱼群](docs/architecture/03-鱼与鱼群.md)
+1. **钻洞习性**：缸里有礁拱或石桥时，鱼隔一两分钟穿一次洞；没有洞的缸轨迹不变。→ [鱼与鱼群](docs/architecture/03-鱼与鱼群.md)
+2. **礁拱与多分枝沉木**：新增带拱洞的 `reefArch`，老根沉木加大枝与分杈，珊瑚礁与经典混养换上。→ [造景物件](docs/architecture/04-造景物件.md)
+3. **背光屏跟昼夜**：磨砂屏与水墨远山夜里暗成月光蓝，不再整面发亮。→ [缸体与外壳与自然水域](docs/architecture/02-缸体与外壳与自然水域.md)
+4. **水草微细节**：叶面小气泡与草尖气泡线、圆叶按轮廓裁切、按软硬分档摆动。→ [造景物件](docs/architecture/04-造景物件.md)
+5. **珊瑚附着到礁石**：物件可选 `perch` 字段，珊瑚长在石面上；新增花椰 / 叶片 / 皮革珊瑚，珊瑚礁重排。→ [造景物件](docs/architecture/04-造景物件.md)
+6. **棱角石材**：苔石改成带竖裂的岩峰，新增板岩与碎岩，苔石山、经典混养按目标图重排。→ [造景物件](docs/architecture/04-造景物件.md)
+7. **老根沉木与岩石重做**：新增整棵带板根的 `rootWood`（枝条管子按距离场融合成一体，保留木纹 UV 与合批）；青龙石加断面与白筋，活石加孔洞。→ [造景物件](docs/architecture/04-造景物件.md)
+8. **13 景按目标图重新布景**：预设布局、默认机位与砂路 / 陡岸 / 水线 / 松树 / 石灯重做，旧存档按指纹只更新未改动的原装布局；修复切景后环境光停在室内。→ [04](docs/architecture/04-造景物件.md)
+9. **架构迁移收尾 · 可回放与工具链**（迁移阶段 2 / 8 / 9）：`scene/tank-dims.js` 打断导入环、src 全量 `@ts-check`、Node 24.12.0；`systems/random.js` 可设种子、`systems/time-source.js` 可钉固定步长（宣传片改用它）；CLAUDE.md 改正 CI / 类型 / 阴影说明，细节下沉 `docs/reference/`。→ [工程化与发布](docs/architecture/08-工程化与发布.md)
+10. **会话、编辑与后期链拆分**（迁移阶段 4 / 6 / 7）：`scene-runtime` 只做差量编排，鱼群与饲养归 `fish-runtime`、外壳与裁剪归 `scene-env`；后期链与帧内阶段收进 `scene/post-chain.js` 并有读写审计；造景草稿 / 历史 / 保存取消独立为 `editor/edit-session.js`。→ [场景文档与编辑器](docs/architecture/05-场景文档与编辑器.md)、[渲染与后期](docs/architecture/01-渲染与后期.md)
 
 ## 后续拆分顺序
 

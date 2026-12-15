@@ -75,8 +75,8 @@ export function buildLiveRock(/** @type {any} */ rng, /** @type {number} */ seed
 
 /** 礁拱：两柱一顶，中间的洞鱼能穿过去（几何见 reef-arch-geo.js），与活石同材质 */
 export function buildReefArch(/** @type {any} */ _rng, /** @type {number} */ seed){
-  const { geometry, obstacles }=reefArchGeo(seed);
-  return { object:castAll(new THREE.Mesh(geometry, lavaMat())), obstacles };
+  const { geometry, obstacles, gap }=reefArchGeo(seed);
+  return { object:castAll(new THREE.Mesh(geometry, lavaMat())), obstacles, passages:[{ c:gap.c, w:gap.w, h:gap.h, len:0.18 }] };
 }
 
 /** 沉木材质（沉木拱 / 红沉木枝 / 灰沉木枝共用，一个批次画完）：几何自带顺枝条的 UV，漂木照片的木纹顺着枝条走；

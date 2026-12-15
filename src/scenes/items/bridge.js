@@ -118,5 +118,5 @@ export function buildBridge(/** @type {any} */ rng){
     { c:new THREE.Vector3(-0.4,0.06,0), r:0.13 }, { c:new THREE.Vector3(0.4,0.06,0), r:0.13 },
     { c:new THREE.Vector3(0,0.38,0), r:0.12 }, { c:new THREE.Vector3(-0.22,0.3,0), r:0.1 }, { c:new THREE.Vector3(0.22,0.3,0), r:0.1 },
   ];
-  return { object:group, obstacles };
+  return { object:group, obstacles, passages:[{ c:new THREE.Vector3(0, (ARCH_Y+R)*0.5, 0), w:R*1.7, h:ARCH_Y+R, len:W/2 }] };
 }

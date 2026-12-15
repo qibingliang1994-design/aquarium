@@ -40,8 +40,10 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
   // 静态物件绘制批处理：同材质网格合批（Draw Calls 大减）；编辑器打开时拆批恢复逐件交互
   const batch=createItemBatch({ renderer, parent:itemsGroup });
   const rootsOf=()=>[...live.values()].map((/** @type {any} */ e)=>e.root);
-  /** @type {Map<string, { item:any, root:THREE.Group, local:{c:THREE.Vector3,r:number}[], ext:{x:number,z:number}, fp:number[], lim:import('./item-reach.js').Range, shadow?:import('./contact-shadow.js').ContactHandle|null }>} */
+  /** @type {Map<string, { item:any, root:THREE.Group, local:{c:THREE.Vector3,r:number}[], holes:{c:THREE.Vector3,w:number,h:number,len:number}[], ext:{x:number,z:number}, fp:number[], lim:import('./item-reach.js').Range, shadow?:import('./contact-shadow.js').ContactHandle|null }>} */
   const live=new Map();
+  /** 鱼能穿过的洞（礁拱、石桥），世界坐标，原地更新 @type {import('../entities/fish/habits.js').Passage[]} */
+  const passages=[];
   /** @type {any} */ let doc=null;
   let shoreLevel=0;
 
@@ -157,23 +159,26 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
     else if(e.shadow){ contact.remove(e.shadow); e.shadow=null; }
   }
   function build(/** @type {any} */ item){
-    const { object, obstacles:local }=buildItem(item.type, item.seed);
+    const { object, obstacles:local, passages:holes=[] }=buildItem(item.type, item.seed);
     env.clipMaterials(object);
     const root=new THREE.Group();
     root.matrixAutoUpdate=false;                 // 变换只在 place() 里更新
     root.userData.itemId=item.id;
     root.add(object);
     itemsGroup.add(root);
-    const e={ item:{ ...item }, root, local, ext:localExtents(object), fp:footprintOf(object) };
+    const e={ item:{ ...item }, root, local, holes, ext:localExtents(object), fp:footprintOf(object) };
     return e;
   }
   function destroy(/** @type {any} */ e){ e.root.removeFromParent(); disposeItem(e.root); if(e.shadow) contact.remove(e.shadow); }
 
   // 物件局部障碍 → 世界障碍；同时刷新气泡发射点
   function refreshDerived(){
-    obstacles.length=0;
+    obstacles.length=0; passages.length=0;
     for(const e of live.values())
       for(const o of e.local) obstacles.push({ c:o.c.clone().applyMatrix4(e.root.matrix), r:o.r*e.item.s });
+    for(const e of live.values()) for(const g of e.holes)       // 洞沿物件局部 z 穿行
+      passages.push({ c:g.c.clone().applyMatrix4(e.root.matrix), n:new THREE.Vector3(Math.sin(e.item.rot), 0, Math.cos(e.item.rot)),
+        w:g.w*e.item.s, h:g.h*e.item.s, len:g.len*e.item.s });
     const first=[...live.values()].find((/** @type {any} */ e)=>e.item.type==='airstone');
     air.on=!!first;
     if(first){ air.x=first.item.x; air.z=first.item.z; }
@@ -284,7 +289,7 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
     apply,
     get doc(){ return doc; },
     get care(){ return fish.care; },
-    itemsGroup,
+    itemsGroup, passages,
     /** 编辑器进出时开关物件批处理：关 = 拆批恢复原网格（逐件拾取/拖拽），开 = 立即重批 */
     setBatching(/** @type {boolean} */ on){ batch.setEnabled(on); if(on) batch.resync(rootsOf()); },
     /** 调试/验证用：当前批构成（每桶一次绘制） */

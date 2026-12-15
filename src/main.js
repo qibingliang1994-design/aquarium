@@ -514,7 +514,7 @@ function frame(){
     feeder.flow=flow; snow.flow=flow; U.flow.value=flow;
     feeder.wafers=schools.some(s=>s.spec.hug!=null && s.spec.count>0) ? 3 : 0;   // 有底栖鱼才投沉底片
     lure.update(dt, t);                            // 光点视觉/位置先就位，鱼群本帧就追得上
-    const ctx={ obstacles, pellets:active, feeder, excite:U.excite.value, time:t, schools, current:flow,
+    const ctx={ obstacles, passages:runtime.passages, pellets:active, feeder, excite:U.excite.value, time:t, schools, current:flow,
       appetite, fear:input.fear, sleep, onEat, onGulp, grid:fishGrid, lure };
     rebuildFishGrid(fishGrid, schools);             // 共享统一网格：同种/异种 pair 查询走邻域
     for(const s of schools) s.update(dt,ctx);

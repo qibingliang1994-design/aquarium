@@ -24,13 +24,13 @@ describe('createQuality', () => {
     const ratios=[];
     const monitor=createQuality({ baseRatio:1, onLevel:q=>ratios.push(q.ratio) });
     for(let i=1;i<LEVELS.length;i++) monitor.force(i);
-    expect(ratios).toEqual([1,1,1,1,1,1,0.9]);
+    expect(ratios).toEqual([1.5,1,1,1,1,1,0.9]);   // 最高档超采样，其余不超过原生
   });
 
   it('构造时应用第 0 级（基准 dpr 上限 + 高清档像素预算）', () => {
     const { monitor, applied } = make();
     expect(monitor.level).toBe(0);
-    expect(applied).toEqual([{ level: 0, label: '高清', ratio: 2, glass: 'high', bloom: true, pixels: 2.0e6, shadowHz: 20 }]);
+    expect(applied).toEqual([{ level: 0, label: '极致', ratio: 2, glass: 'high', bloom: true, pixels: 8.3e6, shadowHz: 60, shadowMap: 2048 }]);
   });
 
   it('开场 4 秒内不采样：低帧率不触发降级', () => {
@@ -70,6 +70,25 @@ describe('createQuality', () => {
     t = run(monitor, 60, 10, t);              // 高帧率 10 秒：本该升回 L2，被冷却按住
     expect(monitor.level).toBe(3);
     run(monitor, 60, 10, t + 40);             // 时间推进越过冷却期后再升
+    expect(monitor.level).toBe(2);
+  });
+
+  it('远低于门槛时一次降两级，十秒内从最高档落到低档', () => {
+    const { monitor } = make();
+    run(monitor, 9, 10);
+    expect(monitor.level).toBeGreaterThanOrEqual(5);
+  });
+
+  it('同一档反复带不动：冷却逐次翻倍', () => {
+    const { monitor } = make();
+    monitor.force(2);
+    let t = run(monitor, 30, 3.3);            // L2 → L3，冷却 45 秒
+    t = run(monitor, 60, 10, t + 46);         // 回到 L2
+    expect(monitor.level).toBe(2);
+    t = run(monitor, 30, 3.3, t);             // 再次失败 → 冷却 90 秒
+    t = run(monitor, 60, 10, t + 46);
+    expect(monitor.level).toBe(3);            // 45 秒后仍按住
+    run(monitor, 60, 10, t + 46);
     expect(monitor.level).toBe(2);
   });
 
@@ -118,7 +137,7 @@ describe('createQuality', () => {
     monitor.force(2);
     monitor.reapply();
     expect(applied).toHaveLength(3);
-    expect(applied.at(-1)).toEqual({ level: 2, label: '均衡', ratio: 1.45, glass: 'high', bloom: true, pixels: 1.5e6, shadowHz: 16 });
+    expect(applied.at(-1)).toEqual({ level: 2, label: '均衡', ratio: 1.7, glass: 'high', bloom: true, pixels: 3.2e6, shadowHz: 30, shadowMap: 1024 });
   });
 });
 

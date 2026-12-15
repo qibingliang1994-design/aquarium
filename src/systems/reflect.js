@@ -10,11 +10,11 @@ import { clamp, lerp } from '../utils.js';
 
 /** 反射贴图短边。高档更清晰；仅极速档关。开着的档每帧都画 */
 export const REFLECT_TIERS = /** @type {ReflectTier[]} */ ([
-  { on:true, size:768 },
-  { on:true, size:640 },
+  { on:true, size:1280 },
+  { on:true, size:960 },
+  { on:true, size:720 },
   { on:true, size:512 },
-  { on:true, size:416 },
-  { on:true, size:320 },
+  { on:true, size:384 },
   { on:true, size:256 },
   { on:false, size:0 },
 ]);

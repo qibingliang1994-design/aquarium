@@ -114,7 +114,7 @@ void main(){
 }`;
 
 /** 画质档 → [切片数, 每侧步数]（档位越高越省；超出表的档位不跑 AO） */
-export const AO_TIERS = [[3, 6], [3, 5], [2, 5], [2, 4], [2, 4]];
+export const AO_TIERS = [[5, 9], [4, 7], [3, 6], [2, 5], [2, 4]];
 /** 世界半径 → 半分辨率像素（与着色器同式；单测用） */
 export function aoRadiusPx(/** @type {{ radius:number, proj11:number, height:number, viewZ:number, maxPx:number }} */ o){
   return Math.min(o.radius * o.proj11 * 0.5 * o.height / Math.max(o.viewZ, 1e-3), o.maxPx);

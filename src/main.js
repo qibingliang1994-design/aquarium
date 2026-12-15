@@ -450,7 +450,7 @@ const reflect=createWaterReflect({ renderer, scene, camera, waterMesh, waterUnif
 /* ---------- 自动画质：阶梯降级（像素预算+像素比上限 → 1.25/1 + 低配玻璃 → 关泛光），帧率回升逐级恢复 ---------- */
 const coarsePointer=matchMedia?.('(pointer:coarse)').matches ?? false;   // 触屏上限 1.5（与 setup.js 一致）
 const qualityFX=createQualityEffects({ renderer, composer, bloom, lens, tankGroup, glassHigh, glassLow,
-  waterPass, renderPass, precip, reflect, runtime, tank, settings });   // 档位 → 渲染器/场景副作用（见 systems/quality-effects.js）
+  waterPass, renderPass, precip, reflect, runtime, tank, sun:hoodSpot, settings });   // 档位 → 渲染器/场景副作用（见 systems/quality-effects.js）
 chain.attach({ reflect, shadowTick:qualityFX.shadowTick });
 const quality=createQuality({ baseRatio:Math.min(devicePixelRatio, coarsePointer?1.5:2), onLevel:qualityFX.apply });
 

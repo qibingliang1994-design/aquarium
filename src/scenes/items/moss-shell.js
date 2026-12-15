@@ -14,9 +14,9 @@ import { injectTranslucency } from './common.js';
  * - 画质档减层（setMossShells），最低档只剩核
  * ================================================================ */
 
-export const SHELLS = 4;
+export const SHELLS = 7;
 /** 画质档 → 壳层数 */
-export const SHELL_TIERS = [4, 4, 3, 3, 2, 1, 0];
+export const SHELL_TIERS = [7, 7, 5, 4, 3, 1, 0];
 
 /** @type {Map<string, THREE.Material[]>} 按苔藓类型缓存的各层材质（共享、永不释放） */
 const MATS = new Map();

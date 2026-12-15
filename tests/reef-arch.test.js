@@ -9,7 +9,7 @@ describe('礁拱', () => {
     for (const a of Object.values(g.attributes)) expect(a.array.every(Number.isFinite)).toBe(true);
     expect(Object.keys(g.attributes).sort()).toEqual(Object.keys(makeRockGeo(0.2, 1, 'live').attributes).sort());
     expect(g.index).not.toBeNull();
-    expect(g.index.count / 3).toBeLessThan(24000);
+    expect(g.index.count / 3).toBeLessThan(36000);
     g.computeBoundingBox();
     const { min, max } = g.boundingBox;
     expect(min.y).toBeLessThan(-0.07);                       // 柱脚埋进砂里

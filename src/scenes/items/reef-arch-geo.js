@@ -9,7 +9,7 @@ import { marchPositions } from './implicit.js';
  * 场按局部单位写：x 跨度约 ±0.46，y 0（砂面）~ 0.5，z 进深 ±0.24；柱脚埋进砂下 0.1
  * ================================================================ */
 
-const RES=48, SX=0.54, SY=0.36, SZ=0.32, CY=0.23;
+const RES=58, SX=0.54, SY=0.36, SZ=0.32, CY=0.23;
 
 /** @param {number} seed @returns {{ geometry:THREE.BufferGeometry, obstacles:{c:THREE.Vector3, r:number}[], gap:{ c:THREE.Vector3, w:number, h:number } }} gap 洞口中心与净宽净高 */
 export function reefArchGeo(seed){

@@ -69,7 +69,7 @@ Invariants that bite:
 
 - `scene-runtime` mutates the shared `obstacles` and `schools` arrays **in place**; other modules hold those references.
 - `School` never imports game state; tank-wide behavior is another field on the per-frame `ctx`. A new per-fish feature lives in `FishSim` and must work with every view (photo, VAT, legacy skinned, procedural).
-- Shadows: `renderer.shadowMap.autoUpdate=false`; `quality-effects` `shadowTick(rawDt)`, called from `chain.render`, sets `needsUpdate` at the tier's `shadowHz` (30 Hz before the first tier, then 20→8 by level).
+- Shadows: `renderer.shadowMap.autoUpdate=false`; `quality-effects` `shadowTick(rawDt)`, called from `chain.render`, sets `needsUpdate` at the tier's `shadowHz` (30 Hz before the first tier, then 60→8 by level) and resizes the shadow map (2048 on the top two tiers).
 - Never sample a render target you are writing (feedback loop = black screen; `post-chain.test.js` audits it). Glass and the water surface keep `depthWrite:false`. Any NaN/Inf pixel gets smeared by bloom into black rectangles — guard `Math.pow` on values that can dip below 0.
 - `Material.clone()` does not copy `onBeforeCompile`; `injectSurfaceDetail` goes after `injectCaustics`; don't `#include <tonemapping_pars_fragment>` in the grading shader.
 - GLB fish blend `swim` / `fast` / `bite` by setting weights every frame — no `crossFadeTo` / `fadeIn`.

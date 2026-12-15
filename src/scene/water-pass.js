@@ -223,7 +223,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
             // 采样点自适应：弥散圆越大，单点覆盖越大、需要的点数越少（散景本来就在糊）；
             // 小弥散圆必须密采样（否则出螺旋环纹）。典型背景（c0≈0.6·max）省 ~1/3 采样
             float taps=clamp(max(uTaps,8.0)*(0.45+0.55*clamp(c0/max(uMaxR*uScale,1.0),0.0,1.0)), 8.0, uTaps);
-            for(int i=0;i<24;i++){                 // 上限 24（高清档满配），低档提前 break
+            for(int i=0;i<40;i++){                 // 上限 40（最高档满配），低档提前 break
               if(float(i)>=taps) break;
               float fi=float(i)+0.5;
               float r=sqrt(fi/taps)*c0;            // 螺旋半径按实际点数归一，散点覆盖不变
@@ -309,7 +309,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
             // 光程 down+t 沿射线线性增长，递推透射率，避免每步计算三次 exp。
             vec3 falloff=exp(-sig*(1.-d.y)*dt);
             vec3 energy=uShaftCol*dt*exp(-sig*(max(uWaterY-pIn.y,0.)+(1.-d.y)*j*dt));
-            for(int i=0;i<14;i++){                 // 上限 14（高清档满配），低档提前 break
+            for(int i=0;i<28;i++){                 // 上限 28（最高档接近满配），低档提前 break
               if(float(i)>=n) break;
               float t=(float(i)+j)*dt;
               vec3 p=pIn+d*t;
@@ -479,7 +479,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
     /** 光柱强度（画质最低档关） @param {number} k */
     setShafts(k){ u.uShafts.value=k; },
     /** 光柱 march 步数（画质档驱动：高清 14 → 低档 4..7） @param {number} n */
-    setSteps(n){ u.uSteps.value=Math.max(4, Math.min(14, Math.round(n))); },
+    setSteps(n){ u.uSteps.value=Math.max(4, Math.min(28, Math.round(n))); },
     /** 水体合成开关（自然水域 / 编辑器俯视时关；自然水域仍按水深计算吸收） @param {boolean} on */
     setWaterOn(on){ u.uWaterOn.value=on?1:0; },
     /** 景深开关 @param {boolean} on */
@@ -489,7 +489,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
     /** 水体纵深雾化（调试 A/B 用；正常接线恒关——玻璃缸由吸收接管，自然水域水面自管） @param {boolean} on */
     setHaze(on){ u.uHazeOn.value=+on; },
     /** 景深采样点数（画质档驱动：高清 24 → 低档 10） @param {number} n */
-    setTaps(n){ u.uTaps.value=Math.max(8, Math.min(24, Math.round(n))); },
+    setTaps(n){ u.uTaps.value=Math.max(8, Math.min(40, Math.round(n))); },
     /** 每帧调用：对焦距离平滑拉向目标点（相机到该点的视向距离） @param {THREE.Vector3} target @param {number} dt */
     focusOn(target, dt){
       const want=Math.max(0.2, -fv.copy(target).applyMatrix4(camera.matrixWorldInverse).z);

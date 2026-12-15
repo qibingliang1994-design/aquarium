@@ -64,7 +64,8 @@ describe('焦散生成：相位', () => {
 describe('焦散生成：画质档', () => {
   it('高档用密网格，低档换稀网格，且每格不超过 4 个纹素（网纹尖点不糊成块）', () => {
     for(const L of [FINE, BROAD]){
-      expect(gridFor(L, 0)).toBe(L.grid);
+      expect(gridFor(L, 0)).toBe(L.gridHi);
+      expect(L.gridHi).toBeGreaterThan(L.grid);
       expect(gridFor(L, LOW_GRID_LEVEL - 1)).toBe(L.grid);
       expect(gridFor(L, LOW_GRID_LEVEL)).toBe(L.gridLo);
       expect(gridFor(L, 6)).toBe(L.gridLo);

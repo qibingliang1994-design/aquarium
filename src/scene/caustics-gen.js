@@ -25,7 +25,7 @@ const SOFT = 8;
 
 /**
  * @typedef {{ kx:number, kz:number, a:number, w:number, ph:number }} Wave   k = 弧度/世界单位；a = 振幅；w = 角速度；ph = 初相
- * @typedef {{ name:string, res:number, tile:number, grid:number, gridLo:number, depths:[number,number], waves:Wave[] }} LayerSpec   gridLo = 低画质档的网格
+ * @typedef {{ name:string, res:number, tile:number, gridHi:number, grid:number, gridLo:number, depths:[number,number], waves:Wave[] }} LayerSpec   gridHi = 最高档的网格，gridLo = 低画质档的网格
  */
 
 /** 生成在 tile 上严格周期的波组：整数波数 (m, n)，|(m,n)| ∈ [nLo, nHi]；振幅按目标斜率 slope / |k| 给，
@@ -78,10 +78,10 @@ export function waveGrad(/** @type {Wave[]} */ waves, /** @type {Float32Array} *
  * tile 尺寸互不成整数比，叠在一起不会出现规则重复 */
 const TILE_F = 1.7, TILE_B = 4.3;
 /** @type {LayerSpec} */
-export const FINE = { name:'cauFine', res:512, tile:TILE_F, grid:200, gridLo:128, depths:[0.55, 1.5],
+export const FINE = { name:'cauFine', res:512, tile:TILE_F, gridHi:320, grid:200, gridLo:128, depths:[0.55, 1.5],
   waves: makeWaveSet({ seed:0xc0a5, count:10, tile:TILE_F, nLo:4.5, nHi:13, slope:0.05, speed:0.55 }) };
 /** @type {LayerSpec} */
-export const BROAD = { name:'cauBroad', res:256, tile:TILE_B, grid:96, gridLo:64, depths:[0.9, 2.2],
+export const BROAD = { name:'cauBroad', res:256, tile:TILE_B, gridHi:150, grid:96, gridLo:64, depths:[0.9, 2.2],
   waves: makeWaveSet({ seed:0x7a1e, count:6, tile:TILE_B, nLo:2.2, nHi:6, slope:0.045, speed:0.4 }) };
 /** 网格向四周外扩的比例：最坏情况（各波同相、天气浪 ×2）的落点偏移 0.25·D·Σ斜率 也要小于它（单测守着） */
 export const MARGIN = 0.3;
@@ -89,7 +89,7 @@ export const MARGIN = 0.3;
  * 焦散图分辨率不变；弱 GPU 上泼溅的光栅化是这里的大头 */
 export const LOW_GRID_LEVEL = 3;
 /** 画质档 → 网格密度 @param {LayerSpec} spec @param {number} level */
-export function gridFor(spec, level){ return level >= LOW_GRID_LEVEL ? spec.gridLo : spec.grid; }
+export function gridFor(spec, level){ return level >= LOW_GRID_LEVEL ? spec.gridLo : level === 0 ? spec.gridHi : spec.grid; }
 
 /** 顶点着色器：网格点 → 波面法线 → 折射 → 落到 D 深处（去掉平水面偏移） */
 function vertexShader(/** @type {number} */ n){
@@ -298,7 +298,7 @@ export function updateCaustics(renderer, light, { t, dt, flow, chop, on }){
   renderer.autoClear = prevAuto;
 }
 
-/** 画质档：≥3 换稀网格，≥4 再隔帧更新（波面慢，30 Hz 肉眼看不出） @param {number} level */
+/** 画质档：0 用最密网格，≥3 换稀网格，≥4 再隔帧更新（波面慢，30 Hz 肉眼看不出） @param {number} level */
 export function setCausticsLevel(level){
   every = level >= 4 ? 2 : 1;
   fine.setGrid(gridFor(FINE, level));

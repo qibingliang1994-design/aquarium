@@ -1,10 +1,10 @@
 // @ts-check
 import * as THREE from 'three';
-import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
 import { rrange, fbm3, vnoise3, sstep } from '../../utils.js';
 import { injectCaustics } from '../../scene/caustics.js';
 import { shared, castAll, injectSurfaceDetail } from './common.js';
 import { injectSurfaceTex } from './surface-tex.js';
+import { marchField } from './implicit.js';
 
 /* ================================================================
  * 太湖石：园林叠石之首，讲究"瘦、皱、漏、透"——细高扭转、表面褶皱、孔洞相通。
@@ -16,12 +16,6 @@ import { injectSurfaceTex } from './surface-tex.js';
 
 const RES=46;                 // 网格分辨率：46³ 约 10 万格，单件构建几十毫秒
 const HEIGHT=0.78;            // 未缩放时的高度（物件局部单位）
-let _mc=/** @type {MarchingCubes|null} */ (null);
-function mc(){
-  // 一个共享实例反复用：它的缓冲区很大（按 maxPolyCount 预分配），结果拷出来再交给物件
-  _mc ??= new MarchingCubes(RES, new THREE.MeshBasicMaterial(), false, false, 60000);
-  return _mc;
-}
 
 /** 隐式场：>0 在石头里。p 为 [-1,1]³ 坐标 @param {any} P */
 function makeField(P){
@@ -65,25 +59,7 @@ export function buildTaihu(/** @type {any} */ rng, /** @type {number} */ seed){
   const P={ ph, holes, o:(seed%613)*0.41 };
   const f=makeField(P);
 
-  const m=mc(), half=RES/2;
-  m.reset();
-  for(let zi=0;zi<RES;zi++) for(let yi=0;yi<RES;yi++) for(let xi=0;xi<RES;xi++){
-    const v=f((xi-half)/half, (yi-half)/half, (zi-half)/half);
-    m.field[zi*RES*RES+yi*RES+xi]=80+Math.max(-60, Math.min(60, v*400));
-  }
-  m.update();
-  const n=m.count;
-  const src=m.geometry.attributes;
-  const pos=new Float32Array(/** @type {Float32Array} */ (src.position.array).subarray(0, n*3));
-  // 法线用解析场的梯度重算：MarchingCubes 按（被截断的）网格场差分求法线，场饱和处梯度为 0 → NaN 法线（底面一片花斑）
-  const nrm=new Float32Array(n*3), e=0.01;
-  for(let i=0;i<n;i++){
-    const x=pos[i*3], y=pos[i*3+1], z=pos[i*3+2];
-    let gx=f(x-e,y,z)-f(x+e,y,z), gy=f(x,y-e,z)-f(x,y+e,z), gz=f(x,y,z-e)-f(x,y,z+e);   // 场向内增大：负梯度朝外
-    const l=Math.hypot(gx,gy,gz);
-    if(l<1e-9){ gx=0; gy=1; gz=0; } else { gx/=l; gy/=l; gz/=l; }
-    nrm[i*3]=gx; nrm[i*3+1]=gy; nrm[i*3+2]=gz;
-  }
+  const { pos, nrm, n }=marchField(f, RES);
 
   // 顶点色：浅灰白石面，凹处/孔内积暗，底部带一点水绿
   const col=new Float32Array(n*3);

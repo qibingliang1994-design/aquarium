@@ -1,7 +1,7 @@
 // @ts-check
 import { makeRng } from '../utils.js';
 import { buildPlant, PLANT_TYPES } from './items/plants.js';
-import { buildRock, buildRockTall, buildLiveRock, buildWood, buildMossBall, buildAirstone } from './items/decor.js';
+import { buildRock, buildRockTall, buildLiveRock, buildReefArch, buildWood, buildMossBall, buildAirstone } from './items/decor.js';
 import { buildLily, buildReeds, buildPebbles } from './items/wetland.js';
 import { buildCoralBranch, buildCoralFan, buildCoralBrain, buildAnemone } from './items/corals.js';
 import { buildCoralDome, buildCoralPlate, buildCoralLeather } from './items/coral-forms.js';
@@ -21,7 +21,7 @@ import { ITEM_TYPES } from './item-meta.js';
 
 /** @type {Record<string, (rng:any, seed:number)=>any>} */
 const BUILDERS = {
-  rock: buildRock, rockTall: buildRockTall, liveRock: buildLiveRock, wood: buildWood, mossBall: buildMossBall, airstone: buildAirstone,
+  rock: buildRock, rockTall: buildRockTall, liveRock: buildLiveRock, reefArch: buildReefArch, wood: buildWood, mossBall: buildMossBall, airstone: buildAirstone,
   lily: buildLily, reeds: buildReeds, pebbles: buildPebbles,
   taihu: buildTaihu, bridge: buildBridge, porcelain: buildPorcelain,
   coralBranch: buildCoralBranch, coralFan: buildCoralFan, coralBrain: buildCoralBrain, anemone: buildAnemone,

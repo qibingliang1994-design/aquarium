@@ -23,6 +23,7 @@ export const ITEM_META = {
   rock:        { label:'河石',     group:'stone', radius:0.22, scale:[0.3,2.2] },
   rockTall:    { label:'青龙石',   group:'stone', radius:0.16, scale:[0.5,3.2], hint:'岩组主石可放到很大' },
   liveRock:    { label:'活石',     group:'stone', radius:0.3,  scale:[0.4,2.0], perch:true, hint:'海水缸礁岩，可叠放成礁' },
+  reefArch:    { label:'礁拱',     group:'stone', radius:0.48, depth:0.26, scale:[0.6,2.0], hint:'带拱洞的礁岩，鱼能从中间穿过，顶上可以种珊瑚' },
   wood:        { label:'沉木拱',   group:'stone', radius:0.75, scale:[0.5,1.3] },
   branchWood:  { label:'红沉木枝', group:'stone', radius:0.55, depth:0.24, scale:[0.5,1.8], hint:'从沙里斜伸出的分叉细枝，可交错堆成一组' },
   logWood:     { label:'灰沉木枝', group:'stone', radius:0.6,  depth:0.2, scale:[0.5,1.8], hint:'褪色的灰褐漂木粗枝，带断头分杈，一头扎沙斜搭着，几根交错成堆' },

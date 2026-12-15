@@ -6,6 +6,7 @@ import { injectCaustics } from '../../scene/caustics.js';
 import { shared, castAll, injectSurfaceDetail, UP } from './common.js';
 import { injectSurfaceTex, injectUvTex, injectVeins } from './surface-tex.js';
 import { makeRockGeo } from './natural-geo.js';
+import { reefArchGeo } from './reef-arch-geo.js';
 import { woodTube, growLimb, forkOf, exitOf } from './wood-geo.js';
 import { addMossShells } from './moss-shell.js';
 
@@ -70,6 +71,12 @@ export function buildLiveRock(/** @type {any} */ rng, /** @type {number} */ seed
   g.translate(0, r*height*0.24, 0);
   const mesh=castAll(new THREE.Mesh(g, lavaMat()));
   return { object:mesh, obstacles:[{ c:new THREE.Vector3(0,r*height*0.42,0), r:r*1.1 }] };
+}
+
+/** 礁拱：两柱一顶，中间的洞鱼能穿过去（几何见 reef-arch-geo.js），与活石同材质 */
+export function buildReefArch(/** @type {any} */ _rng, /** @type {number} */ seed){
+  const { geometry, obstacles }=reefArchGeo(seed);
+  return { object:castAll(new THREE.Mesh(geometry, lavaMat())), obstacles };
 }
 
 /** 沉木材质（沉木拱 / 红沉木枝 / 灰沉木枝共用，一个批次画完）：几何自带顺枝条的 UV，漂木照片的木纹顺着枝条走；

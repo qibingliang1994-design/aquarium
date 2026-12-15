@@ -17,7 +17,7 @@ describe('老根沉木', () => {
       expect(finite(g), seed).toBe(true);
       expect(Object.keys(g.attributes).sort()).toEqual(['aBark', 'color', 'normal', 'position', 'uv']);   // 与其他沉木合批
       expect(girth.length).toBe(g.attributes.position.count);
-      expect(g.index.count / 3).toBeLessThan(14000);
+      expect(g.index.count / 3).toBeLessThan(23000);
       g.computeBoundingBox();
       const { min, max } = g.boundingBox;
       expect(max.y, seed).toBeLessThan(0.8);        // ×1.8 加砂面仍在水线下

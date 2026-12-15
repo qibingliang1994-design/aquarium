@@ -16,6 +16,7 @@ export function contactFeet(it){
   switch(it.type){
     case 'wood': return [foot(-0.74,0.03,0.135,false),foot(0.76,0.04,0.096,false)];
     case 'branchWood': case 'logWood': return [foot(-0.42,0,0.105,false)];
+    case 'reefArch': return [foot(-0.31,0,0.16),foot(0.31,0,0.16)];
     case 'rootWood': return [foot(0,0,0.19)];
     case 'rock': case 'rockTall': case 'liveRock': case 'mossRock': case 'slate': case 'taihu': return [foot()];
     default: return [];

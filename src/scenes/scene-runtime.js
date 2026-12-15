@@ -30,7 +30,7 @@ import { lanternGlow, fireflyMat } from './items/shore.js';
 /** 光合作用旺、会冒细气泡的水草 */
 const PEARLERS=new Set(['red','rotala','pearl','star','stemGreen','carpet','hairgrass']);
 /** 能被附着的硬物 */
-const PERCH_HOSTS=new Set(['liveRock','rock','rockTall','mossRock','slate','taihu','rootWood','logWood','branchWood','wood']);
+const PERCH_HOSTS=new Set(['liveRock','reefArch','rock','rockTall','mossRock','slate','taihu','rootWood','logWood','branchWood','wood']);
 
 /** @param {any} opts */
 export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles, air, renderer, onTheme, onTank, onSchools, onItems, canSave }){
@@ -118,7 +118,7 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
     }else if(it.type==='branchWood' || it.type==='logWood'){
       const [a]=contactFeet(it);
       y=groundY(a.x,a.z);
-    }else if(it.type==='rock' || it.type==='liveRock' || it.type==='mossRock'){
+    }else if(it.type==='rock' || it.type==='liveRock' || it.type==='mossRock' || it.type==='reefArch'){
       y-=it.s*(it.type==='liveRock'?0.034:0.018);
     }
     e.root.position.set(it.x, y, it.z);

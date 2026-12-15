@@ -73,6 +73,8 @@ const OLD_LAYOUTS = new Set([
   'classic:classic:b2bda1f848262b26', 'donha:ada:c7d66b5254a3a3b3',
   // 提交 5be9a5b：珊瑚附着到礁石上之前
   'reef:reef:f80d2953bf75dcdb',
+  // 提交 c2b4d9f：礁拱与多分枝沉木之前
+  'classic:classic:194172f20a3467f8', 'reef:reef:af1c9ac22ab11411',
 ]);
 /** @param {string} json */
 function layoutHash(json){

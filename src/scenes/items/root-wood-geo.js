@@ -75,18 +75,19 @@ export function growStump(rng, seed, tint){
   const V=(/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ z)=>new THREE.Vector3(x, y, z);
   const r0=rrange(rng, 0.08, 0.094), lean=rrange(rng, 0.72, 1.02), len=rrange(rng, 1.02, 1.18);
   /** @type {import('./wood-geo.js').TreeOpts} */
-  const limb={ tint, trace, spread:[0.42,0.6], kids:[0,3,3], curl:0.2, top:0.74, tipK:0.12, brk:0.22, stub:[0.25,0.5], twigs:0.4, up:0.75,
+  const limb={ tint, trace, spread:[0.5,0.72], kids:[0,3,4], curl:0.3, top:0.74, tipK:0.12, brk:0.1, stub:[0.25,0.5], twigs:0.5, up:0.75,
     zMax:0.3, density:2.6, oval:0.16, ridgeK:0.09, knots:2, bark:0.1 };
   // 粗干从砂里斜起，越往上越平，一路渐细成领头枝
   const trunk=branchCurve(rng, V(-0.06,-0.07,0), V(Math.cos(lean),Math.sin(lean),rrange(rng,-0.1,0.1)), len, { curl:0.15, top:0.7, ground:true, zMax:0.26 });
   const side=rng()<0.5 ? -1 : 1;
   /** 大枝：t 干上位置、yaw 绕竖轴偏角、elev 仰角、l 长、k 粗细比 @type {{ t:number, yaw:number, elev:number, l:number, k:number, depth:number }[]} */
   const heads=[
-    { t:rrange(rng,0.2,0.25), yaw:rrange(rng,-0.45,0.45), elev:rrange(rng,0.08,0.25), l:rrange(rng,0.55,0.7), k:0.5, depth:1 },
-    { t:rrange(rng,0.28,0.34), yaw:Math.PI+rrange(rng,-0.35,0.35), elev:rrange(rng,0.7,0.95), l:rrange(rng,0.48,0.6), k:0.66, depth:2 },
-    { t:rrange(rng,0.42,0.48), yaw:rrange(rng,0.5,0.85)*side, elev:rrange(rng,0.7,0.95), l:rrange(rng,0.46,0.56), k:0.74, depth:2 },
-    { t:rrange(rng,0.6,0.68), yaw:rrange(rng,0.2,0.5)*-side, elev:rrange(rng,0.3,0.6), l:rrange(rng,0.36,0.46), k:0.7, depth:1 },
-    { t:rrange(rng,0.78,0.86), yaw:rrange(rng,0.2,0.6)*side, elev:rrange(rng,0.2,0.6), l:rrange(rng,0.18,0.28), k:0.7, depth:0 },
+    { t:rrange(rng,0.2,0.25), yaw:rrange(rng,-0.45,0.45), elev:rrange(rng,0.08,0.25), l:rrange(rng,0.6,0.75), k:0.5, depth:1 },
+    { t:rrange(rng,0.27,0.32), yaw:Math.PI+rrange(rng,-0.35,0.35), elev:rrange(rng,0.7,0.95), l:rrange(rng,0.5,0.62), k:0.64, depth:2 },
+    { t:rrange(rng,0.36,0.41), yaw:rrange(rng,0.2,0.6)*side, elev:rrange(rng,0.95,1.15), l:rrange(rng,0.5,0.6), k:0.62, depth:2 },
+    { t:rrange(rng,0.47,0.52), yaw:rrange(rng,0.3,0.65)*-side, elev:rrange(rng,0.3,0.55), l:rrange(rng,0.56,0.68), k:0.68, depth:2 },
+    { t:rrange(rng,0.62,0.68), yaw:rrange(rng,0.2,0.5)*side, elev:rrange(rng,0.7,1), l:rrange(rng,0.36,0.46), k:0.7, depth:2 },
+    { t:rrange(rng,0.78,0.86), yaw:rrange(rng,0.2,0.6)*-side, elev:rrange(rng,0.1,0.5), l:rrange(rng,0.26,0.36), k:0.7, depth:1 },
   ];
   // 分一次杈细一截；干脚再鼓一圈接板根
   const rad=(/** @type {number} */ t)=>{

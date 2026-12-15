@@ -10,16 +10,16 @@ import { shared, injectSway, injectTranslucency, setPhase, castAll, injectSurfac
  * 配色按 seed 从调色板里挑，同一预设每次打开都长得一样
  * ================================================================ */
 
-const pick = (/** @type {any} */ rng, /** @type {any[]} */ arr) => arr[Math.floor(rng()*arr.length)];
+export const pick = (/** @type {any} */ rng, /** @type {any[]} */ arr) => arr[Math.floor(rng()*arr.length)];
 const _q=new THREE.Quaternion(), _d=new THREE.Vector3(), _axis=new THREE.Vector3();
 
 /** 递归分叉：返回线段 { a, b, r0, r1, k }（k = 末梢程度 0..1） */
 /** @param {any} rng @param {any} opts */
-function growBranches(rng, { len, rad, depth, kids, spread, planar }){
+function growBranches(rng, { len, rad, depth, kids, spread, planar, thin=0.72 }){
   /** @type {any[]} */ const segs=[];
   const grow=(/** @type {any} */ a, /** @type {any} */ dir, /** @type {number} */ l, /** @type {number} */ r, /** @type {number} */ d)=>{
     const b=a.clone().addScaledVector(dir, l);
-    segs.push({ a, b, r0:r, r1:r*0.72, k0:d/(depth+1), k1:(d+1)/(depth+1) });
+    segs.push({ a, b, r0:r, r1:r*thin, k0:d/(depth+1), k1:(d+1)/(depth+1) });
     if(d>=depth) return;
     const n = d===0 ? kids[0] : (rng()<kids[2] ? kids[1] : 1);
     for(let i=0;i<n;i++){
@@ -30,7 +30,7 @@ function growBranches(rng, { len, rad, depth, kids, spread, planar }){
         nd.applyAxisAngle(_axis, rrange(rng,0.3,1)*spread);
         nd.y+=0.35; nd.normalize();
       }
-      grow(b, nd, l*rrange(rng,0.7,0.88), r*0.72, d+1);
+      grow(b, nd, l*rrange(rng,0.7,0.88), r*thin, d+1);
     }
   };
   grow(new THREE.Vector3(0,-0.02,0), UP.clone(), len, rad, 0);
@@ -38,7 +38,7 @@ function growBranches(rng, { len, rad, depth, kids, spread, planar }){
 }
 
 /** 线段 → 合并的圆柱 + 末梢圆头，按 k 上渐变色 */
-function branchGeometry(/** @type {any[]} */ segs, /** @type {any} */ cBase, /** @type {any} */ cTip, /** @type {number} */ radial){
+function branchGeometry(/** @type {any[]} */ segs, /** @type {any} */ cBase, /** @type {any} */ cTip, /** @type {number} */ radial, nubs=0){
   const a=new THREE.Color(cBase), b=new THREE.Color(cTip), tmp=new THREE.Color();
   const parts=[];
   const paint=(/** @type {any} */ g, /** @type {number} */ k0, /** @type {number} */ k1, /** @type {number} */ y0, /** @type {number} */ y1)=>{
@@ -53,6 +53,13 @@ function branchGeometry(/** @type {any[]} */ segs, /** @type {any} */ cBase, /**
   for(const s of segs){
     _d.subVectors(s.b, s.a); const l=_d.length(); _d.normalize();
     _q.setFromUnitVectors(UP, _d);
+    // 侧生的杯状小突起：鹿角珊瑚枝面不是光杆
+    for(let i=0;i<nubs;i++){
+      const y=l*(i+0.6)/nubs, a=i*2.39996+s.b.x*91, r=(s.r0+(s.r1-s.r0)*y/l), h=r*0.6+0.003;
+      const nub=new THREE.CylinderGeometry(0.0034, 0.0068, h, 5, 1).translate(0, h*0.5, 0).rotateZ(-0.95).translate(r*0.75, y, 0).rotateY(a);
+      paint(nub, Math.min(1, s.k0+0.25), Math.min(1, s.k1+0.3), 0, l);
+      parts.push(nub.applyQuaternion(_q).translate(s.a.x, s.a.y, s.a.z));
+    }
     const cyl=new THREE.CylinderGeometry(s.r1, s.r0, l, radial, 3, true).translate(0,l/2,0);
     // 节点保持重合，中段弯向不同方向，打破直管状分叉。
     const p=cyl.attributes.position, phase=s.b.x*37+s.b.z*53+s.b.y*29;
@@ -74,7 +81,7 @@ function branchGeometry(/** @type {any[]} */ segs, /** @type {any} */ cBase, /**
   return g;
 }
 
-const coralMat = () => shared('mat:coral', ()=>{
+export const coralMat = () => shared('mat:coral', ()=>{
   const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.62, metalness:0, emissive:0x000000});
   injectCaustics(m, 0.5, 'coral');
   injectSurfaceDetail(m, { freq:70, k:0.55, ao:0.4, key:'coraldet' });   // 珊瑚虫孔（corallite）般的细密颗粒
@@ -94,10 +101,10 @@ const coralMat = () => shared('mat:coral', ()=>{
 
 /** 鹿角珊瑚 */
 export function buildCoralBranch(/** @type {any} */ rng){
-  const [c0,c1]=pick(rng, [[0xb2486e,0xffb6cc],[0x6a46b0,0xd6bcff],[0xc0702e,0xffd8a0],[0x2e9a86,0xb6f6e2]]);
-  const segs=growBranches(rng, { len:0.185, rad:0.028, depth:4, kids:[4,2,0.86], spread:0.81, planar:false });
-  const mesh=castAll(new THREE.Mesh(branchGeometry(segs, c0, c1, 6), coralMat()));
-  return { object:mesh, obstacles:[{ c:new THREE.Vector3(0,0.28,0), r:0.26 }] };
+  const [c0,c1]=pick(rng, [[0x9c4a5a,0xf4b6b4],[0x5f4a8c,0xc8b2e6],[0x9a6a38,0xeccd9a],[0x3c8278,0xb6e4d6]]);
+  const segs=growBranches(rng, { len:0.18, rad:0.036, thin:0.83, depth:4, kids:[5,2,0.9], spread:0.86, planar:false });
+  const mesh=castAll(new THREE.Mesh(branchGeometry(segs, c0, c1, 8, 5), coralMat()));
+  return { object:mesh, obstacles:[{ c:new THREE.Vector3(0,0.2,0), r:0.2 }] };
 }
 
 /** 海扇：同一平面内的细密分叉，随水流整体轻摆 */
@@ -166,15 +173,18 @@ function taperTube(curve, rFn, cb, ct, { segs=10, radial=6, tipK=0.9 }={}){
   return out;
 }
 
+/** 半透明触手（海葵、皮革珊瑚共用） */
+export const tentacleMat=()=>shared('mat:tentacle', ()=>{
+  const m=new THREE.MeshPhysicalMaterial({vertexColors:true, roughness:0.49, sheen:0.32, sheenColor:new THREE.Color(0xffe5ef), sheenRoughness:0.5});
+  injectSway(m, 0.035, 6.0, 'tentacle', true, 0.2);
+  injectTranslucency(m, { k:0.7, tint:[1.1, 1.0, 1.0] });       // 海葵触手半透明
+  return m;
+});
+
 /** 海葵：带纵纹的柱体 + 口盘 + 一圈弯曲渐细、末端圆头的触手（实例化，各自摆动），小丑鱼最爱 */
 export function buildAnemone(/** @type {any} */ rng){
   const [cc,cb,ct]=pick(rng, [[0x7a4a3a,0xb04a86,0xffc2ec],[0x4a5a3a,0x3a9a6a,0xd2ffe2],[0x7a4a2e,0xc8643a,0xffe0b4],[0x5a4a5e,0x8a62c8,0xf2dcff]]);
-  const tentMat=shared('mat:tentacle', ()=>{
-    const m=new THREE.MeshPhysicalMaterial({vertexColors:true, roughness:0.49, sheen:0.32, sheenColor:new THREE.Color(0xffe5ef), sheenRoughness:0.5});
-    injectSway(m, 0.035, 6.0, 'tentacle', true, 0.2);
-    injectTranslucency(m, { k:0.7, tint:[1.1, 1.0, 1.0] });       // 海葵触手半透明
-    return m;
-  });
+  const tentMat=tentacleMat();
   const colMat=shared('mat:anemoneCol', ()=>new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.55}));
   const group=new THREE.Group();
   // 柱体：底部略外扩，竖向条纹

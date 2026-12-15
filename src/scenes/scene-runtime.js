@@ -27,6 +27,8 @@ import { lanternGlow, fireflyMat } from './items/shore.js';
  * - 缸型 / 玻璃裁剪面 / 主题在 scene-env.js
  * ================================================================ */
 
+/** 能被附着的硬物 */
+const PERCH_HOSTS=new Set(['liveRock','rock','rockTall','mossRock','slate','taihu','rootWood','logWood','branchWood','wood']);
 
 /** @param {any} opts */
 export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles, air, renderer, onTheme, onTank, onSchools, canSave }){
@@ -82,8 +84,29 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
     const q=clampTo(e.lim, it.x, it.z);  // 写回运行时副本：旧存档里贴边的物件在这里被拉回缸内，
     it.x=q.x; it.z=q.z;                   // 接地暗斑也跟着钳制后的位置贴沙面
   }
+  const ray=new THREE.Raycaster(), down=new THREE.Vector3(0,-1,0), hitN=new THREE.Vector3(), tiltQ=new THREE.Quaternion(), UP=new THREE.Vector3(0,1,0);
+  /** 附着：从正上方往下找可附着的硬物，返回落点高度与表面朝向；下面没有石头就返回 null，照常落在砂面
+   * @param {any} it @returns {{ y:number, n:THREE.Vector3 }|null} */
+  function perchOn(it){
+    // 直接坐在砂上的硬物都算；叠放的礁石只认文档里排在自己前面的，避免互相垫高
+    const all=[...live.values()], at=all.findIndex(e=>e.item.id===it.id);
+    const hosts=all.filter((e, i)=>i!==at && PERCH_HOSTS.has(e.item.type) && (!e.item.perch || i<at)).map(e=>e.root);
+    if(!hosts.length) return null;
+    const r=0.035*it.s, n=new THREE.Vector3();
+    let sum=0, k=0, top=-Infinity;
+    // 取中心和四周五点：高度求平均，朝向取各点法线之和，落在尖棱上也不会歪到一边
+    for(const [dx, dz] of [[0,0],[r,0],[-r,0],[0,r],[0,-r]]){
+      ray.set(hitN.set(it.x+dx, 3, it.z+dz), down);
+      const hit=ray.intersectObjects(hosts, true).find(h=>h.face && !h.object.userData.mossShell && !(/** @type {any} */ (h.object).isInstancedMesh));
+      if(!hit?.face) continue;
+      sum+=hit.point.y; k++; top=Math.max(top, hit.point.y);
+      n.add(hitN.copy(hit.face.normal).transformDirection(hit.object.matrixWorld));
+    }
+    if(!k || top<groundY(it.x,it.z)+0.02) return null;
+    return { y:sum/k, n:n.normalize() };
+  }
   function place(/** @type {any} */ e){
-    const it=e.item;
+    const it=e.item, seat=it.perch ? perchOn(it) : null;
     let y=groundY(it.x,it.z), tilt=0;
     if(it.type==='wood'){
       const [a,b]=contactFeet(it);
@@ -98,6 +121,11 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
     }
     e.root.position.set(it.x, y, it.z);
     e.root.rotation.set(0, it.rot, tilt);
+    if(seat){                                     // 根部略埋进石面，半顺着石面的朝向长（珊瑚总往亮处抬头）
+      y=e.root.position.y=seat.y-0.012*it.s;
+      hitN.copy(seat.n).lerp(UP, 0.55).normalize();
+      e.root.quaternion.premultiply(tiltQ.setFromUnitVectors(UP, hitN));
+    }
     e.root.scale.setScalar(it.s);
     const obj=e.root.children[0], c=Math.cos(it.rot), sn=Math.sin(it.rot);
     const localY=(/** @type {number} */ lx, /** @type {number} */ lz)=>
@@ -123,7 +151,8 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
     }
     e.root.updateMatrix();
     e.root.updateMatrixWorld(true);
-    e.shadow=contact.fit(it, e.shadow ?? null);   // 接地暗斑跟着位置/缩放重贴沙面
+    if(!seat) e.shadow=contact.fit(it, e.shadow ?? null);   // 接地暗斑跟着位置/缩放重贴沙面
+    else if(e.shadow){ contact.remove(e.shadow); e.shadow=null; }
   }
   function build(/** @type {any} */ item){
     const { object, obstacles:local }=buildItem(item.type, item.seed);
@@ -168,10 +197,11 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
 
   // 顺序很重要：按真实包络钳位 → 压出沙窝 → 重贴物件和碎石 → 更新避障与批处理。
   function settle(){
-    const feet=Array.from(live.values()).flatMap(e=>contactFeet(e.item));
+    const feet=Array.from(live.values()).flatMap(e=>e.item.perch ? [] : contactFeet(e.item));
     const changed=tank.sculpt(feet);
     scatter(feet,(THEMES[doc.theme] ?? THEMES.fresh).gravel,boxOf().glassInner,!!TANK_STYLES[doc.tank]?.bowl);
-    for(const e of live.values()) place(e);
+    for(const e of live.values()) if(!e.item.perch) place(e);
+    for(const e of live.values()) if(e.item.perch) place(e);   // 石头就位后再附着
     refreshDerived();
     batch.resync(rootsOf(),changed);           // 贴坡后的卵石和砂路顶点也会变化
     applyShore(shoreLevel);

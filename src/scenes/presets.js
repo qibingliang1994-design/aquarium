@@ -12,8 +12,12 @@
 
 /** @typedef {import('./scene-doc.js').SceneDoc} SceneDoc */
 
-/** 紧凑写法 → 物件 @param {string} type @param {number} x @param {number} z @param {number} [s] @param {number} [rot] @param {number} [seed] */
+/** 紧凑写法 → 物件 @param {string} type @param {number} x @param {number} z @param {number} [s] @param {number} [rot] @param {number} [seed]
+ * @returns {Omit<import('./scene-doc.js').SceneItem, 'id'>} */
 const it = (type, x, z, s=1, rot=0, seed) => ({ type, x, z, s, rot, seed: seed ?? Math.round((x*7.3+z*13.1+s*3.7)*1000+5000) });
+
+/** 附着在下方礁石上的物件（见 scene-runtime 的 perchOn） @type {typeof it} */
+const on = (...a) => ({ ...it(...a), perch:/** @type {true} */ (true) });
 
 /** @type {SceneDoc[]} */
 const RAW = [
@@ -44,17 +48,23 @@ const RAW = [
     id:'reef', presetId:'reef', name:'珊瑚礁', theme:'reef', tank:'reef',
     fish:{ clown:6, angel:4, mandarin:3, ytang:3, btang:3, idol:2 },
     items:[
-      // 鹿角珊瑚与海扇在左礁成簇，右侧暖色小礁隔着白砂水道呼应。
-      it('liveRock',-1.35,-0.29,2,0.28,10), it('liveRock',-0.89,-0.32,1.85,1.9,24), it('liveRock',-1.66,0.04,1.21,3.1),
-      it('liveRock',-0.57,-0.18,1.31,0.62), it('liveRock',-1.11,0.19,1.11,1.89), it('liveRock',-0.35,0.04,0.73,2.3),
-      it('liveRock',1.26,-0.21,1.52,4.4,5), it('liveRock',0.91,-0.09,1.24,2.2), it('liveRock',1.55,0.05,1.14,5.3),
-      it('liveRock',-1.13,-0.09,1.69,0.51,9), it('liveRock',-1.46,0.09,1.32,0.16,25),
-      it('coralBranch',-1.18,-0.28,1.8,0.4,8), it('coralBranch',-0.87,-0.27,1.66,1.2,14), it('coralBranch',-0.64,-0.16,1.37,1.55,15),
-      it('coralBranch',-1.48,-0.12,1.26,2.5,12), it('coralBranch',1.33,-0.2,1.3,0.1,1), it('coralBranch',1.04,0.03,1,1.6,5),
-      it('coralFan',-1.61,-0.39,1.47,0.22,18), it('coralFan',-0.97,-0.41,1.6,0.01,7), it('coralFan',1.52,-0.35,1.03,0.22,3),
-      it('coralBrain',-0.72,0.11,1.1,0.2,14), it('coralBrain',-1.55,0.3,0.93,0.4,3), it('coralBrain',1.19,0.23,0.92,0.82,1),
-      it('anemone',-1.72,0.07,1.02,0.8,14), it('anemone',-0.45,0.08,1.28,0.13,18), it('anemone',-1.18,0.32,0.75,0.8,4),
-      it('anemone',0.81,0.16,0.92,0.7,1), it('anemone',1.65,0.14,0.72,0.7,22),
+      // 左礁叠成高台，右礁低而暖，隔着白砂水道呼应。珊瑚都长在礁面上，越高处越密。
+      it('liveRock',-1.3,-0.28,1.95,0.28,10), it('liveRock',-0.86,-0.3,1.8,1.9,24), it('liveRock',-1.68,0,1.25,3.1,42),
+      it('liveRock',-0.48,-0.14,1.2,0.62,25), it('liveRock',-1.2,0.2,1.05,1.89,5), it('liveRock',-0.34,0.14,0.62,2.3,42),
+      on('liveRock',-1.1,-0.26,1.15,2.4,5), on('liveRock',-0.74,-0.16,0.85,0.8,42),
+      it('liveRock',1.24,-0.2,1.5,4.4,24), it('liveRock',0.86,-0.06,1.05,2.2,5), it('liveRock',1.6,0.02,1.15,5.3,42), on('liveRock',1.28,-0.14,0.75,1.2,25),
+      // 左礁：粉与紫在顶上成簇，叶片珊瑚和海葵落在肩台。
+      on('coralBranch',-1.16,-0.3,0.95,0.4,8), on('coralBranch',-0.82,-0.34,0.92,1.2,14), on('coralBranch',-1.42,-0.36,0.7,2.1,12),
+      on('coralBranch',-0.46,-0.18,0.62,1.5,18), on('coralBranch',-1.72,-0.04,0.6,2.5,9),
+      on('coralDome',-0.93,-0.14,1.15,0.3,15), on('coralDome',-1.5,-0.1,0.85,1.1,21), on('coralDome',-1.02,0.22,0.6,0,4),
+      on('coralPlate',-1.34,0,1.15,-1.4,7), on('coralPlate',-0.66,0,0.95,-1.2,2),
+      on('anemone',-0.55,0.02,1.05,0.13,18), on('anemone',-1.28,0.2,1.05,0.8,14), it('anemone',-0.3,0.34,0.8,0.8,4),
+      on('coralBrain',-1.62,0.16,0.62,0.4,7), on('coralLeather',-1.86,0.04,0.8,0.5,1),
+      it('coralFan',-1.78,-0.42,1.5,0.22,18), it('coralFan',-0.42,-0.46,1.15,0.05,14),
+      // 右礁：沙黄与浅褐，只点一丛粉。
+      on('coralBranch',1.1,-0.24,0.72,0.1,1), on('coralBranch',1.44,-0.24,0.8,1.6,5), on('coralBranch',1.7,0,0.5,0.7,15),
+      on('coralLeather',0.86,-0.08,1,0.9,7), on('coralLeather',1.5,0.14,0.85,2,3), on('coralDome',1.24,0.06,0.72,0.6,11),
+      on('coralPlate',1.3,-0.08,0.85,-1.5,20), it('coralBrain',1.2,0.36,0.72,0.82,1), it('anemone',0.66,0.14,0.7,0.7,22), it('coralFan',1.84,-0.36,0.95,0.22,3),
       it('airstone',1.85,0.6),
     ].map((o,i)=>({ id:`reef-${i}`, ...o })),
   },

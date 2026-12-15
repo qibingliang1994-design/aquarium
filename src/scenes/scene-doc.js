@@ -11,7 +11,8 @@ import { FISH_IDS, FISH_MAX } from '../entities/fish/catalog.js';
  * 存档来自 localStorage（不可信），一律经 sanitizeDoc 清洗后才进入运行时
  * ================================================================ */
 
-/** @typedef {{ id:string, type:string, x:number, z:number, rot:number, s:number, seed:number }} SceneItem */
+/** @typedef {{ id:string, type:string, x:number, z:number, rot:number, s:number, seed:number, perch?:true }} SceneItem */
+// perch：附着在下方的礁石 / 石头 / 沉木上（只对 item-meta 标了 perch 的类型有效），缺省从砂面起
 /** @typedef {{ id:string, name:string, presetId?:string, theme:string, tank:string, fish:Record<string,number>,
  *   items:SceneItem[], updatedAt?:number, homage?:string, absorb?:number, milestones?:number }} SceneDoc */
 // milestones：已随新鱼一起落盘的亲密度里程碑数。发鱼时鱼数和它同在一个键里原子写入，
@@ -52,6 +53,7 @@ export function sanitizeItem(raw, bounds){
     rot: rr,
     s,
     seed: Math.abs(Math.floor(num(r.seed,1))) % 1e9,
+    ...(r.perch===true && meta.perch ? { perch:/** @type {true} */ (true) } : {}),
   };
 }
 

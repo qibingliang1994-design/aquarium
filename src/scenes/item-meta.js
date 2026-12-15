@@ -2,10 +2,11 @@
 /* ================================================================
  * 造景物件元数据（纯数据，无 three 依赖）：编辑器面板、文档校验、单测共用
  * radius：未缩放时的占地半径（选中圈、默认摆放间距）；scale：允许的缩放区间
+ * perch：可附着在礁石 / 石头 / 沉木上（物件自己的 perch:true 才生效）
  * depth：长条物件沿局部 z 的占地半宽（缺省 = radius，即圆形占地）
  * ================================================================ */
 
-/** @typedef {{ label:string, group:string, radius:number, depth?:number, scale:[number,number], hint?:string, land?:boolean }} ItemMeta */
+/** @typedef {{ label:string, group:string, radius:number, depth?:number, scale:[number,number], hint?:string, land?:boolean, perch?:boolean }} ItemMeta */
 
 export const ITEM_GROUPS = [
   { id:'stone', label:'岩石沉木' },
@@ -21,7 +22,7 @@ export const ITEM_GROUPS = [
 export const ITEM_META = {
   rock:        { label:'河石',     group:'stone', radius:0.22, scale:[0.3,2.2] },
   rockTall:    { label:'青龙石',   group:'stone', radius:0.16, scale:[0.5,3.2], hint:'岩组主石可放到很大' },
-  liveRock:    { label:'活石',     group:'stone', radius:0.3,  scale:[0.4,2.0], hint:'海水缸礁岩，可叠放成礁' },
+  liveRock:    { label:'活石',     group:'stone', radius:0.3,  scale:[0.4,2.0], perch:true, hint:'海水缸礁岩，可叠放成礁' },
   wood:        { label:'沉木拱',   group:'stone', radius:0.75, scale:[0.5,1.3] },
   branchWood:  { label:'红沉木枝', group:'stone', radius:0.55, depth:0.24, scale:[0.5,1.8], hint:'从沙里斜伸出的分叉细枝，可交错堆成一组' },
   logWood:     { label:'灰沉木枝', group:'stone', radius:0.6,  depth:0.2, scale:[0.5,1.8], hint:'褪色的灰褐漂木粗枝，带断头分杈，一头扎沙斜搭着，几根交错成堆' },
@@ -47,10 +48,13 @@ export const ITEM_META = {
   seagrass:    { label:'细叶草',   group:'plant', radius:0.38, scale:[0.5,1.5] },
   lily:        { label:'睡莲',     group:'wet',   radius:0.42, scale:[0.7,1.5], hint:'叶片与花浮在水面' },
   reeds:       { label:'香蒲',     group:'wet',   radius:0.22, scale:[0.7,1.4], hint:'挺水植物，长出水面' },
-  coralBranch: { label:'鹿角珊瑚', group:'coral', radius:0.28, scale:[0.5,1.8] },
-  coralBrain:  { label:'脑珊瑚',   group:'coral', radius:0.19, scale:[0.5,1.8] },
-  coralFan:    { label:'海扇',     group:'coral', radius:0.26, scale:[0.5,1.6] },
-  anemone:     { label:'海葵',     group:'coral', radius:0.15, scale:[0.6,1.8] },
+  coralBranch: { label:'鹿角珊瑚', group:'coral', radius:0.28, scale:[0.35,1.8], perch:true },
+  coralBrain:  { label:'脑珊瑚',   group:'coral', radius:0.19, scale:[0.4,1.8], perch:true },
+  coralFan:    { label:'海扇',     group:'coral', radius:0.26, scale:[0.5,1.6], perch:true },
+  anemone:     { label:'海葵',     group:'coral', radius:0.15, scale:[0.5,1.8], perch:true },
+  coralDome:   { label:'花椰珊瑚', group:'coral', radius:0.17, scale:[0.4,1.8], perch:true, hint:'密集短指攒成的半球' },
+  coralPlate:  { label:'叶片珊瑚', group:'coral', radius:0.19, scale:[0.4,1.8], perch:true, hint:'层叠的卷边薄片' },
+  coralLeather:{ label:'皮革珊瑚', group:'coral', radius:0.17, scale:[0.5,1.8], perch:true, hint:'蘑菇伞上一层短触手，随水轻摆' },
   taihu:       { label:'太湖石',   group:'cn',    radius:0.18, scale:[0.5,1.8], hint:'瘦皱漏透，孔洞相通' },
   bridge:      { label:'石拱桥',   group:'cn',    radius:0.62, scale:[0.6,1.4], hint:'驼峰单孔桥，鱼可穿过桥洞' },
   porcelain:   { label:'青花瓷罐', group:'cn',    radius:0.26, scale:[0.6,1.6], hint:'倾倒半埋，鱼可钻进罐口' },

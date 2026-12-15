@@ -4,6 +4,7 @@ import { buildPlant, PLANT_TYPES } from './items/plants.js';
 import { buildRock, buildRockTall, buildLiveRock, buildWood, buildMossBall, buildAirstone } from './items/decor.js';
 import { buildLily, buildReeds, buildPebbles } from './items/wetland.js';
 import { buildCoralBranch, buildCoralFan, buildCoralBrain, buildAnemone } from './items/corals.js';
+import { buildCoralDome, buildCoralPlate, buildCoralLeather } from './items/coral-forms.js';
 import { buildTaihu } from './items/taihu.js';
 import { buildBridge } from './items/bridge.js';
 import { buildPorcelain } from './items/porcelain.js';
@@ -24,6 +25,7 @@ const BUILDERS = {
   lily: buildLily, reeds: buildReeds, pebbles: buildPebbles,
   taihu: buildTaihu, bridge: buildBridge, porcelain: buildPorcelain,
   coralBranch: buildCoralBranch, coralFan: buildCoralFan, coralBrain: buildCoralBrain, anemone: buildAnemone,
+  coralDome: buildCoralDome, coralPlate: buildCoralPlate, coralLeather: buildCoralLeather,
   pine: buildPine, maple: buildMaple, bankGrass: buildBankGrass, lantern: buildLantern,
   sandPath: buildSandPath, branchWood: buildBranchWood, logWood: buildLogWood, rootWood: buildRootWood, mossRock: buildMossRock, slate: buildSlate, rubble: buildRubble,
 };

@@ -71,6 +71,8 @@ const OLD_LAYOUTS = new Set([
   'classic:classic:4b7fd513774da29e', 'river:river:68b38439318afd84', 'ashy:ada:ae14af074e8c77ad',
   // 提交 2e8c9b2：石材换成岩峰 / 板岩之前
   'classic:classic:b2bda1f848262b26', 'donha:ada:c7d66b5254a3a3b3',
+  // 提交 5be9a5b：珊瑚附着到礁石上之前
+  'reef:reef:f80d2953bf75dcdb',
 ]);
 /** @param {string} json */
 function layoutHash(json){

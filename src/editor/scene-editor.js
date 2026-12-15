@@ -49,12 +49,14 @@ export function createSceneEditor({ canvas, camera, controls, runtime, store, tw
     panel.setDirty(session.dirty);
     placeRing();
   }
+  /** 物件根部高度：附着在石头上的珊瑚以石面为准 */
+  const baseY=(/** @type {any} */ it)=>it.perch ? runtime.rootOf(it.id)?.position.y ?? groundY(it.x,it.z) : groundY(it.x,it.z);
   function placeRing(){
     const it=selItem();
     ring.visible=!!it;
     if(!it) return;
     const r=Math.max(0.12, ITEM_META[it.type].radius*it.s+0.05);
-    ring.position.set(it.x, groundY(it.x,it.z)+0.012, it.z);
+    ring.position.set(it.x, baseY(it)+0.012, it.z);
     ring.scale.setScalar(r);
   }
   /** 一次离散改动（会话记快照 → 改草稿 → 应用） */
@@ -108,7 +110,7 @@ export function createSceneEditor({ canvas, camera, controls, runtime, store, tw
     const s=clamp(1,m.scale[0],m.scale[1]);
     const lim=placeLimits(type, s, boundsFor(doc.tank), rot);   // 建形前先按占地半径钳；出厂后 place() 会按真实包络再收
     const it={ id:newId('it'), type, x:clamp(p.x,-lim.x,lim.x), z:clamp(p.z,-lim.z,lim.z), rot,
-      s, seed:Math.floor(Math.random()*1e9) };
+      s, seed:Math.floor(Math.random()*1e9), ...(m.perch && m.group==='coral' ? { perch:true } : {}) };   // 珊瑚拖到礁石上就长在上面
     commit(d=>d.items.push(it));
     select(it.id);
   }
@@ -184,7 +186,7 @@ export function createSceneEditor({ canvas, camera, controls, runtime, store, tw
     if(!id) return;
     select(id);
     const it=selItem();
-    plane.set(new THREE.Vector3(0,1,0), -groundY(it.x,it.z));
+    plane.set(new THREE.Vector3(0,1,0), -baseY(it));
     if(!raycaster.ray.intersectPlane(plane, hitP)) return;
     drag={ dx:it.x-hitP.x, dz:it.z-hitP.z, pointer:e.pointerId };
     controls.enabled=false;

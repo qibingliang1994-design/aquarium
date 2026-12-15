@@ -55,16 +55,16 @@ const paleMat = () => shared('mat:rockPale', ()=>{
   return m;
 });
 /** 苔藓垫材质（核与壳层同款：壳层由 moss-shell.js 各自生成一份） */
-const makeMossTuftMat = () => {
+export const makeMossTuftMat = () => {
   const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.95});
   injectCaustics(m, 0.45, 'mosstuft');
   injectSurfaceDetail(m, { freq:150, k:0.5, ao:0.4, key:'mosstuftdet' });  // 照片之上再加一层更细的绒毛噪声
   injectSurfaceTex(m, { name:'m_moss', scale:5.5, k:1.6, gain:2.1, key:'moss', world:true });   // 原作的苔是亮黄绿
   return m;
 };
-const mossTuftMat = () => shared('mat:mossTuft', makeMossTuftMat);
+export const mossTuftMat = () => shared('mat:mossTuft', makeMossTuftMat);
 // 苔藓垫单元：表面起伏的扁球，顶部偏亮绿、底部偏暗；所有苔石共用一份
-const tuftGeo = () => shared('geo:mossTuft', ()=>{
+export const tuftGeo = () => shared('geo:mossTuft', ()=>{
   // 20 面体 + 平滑法线：单团 1.5~3 cm、一块石头几百团叠成苔垫，面数要省
   let g=new THREE.IcosahedronGeometry(1,0);
   g.deleteAttribute('normal'); g.deleteAttribute('uv');

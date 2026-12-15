@@ -27,9 +27,29 @@ const seiryuMat = () => shared('mat:rockSeiryu', ()=>{
   const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.82, metalness:0.02});
   injectCaustics(m, 0.55, 'rock');
   injectSurfaceDetail(m, { freq:14, k:0.3, ao:0.3, key:'rockdet' });
-  injectSurfaceTex(m, { name:'r_seiryu', scale:3.0, k:1.2, gain:1.9, key:'seiryu' });   // 青龙石灰蓝底白筋
+  injectSurfaceTex(m, { name:'r_seiryu', scale:3.0, k:1.2, gain:1.9, key:'seiryu' });   // 青龙石灰蓝底
+  injectVeins(m);
   return m;
 });
+/** 方解石白筋：三组斜插岩体的薄面与表面相交成的细线，随噪声弯折、时断时续。用到前两步注入的 vOPos 与 dN3 @param {any} m */
+function injectVeins(m){
+  const prev=m.onBeforeCompile, key=m.customProgramCacheKey();
+  m.customProgramCacheKey=()=>`${key}_vein`;
+  m.onBeforeCompile=(/** @type {any} */ sh, /** @type {any} */ rd)=>{
+    prev.call(m, sh, rd);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <lights_physical_fragment>', `{
+        vec3 q=vOPos+0.07*(vec3(dN3(vOPos*7.),dN3(vOPos*7.+17.),dN3(vOPos*7.+31.))-0.5);
+        vec3 f=vec3(dot(q,vec3(0.52,0.78,0.35))*4.3, dot(q,vec3(-0.71,0.46,0.53))*3.1+0.3, dot(q,vec3(0.28,-0.35,0.89))*3.7+0.6);
+        vec3 d=abs(fract(f)-0.5)/vec3(4.3,3.1,3.7);
+        vec3 on=smoothstep(0.42,0.62,vec3(dN3(vOPos*3.3),dN3(vOPos*3.3+9.),dN3(vOPos*3.3+23.)));
+        vec3 w=0.001+0.0032*on*(0.5+dN3(vOPos*11.));
+        vec3 line=(1.-smoothstep(w*0.45,w+fwidth(q.x+q.y+q.z)*0.5,d))*on;
+        float v=max(line.x,max(line.y,line.z));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.56,0.57,0.54),v*0.72);
+      }
+      #include <lights_physical_fragment>`);
+  };
+}
 const lavaMat = () => shared('mat:rockLava', ()=>{
   const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.9, metalness:0.02});
   injectCaustics(m, 0.55, 'rock');
@@ -50,7 +70,7 @@ export function buildRock(/** @type {any} */ rng, /** @type {number} */ seed){
 /** 立石（青龙石）：竖长、带竖向沟槽与白色石脉，石庭/山景的主石 */
 export function buildRockTall(/** @type {any} */ rng, /** @type {number} */ seed){
   const r=0.14, g=makeRockGeo(r, seed+31, 'seiryu');
-  g.scale(rrange(rng,0.7,0.9), rrange(rng,2.2,2.7), rrange(rng,0.65,0.85));
+  g.scale(rrange(rng,0.86,1.1), rrange(rng,2.5,3.05), rrange(rng,0.8,1.04));   // 断面削去一层，按体量补回来
   const lean=rrange(rng,-0.44,0.44);
   g.rotateZ(lean);
   g.translate(0, r*0.6, 0);

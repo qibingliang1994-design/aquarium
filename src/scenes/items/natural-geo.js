@@ -1,7 +1,7 @@
 // @ts-check
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { makeRng, rrange, fbm3, vnoise3 } from '../../utils.js';
+import { makeRng, rrange, fbm3, sstep, vnoise3 } from '../../utils.js';
 
 /* ================================================================
  * 写实自然物几何：岩石（断裂面 + 分形起伏 + 层理/石英脉 + 凹处积暗 + 顶面苔藓）
@@ -10,12 +10,14 @@ import { makeRng, rrange, fbm3, vnoise3 } from '../../utils.js';
 
 const _v=new THREE.Vector3(), _n=new THREE.Vector3(), _c=new THREE.Color(), _t=new THREE.Color();
 
-/** 岩石调色板：底色 / 暗部 / 层理线 / 苔藓 */
+/** 岩石调色板：底色 / 暗部 / 层理线 / 苔藓。detail 网格细分（面数 = 20×(n+1)²，缺省 4）；
+ * chip 小断面的强度（青龙石的棱角）；pores 孔洞（活石）
+ * @type {Record<'river'|'seiryu'|'pale'|'live', { base:number, dark:number, vein:number, moss:number, cuts:number, strata:number, groove:number, detail?:number, chip?:number, pores?:number }>} */
 export const ROCK_LOOKS={
   river:  { base:0x7d7468, dark:0x423d36, vein:0x9a9184, moss:0x4d6438, cuts:6, strata:0.25, groove:0 },
-  seiryu: { base:0x878b8a, dark:0x3e4442, vein:0xd9dcd6, moss:0x56693c, cuts:9, strata:0.6, groove:1 },
+  seiryu: { base:0x878b8a, dark:0x3e4442, vein:0xd9dcd6, moss:0x56693c, cuts:15, strata:0.25, groove:0.6, detail:13, chip:0.5 },
   pale:   { base:0xb4ac9a, dark:0x5c5649, vein:0xd9d3c3, moss:0x52703a, cuts:8, strata:0.7, groove:0 },   // 层岩：浅灰带层理（苔石山）
-  live:   { base:0xb3a58e, dark:0x6b5e4d, vein:0xc9a7b0, moss:0x7a5d8a, cuts:5, strata:0.1, groove:0 },   // 海水活石：浅色多孔、带珊瑚藻紫斑
+  live:   { base:0xb0a6b0, dark:0x5d5264, vein:0xc9a7b0, moss:0x7d5a92, cuts:5, strata:0, groove:0, detail:15, pores:1 },   // 海水活石：浅色多孔、带珊瑚藻紫斑
 };
 
 /**
@@ -24,7 +26,7 @@ export const ROCK_LOOKS={
  */
 export function makeRockGeo(r, seed, look='river'){
   const L=ROCK_LOOKS[look], rng=makeRng(seed*7+3), o=(seed%997)*0.37;
-  let g=new THREE.IcosahedronGeometry(r,4);
+  let g=new THREE.IcosahedronGeometry(r, L.detail ?? 4);
   g.deleteAttribute('normal'); g.deleteAttribute('uv');
   g=/** @type {THREE.IcosahedronGeometry} */ (mergeVertices(g));      // 共享顶点 → 平滑法线、位移无裂缝
   const cuts=[{ n:new THREE.Vector3(0,-1,0), d:r*0.32 }];
@@ -32,24 +34,44 @@ export function makeRockGeo(r, seed, look='river'){
     const n=new THREE.Vector3(rng()*2-1, rng()*1.4-0.35, rng()*2-1).normalize();
     cuts.push({ n, d:r*rrange(rng,0.55,0.86) });
   }
-  const p=g.attributes.position, cav=new Float32Array(p.count);
+  // 小断面：随机方向的浅切，只削掉鼓出来的一点，大断面之间多出一级棱角
+  const chips=Array.from({ length:L.chip ? 46 : 0 }, ()=>({ n:new THREE.Vector3(rng()*2-1, rng()*1.8-0.7, rng()*2-1).normalize(), k:rng() }));
+  const p=g.attributes.position, cav=new Float32Array(p.count), face=new Float32Array(L.chip ? p.count*3 : 0);
   for(let i=0;i<p.count;i++){
     _v.fromBufferAttribute(p,i).normalize();
     // 大形：低频分形起伏
     const rad=r*(1+(fbm3(_v.x*1.6+o,_v.y*1.6,_v.z*1.6-o,3)-0.5)*0.6);
     _v.multiplyScalar(rad);
     // 断裂面：越过平面的部分压回平面（留一点余量，边缘不至于太锐）
-    for(const c of cuts){ const ex=_v.dot(c.n)-c.d; if(ex>0) _v.addScaledVector(c.n, -ex*0.93); }
+    for(const c of cuts){ const ex=_v.dot(c.n)-c.d; if(ex>0) _v.addScaledVector(c.n, -ex*(L.chip ? 0.985 : 0.93)); }
+    if(L.chip){
+      let top=0;
+      for(const c of chips){ const ex=_v.dot(c.n)-r*(0.6+0.22*c.k); if(ex>0){ _v.addScaledVector(c.n, -ex*L.chip); if(ex>top){ top=ex; c.n.toArray(face, i*3); } } }
+      for(const c of cuts) if(_v.dot(c.n)-c.d>-r*0.015){ c.n.toArray(face, i*3); break; }
+    }
     // 细节：小坑与风化纹；青龙石加竖向沟槽
     _n.copy(_v).normalize();
     const pit=fbm3(_v.x*9/r*0.2+o, _v.y*9/r*0.2, _v.z*9/r*0.2, 3);
-    let disp=(pit-0.5)*r*0.09;
-    if(L.groove){ const gr=Math.abs(Math.sin((Math.atan2(_v.z,_v.x)*7+fbm3(_v.x*3,_v.y*1.2,_v.z*3,2)*6))); disp-=Math.pow(gr,6)*r*0.06; }
+    let disp=(pit-0.5)*r*(L.chip ? 0.05 : 0.09);
+    let hole=0;
+    if(L.pores){
+      // 礁石：大的凹窝 + 小孔，噪声低谷处往里陷，孔沿保持原来的面
+      const a=fbm3(_v.x/r*1.9+o, _v.y/r*1.9, _v.z/r*1.9+3, 2), b=vnoise3(_v.x/r*5.2, _v.y/r*5.2+o, _v.z/r*5.2);
+      hole=sstep(0.46,0.3,a)*0.75+sstep(0.34,0.16,b)*0.5;
+      disp-=r*0.24*hole; disp+=(fbm3(_v.x/r*4+o, _v.y/r*4, _v.z/r*4, 2)-0.5)*r*0.2;
+    }
+    if(L.groove){ const gr=Math.abs(Math.sin((Math.atan2(_v.z,_v.x)*7+fbm3(_v.x*3,_v.y*1.2,_v.z*3,2)*6))); disp-=Math.pow(gr,6)*r*0.06*L.groove; }
     _v.addScaledVector(_n, disp);
-    cav[i]=pit;
+    cav[i]=pit-hole*0.45;
     p.setXYZ(i,_v.x,_v.y*0.82,_v.z);
   }
   g.computeVertexNormals();
+  // 断面法线往切面方向收：面上平、棱上硬，不再是一块磨圆的石头
+  if(L.chip) for(let i=0;i<p.count;i++){
+    _v.fromArray(face, i*3); if(!_v.lengthSq()) continue;
+    _v.y/=0.82; _n.fromBufferAttribute(g.attributes.normal, i).lerp(_v.normalize(), 0.6).normalize();
+    g.attributes.normal.setXYZ(i, _n.x, _n.y, _n.z);
+  }
   const nrm=g.attributes.normal, col=new Float32Array(p.count*3);
   const base=new THREE.Color(L.base), dark=new THREE.Color(L.dark), vein=new THREE.Color(L.vein), moss=new THREE.Color(L.moss);
   for(let i=0;i<p.count;i++){

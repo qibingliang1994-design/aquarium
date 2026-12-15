@@ -224,7 +224,9 @@ export function branchCurve(rng, start, dir, len, { curl, top, step=0.09, ground
  * @property {number} [depth] 分叉级数
  * @property {'break'|'tip'} [mainEnd] @property {'break'|'none'} [mainStart] @property {number} [rootFlare]
  * @property {number} [cracks] @property {number} [knots] @property {number} [bark]
+ * @property {Limb[]} [trace] 传入数组则逐根记下中心线与半径，下标与 geos 对应（root-wood.js 据此融合交汇处）
  */
+/** @typedef {{ curve:THREE.Curve<THREE.Vector3>, rad:(t:number)=>number }} Limb */
 
 /**
  * 长一根枝及其逐级侧枝，几何推进 geos；返回这根枝的中心线
@@ -271,6 +273,7 @@ export function growLimb(rng, seed, o, geos, start, dir, len, r0, depth, main, e
     cracks:main ? (o.cracks ?? 0) : 0, knots:main ? (o.knots ?? 1) : (r0>0.02 && rng()<0.4 ? 1 : 0), bark:r0>0.03 ? (o.bark ?? 0) : 0,
     end, start:main ? (o.mainStart ?? 'none') : 'none', forks,
     flare:main ? (o.rootFlare ?? 0) : 0.3, flareAt:exit, pinch:main ? 0 : 0.45 }));
+  o.trace?.push({ curve, rad });
   for(const k of kids) growLimb(rng, seed, o, geos, k[0], k[1], k[2], k[3], k[4], false, k[5]);
   return curve;
 }

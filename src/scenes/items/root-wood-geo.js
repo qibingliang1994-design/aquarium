@@ -1,0 +1,129 @@
+// @ts-check
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { rrange, clamp } from '../../utils.js';
+import { woodTube, branchCurve, growLimb, forkOf, exitOf } from './wood-geo.js';
+
+/* ================================================================
+ * 老根沉木的几何（纯几何，Node 可测）：一整棵带板根的树桩——粗干斜起、分出几根大枝，根从干脚四散扎进砂里
+ * 枝、根仍是 wood-geo 的管子（木纹 UV、合批都沿用），再用 fuseLimbs 把交汇处推成平滑的并集：
+ * 看上去是从一块木头里长出来的，没有管子互相穿插的硬折线
+ * ================================================================ */
+
+/** @typedef {import('./wood-geo.js').Limb} Limb */
+
+const _a=new THREE.Vector3(), _q=new THREE.Vector3(), _d=new THREE.Vector3(), _n=new THREE.Vector3();
+
+/**
+ * 融合一组枝条：每个顶点看自己到其他枝条表面的距离，两面越接近就越往外推（多项式平滑并集的填角），
+ * 法线按同样的权重混到对方去——两根枝在交线上法线一致，光照连续
+ * @param {THREE.BufferGeometry[]} geos @param {Limb[]} limbs 与 geos 一一对应 @param {number} soft 填角宽度 / 较细一方的半径
+ * @returns {number[]} 每个顶点所在处的枝条半径（按 geos 顺序接起来，合并后的几何可直接按下标取）
+ */
+export function fuseLimbs(geos, limbs, soft=1.1){
+  const chains=limbs.map(({ curve, rad })=>{
+    const n=clamp(Math.round(curve.getLength()/0.035), 4, 26), box=new THREE.Box3();
+    const pts=Array.from({ length:n+1 }, (_, i)=>curve.getPointAt(i/n)), rs=pts.map((_, i)=>rad(i/n));
+    pts.forEach(p=>box.expandByPoint(p));
+    return { pts, rs, box:box.expandByScalar(Math.max(...rs)*(1+soft)) };
+  });
+  /** 点到一根枝表面的有符号距离；最近的轴上点写进 _q，半径作返回值第二项 @param {THREE.Vector3} p @param {typeof chains[0]} c */
+  const near=(p, c)=>{
+    let d=Infinity, r=0;
+    for(let i=0;i<c.pts.length-1;i++){
+      const A=c.pts[i], B=c.pts[i+1];
+      _d.subVectors(B, A);
+      const t=clamp(_a.subVectors(p, A).dot(_d)/_d.lengthSq(), 0, 1), R=c.rs[i]+(c.rs[i+1]-c.rs[i])*t;
+      const e=_a.copy(A).addScaledVector(_d, t).distanceTo(p)-R;
+      if(e<d){ d=e; r=R; _q.copy(_a); }
+    }
+    return { d, r };
+  };
+  /** @type {number[]} */ const girth=[];
+  const p=new THREE.Vector3(), best=new THREE.Vector3();
+  geos.forEach((g, gi)=>{
+    const pos=g.attributes.position, nrm=g.attributes.normal;
+    const w=new Float32Array(pos.count), to=new Float32Array(pos.count*3);
+    for(let i=0;i<pos.count;i++){
+      p.fromBufferAttribute(pos, i); _n.fromBufferAttribute(nrm, i);
+      const own=near(p, chains[gi]).r;
+      let push=0;
+      girth.push(own);
+      for(let k=0;k<chains.length;k++){
+        if(k===gi || !chains[k].box.containsPoint(p)) continue;
+        const { d, r }=near(p, chains[k]);
+        const width=soft*Math.min(own, r)+0.004, h=Math.max(0, 1-Math.abs(d)/width);
+        if(h*h*width*0.25<=push) continue;
+        push=h*h*width*0.25; w[i]=h;
+        best.subVectors(p, _q).normalize().toArray(to, i*3);
+      }
+      if(push>0) pos.setXYZ(i, p.x+_n.x*push, p.y+_n.y*push, p.z+_n.z*push);
+    }
+    g.computeVertexNormals();
+    for(let i=0;i<pos.count;i++) if(w[i]>0){
+      _n.fromBufferAttribute(nrm, i).lerp(_q.fromArray(to, i*3), w[i]*0.5).normalize();
+      nrm.setXYZ(i, _n.x, _n.y, _n.z);
+    }
+  });
+  return girth;
+}
+
+/** 树桩骨架：粗干 + 大枝（growLimb 逐级分杈）+ 板根 @param {() => number} rng @param {number} seed @param {import('./wood-geo.js').WoodTint} tint */
+export function growStump(rng, seed, tint){
+  /** @type {THREE.BufferGeometry[]} */ const geos=[];
+  /** @type {Limb[]} */ const trace=[];
+  const V=(/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ z)=>new THREE.Vector3(x, y, z);
+  const r0=rrange(rng, 0.08, 0.094), lean=rrange(rng, 0.72, 1.02), len=rrange(rng, 1.02, 1.18);
+  /** @type {import('./wood-geo.js').TreeOpts} */
+  const limb={ tint, trace, spread:[0.42,0.6], kids:[0,3,3], curl:0.2, top:0.74, tipK:0.12, brk:0.22, stub:[0.25,0.5], twigs:0.4, up:0.75,
+    zMax:0.3, density:2.6, oval:0.16, ridgeK:0.09, knots:2, bark:0.1 };
+  // 粗干从砂里斜起，越往上越平，一路渐细成领头枝
+  const trunk=branchCurve(rng, V(-0.06,-0.07,0), V(Math.cos(lean),Math.sin(lean),rrange(rng,-0.1,0.1)), len, { curl:0.15, top:0.7, ground:true, zMax:0.26 });
+  const side=rng()<0.5 ? -1 : 1;
+  /** 大枝：t 干上位置、yaw 绕竖轴偏角、elev 仰角、l 长、k 粗细比 @type {{ t:number, yaw:number, elev:number, l:number, k:number, depth:number }[]} */
+  const heads=[
+    { t:rrange(rng,0.2,0.25), yaw:rrange(rng,-0.45,0.45), elev:rrange(rng,0.08,0.25), l:rrange(rng,0.55,0.7), k:0.5, depth:1 },
+    { t:rrange(rng,0.28,0.34), yaw:Math.PI+rrange(rng,-0.35,0.35), elev:rrange(rng,0.7,0.95), l:rrange(rng,0.48,0.6), k:0.66, depth:2 },
+    { t:rrange(rng,0.42,0.48), yaw:rrange(rng,0.5,0.85)*side, elev:rrange(rng,0.7,0.95), l:rrange(rng,0.46,0.56), k:0.74, depth:2 },
+    { t:rrange(rng,0.6,0.68), yaw:rrange(rng,0.2,0.5)*-side, elev:rrange(rng,0.3,0.6), l:rrange(rng,0.36,0.46), k:0.7, depth:1 },
+    { t:rrange(rng,0.78,0.86), yaw:rrange(rng,0.2,0.6)*side, elev:rrange(rng,0.2,0.6), l:rrange(rng,0.18,0.28), k:0.7, depth:0 },
+  ];
+  // 分一次杈细一截；干脚再鼓一圈接板根
+  const rad=(/** @type {number} */ t)=>{
+    let k=r0*(1-0.5*Math.pow(t, 0.9))*(1-0.75*Math.max(0, (t-0.72)/0.28)**1.4)+0.034*Math.max(0, 1-t/0.17)**2;
+    for(const h of heads) k*=1-(1-Math.sqrt(1-0.5*h.k*h.k))*clamp((t-h.t)/0.08, 0, 1);
+    return k;
+  };
+  const forks=heads.map(h=>forkOf(h.t, rad(h.t)*h.k, rad(h.t)));
+  geos.push(woodTube(trunk, rad, { segs:46, radial:20, seed, tint, density:2.4, oval:0.14, ridges:7, ridgeK:0.09, cracks:2, knots:4, bark:0.1, end:'tip', start:'none', forks }));
+  trace.push({ curve:trunk, rad });
+  for(const h of heads){
+    const rp=rad(h.t), dir=V(Math.cos(h.yaw)*Math.cos(h.elev), Math.sin(h.elev), Math.sin(h.yaw)*Math.cos(h.elev));
+    const ang=trunk.getTangentAt(h.t).angleTo(dir);
+    growLimb(rng, seed, limb, geos, trunk.getPointAt(h.t), dir, h.l, rp*h.k, h.depth, false, exitOf(rp, Math.min(ang, Math.PI-ang)));
+  }
+  // 板根：贴着砂面拱出去再扎下去，粗细不一，长的再分一根须根
+  const n=6+Math.floor(rng()*2), a0=rng()*6.283;
+  const root=(/** @type {THREE.Vector3} */ s, /** @type {number} */ a, /** @type {number} */ l, /** @type {number} */ r, /** @type {number} */ rise)=>{
+    const c=Math.cos(a), z=Math.sin(a)*0.72, bend=rrange(rng,-0.16,0.16)*l/0.5;
+    const at=(/** @type {number} */ k, /** @type {number} */ y)=>V(s.x+c*l*k-z*bend*Math.sin(k*3.6), y, s.z+z*l*k+c*bend*Math.sin(k*3.6));
+    const curve=new THREE.CatmullRomCurve3([s, at(0.22, rise), at(0.48, rise*0.62), at(0.76, 0.004), at(1, -0.1)], false, 'centripetal');
+    const rr=(/** @type {number} */ t)=>r*(1-0.74*Math.pow(t, 0.8));
+    geos.push(woodTube(curve, rr, { segs:clamp(Math.round(l*38), 8, 24), radial:r>0.03 ? 12 : 8, seed:seed+geos.length*31, tint, density:2.6, oval:0.2,
+      ridges:4, ridgeK:0.08, knots:r>0.03 ? 1 : 0, end:'tip', start:'none' }));
+    trace.push({ curve, rad:rr });
+    return curve;
+  };
+  for(let i=0;i<n;i++){
+    const a=a0+(i+rrange(rng,-0.28,0.28))*6.283/n, big=i%2===0;
+    const l=big ? rrange(rng,0.4,0.54) : rrange(rng,0.24,0.36), r=big ? rrange(rng,0.042,0.052) : rrange(rng,0.026,0.034);
+    const c=root(V(-0.02,rrange(rng,0.05,0.1),0), a, l, r, rrange(rng,0.055,0.095));
+    if(big) root(c.getPointAt(0.45), a+rrange(rng,0.4,0.7)*(rng()<0.5?-1:1), l*0.5, r*0.5, 0.03);
+  }
+  const girth=fuseLimbs(geos, trace);
+  const geometry=mergeGeometries(geos, false);
+  if(!geometry) throw new Error('growStump: merge failed');
+  for(const g of geos) g.dispose();
+  const obstacles=[{ c:V(0,0.08,0), r:0.16 }, { c:trunk.getPointAt(0.32), r:0.13 }, { c:trunk.getPointAt(0.62), r:0.1 }];
+  return { geometry, girth, obstacles };
+}

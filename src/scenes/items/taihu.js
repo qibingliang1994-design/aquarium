@@ -23,7 +23,7 @@ function makeField(P){
   return (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ z)=>{
     const t=(y+0.92)/1.82;
     const cx=0.22*Math.sin(y*2.1+ph[0]), cz=0.14*Math.sin(y*1.7+ph[1]);
-    const r=0.33+0.08*Math.sin(y*3.4+ph[2])+0.06*t-0.22*sstep(0.55,0.94,y);
+    const r=0.43+0.08*Math.sin(y*3.4+ph[2])+0.05*t-0.26*sstep(0.5,0.94,y);
     const dx=x-cx, dz=(z-cz)/0.72;
     let d=r-Math.hypot(dx, dz);
     d+=(fbm3(x*2.6+o, y*2.2, z*2.6-o, 3)-0.5)*0.3;                       // 大褶皱（"皱"）
@@ -33,7 +33,7 @@ function makeField(P){
       const qx=x-h.x, qy=y-h.y, qz=z-h.z;
       const k=Math.max(-h.len, Math.min(h.len, qx*h.dx+qy*h.dy+qz*h.dz));
       const ex=qx-h.dx*k, ey=qy-h.dy*k, ez=qz-h.dz*k;
-      d=Math.min(d, Math.hypot(ex,ey,ez)-h.r);
+      d=Math.min(d, Math.hypot(ex,ey,ez)-h.r*(0.72+0.56*vnoise3(x*4.2+o+h.y*9, y*4.2, z*2.2)));   // 孔缘随噪声收放，不是圆规画的洞
     }
     return d;
   };
@@ -44,17 +44,23 @@ export function buildTaihu(/** @type {any} */ rng, /** @type {number} */ seed){
     const m=new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.86, metalness:0.02 });
     injectCaustics(m, 0.5, 'taihu');
     injectSurfaceDetail(m, { freq:20, k:0.4, ao:0.3, key:'taihudet' });
-    injectSurfaceTex(m, { name:'r_ryuoh', scale:2.2, k:1.0, gain:1.9, key:'ryuoh' });   // 龙王石灰质纹理（aquarium-editor · MIT）
+    injectSurfaceTex(m, { name:'r_pale', scale:2.0, k:0.8, gain:1.7, key:'taihupale' });   // 浅色层岩（与苔石同一张，CC0）：灰白偏暖，不带龙王石贴图的橙
     return m;
   });
   const ph=[rng()*6.28, rng()*6.28, rng()*6.28];
   const holes=[];
-  const nh=4+Math.floor(rng()*3);
-  for(let i=0;i<nh;i++){
-    const y=rrange(rng,-0.55,0.65), a=rng()*Math.PI*2, tilt=rrange(rng,-0.5,0.5);
-    const dir=new THREE.Vector3(Math.cos(a)*0.55, tilt*0.7, Math.sin(a)<0 ? -0.9 : 0.9).normalize();      // 多数孔前后贯通：正面就看得见洞眼
-    holes.push({ x:0.22*Math.sin(y*2.1+ph[0])+rrange(rng,-0.08,0.08), y, z:rrange(rng,-0.06,0.06),   // 孔心贴着扭动的主轴
-      dx:dir.x, dy:dir.y, dz:dir.z, len:rrange(rng,0.4,0.62), r:rrange(rng,0.1,0.175) });
+  // 贯穿孔：左右交错地从下往上排三个，几乎正对局部 z（摆放时转角小，正面就看得透）
+  const flip=rng()<0.5 ? -1 : 1;
+  for(let i=0;i<3;i++){
+    const y=[-0.42,0.06,0.5][i]+rrange(rng,-0.06,0.06), r=[0.19,0.17,0.12][i]*rrange(rng,0.9,1.12);
+    const dir=new THREE.Vector3(rrange(rng,-0.16,0.16), rrange(rng,-0.14,0.14), 1).normalize();
+    holes.push({ x:0.22*Math.sin(y*2.1+ph[0])+(i%2 ? -1 : 1)*flip*rrange(rng,0.1,0.17), y, z:0, dx:dir.x, dy:dir.y, dz:dir.z, len:0.75, r });
+  }
+  // 一道横穿的侧孔，再加几处没打穿的涡窝，绕着石身散开
+  { const y=rrange(rng,-0.2,0.35); holes.push({ x:0.22*Math.sin(y*2.1+ph[0]), y, z:0, dx:0.94, dy:rrange(rng,-0.3,0.3), dz:0.2, len:0.6, r:rrange(rng,0.08,0.11) }); }
+  for(let i=0;i<7;i++){
+    const a=i*2.4+rng(), y=-0.62+1.25*(i+rng()*0.6)/7, R=0.4;
+    holes.push({ x:0.22*Math.sin(y*2.1+ph[0])+Math.cos(a)*R, y, z:0.14*Math.sin(y*1.7+ph[1])+Math.sin(a)*R*0.72, dx:0, dy:1, dz:0, len:0.02, r:rrange(rng,0.08,0.13) });
   }
   const P={ ph, holes, o:(seed%613)*0.41 };
   const f=makeField(P);

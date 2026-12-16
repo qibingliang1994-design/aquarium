@@ -65,13 +65,13 @@ describe('小河的独立岸域', () => {
 
 describe('新物件', () => {
   beforeEach(() => stubCanvasDocument(vi));
-  for (const type of ['fallenWood', 'rockLow']) it(`${type}：有限、同种子同形、有避障球`, async () => {
+  for (const type of ['fallenWood', 'rockLow', 'crownWood', 'taihu']) it(`${type}：有限、同种子同形、有避障球`, async () => {
     const { buildItem } = await import('../src/scenes/catalog.js');
     for (const seed of [3, 6, 7, 12]) {
       const a = buildItem(type, seed), b = buildItem(type, seed), geos = o => { const g = []; o.traverse(m => { if (m.geometry && !m.isInstancedMesh) g.push(m.geometry); }); return g; };
       const ga = geos(a.object), gb = geos(b.object);
       expect(ga.length).toBeGreaterThan(0);
-      ga.forEach((g, i) => { expect(g.attributes.position.array.every(Number.isFinite)).toBe(true); expect(g.attributes.position.array).toEqual(gb[i].attributes.position.array); });
+      ga.forEach((g, i) => { expect(Object.values(g.attributes).every(a => a.array.every(Number.isFinite))).toBe(true); expect(g.attributes.position.array).toEqual(gb[i].attributes.position.array); });
       const box = new THREE.Box3().setFromObject(a.object);
       expect(box.min.y).toBeLessThan(0);                       // 有一截埋进土里
       expect(a.obstacles.length).toBeGreaterThan(0);

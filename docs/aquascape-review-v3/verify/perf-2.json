@@ -1,0 +1,202 @@
+{
+ "classic": {
+  "base": {
+   "interval": [
+    18,
+    18.1
+   ],
+   "frames": 561,
+   "cost": [
+    3.1,
+    3.4
+   ],
+   "calls": 80,
+   "tris": 2314033,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 49
+  },
+  "work": {
+   "interval": [
+    18,
+    18.1
+   ],
+   "frames": 561,
+   "cost": [
+    3,
+    3.4
+   ],
+   "calls": 104,
+   "tris": 2577157,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 49
+  }
+ },
+ "stream": {
+  "base": {
+   "interval": [
+    18,
+    18.1
+   ],
+   "frames": 560,
+   "cost": [
+    3,
+    3.5
+   ],
+   "calls": 56,
+   "tris": 2046436,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 90
+  },
+  "work": {
+   "interval": [
+    18,
+    18.2
+   ],
+   "frames": 561,
+   "cost": [
+    3.1,
+    3.4
+   ],
+   "calls": 95,
+   "tris": 2598939,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 90
+  }
+ },
+ "garden": {
+  "base": {
+   "interval": [
+    17.9,
+    18.1
+   ],
+   "frames": 563,
+   "cost": [
+    2.7,
+    3.1
+   ],
+   "calls": 80,
+   "tris": 1874439,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 105
+  },
+  "work": {
+   "interval": [
+    18,
+    18.2
+   ],
+   "frames": 561,
+   "cost": [
+    2.7,
+    3
+   ],
+   "calls": 80,
+   "tris": 1883783,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 105
+  }
+ },
+ "planted": {
+  "base": {
+   "interval": [
+    17.8,
+    18.1
+   ],
+   "frames": 565,
+   "cost": [
+    3.3,
+    3.7
+   ],
+   "calls": 121,
+   "tris": 2262949,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 104
+  },
+  "work": {
+   "interval": [
+    17.9,
+    18.2
+   ],
+   "frames": 561,
+   "cost": [
+    3.3,
+    3.8
+   ],
+   "calls": 127,
+   "tris": 2304949,
+   "draw": [
+    1800,
+    1012
+   ],
+   "rt": [
+    1800,
+    1013
+   ],
+   "samples": 4,
+   "level": 0,
+   "programs": 104
+  }
+ }
+}

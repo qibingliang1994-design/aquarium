@@ -1,0 +1,1104 @@
+[
+ {
+  "scene": "classic",
+  "view": "default",
+  "tgt": null,
+  "file": "classic-default-after.jpg",
+  "pos": [
+   0,
+   1.34,
+   4.2437
+  ],
+  "fov": 45,
+  "time": 3.9664,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 104,
+   "triangles": 2577157,
+   "points": 450,
+   "lines": 0,
+   "geometries": 74,
+   "textures": 82,
+   "programs": 111,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 0
+ },
+ {
+  "scene": "classic",
+  "view": "main",
+  "tgt": [
+   0,
+   1.02,
+   0
+  ],
+  "file": "classic-main-after.jpg",
+  "pos": [
+   0,
+   1.4,
+   4.5455
+  ],
+  "fov": 45,
+  "time": 5.1497,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 104,
+   "triangles": 2577157,
+   "points": 450,
+   "lines": 0,
+   "geometries": 74,
+   "textures": 82,
+   "programs": 111,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 0
+ },
+ {
+  "scene": "classic",
+  "view": "side",
+  "tgt": [
+   0.1,
+   0.75,
+   0
+  ],
+  "file": "classic-side-after.jpg",
+  "pos": [
+   3.9,
+   2.5,
+   3.5
+  ],
+  "fov": 45,
+  "time": 6.3331,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 104,
+   "triangles": 2577157,
+   "points": 450,
+   "lines": 0,
+   "geometries": 74,
+   "textures": 82,
+   "programs": 111,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 0
+ },
+ {
+  "scene": "classic",
+  "view": "top",
+  "tgt": [
+   0,
+   0.8,
+   0
+  ],
+  "file": "classic-top-after.jpg",
+  "pos": [
+   0,
+   4.7,
+   3.2
+  ],
+  "fov": 45,
+  "time": 7.4831,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 104,
+   "triangles": 2577157,
+   "points": 450,
+   "lines": 0,
+   "geometries": 74,
+   "textures": 82,
+   "programs": 111,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 0
+ },
+ {
+  "scene": "classic",
+  "view": "root",
+  "tgt": [
+   -0.7,
+   0.55,
+   0
+  ],
+  "file": "classic-root-after.jpg",
+  "pos": [
+   0.5,
+   1.3,
+   2
+  ],
+  "fov": 45,
+  "time": 8.6497,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 100,
+   "triangles": 2576577,
+   "points": 450,
+   "lines": 0,
+   "geometries": 74,
+   "textures": 82,
+   "programs": 111,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 0
+ },
+ {
+  "scene": "classic",
+  "view": "branch",
+  "tgt": [
+   -0.3,
+   0.95,
+   0
+  ],
+  "file": "classic-branch-after.jpg",
+  "pos": [
+   0.3,
+   1.35,
+   2.9
+  ],
+  "fov": 45,
+  "time": 9.8331,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 103,
+   "triangles": 2577117,
+   "points": 450,
+   "lines": 0,
+   "geometries": 74,
+   "textures": 82,
+   "programs": 111,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 0
+ },
+ {
+  "scene": "stream",
+  "view": "default",
+  "tgt": null,
+  "file": "stream-default-after.jpg",
+  "pos": [
+   0.2,
+   5.7,
+   2.5
+  ],
+  "fov": 45,
+  "time": 13.5664,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 149,
+   "triangles": 2874955,
+   "points": 900,
+   "lines": 0,
+   "geometries": 108,
+   "textures": 99,
+   "programs": 122,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 1
+ },
+ {
+  "scene": "stream",
+  "view": "main",
+  "tgt": [
+   0,
+   0.5,
+   0
+  ],
+  "file": "stream-main-after.jpg",
+  "pos": [
+   0,
+   4.6,
+   2.2
+  ],
+  "fov": 45,
+  "time": 14.7497,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 95,
+   "triangles": 2314952,
+   "points": 450,
+   "lines": 0,
+   "geometries": 108,
+   "textures": 99,
+   "programs": 122,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 1
+ },
+ {
+  "scene": "stream",
+  "view": "side",
+  "tgt": [
+   0.2,
+   1.1,
+   0
+  ],
+  "file": "stream-side-after.jpg",
+  "pos": [
+   3.9,
+   3.3,
+   2.9
+  ],
+  "fov": 45,
+  "time": 15.9164,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 113,
+   "triangles": 2323952,
+   "points": 450,
+   "lines": 0,
+   "geometries": 111,
+   "textures": 99,
+   "programs": 122,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 1
+ },
+ {
+  "scene": "stream",
+  "view": "top",
+  "tgt": [
+   0,
+   1.1,
+   0
+  ],
+  "file": "stream-top-after.jpg",
+  "pos": [
+   0,
+   5.2,
+   1.3
+  ],
+  "fov": 45,
+  "time": 17.0831,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 97,
+   "triangles": 2315952,
+   "points": 450,
+   "lines": 0,
+   "geometries": 111,
+   "textures": 99,
+   "programs": 122,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 1
+ },
+ {
+  "scene": "stream",
+  "view": "low",
+  "tgt": [
+   0,
+   1.4,
+   -0.6
+  ],
+  "file": "stream-low-after.jpg",
+  "pos": [
+   0.6,
+   2.75,
+   4.4
+  ],
+  "fov": 45,
+  "time": 18.2664,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 166,
+   "triangles": 2883455,
+   "points": 900,
+   "lines": 0,
+   "geometries": 111,
+   "textures": 99,
+   "programs": 122,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 1
+ },
+ {
+  "scene": "stream",
+  "view": "low2",
+  "tgt": [
+   0.7,
+   1.8,
+   -1.2
+  ],
+  "file": "stream-low2-after.jpg",
+  "pos": [
+   1.6,
+   2.35,
+   1.2
+  ],
+  "fov": 45,
+  "time": 19.4331,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 152,
+   "triangles": 2876455,
+   "points": 900,
+   "lines": 0,
+   "geometries": 111,
+   "textures": 99,
+   "programs": 122,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 1
+ },
+ {
+  "scene": "stream",
+  "view": "up",
+  "tgt": [
+   0,
+   0.6,
+   -0.12
+  ],
+  "file": "stream-up-after.jpg",
+  "pos": [
+   0.2,
+   5.7,
+   2.5
+  ],
+  "fov": 45,
+  "time": 20.5997,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 149,
+   "triangles": 2874955,
+   "points": 900,
+   "lines": 0,
+   "geometries": 111,
+   "textures": 99,
+   "programs": 122,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 1
+ },
+ {
+  "scene": "stream",
+  "view": "rocks",
+  "tgt": [
+   0.8,
+   1.75,
+   -1.1
+  ],
+  "file": "stream-rocks-after.jpg",
+  "pos": [
+   0.9,
+   3,
+   0.9
+  ],
+  "fov": 45,
+  "time": 21.7664,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 146,
+   "triangles": 2873455,
+   "points": 900,
+   "lines": 0,
+   "geometries": 111,
+   "textures": 99,
+   "programs": 122,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 1
+ },
+ {
+  "scene": "stream",
+  "view": "rocksL",
+  "tgt": [
+   -1.2,
+   1.8,
+   1.1
+  ],
+  "file": "stream-rocksL-after.jpg",
+  "pos": [
+   -1.2,
+   3.3,
+   2.6
+  ],
+  "fov": 45,
+  "time": 22.9331,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 135,
+   "triangles": 2867955,
+   "points": 900,
+   "lines": 0,
+   "geometries": 111,
+   "textures": 99,
+   "programs": 122,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 1
+ },
+ {
+  "scene": "garden",
+  "view": "default",
+  "tgt": null,
+  "file": "garden-default-after.jpg",
+  "pos": [
+   0,
+   1.34,
+   4.2437
+  ],
+  "fov": 45,
+  "time": 26.6997,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 103,
+   "triangles": 2215071,
+   "points": 450,
+   "lines": 0,
+   "geometries": 94,
+   "textures": 111,
+   "programs": 135,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 0
+ },
+ {
+  "scene": "garden",
+  "view": "main",
+  "tgt": [
+   0,
+   1.02,
+   0
+  ],
+  "file": "garden-main-after.jpg",
+  "pos": [
+   0,
+   1.4,
+   4.5455
+  ],
+  "fov": 45,
+  "time": 27.8497,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 103,
+   "triangles": 2215071,
+   "points": 450,
+   "lines": 0,
+   "geometries": 94,
+   "textures": 111,
+   "programs": 135,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 0
+ },
+ {
+  "scene": "garden",
+  "view": "side",
+  "tgt": [
+   0.1,
+   0.75,
+   0
+  ],
+  "file": "garden-side-after.jpg",
+  "pos": [
+   3.9,
+   2.5,
+   3.5
+  ],
+  "fov": 45,
+  "time": 29.0497,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 103,
+   "triangles": 2215071,
+   "points": 450,
+   "lines": 0,
+   "geometries": 94,
+   "textures": 111,
+   "programs": 135,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 0
+ },
+ {
+  "scene": "garden",
+  "view": "top",
+  "tgt": [
+   0,
+   0.8,
+   0
+  ],
+  "file": "garden-top-after.jpg",
+  "pos": [
+   0,
+   4.7,
+   3.2
+  ],
+  "fov": 45,
+  "time": 30.1997,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 103,
+   "triangles": 2215071,
+   "points": 450,
+   "lines": 0,
+   "geometries": 94,
+   "textures": 111,
+   "programs": 135,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 0
+ },
+ {
+  "scene": "garden",
+  "view": "taihu",
+  "tgt": [
+   -1.35,
+   0.55,
+   -0.1
+  ],
+  "file": "garden-taihu-after.jpg",
+  "pos": [
+   -1,
+   1.05,
+   2.4
+  ],
+  "fov": 45,
+  "time": 31.3831,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 100,
+   "triangles": 2211123,
+   "points": 450,
+   "lines": 0,
+   "geometries": 94,
+   "textures": 111,
+   "programs": 135,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 0
+ },
+ {
+  "scene": "planted",
+  "view": "default",
+  "tgt": null,
+  "file": "planted-default-after.jpg",
+  "pos": [
+   0,
+   1.34,
+   4.2437
+  ],
+  "fov": 45,
+  "time": 35.1331,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 181,
+   "triangles": 2597521,
+   "points": 450,
+   "lines": 0,
+   "geometries": 140,
+   "textures": 92,
+   "programs": 134,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 0
+ },
+ {
+  "scene": "planted",
+  "view": "main",
+  "tgt": [
+   0,
+   1.02,
+   0
+  ],
+  "file": "planted-main-after.jpg",
+  "pos": [
+   0,
+   1.4,
+   4.5455
+  ],
+  "fov": 45,
+  "time": 36.3164,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 181,
+   "triangles": 2597521,
+   "points": 450,
+   "lines": 0,
+   "geometries": 140,
+   "textures": 92,
+   "programs": 134,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 0
+ },
+ {
+  "scene": "planted",
+  "view": "side",
+  "tgt": [
+   0.1,
+   0.75,
+   0
+  ],
+  "file": "planted-side-after.jpg",
+  "pos": [
+   3.9,
+   2.5,
+   3.5
+  ],
+  "fov": 45,
+  "time": 37.4997,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 181,
+   "triangles": 2597521,
+   "points": 450,
+   "lines": 0,
+   "geometries": 140,
+   "textures": 92,
+   "programs": 134,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 0
+ },
+ {
+  "scene": "planted",
+  "view": "top",
+  "tgt": [
+   0,
+   0.8,
+   0
+  ],
+  "file": "planted-top-after.jpg",
+  "pos": [
+   0,
+   4.7,
+   3.2
+  ],
+  "fov": 45,
+  "time": 38.6664,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 181,
+   "triangles": 2597521,
+   "points": 450,
+   "lines": 0,
+   "geometries": 140,
+   "textures": 92,
+   "programs": 134,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 0
+ },
+ {
+  "scene": "planted",
+  "view": "corner",
+  "tgt": [
+   1.7,
+   0.4,
+   0.45
+  ],
+  "file": "planted-corner-after.jpg",
+  "pos": [
+   3.1,
+   1.5,
+   2.6
+  ],
+  "fov": 45,
+  "time": 39.8164,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 180,
+   "triangles": 2597481,
+   "points": 450,
+   "lines": 0,
+   "geometries": 140,
+   "textures": 92,
+   "programs": 134,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 0
+ },
+ {
+  "scene": "planted",
+  "view": "cornerTop",
+  "tgt": [
+   1.7,
+   0.3,
+   0.4
+  ],
+  "file": "planted-cornerTop-after.jpg",
+  "pos": [
+   1.7,
+   2.9,
+   1.6
+  ],
+  "fov": 45,
+  "time": 40.9831,
+  "quality": {
+   "level": 0,
+   "label": "极致"
+  },
+  "rt": {
+   "size": [
+    1800,
+    1013
+   ],
+   "samples": 4
+  },
+  "perf": {
+   "calls": 173,
+   "triangles": 2597053,
+   "points": 450,
+   "lines": 0,
+   "geometries": 140,
+   "textures": 92,
+   "programs": 134,
+   "pixelRatio": 1.5,
+   "drawSize": [
+    1800,
+    1012
+   ]
+  },
+  "reflect": 0
+ }
+]

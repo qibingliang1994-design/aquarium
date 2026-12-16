@@ -1,0 +1,74 @@
+[23:57:19] 改后图 开始
+errors []
+26 shots
+[23:58:20] 改后图 rc=0
+[23:58:20] 夜间 开始
+errors []
+8 shots
+[23:58:58] 夜间 rc=0
+[23:58:58] L2 开始
+errors []
+8 shots
+[23:59:37] L2 rc=0
+[23:59:37] L6 开始
+errors []
+9 shots
+[00:00:17] L6 rc=0
+[00:00:17] 九景改前 开始
+errors []
+9 shots
+[00:01:14] 九景改前 rc=0
+[00:01:14] 九景改后 开始
+errors []
+9 shots
+[00:02:12] 九景改后 rc=0
+[00:02:12] 连续帧改前 开始
+base 1/6 stream p99=13.0
+base 2/6 stream@low p99=6.0
+base 3/6 stream@rocks p99=6.0
+base 4/6 classic p99=26.0
+base 5/6 planted p99=19.0
+base 6/6 garden p99=31.0
+base {"stream": {"flicker_p99": 13.0, "flicker_mean": 1.938}, "stream@low": {"flicker_p99": 6.0, "flicker_mean": 1.618}, "stream@rocks": {"flicker_p99": 6.0, "flicker_mean": 1.571}, "classic": {"flicker_p99": 26.0, "flicker_mean": 2.793}, "planted": {"flicker_p99": 19.0, "flicker_mean": 2.345}, "garden": {"flicker_p99": 31.0, "flicker_mean": 2.965}}
+[00:03:17] 连续帧改前 rc=0
+[00:03:17] 连续帧改后 开始
+work 1/6 stream p99=13.0
+work 2/6 stream@low p99=5.0
+work 3/6 stream@rocks p99=6.0
+work 4/6 classic p99=26.0
+work 5/6 planted p99=19.0
+work 6/6 garden p99=24.0
+work {"stream": {"flicker_p99": 13.0, "flicker_mean": 1.923}, "stream@low": {"flicker_p99": 5.0, "flicker_mean": 1.545}, "stream@rocks": {"flicker_p99": 6.0, "flicker_mean": 1.569}, "classic": {"flicker_p99": 26.0, "flicker_mean": 2.766}, "planted": {"flicker_p99": 19.0, "flicker_mean": 2.343}, "garden": {"flicker_p99": 24.0, "flicker_mean": 2.802}}
+[00:04:23] 连续帧改后 rc=0
+[00:04:23] 功能验证 开始
+{"scene": "classic", "switch": ["same", "switched", "switched"], "audit": {"hits": [], "bad": [], "draws": 12, "programs": 111}, "edit": [{"id": "classic-1", "way": "nudge", "moved": 0.15, "undoErr": 0.00049}], "sim": {"samples": 230400, "nan": 0, "sunk": 0, "out": 0, "minGap": 0.031, "threads": 0, "obstacles": 30}, "errors": []}
+{"scene": "reef", "switch": ["switched", "switched", "switched"], "audit": {"hits": [], "bad": [], "draws": 12, "programs": 121}, "edit": [{"id": "reef-0", "way": "nudge", "moved": 0.15, "undoErr": 0.0}], "sim": {"samples": 75600, "nan": 0, "sunk": 0, "out": 0, "minGap": 0.07, "threads": 17, "obstacles": 64}, "errors": []}
+{"scene": "pond", "switch": ["switched", "switched", "switched"], "audit": {"hits": [], "bad": [], "draws": 12, "programs": 138}, "edit": [{"id": "pond-3", "way": "drag", "moved": 0.369, "undoErr": 0.0}], "sim": {"samples": 50400, "nan": 0, "sunk": 0, "out": 0, "minGap": 0.037, "threads": 0, "obstacles": 22}, "errors": []}
+{"scene": "planted", "switch": ["switched", "switched", "switched"], "audit": {"hits": [], "bad": [], "draws": 12, "programs": 141}, "edit": [{"id": "planted-37", "way": "drag", "moved": 0.346, "undoErr": 0.0}], "sim": {"samples": 115200, "nan": 0, "sunk": 0, "out": 0, "minGap": 0.036, "threads": 0, "obstacles": 2}, "errors": []}
+{"scene": "lotus", "switch": ["switched", "switched", "switched"], "audit": {"hits": [], "bad": [], "draws": 13, "programs": 158}, "edit": [{"id": "lotus-16", "way": "drag", "moved": 0.343, "undoErr": 0.0}], "sim": {"samples": 54000, "nan": 0, "sunk": 0, "out": 0, "minGap": 0.033, "threads": 0, "obstacles": 11}, "errors": []}
+{"scene": "stream", "switch": ["switched", "switched", "switched"], "audit": {"hits": [], "bad": [], "draws": 12, "programs": 157}, "edit": [{"id": "stream-6", "way": "drag", "moved": 0.288, "undoErr": 0.0}], "sim": {"samples": 108000, "nan": 0, "sunk": 0, "out": 0, "minGap": 0.03, "threads": 0, "obstacles": 15}, "errors": []}
+{"scene": "river", "switch": ["switched", "switched", "switched"], "audit": {"hits": [], "bad": [], "draws": 12, "programs": 168}, "edit": [{"id": "river-0", "way": "nudge", "moved": 0.15, "undoErr": 0.0}, {"id": "river-14", "way": "drag", "moved": 0.787, "undoErr": 0.0}], "sim": {"samples": 90000, "nan": 0, "sunk": 0, "out": 0, "minGap": 0.035, "threads": 0, "obstacles": 12}, "errors": []}
+{"scene": "garden", "switch": ["switched", "switched", "switched"], "audit": {"hits": [], "bad": [], "draws": 12, "programs": 180}, "edit": [{"id": "garden-13", "way": "drag", "moved": 0.357, "undoErr": 0.0}], "sim": {"samples": 46800, "nan": 0, "sunk": 0, "out": 0, "minGap": 0.037, "threads": 13, "obstacles": 26}, "errors": []}
+{"scene": "iwagumi", "switch": ["switched", "switched", "switched"], "audit": {"hits": [], "bad": [], "draws": 12, "programs": 182}, "edit": [{"id": "iwagumi-2", "way": "drag", "moved": 0.671, "undoErr": 0.0}], "sim": {"samples": 97200, "nan": 0, "sunk": 0, "out": 0, "minGap": 0.298, "threads": 0, "obstacles": 19}, "errors": []}
+{"scene": "donha", "switch": ["switched", "switched", "switched"], "audit": {"hits": [], "bad": [], "draws": 12, "programs": 185}, "edit": [{"id": "donha-0", "way": "drag", "moved": 0.68, "undoErr": 0.0}], "sim": {"samples": 133200, "nan": 0, "sunk": 0, "out": 0, "minGap": 0.042, "threads": 0, "obstacles": 54}, "errors": []}
+{"scene": "yururi", "switch": ["switched", "switched", "switched"], "audit": {"hits": [], "bad": [], "draws": 12, "programs": 188}, "edit": [{"id": "yururi-4", "way": "drag", "moved": 0.66, "undoErr": 0.0}], "sim": {"samples": 115200, "nan": 0, "sunk": 0, "out": 0, "minGap": 0.041, "threads": 0, "obstacles": 11}, "errors": []}
+{"scene": "ashy", "switch": ["switched", "switched", "switched"], "audit": {"hits": [], "bad": [], "draws": 12, "programs": 188}, "edit": [{"id": "ashy-1", "way": "nudge", "moved": 0.1, "undoErr": 0.0}], "sim": {"samples": 86400, "nan": 0, "sunk": 0, "out": 0, "minGap": 0.04, "threads": 0, "obstacles": 24}, "errors": []}
+{"scene": "outdoor", "switch": ["switched", "switched", "switched"], "audit": {"hits": [], "bad": [], "draws": 12, "programs": 265}, "edit": [{"id": "outdoor-9", "way": "drag", "moved": 1.013, "undoErr": 0.0}, {"id": "outdoor-14", "way": "drag", "moved": 1.539, "undoErr": 0.0}], "sim": {"samples": 54000, "nan": 0, "sunk": 0, "out": 0, "minGap": 0.03, "threads": 0, "obstacles": 18}, "errors": []}
+[00:07:03] 功能验证 rc=0
+[00:07:03] 钻洞base 开始
+base garden gold {'enter': 70, 'pass': 69, 'minTop': 0.04, 'minBot': 0.037, 'H': 0.17, 'hit': 0}
+base garden cory {'enter': 30, 'pass': 30, 'minTop': 0.095, 'minBot': 0.08, 'H': 0.075, 'hit': 0}
+base garden koi {'enter': 27, 'pass': 25, 'minTop': 0.027, 'minBot': 0.049, 'H': 0.15, 'hit': 0}
+[00:07:20] 钻洞base rc=0
+[00:07:20] 钻洞work 开始
+work garden gold {'enter': 67, 'pass': 65, 'minTop': 0.034, 'minBot': 0.04, 'H': 0.17, 'hit': 0}
+work garden cory {'enter': 31, 'pass': 31, 'minTop': 0.095, 'minBot': 0.068, 'H': 0.075, 'hit': 0}
+work garden koi {'enter': 41, 'pass': 41, 'minTop': 0.054, 'minBot': 0.057, 'H': 0.15, 'hit': 0}
+[00:07:39] 钻洞work rc=0
+[00:07:39] 主木可见base 开始
+base 主木可见像素 19200  鱼遮挡率 均值 0.082 最大 0.254  与背景色差 87  最高点 y=1.580（水面 1.84） 右伸至 x=0.32
+[00:08:04] 主木可见base rc=0
+[00:08:04] 主木可见work 开始
+work 主木可见像素 25410  鱼遮挡率 均值 0.045 最大 0.118  与背景色差 106  最高点 y=1.666（水面 1.84） 右伸至 x=0.92
+[00:08:30] 主木可见work rc=0
+全部结束

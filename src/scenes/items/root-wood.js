@@ -13,6 +13,7 @@ const _n=new THREE.Vector3();
 
 const TONES={
   ashy:{ base:0x9a8d80, dark:0x3a3029, light:0xd2c8bb },      // 水泡褪色的灰褐
+  crown:{ base:0x7d543d, dark:0x2a1810, light:0xb08c70 },     // 伸枝主木：栗褐提亮一档，在深背景前读得出轮廓
   bank:{ base:0x6e5a45, dark:0x21170f, light:0x9a8468 },      // 带皮的岸边倒木
   warm:{ base:0x634031, dark:0x1f110b, light:0x7d6050 },      // 栗褐
 };
@@ -21,6 +22,9 @@ const TONES={
 export function buildRootWood(rng, seed){
   return dress(growStump(rng, seed, seed%2 ? TONES.warm : TONES.ashy), seed);
 }
+
+/** 伸枝沉木：与老根沉木同一套根盘，大枝高高地往一侧伸远 @param {() => number} rng @param {number} seed */
+export function buildCrownWood(rng, seed){ return dress(growStump(rng, seed, TONES.crown, true), seed); }
 
 /** 倒木：一头根盘抓着岸土，枝干斜伸进水里；种子奇数带皮褐、偶数灰白 @param {() => number} rng @param {number} seed */
 export function buildFallenWood(rng, seed){ return dress(growFallen(rng, seed, seed%2 ? TONES.bank : TONES.ashy), seed); }

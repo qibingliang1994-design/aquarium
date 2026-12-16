@@ -6,6 +6,8 @@ import { WAVE_GLSL } from './water-wave.js';
 import { injectCaustics, causticsTex } from './caustics.js';
 import { buildShell, disposeShell } from './tank-shells.js';
 import { DEPTH_MAX, applyShellDensity } from './natural-shells.js';
+import { RIPPLE_GLSL, RIPPLE_MAX, setRockRipples } from './rock-ripples.js';
+import { shellCount } from '../systems/shell-lod.js';
 import { createSkirtMaterial, setSkirtStyle } from './substrate.js';
 import { createSandGrains } from './sand-grains.js';
 import { BED, bedHeight, createBed, pathWeight } from './bed.js';
@@ -69,6 +71,8 @@ const waterUniforms={
   uDepthTex:{value:/** @type {THREE.Texture|null} */ (null)},   // 自然水域的水深贴图（natural-shells bakeDepth）
   uDepthBox:{value:new THREE.Vector4(0,0,1,1)},  // 贴图覆盖范围：x0, z0, 1/宽, 1/深
   uDepthOn:{value:0},
+  uRipN:{value:0},           // 露石绕流（rock-ripples.js）：只有流水里有石头露出水面时 > 0
+  uRip:{value:Array.from({ length:RIPPLE_MAX }, ()=>new THREE.Vector4())},
   // 灯带实形反射（学自 aquarium-editor 的 roomEnv）：各款式灯具发光面的矩形，水面着色器
   // 把经波面反射的视线打到灯平面、落在矩形内才亮——反射有"形状"而不是一团解析光斑
   uLampY:{value:2.24}, uLampHalf:{value:new THREE.Vector2(2.12,0.21)},
@@ -112,7 +116,9 @@ const waterMesh=new THREE.Mesh(
       uniform mat4 uReflectMtx;
       uniform vec4 uDepthBox;
       uniform vec2 uLampHalf, uLampXZ, uLampXZ2;
+      uniform float uFlow;
       varying vec3 vW; varying vec2 vXZ;
+      ${RIPPLE_GLSL}
       void main(){
         float mk=clamp(uMurk, 0.0, 0.85);                  // 0 时后面的 mix 系数是 0，水色与改前逐值相同
         float depth=1.0;                                   // 水深（自然水域按贴图，缸里视为很深）
@@ -130,6 +136,8 @@ const waterMesh=new THREE.Mesh(
         vec2 g=uChop*wamp*vec2(
           7.0*cos(wq.x*7.0+t*1.3)*0.006 + 5.0*cos((wq.x+wq.y)*5.0+t*0.9)*0.006,
           9.0*cos(wq.y*9.0+t*1.7)*0.006 + 5.0*cos((wq.x+wq.y)*5.0+t*0.9)*0.006);
+        vec3 rip=vec3(0.0);
+        if(uRipN>0){ rip=rockFlow(vW.xz)*smoothstep(0.02,0.22,depth); g+=rip.xy; }
         // 法线 y 分量太小（此前缸模式 0.02，而波斜率可达 0.07）会让法线几乎水平，俯视时菲涅尔变成大块条纹
         vec3 n=normalize(vec3(-g.x,mix(0.32,0.54,uClear),-g.y));
         if(!gl_FrontFacing) n=-n;
@@ -175,6 +183,7 @@ const waterMesh=new THREE.Mesh(
             fo*=smoothstep(0.2, 0.8, nz);
             col += vec3(0.85,0.9,0.92)*fo*0.3;
             alpha = max(alpha, fo*0.28);
+            if(uRipN>0){ float cr=clamp(rip.z,0.0,1.0); col=mix(col, uSky*1.45, cr*0.75); alpha=max(alpha, cr*0.62); }
           }
         }
         else {
@@ -471,6 +480,14 @@ function setShell(/** @type {string} */ id){
   waterUniforms.uDepthTex.value=dp?.tex ?? null;
   if(dp) waterUniforms.uDepthBox.value.copy(dp.box);
   waterUniforms.uDepthOn.value=dp ? 1 : 0;
+  itemRocks=[]; fitRipples();
+}
+/** 水里露头的造景石（运行时给）；外壳岸石由 natural-shells 量好，低画质档藏起来的不算 @type {import('./rock-ripples.js').WetRock[]} */
+let itemRocks=[];
+let shellLevel=0;
+function fitRipples(){
+  const own=/** @type {{ i:number, n:number, rock:import('./rock-ripples.js').WetRock }[]} */ (shell.group?.userData.ripples ?? []);
+  setRockRipples(waterUniforms, shell.group?.userData.flowing ? [...itemRocks, ...own.filter(o=>o.i<shellCount(o.n, shellLevel)).map(o=>o.rock)] : []);
 }
 
 /* ---------- 房间地面 ---------- */
@@ -534,7 +551,10 @@ function sculpt(feet){
 }
   return { tankGroup, waterUniforms, glassHigh, glassLow, sandMat, waterMesh, floorGlowMat, setSandColors, setBackdrop, dimBackdrop, shell, setShell, sculpt,
     /** 自然水域外壳的草/石密度跟画质档。玻璃缸上没有标记，遍历是空操作 @param {number} level */
-    applyDensity(level){ if(shell.group) applyShellDensity(shell.group, level); },
+    applyDensity(level){ shellLevel=level; if(shell.group) applyShellDensity(shell.group, level); fitRipples(); },
+    /** 造景石里露出水面的那些（只有流水的水域会用） @param {import('./rock-ripples.js').WetRock[]} rocks */
+    setWetRocks(rocks){ itemRocks=rocks; fitRipples(); },
+    get flowing(){ return !!shell.group?.userData.flowing; },
     /** 沙面立体颗粒数量跟画质档（最低档不画） @param {number} level */
     setGrainLevel(level){ grains.setLevel(level); } };
 }

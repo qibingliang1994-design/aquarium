@@ -1,0 +1,6 @@
+base garden gold {'enter': 70, 'pass': 69, 'minTop': 0.04, 'minBot': 0.037, 'H': 0.17, 'hit': 0}
+base garden cory {'enter': 30, 'pass': 30, 'minTop': 0.095, 'minBot': 0.08, 'H': 0.075, 'hit': 0}
+base garden koi {'enter': 27, 'pass': 25, 'minTop': 0.027, 'minBot': 0.049, 'H': 0.15, 'hit': 0}
+work garden gold {'enter': 67, 'pass': 65, 'minTop': 0.034, 'minBot': 0.04, 'H': 0.17, 'hit': 0}
+work garden cory {'enter': 31, 'pass': 31, 'minTop': 0.095, 'minBot': 0.068, 'H': 0.075, 'hit': 0}
+work garden koi {'enter': 41, 'pass': 41, 'minTop': 0.054, 'minBot': 0.057, 'H': 0.15, 'hit': 0}

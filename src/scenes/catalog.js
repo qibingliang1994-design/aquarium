@@ -12,7 +12,7 @@ import { buildPine, buildMaple, buildBankGrass, buildLantern } from './items/sho
 import { buildSandPath } from './items/sand-path.js';
 import { buildBranchWood, buildLogWood } from './items/hardscape.js';
 import { buildMossRock, buildSlate, buildRubble } from './items/stones.js';
-import { buildRootWood, buildFallenWood } from './items/root-wood.js';
+import { buildRootWood, buildCrownWood, buildFallenWood } from './items/root-wood.js';
 import { ITEM_TYPES } from './item-meta.js';
 
 /* ================================================================
@@ -27,7 +27,7 @@ const BUILDERS = {
   coralBranch: buildCoralBranch, coralFan: buildCoralFan, coralBrain: buildCoralBrain, anemone: buildAnemone,
   coralDome: buildCoralDome, coralPlate: buildCoralPlate, coralLeather: buildCoralLeather,
   pine: buildPine, maple: buildMaple, bankGrass: buildBankGrass, lantern: buildLantern,
-  sandPath: buildSandPath, branchWood: buildBranchWood, logWood: buildLogWood, rootWood: buildRootWood, fallenWood: buildFallenWood, mossRock: buildMossRock, slate: buildSlate, rubble: buildRubble,
+  sandPath: buildSandPath, branchWood: buildBranchWood, logWood: buildLogWood, rootWood: buildRootWood, crownWood: buildCrownWood, fallenWood: buildFallenWood, mossRock: buildMossRock, slate: buildSlate, rubble: buildRubble,
 };
 for(const t of PLANT_TYPES) BUILDERS[t] = (/** @type {any} */ rng) => buildPlant(t, rng);
 

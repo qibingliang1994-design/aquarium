@@ -17,6 +17,7 @@ import { boundsFor } from './tank-bounds.js';
 import { footprintOf, reachOf, rangeIn, symRange, clampTo } from './item-reach.js';
 import { shoreLod, plantKeep } from '../systems/shore-lod.js';
 import { lanternGlow, fireflyMat } from './items/shore.js';
+import { waterlineOf } from '../scene/rock-ripples.js';
 
 /* ================================================================
  * 场景运行时：把场景文档落到 three 场景里，并做增量更新
@@ -29,8 +30,10 @@ import { lanternGlow, fireflyMat } from './items/shore.js';
 
 /** 光合作用旺、会冒细气泡的水草 */
 const PEARLERS=new Set(['red','rotala','pearl','star','stemGreen','carpet','hairgrass']);
+/** 露出水面会绕流的石头 */
+const ROCKS=new Set(['rock','rockTall','rockLow','mossRock','slate','taihu']);
 /** 能被附着的硬物 */
-const PERCH_HOSTS=new Set(['liveRock','reefArch','rock','rockTall','rockLow','mossRock','slate','taihu','rootWood','logWood','branchWood','wood','fallenWood']);
+const PERCH_HOSTS=new Set(['liveRock','reefArch','rock','rockTall','rockLow','mossRock','slate','taihu','rootWood','logWood','branchWood','wood','fallenWood','crownWood']);
 
 /** @param {any} opts */
 export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles, air, renderer, onTheme, onTank, onSchools, onItems, canSave }){
@@ -179,6 +182,7 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
     for(const e of live.values()) for(const g of e.holes)       // 洞沿物件局部 z 穿行
       passages.push({ c:g.c.clone().applyMatrix4(e.root.matrix), n:new THREE.Vector3(Math.sin(e.item.rot), 0, Math.cos(e.item.rot)),
         w:g.w*e.item.s, h:g.h*e.item.s, len:g.len*e.item.s });
+    if(tank.flowing) tank.setWetRocks([...live.values()].filter(e=>ROCKS.has(e.item.type)).flatMap(e=>{ const o=/** @type {any} */ (e.root.children[0]); return waterlineOf(o.isMesh ? o : o.children[0], boxOf().waterY) ?? []; }));
     const first=[...live.values()].find((/** @type {any} */ e)=>e.item.type==='airstone');
     air.on=!!first;
     if(first){ air.x=first.item.x; air.z=first.item.z; }

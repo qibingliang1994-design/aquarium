@@ -68,8 +68,9 @@ export function fuseLimbs(geos, limbs, soft=1.1){
   return girth;
 }
 
-/** 树桩骨架：粗干 + 大枝（growLimb 逐级分杈）+ 板根 @param {() => number} rng @param {number} seed @param {import('./wood-geo.js').WoodTint} tint */
-export function growStump(rng, seed, tint){
+/** 树桩骨架：粗干 + 大枝（growLimb 逐级分杈）+ 板根 @param {() => number} rng @param {number} seed @param {import('./wood-geo.js').WoodTint} tint
+ * @param {boolean} [crown] 伸枝变体：干更直，大枝高高地往 +x 长长伸出去，避障球沿大枝放（鱼群绕开枝冠，轮廓露得出来） */
+export function growStump(rng, seed, tint, crown=false){
   /** @type {THREE.BufferGeometry[]} */ const geos=[];
   /** @type {Limb[]} */ const trace=[];
   const V=(/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ z)=>new THREE.Vector3(x, y, z);
@@ -77,11 +78,17 @@ export function growStump(rng, seed, tint){
   /** @type {import('./wood-geo.js').TreeOpts} */
   const limb={ tint, trace, spread:[0.5,0.72], kids:[0,3,4], curl:0.3, top:0.74, tipK:0.12, brk:0.1, stub:[0.25,0.5], twigs:0.5, up:0.75,
     zMax:0.3, density:2.6, oval:0.16, ridgeK:0.09, knots:2, bark:0.1 };
+  if(crown) Object.assign(limb, { spread:[0.4,0.6], kids:[0,2,4], curl:0.26, top:0.82, brk:0.04, twigs:0.6, up:0.95, zMax:0.27 });
   // 粗干从砂里斜起，越往上越平，一路渐细成领头枝
-  const trunk=branchCurve(rng, V(-0.06,-0.07,0), V(Math.cos(lean),Math.sin(lean),rrange(rng,-0.1,0.1)), len, { curl:0.15, top:0.7, ground:true, zMax:0.26 });
+  const trunk=branchCurve(rng, V(-0.06,-0.07,0), V(Math.cos(crown ? 1.2 : lean),Math.sin(crown ? 1.2 : lean),rrange(rng,-0.1,0.1)), crown ? 0.86 : len, { curl:0.15, top:crown ? 0.78 : 0.7, ground:true, zMax:0.26 });
   const side=rng()<0.5 ? -1 : 1;
   /** 大枝：t 干上位置、yaw 绕竖轴偏角、elev 仰角、l 长、k 粗细比 @type {{ t:number, yaw:number, elev:number, l:number, k:number, depth:number }[]} */
-  const heads=[
+  const heads=crown ? [
+    { t:0.3, yaw:Math.PI+rrange(rng,-0.25,0.25), elev:rrange(rng,0.85,1), l:rrange(rng,0.5,0.58), k:0.56, depth:2 },
+    { t:0.4, yaw:rrange(rng,0.05,0.22)*side, elev:rrange(rng,0.3,0.42), l:rrange(rng,0.95,1.08), k:0.68, depth:2 },
+    { t:0.54, yaw:rrange(rng,0.12,0.3)*-side, elev:rrange(rng,0.5,0.62), l:rrange(rng,0.9,1), k:0.76, depth:2 },
+    { t:0.7, yaw:Math.PI+rrange(rng,0.3,0.7)*side, elev:rrange(rng,0.6,0.9), l:rrange(rng,0.34,0.42), k:0.66, depth:1 },
+  ] : [
     { t:rrange(rng,0.2,0.25), yaw:rrange(rng,-0.45,0.45), elev:rrange(rng,0.08,0.25), l:rrange(rng,0.6,0.75), k:0.5, depth:1 },
     { t:rrange(rng,0.27,0.32), yaw:Math.PI+rrange(rng,-0.35,0.35), elev:rrange(rng,0.7,0.95), l:rrange(rng,0.5,0.62), k:0.64, depth:2 },
     { t:rrange(rng,0.36,0.41), yaw:rrange(rng,0.2,0.6)*side, elev:rrange(rng,0.95,1.15), l:rrange(rng,0.5,0.6), k:0.62, depth:2 },
@@ -92,16 +99,18 @@ export function growStump(rng, seed, tint){
   // 分一次杈细一截；干脚再鼓一圈接板根
   const rad=(/** @type {number} */ t)=>{
     let k=r0*(1-0.5*Math.pow(t, 0.9))*(1-0.75*Math.max(0, (t-0.72)/0.28)**1.4)+0.034*Math.max(0, 1-t/0.17)**2;
+    if(crown) k*=1-0.62*clamp((t-0.7)/0.2, 0, 1);                 // 末段抽细成一根直梢，不留粗钝的尖角
     for(const h of heads) k*=1-(1-Math.sqrt(1-0.5*h.k*h.k))*clamp((t-h.t)/0.08, 0, 1);
     return k;
   };
   const forks=heads.map(h=>forkOf(h.t, rad(h.t)*h.k, rad(h.t)));
   geos.push(woodTube(trunk, rad, { segs:46, radial:20, seed, tint, density:2.4, oval:0.14, ridges:7, ridgeK:0.09, cracks:2, knots:4, bark:0.1, end:'tip', start:'none', forks }));
   trace.push({ curve:trunk, rad });
+  /** @type {THREE.Curve<THREE.Vector3>[]} */ const arms=[];
   for(const h of heads){
     const rp=rad(h.t), dir=V(Math.cos(h.yaw)*Math.cos(h.elev), Math.sin(h.elev), Math.sin(h.yaw)*Math.cos(h.elev));
     const ang=trunk.getTangentAt(h.t).angleTo(dir);
-    growLimb(rng, seed, limb, geos, trunk.getPointAt(h.t), dir, h.l, rp*h.k, h.depth, false, exitOf(rp, Math.min(ang, Math.PI-ang)));
+    arms[arms.length]=growLimb(rng, seed, limb, geos, trunk.getPointAt(h.t), dir, h.l, rp*h.k, h.depth, false, exitOf(rp, Math.min(ang, Math.PI-ang)));
   }
   // 板根：贴着砂面拱出去再扎下去，粗细不一，长的再分一根须根
   const n=6+Math.floor(rng()*2), a0=rng()*6.283;
@@ -121,11 +130,17 @@ export function growStump(rng, seed, tint){
     const c=root(V(-0.02,rrange(rng,0.05,0.1),0), a, l, r, rrange(rng,0.055,0.095));
     if(big) root(c.getPointAt(0.45), a+rrange(rng,0.4,0.7)*(rng()<0.5?-1:1), l*0.5, r*0.5, 0.03);
   }
+  // 伸枝款朝前多三条高拱的长根：跨上脚边的石板再扎下去，根压着石头
+  if(crown) for(const [a, l, r, rise] of [[0.62,0.62,0.046,0.2],[1.45,0.5,0.052,0.21],[2.35,0.55,0.042,0.19]]){
+    const c=root(V(0.01,0.15,0.03), a+rrange(rng,-0.1,0.1), l, r, rise);
+    root(c.getPointAt(0.5), a+rrange(rng,0.35,0.6)*(a<1.5 ? -1 : 1), l*0.45, r*0.5, rise*0.62);
+  }
   const girth=fuseLimbs(geos, trace);
   const geometry=mergeGeometries(geos, false);
   if(!geometry) throw new Error('growStump: merge failed');
   for(const g of geos) g.dispose();
   const obstacles=[{ c:V(0,0.08,0), r:0.16 }, { c:trunk.getPointAt(0.32), r:0.13 }, { c:trunk.getPointAt(0.62), r:0.1 }];
+  if(crown) for(const a of arms) for(const t of [0.3,0.55,0.8]) obstacles.push({ c:a.getPointAt(t), r:0.11 });
   return { geometry, girth, obstacles };
 }
 

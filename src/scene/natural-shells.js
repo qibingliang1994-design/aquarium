@@ -14,6 +14,7 @@ import { makeRockGeo } from '../scenes/items/natural-geo.js';
 import { padGeo, reedGeo } from '../scenes/items/wetland.js';
 import { shellCount } from '../systems/shell-lod.js';
 import { createFarTrees } from './far-trees.js';
+import { waterlineOf } from './rock-ripples.js';
 
 /* ================================================================
  * 自然水域外壳：池塘 / 溪流 / 小河
@@ -369,7 +370,13 @@ export function buildNaturalShell(kind, dims, { waterY }){
     m.castShadow=m.receiveShadow=true;
     m.userData.shellRock={ i, n:rockPts.length };
     group.add(m);
+    if(kind!=='stream') return;
+    // 露石绕流：只收四周确实有水的石头，量它与静水面的交线
+    m.updateMatrixWorld(true);
+    const w=waterlineOf(m, waterY);
+    if(w && [[-1.3,0],[0,1.3],[0,-1.3]].some(([a,b])=>H(w.x+a*w.rx,w.z+b*w.rz)<waterY-0.08)) (group.userData.ripples??=[]).push({ i, n:rockPts.length, rock:w });
   });
+  group.userData.flowing=kind==='stream';
   // 卵石：浅滩与水线
   {
     // 溪流的干滩也铺满卵石：从岸上一直铺进水里

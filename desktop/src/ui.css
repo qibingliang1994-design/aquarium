@@ -1,0 +1,17 @@
+/* 桌面界面：深色半透明工具栏，不抢画面 */
+.bar{position:fixed;left:50%;bottom:22px;transform:translate(-50%,12px);opacity:0;pointer-events:none;transition:opacity .35s,transform .35s;padding:6px;border-radius:12px;background:rgba(16,20,22,.78);border:1px solid rgba(255,255,255,.10);box-shadow:0 8px 30px rgba(0,0,0,.35)}
+.bar.on,.bar:focus-within{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
+.bar .group{display:flex;gap:4px;align-items:center}
+.bar .group[hidden],.pick[hidden]{display:none}
+.bar button,.bar select{font:inherit;color:#dfe6e8;background:transparent;border:0;border-radius:8px;padding:7px 13px;cursor:pointer;white-space:nowrap}
+.bar select option{background:#151a1c}
+.bar button:hover:not(:disabled),.bar select:hover{background:rgba(255,255,255,.09)}
+.bar button:focus-visible,.bar select:focus-visible{outline:2px solid #8fd0c4;outline-offset:-2px}
+.bar button[aria-pressed=true]{background:rgba(143,208,196,.20);color:#c9f0e7}
+.bar button.main{background:#8fd0c4;color:#10201d}
+.bar button.main:hover{background:#a6ddd3}
+.bar button:disabled{opacity:.35;cursor:default}
+.pick{position:fixed;left:0;top:0;pointer-events:none;border:1.5px solid rgba(190,240,230,.85);border-radius:6px;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+.tip{position:fixed;left:50%;top:26px;transform:translateX(-50%);padding:8px 16px;border-radius:10px;background:rgba(16,20,22,.78);opacity:0;transition:opacity .3s;pointer-events:none}
+.tip.on{opacity:1}
+@media (prefers-reduced-motion:reduce){.bar,.tip{transition:none}}

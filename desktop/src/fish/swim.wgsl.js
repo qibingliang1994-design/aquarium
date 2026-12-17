@@ -1,0 +1,82 @@
+/* ================================================================
+ * 鱼的顶点着色：照片鱼游动（photo-fish.js 的 GLSL 移植）与锦鲤蒙皮（vat-glsl.js 的移植）
+ * 逐实例数据在只读存储缓冲里（布局见 world.js），half = 0 取当前帧、4 取上一帧 → 同一套函数算两次就是运动向量
+ * 返回 mat3x3：[世界位置, 世界法线, (视线偏离体侧多少, 呼吸相位, 实例色偏)]
+ * ================================================================ */
+import { wgsl, wgslFn } from 'three/tsl';
+
+const common = wgsl(/* wgsl */`
+fn qRot( q: vec4f, v: vec3f ) -> vec3f { return v + 2.0 * cross( q.xyz, cross( q.xyz, v ) + q.w * v ); }
+fn axRot( a: vec3f, t: f32, v: vec3f ) -> vec3f { let c = cos( t ); let s = sin( t ); return v * c + cross( a, v ) * s + a * ( dot( a, v ) * ( 1.0 - c ) ); }`);
+
+const swim = wgsl(/* wgsl */`
+fn fWave( s: f32, cyc: f32, amp: f32, A: vec4f, e: vec4f ) -> f32 { return A.y * amp * ( e.x + e.y * s + e.z * s * s ) * sin( 6.2831853 * ( s / A.z - cyc ) ); }
+fn fHash( n: f32 ) -> f32 { return fract( sin( n * 12.9898 + 4.1414 ) * 43758.5453 ); }
+// 眼动：停在一个随机方向，约 80 ms 跳到下一个；两只眼各有节奏
+fn gaze( id: f32, t: f32 ) -> vec2f {
+  let T = 0.8 + 1.6 * fHash( id ); let k = t / T + fHash( id + 1.0 ) * 7.0; let g = floor( k );
+  let a = vec2f( fHash( g * 1.7 + id ), fHash( g * 2.3 + id + 11.0 ) ); let b = vec2f( fHash( g * 1.7 - 1.7 + id ), fHash( g * 2.3 - 2.3 + id + 11.0 ) );
+  return mix( b, a, smoothstep( 0.0, 0.08 / T, fract( k ) ) ) - 0.5;
+}`, [common]);
+
+/** A = (吻端, 体长, 波长, 幅度)，e = (包络 c0 c1 c2, 胸鳍静止角)。部位编号见 photo-fish.js */
+export const photoV = wgslFn(/* wgsl */`fn photoV( pos: vec3f, nor: vec3f, fin: vec3f, pv: vec3f, det: vec4f, inst: ptr<storage, array<vec4<f32>>, read>, id: u32, half: u32, A: vec4f, e: vec4f, t: f32, cam: vec3f ) -> mat3x3<f32> {
+  let I0 = inst[ id * 8u + half ]; let q = inst[ id * 8u + half + 1u ]; let sw = inst[ id * 8u + half + 2u ]; let fs = inst[ id * 8u + half + 3u ];
+  let len = A.y; let cyc = sw.x; let amp = sw.y * A.w; let bend = sw.z; let seed = f32( id );
+  var p = pos; var n = nor; let part = floor( fin.x + 0.5 ); let w = fin.y; let piv = vec3f( pv.x, pv.z, -pv.y ); let has = dot( pv, pv ) > 1e-10; let sd = sign( piv.z );
+  let br = pow( max( 0.5 + 0.5 * sin( 4.2 * t + seed * 3.1 ), 1e-4 ), 1.6 ); let breath = 0.004 * len;
+  var ax = vec3f( 0.0, 0.0, 1.0 ); var an = 0.0;
+  if( part == 4.0 ){ ax = normalize( vec3f( 0.2, 1.0, 0.0 ) ); an = sd * w * ( e.w + sw.w + fs.y * ( 0.5 - 0.5 * cos( 6.2831853 * fs.x - w * 0.9 ) ) ); }   // 胸鳍：外缘鳍条比鳍基慢半拍
+  else if( part == 5.0 ){ ax = vec3f( 1.0, 0.0, 0.0 ); an = -sd * w * ( mix( -0.12, 0.55, fs.w ) + 0.04 * sin( 4.4 * t + seed ) ); }
+  else if( ( part == 1.0 || part == 2.0 ) && has ){ an = fin.z * ( 1.0 - fs.z ); }                                                              // 背鳍 / 臀鳍像折扇一样收拢
+  else if( part == 3.0 && has ){ an = fin.z * 0.22 * ( 1.0 - clamp( amp * 1.5, 0.0, 1.0 ) ); }
+  if( an != 0.0 ){ p = piv + axRot( ax, an, p - piv ); n = axRot( ax, an, n ); }
+  if( part == 6.0 && has ){                                                                                                                  // 眼：各自扫视，转弯时瞟向弯内，看得见相机的那只眼看镜头
+    let g = gaze( seed * 7.13 + select( 3.7, 0.0, sd > 0.0 ), t ); let d = qRot( vec4f( -q.xyz, q.w ), cam - I0.xyz ) / I0.w - piv; let side = d.z * sd; let hz = length( vec2f( d.x, side ) );
+    let lw = smoothstep( 0.0, 0.35, side / max( length( d ), 1e-4 ) );
+    let fwd = mix( g.x * 0.6, clamp( atan2( d.x, side ), -0.65, 0.65 ) + g.x * 0.12, lw ); let up = mix( g.y * 0.3, clamp( atan2( d.y, hz ), -0.45, 0.45 ) + g.y * 0.06, lw );
+    let yaw = sd * fwd + clamp( bend * len, -1.0, 1.0 ) * 0.3 * ( 1.0 - lw ); let Y = vec3f( 0.0, 1.0, 0.0 ); let X = vec3f( 1.0, 0.0, 0.0 );
+    p = piv + axRot( Y, yaw, axRot( X, -sd * up, p - piv ) ); n = axRot( Y, yaw, axRot( X, -sd * up, n ) );
+  }
+  if( part == 7.0 ){ p.z += sign( p.z ) * w * breath * ( 0.5 + 0.5 * sin( 4.712 * t + seed ) ); }
+  if( det.x > 0.001 ){                                                                                                                       // 鳃盖随呼吸外掀
+    p.z += sign( p.z ) * det.x * breath * ( 1.6 + 0.9 * clamp( amp, 0.0, 1.5 ) ) * br; n = normalize( vec3f( n.x - det.x * br * 0.25, n.y, n.z ) + vec3f( 0.0, 1e-5, 0.0 ) );
+  }
+  let s = ( A.x - p.x ) / len; let fd = ( fWave( s + 0.002, cyc, amp, A, e ) - fWave( s - 0.002, cyc, amp, A, e ) ) / 0.004 * ( -1.0 / len );
+  let bx = ( s - 0.35 ) * len; p.z += fWave( s, cyc, amp, A, e ) + 0.5 * bend * bx * bx; let dz = fd - bend * bx;
+  let N = normalize( vec3f( n.x - dz * n.z, n.y, n.z ) );
+  let P = I0.xyz + qRot( q, p ) * I0.w; let ridge = smoothstep( 0.15, 0.6, 1.0 - abs( dot( qRot( q, vec3f( 0.0, 0.0, 1.0 ) ), normalize( cam - I0.xyz ) ) ) );
+  return mat3x3<f32>( P, qRot( q, N ), vec3f( ridge, br, 0.0 ) );
+}`, [swim]);
+
+/** 锦鲤：三个片段按相位取两帧骨骼矩阵插值，再按权重混合。pose 一根骨 4 个 vec4（列），clip = (起始行, 帧数) × 3 */
+export const koiV = wgslFn(/* wgsl */`fn koiV( pos: vec3f, nor: vec3f, ski: vec4f, skw: vec4f, inst: ptr<storage, array<vec4<f32>>, read>, pose: ptr<storage, array<vec4<f32>>, read>, id: u32, half: u32, c0: vec4f, c1: vec4f, nb: f32 ) -> mat3x3<f32> {
+  let I0 = inst[ id * 8u + half ]; let q = inst[ id * 8u + half + 1u ]; let T = inst[ id * 8u + half + 2u ]; let W = inst[ id * 8u + half + 3u ];
+  var row = array<f32, 3>( c0.x, c0.z, c1.x ); var cnt = array<f32, 3>( c0.y, c0.w, c1.y ); var P = vec3f( 0.0 ); var N = vec3f( 0.0 ); let stride = u32( nb ) * 4u;
+  for( var c = 0; c < 3; c++ ){
+    let cw = W[ c ]; if( cw < 0.001 || cnt[ c ] < 1.0 ){ continue; }
+    let f = select( fract( T[ c ] ), clamp( T[ c ], 0.0, 1.0 ), c == 2 ) * cnt[ c ]; let f0 = floor( f ); let fr = f - f0; let f1 = select( ( f0 + 1.0 ) % cnt[ c ], min( f0 + 1.0, cnt[ c ] ), c == 2 );
+    let r0 = u32( row[ c ] + f0 ) * stride; let r1 = u32( row[ c ] + f1 ) * stride;
+    for( var j = 0; j < 4; j++ ){
+      let sw = skw[ j ] * cw; if( sw <= 0.0 ){ continue; } let b = u32( ski[ j ] ) * 4u;
+      let m0 = mix( pose[ r0 + b ].xyz, pose[ r1 + b ].xyz, fr ); let m1 = mix( pose[ r0 + b + 1u ].xyz, pose[ r1 + b + 1u ].xyz, fr ); let m2 = mix( pose[ r0 + b + 2u ].xyz, pose[ r1 + b + 2u ].xyz, fr ); let m3 = mix( pose[ r0 + b + 3u ].xyz, pose[ r1 + b + 3u ].xyz, fr );
+      P += sw * ( m0 * pos.x + m1 * pos.y + m2 * pos.z + m3 ); N += sw * ( m0 * nor.x + m1 * nor.y + m2 * nor.z );
+    }
+  }
+  return mat3x3<f32>( I0.xyz + qRot( q, P ) * I0.w, qRot( q, normalize( N ) ), vec3f( 0.0, 0.0, T.w ) );
+}`, [common]);
+
+/** 覆瓦鳞：返回 (高度对 q 的梯度, 高度, 鳞片随机数)，前缘压后缘 */
+export const scaleAt = wgslFn(/* wgsl */`fn scaleAt( q: vec2f ) -> vec4f {
+  let cell = floor( q ); var best = -1e9; var e = 0.0; var c0 = vec2f( 0.0 );
+  for( var j = -1; j <= 1; j++ ){ for( var i = -1; i <= 1; i++ ){
+    let row = cell.y + f32( j ); let c = vec2f( cell.x + f32( i ) + 0.5 * abs( row % 2.0 ), row ); let d = length( q - c ); let key = c.x + 0.01 * c.y;
+    if( d < 0.78 && key > best ){ best = key; e = 0.78 - d; c0 = c; }
+  } }
+  let u = clamp( e / 0.26, 0.0, 1.0 ); let v = q - c0;
+  return vec4f( -v / max( length( v ), 1e-4 ) * ( 6.0 * u * ( 1.0 - u ) / 0.26 ), u * u * ( 3.0 - 2.0 * u ), fract( sin( dot( c0, vec2f( 12.9898, 78.233 ) ) ) * 43758.5453 ) );
+}`);
+/** 鸟嘌呤片层的薄膜干涉色：光程差随视角缩短，掠视偏蓝 */
+export const filmAt = wgslFn(/* wgsl */`fn filmAt( nv: f32, d: f32 ) -> vec3f {
+  let ct = sqrt( 1.0 - ( 1.0 - nv * nv ) * 0.55 ); let k = 6.2831853 * d * ct / vec3f( 0.62, 0.54, 0.46 ); return 0.5 + 0.5 * cos( k );
+}`);

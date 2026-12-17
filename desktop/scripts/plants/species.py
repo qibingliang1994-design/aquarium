@@ -1,0 +1,46 @@
+"""九种水草的图集配方与交付说明。长度单位米；颜色为 sRGB，按沉水叶取色（黄绿 / 橄榄 / 酒红，不用荧光绿）。
+sh = (基部钝度, 尖端钝度, 叶柄占比, 叶柄半宽)；a = 宽长比；ages 里 c 底色、t 叶尖 / 叶缘偏色、v 叶脉色、th 叶肉厚度、hs 图块缩放。"""
+from atlas import hexlin
+OV, LA = ['oval1','oval4','oval2','oval5'], ['lance0','lance2','lance1','lance3','lance4']
+def age(c, t, v, th, **k): return dict(c=hexlin(c), t=hexlin(t), v=hexlin(v), th=th, **k)
+
+SPECIES = {
+ 'plant_rotala': dict(zh='圆叶节节菜', size=(2048,2048), h=370, a=0.74, sh=(0.42,0.46,0.07,0.16), rough=0.40, det=0.65, veinmix=0.18, mid=0.045, foot=0.3,
+    cells=dict(old=['oval0','oval1','oval5','oval4'], mid=['oval1','oval2','peri0','oval5','peri1','oval4'], young=['oval2','peri2','oval1','peri4','peri0','oval4']),
+    ages=dict(old=age('#587030','#6A6A34','#8C9A58',0.17), mid=age('#80933E','#9C8D46','#A8B068',0.13), young=age('#988A38','#B0563A','#BC9458',0.09, hs=0.8)),
+    strips=dict(stem=dict(c=('#6B6A38','#96663A')))),
+ 'plant_ludwigia': dict(zh='红宫廷 / 红叶有茎草', size=(2048,2048), h=560, a=0.27, sh=(0.62,0.95,0.05,0.10), rough=0.40, det=0.75, chroma=0.35, veinmix=0.45,
+    cells=dict(old=LA, mid=LA+['peri3','plum1'], young=LA+['plum0']),
+    ages=dict(old=age('#73702F','#8A5A30','#A79A58',0.18), mid=age('#864A2C','#8C3628','#B07C50',0.14), young=age('#922E24','#822222','#B4644A',0.10, hs=0.85)),
+    strips=dict(stem=dict(c=('#7A6A38','#8C4632')))),
+ 'plant_stemgreen': dict(zh='绿宫廷', size=(2048,2048), h=560, a=0.25, sh=(0.66,0.85,0.03,0.14), rough=0.42, det=0.7, chroma=0.35, veinmix=0.28,
+    cells=dict(old=LA, mid=LA+['peri1','plum1'], young=LA+['plum2']),
+    ages=dict(old=age('#56702E','#6C6E34','#8C9A58',0.17), mid=age('#7A953A','#8E9A42','#A6B466',0.13), young=age('#92A845','#A29A48','#B2BC6C',0.09, hs=0.85)),
+    strips=dict(stem=dict(c=('#69703A','#8C9C50')))),
+ 'plant_pearl': dict(zh='珍珠草', size=(1024,1024), h=230, a=0.40, sh=(0.55,0.62,0.03,0.2), rough=0.42, det=0.6, chroma=0.35, veinmix=0.25,
+    cells=dict(old=['peri0','peri1','oval1','lance0','oval4'], mid=['peri0','peri1','peri2','oval1','oval4','lance2'], young=['peri2','peri0','oval2','peri3','oval5']),
+    ages=dict(old=age('#547A32','#6A7A36','#8CA45C',0.14), mid=age('#79A040','#8CA648','#A4BC6C',0.11), young=age('#A0BC56','#AEBE5E','#C2D088',0.08, hs=0.85)),
+    strips=dict(stem=dict(c=('#6E7E40','#A4B868'), w=48))),
+ 'plant_montecarlo': dict(zh='迷你矮珍珠', size=(2048,2048), h=330, a=0.96, sh=(0.36,0.42,0.0,0.2), rough=0.38, det=0.34, chroma=0.22, veinmix=0.10, mid=0.035, foot=0.15,
+    cells=dict(old=['oval0','oval1','peri3','oval4'], mid=['oval1','peri0','oval2','peri1','oval5','peri2'], young=['peri2','oval2','peri0','oval5','peri4']),
+    ages=dict(old=age('#5C8236','#74803A','#8CA45C',0.15), mid=age('#7BA040','#8CA648','#A2B86A',0.12), young=age('#9DB852','#AABC5A','#BECC84',0.09, hs=0.85)),
+    strips=dict(stem=dict(c=('#74803C','#A2B262')))),
+ 'plant_stellata': dict(zh='星状刺蕊草', size=(2048,2048), h=940, a=0.125, sh=(0.45,0.95,0.0,0.3), rough=0.42, det=0.7, chroma=0.35, veinmix=0.45,
+    cells=dict(old=LA, mid=LA+['lance2','lance0'], young=LA),
+    ages=dict(old=age('#68763A','#7C6E38','#98A264',0.17), mid=age('#7C7A38','#8C5638','#A49658',0.13), young=age('#8C4C34','#803430','#AC7454',0.10, hs=0.75)),
+    strips=dict(stem=dict(c=('#6E6A34','#74483A')))),
+ 'plant_vallis': dict(zh='缎带草', size=(2048,4096), h=4040, a=0.034, sh=(0.02,0.42,0.0,1.0), rough=0.38, det=0.8, chroma=0.3, veinmix=0.3, mid=0.07, midk=0.8, bump=0.8,
+    cells=dict(old=[dict(src='blade1',v=(0.03,0.86)), dict(src='blade2',v=(0.03,0.84)), dict(src='blade0',v=(0.03,0.78))],
+               mid=[dict(src='blade1',v=(0.84,0.05)), dict(src='blade4',v=(0.03,0.58)), dict(src='blade3',v=(0.03,0.72)), dict(src='blade2',v=(0.05,0.82))],
+               young=[dict(src='blade2',v=(0.60,0.04)), dict(src='blade1',v=(0.05,0.7)), dict(src='blade0',v=(0.03,0.7))]),
+    ages=dict(old=age('#56702F','#7A6C34','#7C9048',0.20), mid=age('#6E8E3A','#7C9040','#94A85C',0.15), young=age('#92AC50','#9CAE54','#B4C47C',0.10)),
+    strips=dict(stem=dict(c=('#A8AC74','#8CA050')), root=dict(c=('#6A5A3C','#8A7850'), w=32, th=0.9))),
+ 'plant_java': dict(zh='铁皇冠', size=(4096,4096), h=1300, a=0.20, sh=(0.75,1.10,0.03,0.07), rough=0.46, det=0.75, chroma=0.35, veinmix=0.20, bump=1.25, mid=0.05, lat=0.5, midth=0.72,
+    cells=dict(old=['plum1','dock1','lance4','plum2','dock2','lance1'], mid=['plum2','dock1','lance2','plum1','lance3','plum0','lance0'], young=['dock1','plum1','lance0','plum2','lance2']),
+    ages=dict(old=age('#34502A','#4C4E28','#5E7040',0.30), mid=age('#486A2E','#506C30','#74904C',0.24), young=age('#76923E','#869A46','#9CB066',0.14, hs=0.8)),
+    strips=dict(stem=dict(c=('#4E5A30','#6E8444')), rhizome=dict(c=('#4C4A2C','#5E6A38'), w=128), root=dict(c=('#4A3A28','#5E4A34'), w=32, th=1.0))),
+ 'plant_crown': dict(zh='皇冠草', size=(4096,4096), h=1750, a=0.34, sh=(0.72,0.95,0.025,0.05), rough=0.42, det=0.8, chroma=0.3, veinmix=0.45, mid=0.045, midth=0.68,
+    cells=dict(old=['arc0','arc1','vein1','arc2'], mid=['arc1','vein3','arc0','vein2','arc2'], young=['arc1','arc2','vein4','arc0']),
+    ages=dict(old=age('#4E6A2E','#6A6830','#8E9C58',0.22), mid=age('#68873A','#728A3E','#A4B268',0.16), young=age('#94934A','#A07A48','#C0B47C',0.10, hs=0.72)),
+    strips=dict(stem=dict(c=('#8A9458','#8EA054')))),
+}

@@ -1,0 +1,20 @@
+/* 场景登记与当前场景。换场景 = 换 ?scene=<id> 重新载入：缸型、探针范围、水色都编进着色器常量，重载最干净
+ * 按需加载：只有当前场景的文件会被执行，别的场景写坏了不影响这一个 */
+/** @type {Record<string, () => Promise<{ default:import('./schema.js').SceneDef }>>} */
+export const SCENES = {
+  classic:() => import('./classic.js'),
+  planted:() => import('./planted.js'),
+  reef:() => import('./reef.js'),
+  iwagumi:() => import('./iwagumi.js'),
+  donha:() => import('./donha.js'),
+  yururi:() => import('./yururi.js'),
+  ashy:() => import('./ashy.js'),
+  pond:() => import('./pond.js'),
+  garden:() => import('./garden.js'),
+};
+/** 界面上的缸名 */
+export const SCENE_NAMES = { classic:'经典混养', planted:'荷兰草缸', reef:'珊瑚礁', iwagumi:'ADA 岩组', donha:'苔石山', yururi:'悠然', ashy:'灰色山脉', pond:'锦鲤石庭', garden:'江南园林' };
+/** @param {string} id */
+export const loadScene = async id => (await SCENES[Object.hasOwn(SCENES, id) ? id : 'classic']()).default;
+/** 当前场景。着色器源码在模块载入时就要用到它的水色，所以这里顶层等待 */
+export const SCENE = await loadScene(typeof location==='undefined' ? 'classic' : new URLSearchParams(location.search).get('scene') ?? 'classic');

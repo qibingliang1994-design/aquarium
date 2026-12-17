@@ -1,0 +1,44 @@
+{
+ "license": "CC0：ambientCG https://ambientcg.com · Poly Haven https://polyhaven.com",
+ "leafsets": {
+  "Foliage001": {
+   "res": "4K",
+   "use": "长带叶，平行细脉 → 缎带草全部叶片；各物种茎 / 叶柄 / 根的纤维纹",
+   "sha256": "34a69f4d9731504546990923151bb0f808851c33f03666890c76a37dc51b98ab"
+  },
+  "LeafSet022": {
+   "res": "4K",
+   "use": "椭圆叶 → 圆叶节节菜、迷你矮珍珠、珍珠草",
+   "sha256": "92495ec008c69bbda6729ffb83822d0c2441e54bf0340f1d18cf3436b1af018f"
+  },
+  "LeafSet018": {
+   "res": "4K",
+   "use": "弧形侧脉阔叶 → 皇冠草",
+   "sha256": "fd13509457a2e3aaaaddd3e38257f35dacc9c10b11d3d49e4e62e2553c0dc317"
+  },
+  "LeafSet013": {
+   "res": "4K",
+   "use": "披针叶 → 红宫廷、绿宫廷、星状刺蕊草、铁皇冠",
+   "sha256": "6782df422a402cdf60132dba980030063ecc1afb53751917a6e86358708af56b"
+  },
+  "LeafSet003": {
+   "res": "4K",
+   "use": "椭圆叶 → 铁皇冠、红宫廷、绿宫廷",
+   "sha256": "478e616930aff779700dc927e1361c58b923cdeb3a85a62645edf87cff300c47"
+  }
+ },
+ "models": {
+  "weed_plant_02": {
+   "res": "4k",
+   "use": "网状脉叶 → 铁皇冠"
+  },
+  "anthurium_botany_01": {
+   "res": "4k",
+   "use": "羽状侧脉叶 → 皇冠草"
+  },
+  "periwinkle_plant": {
+   "res": "2k",
+   "use": "全缘小椭圆叶 → 圆叶节节菜、珍珠草、矮珍珠"
+  }
+ }
+}

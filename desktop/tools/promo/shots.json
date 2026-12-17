@@ -1,0 +1,307 @@
+{
+ "bpm": 72,
+ "fps": 60,
+ "shots": [
+  {
+   "name": "open",
+   "scene": "classic",
+   "cam": "cam_hero",
+   "n": 600,
+   "oldn": 420,
+   "old": true,
+   "zoom": [
+    0.8,
+    0.7
+   ],
+   "yaw": [
+    -5,
+    4
+   ],
+   "pany": [
+    0.12,
+    0.12
+   ]
+  },
+  {
+   "name": "c-reef",
+   "scene": "reef",
+   "cam": "cam_wood_root",
+   "n": 400,
+   "old": true,
+   "yaw": [
+    -7,
+    7
+   ],
+   "dist": [
+    1.06,
+    0.98
+   ]
+  },
+  {
+   "name": "c-planted",
+   "scene": "planted",
+   "cam": "cam_canopy_level",
+   "n": 400,
+   "old": true,
+   "yaw": [
+    7,
+    -7
+   ],
+   "dist": [
+    1.02,
+    1.08
+   ],
+   "pany": [
+    -0.06,
+    -0.02
+   ]
+  },
+  {
+   "name": "c-iwagumi",
+   "scene": "iwagumi",
+   "cam": "cam_wood_root",
+   "n": 400,
+   "old": true,
+   "yaw": [
+    -8,
+    6
+   ],
+   "dist": [
+    1.05,
+    0.97
+   ]
+  },
+  {
+   "name": "c-ashy",
+   "scene": "ashy",
+   "cam": "cam_hero",
+   "n": 400,
+   "old": true,
+   "yaw": [
+    6,
+    -6
+   ],
+   "zoom": [
+    0.95,
+    0.86
+   ]
+  },
+  {
+   "name": "d-donha",
+   "scene": "donha",
+   "cam": "cam_wood_root",
+   "n": 200,
+   "yaw": [
+    -6,
+    5
+   ],
+   "dist": [
+    0.82,
+    0.72
+   ],
+   "pany": [
+    0.05,
+    0.12
+   ]
+  },
+  {
+   "name": "d-yururi",
+   "scene": "yururi",
+   "cam": "cam_plant_macro",
+   "n": 200,
+   "panx": [
+    -0.16,
+    0.16
+   ],
+   "dist": [
+    0.86,
+    0.86
+   ]
+  },
+  {
+   "name": "d-water",
+   "scene": "classic",
+   "cam": "cam_waterline",
+   "n": 200,
+   "yaw": [
+    -6,
+    6
+   ],
+   "dist": [
+    0.86,
+    0.8
+   ]
+  },
+  {
+   "name": "d-blue",
+   "scene": "reef",
+   "cam": "cam_coral_blue",
+   "n": 200,
+   "yaw": [
+    8,
+    -6
+   ],
+   "dist": [
+    0.95,
+    0.86
+   ],
+   "settle": 160
+  },
+  {
+   "name": "d-pond",
+   "scene": "pond",
+   "cam": "cam_wood_root",
+   "n": 200,
+   "yaw": [
+    -5,
+    8
+   ],
+   "dist": [
+    1.0,
+    0.92
+   ]
+  },
+  {
+   "name": "d-up",
+   "scene": "classic",
+   "cam": "cam_underwater_up",
+   "n": 200,
+   "panx": [
+    -0.05,
+    0.12
+   ],
+   "pany": [
+    -0.04,
+    0.06
+   ]
+  },
+  {
+   "name": "n1-classic",
+   "scene": "classic",
+   "cam": "cam_wood_root",
+   "n": 60,
+   "yaw": [
+    -3.0,
+    3.0
+   ]
+  },
+  {
+   "name": "n2-planted",
+   "scene": "planted",
+   "cam": "cam_hero",
+   "n": 60,
+   "yaw": [
+    4.5,
+    -4.5
+   ],
+   "zoom": [
+    0.74,
+    0.7
+   ],
+   "pany": [
+    0.12,
+    0.12
+   ]
+  },
+  {
+   "name": "n3-reef",
+   "scene": "reef",
+   "cam": "cam_oblique_45",
+   "n": 60,
+   "yaw": [
+    -4.0,
+    4.0
+   ],
+   "zoom": [
+    0.8,
+    0.76
+   ]
+  },
+  {
+   "name": "n4-iwagumi",
+   "scene": "iwagumi",
+   "cam": "cam_valley",
+   "n": 60,
+   "yaw": [
+    3.0,
+    -3.0
+   ]
+  },
+  {
+   "name": "n5-donha",
+   "scene": "donha",
+   "cam": "cam_valley",
+   "n": 60,
+   "yaw": [
+    -3.0,
+    3.0
+   ]
+  },
+  {
+   "name": "n6-yururi",
+   "scene": "yururi",
+   "cam": "cam_wood_root",
+   "n": 60,
+   "yaw": [
+    3.5,
+    -3.5
+   ]
+  },
+  {
+   "name": "n7-ashy",
+   "scene": "ashy",
+   "cam": "cam_fallen",
+   "n": 60,
+   "yaw": [
+    -3.5,
+    3.5
+   ]
+  },
+  {
+   "name": "n8-pond",
+   "scene": "pond",
+   "cam": "cam_hero",
+   "n": 60,
+   "yaw": [
+    4.5,
+    -4.5
+   ],
+   "zoom": [
+    0.74,
+    0.7
+   ],
+   "pany": [
+    0.12,
+    0.12
+   ]
+  },
+  {
+   "name": "n9-garden",
+   "scene": "garden",
+   "cam": "cam_bridge",
+   "n": 60,
+   "yaw": [
+    -3.5,
+    3.5
+   ]
+  },
+  {
+   "name": "end",
+   "scene": "garden",
+   "cam": "cam_hero",
+   "n": 520,
+   "yaw": [
+    10,
+    -4
+   ],
+   "zoom": [
+    0.72,
+    1.0
+   ],
+   "pany": [
+    0.15,
+    0
+   ]
+  }
+ ]
+}

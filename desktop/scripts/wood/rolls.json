@@ -1,0 +1,10 @@
+{
+  "grain": { "src": "dead_tree_trunk",        "axis": 0, "range": [0.34, 1.16], "w": 1536, "cut": [[0.955, 1.015]] },
+  "barkA": { "src": "dry_branches_medium_01", "node": "medium_01_a", "axis": 1, "range": [-0.62, -0.17], "w": 1024, "pct": 3 },
+  "barkC": { "src": "dry_branches_medium_01", "node": "medium_01_c", "axis": 1, "range": [-0.35, 0.34], "w": 1024, "pct": 5 },
+  "barkB": { "src": "dry_branches_medium_01", "node": "medium_01_b", "axis": 1, "range": [-0.46, 0.27], "w": 1024, "pct": 5 },
+  "long": {
+    "trunk": [["grain",0,1.5,0,0], ["barkB",3.0,1.4,0.2,0], ["grain",0.1,1.4,0.45,1], ["barkB",0.6,1.5,0.1,0], ["grain",0,1.5,0.7,1], ["barkC",0.3,1.5,0.6,0]],
+    "limb":  [["barkB",2.2,2.2,0.3,0], ["grain",0.1,1.3,0.15,1], ["barkA",0.2,1.5,0.5,0], ["grain",0,1.4,0.6,0], ["barkC",0.2,1.6,0.8,1], ["barkA",0.9,1.2,0,1]]
+  }
+}

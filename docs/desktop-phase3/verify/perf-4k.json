@@ -1,0 +1,365 @@
+{
+ "说明": "每格 [中位, P95]，毫秒",
+ "classic": {
+  "cam_hero": [
+   8.0,
+   9.6
+  ],
+  "cam_oblique_45": [
+   9.2,
+   10.1
+  ],
+  "cam_wood_root": [
+   9.75,
+   10.7
+  ],
+  "cam_plant_macro": [
+   9.5,
+   10.4
+  ],
+  "cam_substrate_cut": [
+   9.25,
+   10.5
+  ],
+  "cam_waterline": [
+   7.9,
+   8.9
+  ],
+  "cam_underwater_up": [
+   9.1,
+   10.3
+  ]
+ },
+ "planted": {
+  "cam_hero": [
+   7.85,
+   8.9
+  ],
+  "cam_oblique_45": [
+   8.8,
+   11.1
+  ],
+  "cam_wood_root": [
+   9.45,
+   10.4
+  ],
+  "cam_plant_macro": [
+   9.2,
+   10.2
+  ],
+  "cam_substrate_cut": [
+   9.2,
+   10.1
+  ],
+  "cam_waterline": [
+   7.4,
+   8.5
+  ],
+  "cam_underwater_up": [
+   8.6,
+   9.6
+  ],
+  "cam_canopy_top": [
+   8.3,
+   9.4
+  ],
+  "cam_canopy_level": [
+   8.0,
+   9
+  ]
+ },
+ "reef": {
+  "cam_hero": [
+   7.4,
+   8.4
+  ],
+  "cam_oblique_45": [
+   8.6,
+   10.7
+  ],
+  "cam_wood_root": [
+   9.3,
+   10.5
+  ],
+  "cam_plant_macro": [
+   7.85,
+   9.4
+  ],
+  "cam_substrate_cut": [
+   8.3,
+   9.6
+  ],
+  "cam_waterline": [
+   7.4,
+   8.7
+  ],
+  "cam_underwater_up": [
+   8.9,
+   10.4
+  ],
+  "cam_coral_white": [
+   8.9,
+   9.8
+  ],
+  "cam_coral_blue": [
+   9.0,
+   10.1
+  ],
+  "cam_isle": [
+   9.0,
+   10.2
+  ]
+ },
+ "iwagumi": {
+  "cam_hero": [
+   9.2,
+   10.2
+  ],
+  "cam_oblique_45": [
+   10.2,
+   11.9
+  ],
+  "cam_wood_root": [
+   9.2,
+   10.5
+  ],
+  "cam_plant_macro": [
+   10.6,
+   11.8
+  ],
+  "cam_substrate_cut": [
+   9.4,
+   10.4
+  ],
+  "cam_waterline": [
+   6.4,
+   7.9
+  ],
+  "cam_underwater_up": [
+   8.1,
+   9.7
+  ],
+  "cam_full": [
+   8.2,
+   9.8
+  ],
+  "cam_valley": [
+   9.3,
+   10.1
+  ],
+  "cam_shell_corner": [
+   9.05,
+   10
+  ],
+  "cam_shell_pipe": [
+   10.6,
+   11.8
+  ],
+  "cam_shell_lamp": [
+   5.7,
+   7.1
+  ]
+ },
+ "donha": {
+  "cam_hero": [
+   10.2,
+   10.9
+  ],
+  "cam_oblique_45": [
+   11.3,
+   12.3
+  ],
+  "cam_wood_root": [
+   9.7,
+   10.7
+  ],
+  "cam_plant_macro": [
+   10.2,
+   11.3
+  ],
+  "cam_substrate_cut": [
+   10.1,
+   11.1
+  ],
+  "cam_waterline": [
+   7.0,
+   7.8
+  ],
+  "cam_underwater_up": [
+   10.1,
+   10.8
+  ],
+  "cam_full": [
+   8.6,
+   9.5
+  ],
+  "cam_valley": [
+   10.55,
+   11.5
+  ]
+ },
+ "yururi": {
+  "cam_hero": [
+   8.6,
+   9.8
+  ],
+  "cam_oblique_45": [
+   9.6,
+   16.1
+  ],
+  "cam_wood_root": [
+   9.8,
+   10.8
+  ],
+  "cam_plant_macro": [
+   9.6,
+   10.9
+  ],
+  "cam_substrate_cut": [
+   8.9,
+   10
+  ],
+  "cam_waterline": [
+   6.2,
+   7
+  ],
+  "cam_underwater_up": [
+   8.7,
+   9.7
+  ],
+  "cam_room": [
+   7.7,
+   8.8
+  ],
+  "cam_left_water": [
+   8.2,
+   9.2
+  ]
+ },
+ "ashy": {
+  "cam_hero": [
+   8.1,
+   9
+  ],
+  "cam_oblique_45": [
+   8.3,
+   10.3
+  ],
+  "cam_wood_root": [
+   9.1,
+   10.4
+  ],
+  "cam_plant_macro": [
+   8.4,
+   9.6
+  ],
+  "cam_substrate_cut": [
+   8.5,
+   9.7
+  ],
+  "cam_waterline": [
+   7.3,
+   8.6
+  ],
+  "cam_underwater_up": [
+   8.2,
+   9.5
+  ],
+  "cam_room": [
+   7.2,
+   8.2
+  ],
+  "cam_fallen": [
+   9.1,
+   10.2
+  ]
+ },
+ "pond": {
+  "cam_hero": [
+   7.5,
+   8.2
+  ],
+  "cam_oblique_45": [
+   8.2,
+   9.2
+  ],
+  "cam_wood_root": [
+   8.25,
+   10.8
+  ],
+  "cam_plant_macro": [
+   9.85,
+   11.2
+  ],
+  "cam_substrate_cut": [
+   8.3,
+   9.4
+  ],
+  "cam_waterline": [
+   7.7,
+   8.2
+  ],
+  "cam_underwater_up": [
+   8.25,
+   10.6
+  ],
+  "cam_cabinet": [
+   7.75,
+   9
+  ],
+  "cam_joint": [
+   7.2,
+   8.1
+  ]
+ },
+ "garden": {
+  "cam_hero": [
+   7.45,
+   8.8
+  ],
+  "cam_oblique_45": [
+   8.4,
+   9.7
+  ],
+  "cam_wood_root": [
+   8.15,
+   10.2
+  ],
+  "cam_plant_macro": [
+   8.85,
+   10.4
+  ],
+  "cam_substrate_cut": [
+   8.4,
+   9.6
+  ],
+  "cam_waterline": [
+   7.5,
+   8.3
+  ],
+  "cam_underwater_up": [
+   8.3,
+   9.4
+  ],
+  "cam_bridge": [
+   8.8,
+   9.8
+  ],
+  "cam_porcelain": [
+   9.2,
+   10.7
+  ],
+  "cam_cabinet": [
+   7.1,
+   8.6
+  ],
+  "cam_foot": [
+   7.1,
+   8
+  ],
+  "cam_joint": [
+   7.5,
+   8.8
+  ]
+ }
+}

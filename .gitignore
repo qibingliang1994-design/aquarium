@@ -33,3 +33,11 @@ Thumbs.db
 # Cursor IDE 本地 MCP 配置（含本机绝对路径）
 .cursor/
 _fish_build/
+
+# Python 字节码
+__pycache__/
+*.pyc
+
+# 本机壳缓存与本地符号链接技能
+.cache/
+.claude/skills/

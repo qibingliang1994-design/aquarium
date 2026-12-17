@@ -1,0 +1,121 @@
+{
+  "source": "Poly Haven (CC0) https://polyhaven.com",
+  "models": {
+    "dry_branches_medium_01": {
+      "res": "4k",
+      "role": "wood",
+      "use": "主沉木与副枝（扫描枝木 3 件）"
+    },
+    "boulder_01": {
+      "res": "4k",
+      "role": "stone",
+      "use": "主石：褶皱断面按青龙石配色去暖"
+    },
+    "namaqualand_boulder_05": {
+      "res": "4k",
+      "role": "stone",
+      "use": "层理副石"
+    },
+    "namaqualand_stones_01": {
+      "res": "2k",
+      "role": "stone",
+      "use": "碎石与砾石实例"
+    },
+    "weed_plant_02": {
+      "res": "4k",
+      "role": "leaf",
+      "use": "阔叶（椒草形态）"
+    },
+    "anthurium_botany_01": {
+      "res": "4k",
+      "role": "leaf",
+      "use": "阔叶（皇冠草形态）"
+    },
+    "fern_02": {
+      "res": "4k",
+      "role": "leaf",
+      "use": "附生蕨"
+    },
+    "nettle_plant": {
+      "res": "4k",
+      "role": "leaf",
+      "use": "后景有茎草"
+    },
+    "periwinkle_plant": {
+      "res": "2k",
+      "role": "leaf",
+      "use": "细叶有茎草（去花）"
+    }
+  },
+  "textures": {
+    "gravel_stones": {
+      "res": "4k",
+      "role": "ground",
+      "use": "水草泥底层"
+    },
+    "gravel_floor_02": {
+      "res": "4k",
+      "role": "ground",
+      "use": "化妆砂底层"
+    },
+    "black_oak_veneer": {
+      "res": "4k",
+      "role": "veneer",
+      "use": "底柜木皮"
+    },
+    "wood_floor": {
+      "res": "4k",
+      "role": "veneer",
+      "use": "地板"
+    },
+    "painted_plaster_wall": {
+      "res": "4k",
+      "role": "wall",
+      "use": "背墙"
+    }
+  },
+  "hdris": {
+    "lythwood_room": {
+      "res": "4k",
+      "use": "室内环境光场（住家客厅：沙发、窗帘、壁炉）"
+    }
+  },
+  "generated": {
+    "note": "由各自的脚本取件与构建，fetch-assets / build-assets 不处理；来源与许可见脚本目录的 sources.json / manifest.json，均为 CC0",
+    "scripts/plants": [
+      "plant_rotala",
+      "plant_ludwigia",
+      "plant_stemgreen",
+      "plant_pearl",
+      "plant_montecarlo",
+      "plant_stellata",
+      "plant_vallis",
+      "plant_java",
+      "plant_crown"
+    ],
+    "scripts/wood": [
+      "wood_classic_main",
+      "wood_root_spider",
+      "wood_branch_set",
+      "wood_fallen",
+      "moss_tuft",
+      "moss_base"
+    ],
+    "scripts/stones": [
+      "stone_*",
+      "prop_bridge",
+      "prop_porcelain",
+      "wood_oak",
+      "wood_walnut",
+      "wood_ash",
+      "wood_rosewood",
+      "metal_brushed_dark",
+      "metal_brushed_silver",
+      "lacquer_white",
+      "lacquer_dark"
+    ],
+    "scripts/corals": [
+      "coral_*"
+    ]
+  }
+}

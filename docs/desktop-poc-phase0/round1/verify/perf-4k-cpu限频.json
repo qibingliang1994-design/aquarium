@@ -1,0 +1,111 @@
+{
+ "cam_hero": {
+  "median": 21.9,
+  "p95": 32.5,
+  "max": 40.7,
+  "cpuSubmit": 10.4,
+  "interval": 9.5,
+  "intervalP95": 15.3,
+  "gpuRender": 7.5,
+  "gpuCompute": 0.58,
+  "images": 4,
+  "mem": {
+   "geometries": 164,
+   "textures": 84
+  }
+ },
+ "cam_oblique_45": {
+  "median": 31.9,
+  "p95": 43.3,
+  "max": 53.8,
+  "cpuSubmit": 15.4,
+  "interval": 13.2,
+  "intervalP95": 20.6,
+  "gpuRender": 9.73,
+  "gpuCompute": 0.59,
+  "images": 10,
+  "mem": {
+   "geometries": 164,
+   "textures": 84
+  }
+ },
+ "cam_wood_root": {
+  "median": 21.6,
+  "p95": 29.9,
+  "max": 39.4,
+  "cpuSubmit": 9.7,
+  "interval": 10.7,
+  "intervalP95": 12.7,
+  "gpuRender": 8.81,
+  "gpuCompute": 0.58,
+  "images": 4,
+  "mem": {
+   "geometries": 164,
+   "textures": 84
+  }
+ },
+ "cam_plant_macro": {
+  "median": 19.55,
+  "p95": 27.2,
+  "max": 38,
+  "cpuSubmit": 8.35,
+  "interval": 10.1,
+  "intervalP95": 13,
+  "gpuRender": 8.27,
+  "gpuCompute": 0.59,
+  "images": 4,
+  "mem": {
+   "geometries": 164,
+   "textures": 84
+  }
+ },
+ "cam_substrate_cut": {
+  "median": 19.0,
+  "p95": 26.3,
+  "max": 43.9,
+  "cpuSubmit": 8.3,
+  "interval": 9.7,
+  "intervalP95": 12,
+  "gpuRender": 7.85,
+  "gpuCompute": 0.59,
+  "images": 4,
+  "mem": {
+   "geometries": 164,
+   "textures": 84
+  }
+ },
+ "cam_waterline": {
+  "median": 22.05,
+  "p95": 30.3,
+  "max": 35.2,
+  "cpuSubmit": 10.25,
+  "interval": 9.4,
+  "intervalP95": 15.2,
+  "gpuRender": 7.65,
+  "gpuCompute": 0.58,
+  "images": 7,
+  "mem": {
+   "geometries": 164,
+   "textures": 84
+  }
+ },
+ "cam_underwater_up": {
+  "median": 20.2,
+  "p95": 30.2,
+  "max": 55.2,
+  "cpuSubmit": 9.7,
+  "interval": 8.5,
+  "intervalP95": 12.4,
+  "gpuRender": 6.87,
+  "gpuCompute": 0.58,
+  "images": 4,
+  "mem": {
+   "geometries": 164,
+   "textures": 84
+  }
+ },
+ "load": {
+  "assets": 3162.7000000178814,
+  "build": 1641.5999999940395
+ }
+}

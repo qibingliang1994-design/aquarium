@@ -1,0 +1,86 @@
+/* 桌面标杆入口：加载资产 → 搭场景 → 帧循环。验收工具通过 window.__dt 驱动（见 debug.js） */
+import { WebGPURenderer, Scene, PerspectiveCamera, WebGPUCoordinateSystem, NoToneMapping, LinearSRGBColorSpace, Color } from 'three/webgpu';
+import { uniform, renderGroup } from 'three/tsl';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { loadModel, loadSurface, loadHDRI, loadMossBase, compress } from './assets.js';
+import { createCompressor } from './bc.js';
+import { createLamps, LAYER } from './lamps.js';
+import { createImages, IMAGE_LAYER } from './images.js';
+import { createWater } from './waves.js';
+import { createGI, envTable } from './gi.js';
+import { voxelize, fillBelow } from './voxelize.js';
+import { buildRoom, ROOM_ENV, ROOM_SURFACES } from './room.js';
+import { loadShell } from './shells/index.js';
+import { SCENE } from './scenes/index.js';
+import { assetInfo, sceneAssets } from './library.js';
+import { createParticles } from './particles.js';
+import { createWorld } from './world.js';
+import { installBatch } from './batch.js';
+import { buildAquascape } from './aquascape.js';
+import { buildEnv, createPipeline } from './pipeline.js';
+import { buildCalib, buildPenumbraRig } from './calib.js';
+import { createFish } from './fish.js';
+import { installDebug } from './debug.js';
+import { createFeed } from './feed.js';
+import { pickFields, readStore, withSaved } from './store.js';
+import { createUI } from './ui.js';
+import { F } from './frame.js';
+
+const msg = /** @type {HTMLElement} */ (document.getElementById('msg')), q = new URLSearchParams(location.search);
+
+async function boot(){
+  if(!navigator.gpu) throw new Error('这台设备不支持 WebGPU，桌面标杆无法运行');
+  const renderer = new WebGPURenderer({ antialias:false, powerPreference:'high-performance', trackTimestamp:q.has('perf'), requiredLimits:{ maxColorAttachmentBytesPerSample:40 } });
+  renderer.toneMapping = NoToneMapping; renderer.outputColorSpace = LinearSRGBColorSpace;          // 色调映射在最后一个 pass 里自己做
+  renderer.setPixelRatio(q.has('w') ? 1 : devicePixelRatio);
+  const size = () => q.has('w') ? [Number(q.get('w')), Number(q.get('h'))] : [innerWidth, innerHeight];
+  renderer.setSize(...size(), !q.has('w')); await renderer.init(); installBatch(renderer);
+  document.getElementById('app')?.append(renderer.domElement);
+
+  const t0 = performance.now(), bare = q.has('manual') || q.has('perf'), def = bare ? SCENE : withSaved(SCENE, readStore().scenes[SCENE.id]), shell = await loadShell(def.shell), need = sceneAssets(def), surfNames = [...new Set([...need.surfaces, ...ROOM_SURFACES, ...shell.surfaces])];
+  const [models, surfs, hdr, mossBase] = await Promise.all([
+    Promise.all(need.models.map(n=>{ const i = assetInfo(n); return loadModel(n, { leaf:i.role==='leaf', lod:i.lod, coral:i.role==='coral' || n.startsWith('coral_rock'), vdown:i.vdown, moss:need.hosts.get(n), passage:n==='prop_bridge' }); })), Promise.all(surfNames.map(loadSurface)), loadHDRI(ROOM_ENV), [...need.hosts.values()].includes('moss') || Object.values(def.styles ?? {}).some(o=>o.moss) ? loadMossBase() : null,
+  ]);
+  const bc = q.has('rgba8') ? null : createCompressor(renderer);
+  for(const a of [...models, ...surfs, ...(mossBase ? [mossBase] : [])]) compress(a, bc);
+  const lib = { models:Object.fromEntries(models.map(a=>[a.name,a])), surfaces:Object.fromEntries(surfs.map(a=>[a.name,a])), mossBase };
+  const t1 = performance.now();
+  const scene = new Scene(), camera = new PerspectiveCamera(30, 1, 0.05, 40);
+  camera.coordinateSystem = WebGPUCoordinateSystem; camera.layers.enable(LAYER); camera.layers.enable(IMAGE_LAYER);
+  const fit = () => { const [w,h] = size(); camera.aspect = w/h; camera.updateProjectionMatrix(); };
+  camera.fov = def.cam.fov; fit(); camera.position.set(...def.cam.pos);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.set(...def.cam.tgt); controls.enableDamping = true; controls.minDistance = 0.4; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI*0.56; controls.minAzimuthAngle = -1.25; controls.maxAzimuthAngle = 1.25; controls.update();        // 缸背靠墙，不绕到后面
+
+  const lampCol = uniform(new Color(...def.lamp.col)).setGroup(renderGroup), yaw = uniform(def.room.yaw).setGroup(renderGroup);
+  const lamps = createLamps(renderer), water = createWater(renderer, def.air);
+  const exterior = buildRoom(def, lib.surfaces, lampCol, shell); lamps.intensity.value *= def.lamp.k;
+  const tank = buildAquascape(def, lib, shell);
+  const calib = buildCalib(); exterior.add(calib);
+  scene.add(exterior, tank.group);
+  const fish = await createFish(def.fish, { ground:tank.bedY, solids:tank.solids(), passages:tank.passages(), hosts:tank.hosts() });
+  const rig = buildPenumbraRig(); tank.group.add(...rig);
+  for(const m of [...fish.meshes, ...createParticles({ air:def.air, bedY:tank.bedY, seed:def.seed })]) tank.group.add(m);
+  const feed = createFeed({ bedY:tank.bedY, ripple:water.ripple }); tank.group.add(feed.mesh);
+  const images = createImages(tank.group); scene.add(images.root);
+  const vox = voxelize(tank.voxParts()); fillBelow(vox, tank.bedY, tank.bedAlbedo);
+  const t2 = performance.now();
+  const table = envTable(hdr.image), env = buildEnv(renderer, hdr);
+  const gi = createGI(renderer, { vox, env:table, lamps, lampCol, yaw });
+  F.room.value = def.room.k; F.blue.value = def.lamp.blue ?? 0;
+  const pipe = createPipeline(renderer, { scene, interior:tank.group, images, exterior, camera, lamps, lampCol, gi, water, env, yaw, floor:lib.surfaces.wood_floor.alb }), world = createWorld({ tank, images, lamps, gi, fish, pipe });
+  pipe.dens.value = def.water.haze;
+  const exposure = def.exposure; pipe.exposure.value = exposure;
+  addEventListener('resize', ()=>{ renderer.setSize(...size(), !q.has('w')); fit(); });
+
+  // 存档只记与预设不同的；验收页面不读存档、不建界面
+  const LISTS = { rock:SCENE.rocks, wood:SCENE.wood, prop:SCENE.props, coral:SCENE.corals }, preset = new Map(Object.entries(LISTS).flatMap(([k,l])=>(l ?? []).map((o,i)=>[o.id ?? `${k}-${i}`, pickFields(o)])));
+  const ui = bare ? null : createUI({ def, preset, camera, controls, dom:renderer.domElement, tank, world, lampCol, feed, fish });
+  const clock = { t:20, manual:q.has('manual'), last:performance.now() };
+  const frame = dt => { clock.t += dt; if(!clock.manual) controls.update(); ui?.update(dt); feed.update(dt, clock.t); fish.update(dt, clock.t, ui?.env() ?? { pellets:feed.pellets, feeder:feed }); pipe.render(clock.t); };
+  installDebug({ def, ui, feed, world, exposure, renderer, scene, camera, controls, pipe, gi, lamps, water, calibGroup:calib, rig, tank, fish, images, exterior, clock, frame, env:table, yaw, lampCol, load:{ assets:t1-t0, build:t2-t1 } });
+  if(!clock.manual) renderer.setAnimationLoop(()=>{ const n = performance.now(), dt = Math.min((n-clock.last)/1000, 0.05); clock.last = n; frame(dt); });
+  else frame(1/60);
+  msg.classList.add('done'); window.__dtReady = true;
+}
+boot().catch(e=>{ msg.textContent = `启动失败：${e.message}`; window.__dtError = String(e?.stack ?? e); console.error(e); });

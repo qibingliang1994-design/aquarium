@@ -1,0 +1,85 @@
+"""同一浏览器的独立 WebGL 基线页。旧版由收件口的小服务器直接从本地工作树提供；不用 page.route，那样每个请求都要绕自动化框架一圈，大块回传还会失败。"""
+import mimetypes
+from urllib.parse import urlsplit, unquote, urlencode
+from driver import ROOT, Sink
+
+
+def local(url):
+    path = unquote(urlsplit(url).path).lstrip('/')
+    if not path:
+        html = (ROOT/'index.html').read_text(encoding='utf8')
+        html = html.replace('https://cdn.jsdelivr.net/npm/three@0.180.0/', '/node_modules/three/')
+        html = html.replace('<script type="module" src="./src/main.js"></script>',
+                            '<script type="module">import {seedRandom} from "./src/systems/random.js";'
+                            'const id=new URLSearchParams(location.search).get("scene");'
+                            'if(id!=="classic"){const {createSceneStore}=await import("./src/scenes/scene-store.js");'
+                            'createSceneStore().activate(id)}'
+                            'seedRandom(40);await import("./src/main.js")</script>')
+        return 'text/html; charset=utf-8', html.encode()
+    for base in [ROOT/'src',ROOT/'node_modules/three',ROOT/'public']:
+        p = ((base if base.name=='public' else ROOT)/path).resolve()
+        if p.is_relative_to(base) and p.is_file():
+            return 'text/javascript' if p.suffix=='.js' else mimetypes.guess_type(p.name)[0] or 'application/octet-stream', p.read_bytes()
+    return None
+
+
+def baseline(r, browser):
+    pg = browser.new_page(viewport=dict(width=r.w,height=r.h))
+    pg.on('pageerror', lambda e:r.errors.append(str(e)))
+    pg.add_init_script("""
+    localStorage['aquarium.settings']=JSON.stringify({qualityMode:'0'});
+    Object.defineProperty(window,'__aqDebug',{set(d){
+        d.renderer.setAnimationLoop(null);window.base=d;
+    }});
+    """)
+    Sink.page = staticmethod(local)
+    pg.goto(f'{Sink.open()}/?{urlencode(dict(scene=r.args.scene))}')
+    pg.wait_for_function('window.base',timeout=60000)
+    pg.add_style_tag(content='body>*:not(#app){display:none!important}')
+    info = pg.evaluate("""async scene=>{
+      const d=base;
+      if(d.sceneId()!==scene) throw Error('WebGL 场景不匹配 '+d.sceneId());
+      d.clockAt(null);d.setNight(0);d.setWeather('sunny',0);d.seed(40);d.fixedStep(1/60);
+      const {U}=await import('/src/uniforms.js');U.time.value=20+1/60;
+      // 用桌面版同一帧的鱼体矩阵和步态覆盖旧版实例，旧版独有的鱼隐藏。
+      for(const s of d.schools) s.update=()=>{};
+      const obj=d.cameraObj.clone();
+      window.replay=([c,fish,t])=>{
+        for(const id of Object.keys(fish)) if(!d.schools.some(s=>s.spec.id===id)) throw Error('旧版缺少 '+id);
+        for(const s of d.schools){
+          const data=fish[s.spec.id],p=s.photo;
+          s.group.visible=!!data;
+          if(!data) continue;
+          if(!p||p.capacity<data.length) throw Error('无法回放 '+s.spec.id);
+          p.setCount(data.length);
+          data.forEach((a,i)=>{
+            obj.position.fromArray(a);obj.scale.setScalar(a[3]);obj.quaternion.fromArray(a,4);obj.updateMatrix();
+            p.setMatrix(i,obj.matrix);p.swimAttr.array.set(a.slice(8,12),4*i);p.finAttr.array.set(a.slice(12,16),4*i);
+          });p.flush();
+        }
+        d.look(c.pos,c.tgt);d.cameraObj.fov=c.fov;d.cameraObj.updateProjectionMatrix();
+        d.loopFrame();
+        if(Math.abs(t-d.time())>1e-6||d.cameraObj.position.distanceTo({x:c.pos[0],y:c.pos[1],z:c.pos[2]})>1e-5) throw Error('旧版步长或机位不符');
+      };
+      // 成批回放：旧版按 1.5 倍超采样画，这里缩到 1080p（与浏览器上屏的缩放只差个别像素的末位），灰度换算与 PIL 的 convert('L') 相同
+      const send=async(url,L)=>{for(let k=0;;k++)try{await fetch(url,{method:'POST',body:new Blob([L])});return}catch(e){if(k===5)throw e;globalThis.gc?.();await new Promise(r=>setTimeout(r,60*(k+1)))}};
+      const W=innerWidth,H=innerHeight,small=new OffscreenCanvas(W,H),x2=small.getContext('2d',{alpha:false});x2.imageSmoothingQuality='medium';
+      window.replayAll=async(list,tag)=>{
+        const up=[];
+        for(const [c,fish,t,i] of list){
+          replay([c,fish,t]);
+          if(i<0) continue;
+          x2.drawImage(d.renderer.domElement,0,0,W,H);
+          const u=new Uint32Array(x2.getImageData(0,0,W,H).data.buffer),L=new Uint8Array(W*H);
+          for(let k=0;k<L.length;k++){const v=u[k];L[k]=((v&255)*19595+(v>>>8&255)*38470+(v>>>16&255)*7471+32768)>>>16;}
+          up.push(send(`${__sink}/${tag}-${i}`,L));
+          if(up.length>5) await up.shift();
+          if(i%40===0) globalThis.gc?.();
+        }
+        await Promise.all(up);
+      };
+      return {scene:d.sceneId(),quality:d.quality(),size:d.sceneRT()};
+    }""", r.args.scene)
+    r.meta['baseline'] = info
+    r.save()
+    return pg

@@ -1,0 +1,86 @@
+"""已知豁免：waivers.json 声明哪口缸的哪一条、为什么、依据在哪；这里逐次用原始数据核验前提。前提不成立就按真回归阻断。
+不改任何条款的阈值与 passed；只决定一条“未过”归到已知豁免还是新增未过。"""
+import json
+import math
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def no_table(d, _):
+    """台面像素必须为 0；其余子项交给原条款的 judge，用墙面顶替缺席的台面，阈值不另抄一份"""
+    from spill import judge
+    if d['pixels']['table']!=0:
+        return f"台面有 {d['pixels']['table']} 个像素，不再是没有台面"
+    values, caustic = d['linear'], d['causticDelta']
+    if set(values)!={'table','wall','shadow'} or any(values['table']):
+        return '取样项与豁免前提不符'
+    if min(d['pixels']['wall'],d['pixels']['shadow'])<=0 or d['audit']['emission']!=0:
+        return '墙、影没有取到样，或出现非灯具发光'
+    again = judge({**values,'table':values['wall']},d['audit'],{**caustic,'table':caustic['wall']})
+    return None if again['passed'] else '墙、影、悬空或焦散未达标'
+
+
+def lamp_reflection(d, limit):
+    n, h = d['normal'], d['highlight']
+    if n['passed'] is not True:
+        return '波面法线本身出现周期或重放'
+    if not max(h['spatialPeaks'])<=limit['spatialPeak']:
+        return f"反射空间峰 {max(h['spatialPeaks']):.3f} 超出已知上界 {limit['spatialPeak']}"
+    if not (max(h['temporal'])<limit['temporal'] and h['correlation']<limit['correlation']):
+        return '反射在时间上重放，吊灯倒影解释不了'
+    return None
+
+
+def regions(d, limit):
+    bad = {k:v for k,v in d['regions'].items() if v['passed'] is not True}
+    if not bad or set(bad)-set(limit['regions']):
+        return '未过的区域不在已归因范围：'+'，'.join(sorted(set(bad)-set(limit['regions'])))
+    for k,v in bad.items():
+        if not (v['samples']>0 and v['light255']>0):
+            return f'{k} 没有取到背阴区或受光区'
+        if not 0<=v['leak']<=limit['leak']:
+            return f"{k} 直射漏光 {v['leak']:.3g} 超出已知上界 {limit['leak']:.3g}"
+        # 上界为 1 时沿用条款的严格小于
+        if not 0<=v['difference255']<limit['difference255']:
+            return f"{k} 亮度差 {v['difference255']:.3f} 超出已知上界 {limit['difference255']}"
+    return None
+
+
+RULES = {f.__name__:f for f in (no_table,lamp_reflection,regions)}
+
+
+def load(path=Path(__file__).with_name('waivers.json')):
+    table = {}
+    for w in json.loads(path.read_text(encoding='utf8')):
+        if w['rule'] not in RULES or not w['reason'] or not w['evidence']:
+            raise ValueError(f"豁免缺规则、原因或依据：{w['clause']} {w['scenes']}")
+        for s in w['scenes']:
+            if (s,w['clause']) in table:
+                raise ValueError(f"重复豁免 {s} {w['clause']}")
+            table[s,w['clause']] = w
+    return table
+
+
+def finite(x):
+    if isinstance(x,dict):
+        return all(map(finite,x.values()))
+    if isinstance(x,(list,tuple)):
+        return all(map(finite,x))
+    return not isinstance(x,float) or math.isfinite(x)
+
+
+def classify(scene, clause, result, table):
+    """→ ('pass' | 'waived' | 'new', 说明)。数据缺项、非有限值、页面报错一律不豁免"""
+    if result.get('errors') or result.get('error'):
+        return 'new','页面报错或条款没跑完'
+    if result.get('passed') is True:
+        return 'pass',''
+    w = table.get((scene,clause))
+    if not w:
+        return 'new',''
+    try:
+        why = '有非有限值' if not finite(result) else RULES[w['rule']](result,w.get('limits',{}))
+    except (KeyError,TypeError,ValueError,IndexError) as e:
+        why = f'缺少核验所需的数据（{type(e).__name__}: {e}）'
+    return ('new','豁免前提不成立：'+why) if why else ('waived',w['reason'])

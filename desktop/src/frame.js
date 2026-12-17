@@ -1,0 +1,53 @@
+/* ================================================================
+ * 每帧共享的 uniform（renderGroup：每次 render 调用前更新，所以同一帧里可以换入射面 / 镜像面重画）
+ * 速度向量、抖动、上一帧相机都从这里走，所有 pass 读同一份
+ * ================================================================ */
+import { Matrix4, Vector2, Vector3 } from 'three/webgpu';
+import { uniform, renderGroup } from 'three/tsl';
+
+const u = (v, type) => uniform(v, type).setGroup(renderGroup);
+
+export const F = {
+  vpj:   u(new Matrix4()),          // 带抖动的视图投影
+  vp:    u(new Matrix4()),
+  pvp:   u(new Matrix4()),          // 上一帧（无抖动）
+  ivpj:  u(new Matrix4()),
+  cam:   u(new Vector3()),
+  pcam:  u(new Vector3()),
+  fwd:   u(new Vector3()),
+  res:   u(new Vector2(1,1)),
+  pane:  uniform(0).onObjectUpdate(({ object })=>object.userData.slot?.pane ?? 0),      // 逐物件：所属折射像的入射面 / 镜像面
+  mirror:uniform(0).onObjectUpdate(({ object })=>object.userData.slot?.mirror ?? 0),
+  multi: u(0),                      // 1 = 同时有多个入射面，片元要逐个判定归属
+  time:  u(0),
+  ptime: u(0),
+  frame: u(0),
+  lamp:  u(1),                      // 缸灯亮度 0..1
+  room:  u(1),                      // 室内环境光亮度 0..1
+  blue:  u(0),                      // 蓝光通道强度：珊瑚荧光只由它激发
+  flow:  u(1),                      // 水流强度（草的摆幅）
+  // 诊断开关（验收协议用）
+  sandTint:u(new Vector3(1,1,1)),   // 化妆砂反照率倍率：验收用白砂 / 黑砂对照量反弹（改后要 __dt.world.relight()）
+  direct:u(1), gi:u(1), ssgi:u(1), caustic:u(1), weather:u(1), wetline:u(0),
+};
+
+const halton = (i, b) => { let f = 1, r = 0; while(i>0){ f /= b; r += f*(i%b); i = Math.floor(i/b); } return r; };
+const view = new Matrix4(), proj = new Matrix4();
+
+/** 推进一帧：算抖动与前后两帧矩阵 @param {import('three').PerspectiveCamera} camera */
+export function advanceFrame(camera, w, h, time, { jitter=true }={}){
+  camera.updateMatrixWorld();
+  view.copy(camera.matrixWorld).invert();
+  F.pvp.value.copy(F.vp.value); F.pcam.value.copy(F.cam.value); F.ptime.value = F.time.value;
+  F.vp.value.multiplyMatrices(camera.projectionMatrix, view);
+  const n = (F.frame.value%16)+1;
+  proj.copy(camera.projectionMatrix);
+  if(jitter){ proj.elements[8] += (halton(n,2)-0.5)*2/w; proj.elements[9] += (halton(n,3)-0.5)*2/h; }
+  F.vpj.value.multiplyMatrices(proj, view);
+  F.ivpj.value.copy(F.vpj.value).invert();
+  F.cam.value.setFromMatrixPosition(camera.matrixWorld);
+  camera.getWorldDirection(F.fwd.value);
+  F.res.value.set(w,h); F.time.value = time;
+  if(F.frame.value===0){ F.pvp.value.copy(F.vp.value); F.pcam.value.copy(F.cam.value); F.ptime.value = time; }
+  F.frame.value++;
+}

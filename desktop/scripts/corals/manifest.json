@@ -1,0 +1,672 @@
+{
+ "source": "Smithsonian Open Access · National Museum of Natural History, Invertebrate Zoology（CC0）",
+ "license": "CC0 1.0",
+ "license_terms": "https://www.si.edu/openaccess/faq",
+ "license_evidence": "每件的 usage / metadata_usage 抄自 https://api.si.edu/openaccess/api/v1.0/search?q=3d_voyager AND unit_code:NMNHINV&rows=1000 中 record_ID = record 的行：descriptiveNonRepeating.online_media.media[]（id 与 package 一致的那条）和 metadata_usage；运行 node fetch.mjs --license 可重新核对",
+ "license_checked": "2026-12-16",
+ "assets": {
+  "coral_acropora_humilis": {
+   "role": "coral",
+   "use": "指形鹿角：前中景主分枝",
+   "specimen": "Madrepora humilis",
+   "accepted": "Acropora humilis (Dana, 1846)",
+   "record": "nmnhinvertebratezoology_17478",
+   "record_link": "http://n2t.net/ark:/65665/378200687-6aa9-498e-a1fb-a0a6ddc5004f",
+   "package": "c921c012-5a3e-4e6f-9c24-7dda761115f4",
+   "usage": {
+    "text": "",
+    "codes": "",
+    "access": "CC0"
+   },
+   "metadata_usage": {
+    "access": "CC0"
+   },
+   "url": "https://3d-api.si.edu/content/document/3d_package:c921c012-5a3e-4e6f-9c24-7dda761115f4/USNM_332-150k-4096-high.glb",
+   "md5": "6ec4cc917cf5ae785dbfee0ac5f21958",
+   "size": 8685192,
+   "unit": 0.001,
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "cut": 0.0215,
+   "polyp": 0.0014,
+   "branch": 0.006,
+   "tris": 60000,
+   "polyps": {
+    "r": 0.00062,
+    "gap": 0.0015,
+    "open": [
+     0.15,
+     0.75
+    ],
+    "n": 12,
+    "calyx": 1.4,
+    "fill": 0.5
+   }
+  },
+  "coral_acropora_cervicornis": {
+   "role": "coral",
+   "use": "放射状鹿角：中景",
+   "specimen": "Acropora cervicornis",
+   "accepted": "Acropora cervicornis (Lamarck, 1816)",
+   "record": "nmnhinvertebratezoology_10166790",
+   "record_link": "http://n2t.net/ark:/65665/36962278c-4329-482f-a577-7200c9e0b32a",
+   "package": "31d1de41-2c76-46bd-8484-afb32e969431",
+   "usage": {
+    "text": "",
+    "codes": "",
+    "access": "CC0"
+   },
+   "metadata_usage": {
+    "access": "CC0"
+   },
+   "url": "https://3d-api.si.edu/content/document/3d_package:31d1de41-2c76-46bd-8484-afb32e969431/USNM_1171477-150k-4096-high.glb",
+   "md5": "cd0bf94c2d143a317a124d5f644e8047",
+   "size": 9649552,
+   "unit": 0.001,
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "cut": 0,
+   "polyp": 0.0016,
+   "branch": 0.0045,
+   "tris": 60000,
+   "polyps": {
+    "r": 0.00068,
+    "gap": 0.0017,
+    "open": [
+     0.15,
+     0.8
+    ],
+    "n": 12,
+    "calyx": 1.4,
+    "fill": 0.4
+   }
+  },
+  "coral_acropora_valenciennesi": {
+   "role": "coral",
+   "use": "长枝鹿角：高位、枝条舒展",
+   "specimen": "Acropora valenciennesi",
+   "accepted": "Acropora splendida Nemenzo",
+   "record": "nmnhinvertebratezoology_22484",
+   "record_link": "http://n2t.net/ark:/65665/36d18f5fd-6814-47a1-b29f-74c26e04d80c",
+   "package": "ce579ce4-d647-47dc-a111-ccc931760d0b",
+   "usage": {
+    "text": "",
+    "codes": "",
+    "access": "CC0"
+   },
+   "metadata_usage": {
+    "access": "CC0"
+   },
+   "url": "https://3d-api.si.edu/content/document/3d_package:ce579ce4-d647-47dc-a111-ccc931760d0b/USNM_47056-150k-4096-high.glb",
+   "md5": "945027b41c26a57c2868f07f067e4893",
+   "size": 7023244,
+   "unit": 1,
+   "rot": [
+    90,
+    0,
+    0
+   ],
+   "cut": 0,
+   "rot2": [
+    0,
+    90,
+    0
+   ],
+   "polyp": 0.0016,
+   "branch": 0.004,
+   "tris": 40000,
+   "polyps": {
+    "r": 0.00062,
+    "gap": 0.0016,
+    "open": [
+     0.15,
+     0.8
+    ],
+    "n": 12,
+    "calyx": 1.4,
+    "fill": 0.4
+   }
+  },
+  "coral_acropora_retusa": {
+   "role": "coral",
+   "use": "丛球状鹿角",
+   "specimen": "Madrepora retusa",
+   "accepted": "Acropora retusa (Dana, 1846)",
+   "record": "nmnhinvertebratezoology_14863",
+   "record_link": "http://n2t.net/ark:/65665/388d77dc4-5a36-4062-80cb-2bbbe8bab935",
+   "package": "f60def07-6fb5-4bff-8f58-23a670046a4d",
+   "usage": {
+    "text": "",
+    "codes": "",
+    "access": "CC0"
+   },
+   "metadata_usage": {
+    "access": "CC0"
+   },
+   "url": "https://3d-api.si.edu/content/document/3d_package:f60def07-6fb5-4bff-8f58-23a670046a4d/Madrepora_retusa-150k-4096-high.glb",
+   "md5": "ff16270010347249ea07d7232c412a49",
+   "size": 7521244,
+   "unit": 1,
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "cut": 0.0265,
+   "polyp": 0.0014,
+   "branch": 0.005,
+   "tris": 60000,
+   "polyps": {
+    "r": 0.0006,
+    "gap": 0.0015,
+    "open": [
+     0.15,
+     0.8
+    ],
+    "n": 12,
+    "calyx": 1.4,
+    "fill": 0.4
+   }
+  },
+  "coral_acropora_table": {
+   "role": "coral",
+   "use": "桌面状鹿角：平台悬挑",
+   "specimen": "Acropora diomedeae",
+   "accepted": "Acropora nasuta (Dana, 1846)",
+   "record": "nmnhinvertebratezoology_40452",
+   "record_link": "http://n2t.net/ark:/65665/326353e22-3486-49c4-922b-a999732db068",
+   "package": "3d911744-fa6e-47b9-8afc-8641bd85ec49",
+   "usage": {
+    "text": "",
+    "codes": "",
+    "access": "CC0"
+   },
+   "metadata_usage": {
+    "access": "CC0"
+   },
+   "url": "https://3d-api.si.edu/content/document/3d_package:3d911744-fa6e-47b9-8afc-8641bd85ec49/Acropora_diomedeae-150k-4096-high.glb",
+   "md5": "b93b4fa46be2e9ab07b34f7d1268137a",
+   "size": 10848784,
+   "unit": 1,
+   "rot": [
+    0,
+    -27,
+    0
+   ],
+   "cut": 0,
+   "rot2": [
+    11,
+    0,
+    0
+   ],
+   "polyp": 0.0018,
+   "branch": 0.005,
+   "tris": 61900,
+   "polyps": {
+    "r": 0.00085,
+    "gap": 0.0021,
+    "open": [
+     0.15,
+     0.7
+    ],
+    "n": 12,
+    "calyx": 1.4,
+    "fill": 0.35,
+    "up": -0.25
+   }
+  },
+  "coral_pocillopora_damicornis": {
+   "role": "coral",
+   "use": "花椰菜珊瑚（细密）",
+   "specimen": "Pocillopora damicornis",
+   "accepted": "Pocillopora damicornis (Linnaeus, 1758)",
+   "record": "nmnhinvertebratezoology_957944",
+   "record_link": "http://n2t.net/ark:/65665/3616de162-2a4d-4da9-a887-490fbdbe0704",
+   "package": "5dbbb9af-2a48-4665-839e-e66faf13ff85",
+   "usage": {
+    "text": "",
+    "codes": "",
+    "access": "CC0"
+   },
+   "metadata_usage": {
+    "access": "CC0"
+   },
+   "url": "https://3d-api.si.edu/content/document/3d_package:5dbbb9af-2a48-4665-839e-e66faf13ff85/USNM_44359-150k-4096-high.glb",
+   "md5": "66b3e51aae8fa796238a9a8c5ec673ec",
+   "size": 11098480,
+   "unit": 0.001,
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "cut": 0,
+   "polyp": 0.001,
+   "branch": 0.004,
+   "tris": 60000,
+   "polyps": {
+    "r": 0.00052,
+    "gap": 0.00115,
+    "open": [
+     0.5,
+     1
+    ],
+    "n": 12,
+    "calyx": 0.7,
+    "fill": 1
+   }
+  },
+  "coral_pocillopora_grandis": {
+   "role": "coral",
+   "use": "杯形珊瑚（粗瓣）",
+   "specimen": "Pocillopora grandis",
+   "accepted": "Pocillopora grandis Dana, 1846",
+   "record": "nmnhinvertebratezoology_42089",
+   "record_link": "http://n2t.net/ark:/65665/345e9e019-6151-4945-b98e-9d6f0b5b3d6a",
+   "package": "11012409-827d-4b43-ad7a-1a693645d306",
+   "usage": {
+    "text": "",
+    "codes": "",
+    "access": "CC0"
+   },
+   "metadata_usage": {
+    "access": "CC0"
+   },
+   "url": "https://3d-api.si.edu/content/document/3d_package:11012409-827d-4b43-ad7a-1a693645d306/USNM_700-150k-4096-high.glb",
+   "md5": "b3279a8d62249bc8bb8a8341b59770e6",
+   "size": 11141072,
+   "unit": 0.001,
+   "rot": [
+    -45,
+    0,
+    0
+   ],
+   "cut": 0,
+   "polyp": 0.0014,
+   "branch": 0.014,
+   "tris": 55000,
+   "polyps": {
+    "r": 0.00085,
+    "gap": 0.0019,
+    "open": [
+     0.5,
+     1
+    ],
+    "n": 12,
+    "calyx": 0.7,
+    "fill": 1
+   }
+  },
+  "coral_pavona_cactus": {
+   "role": "coral",
+   "use": "叶片珊瑚（生菜状薄叶）",
+   "specimen": "Pavona cactus",
+   "accepted": "Pavona cactus (Forskäl, 1775)",
+   "record": "nmnhinvertebratezoology_46700",
+   "record_link": "http://n2t.net/ark:/65665/3a956f15f-6219-4640-babb-9a425a2562e7",
+   "package": "1b481481-8f5d-492e-8b52-23a6fe2d9cd9",
+   "usage": {
+    "text": "",
+    "codes": "",
+    "access": "CC0"
+   },
+   "metadata_usage": {
+    "access": "CC0"
+   },
+   "url": "https://3d-api.si.edu/content/document/3d_package:1b481481-8f5d-492e-8b52-23a6fe2d9cd9/Pavona_cactus-150k-4096-high.glb",
+   "md5": "db247d775f695cf36d2dce4997d1c734",
+   "size": 6648444,
+   "unit": 1,
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "cut": 0,
+   "polyp": 0.0022,
+   "branch": 0.004,
+   "tris": 55000,
+   "polyps": {
+    "r": 0.0011,
+    "gap": 0.0031,
+    "open": [
+     0.1,
+     0.55
+    ],
+    "n": 12,
+    "calyx": 0.45,
+    "fill": 1,
+    "bumps": false,
+    "lean": 0.05
+   }
+  },
+  "coral_turbinaria": {
+   "role": "coral",
+   "use": "漏斗 / 板状珊瑚",
+   "specimen": "Gemmipora brassica",
+   "accepted": "Turbinaria brassica (Dana, 1846)",
+   "record": "nmnhinvertebratezoology_13082",
+   "record_link": "http://n2t.net/ark:/65665/3df03ac7d-69ed-4067-a306-2529443e57b9",
+   "package": "dc07b41e-2a0e-4e76-a02b-ed36751fb0d0",
+   "usage": {
+    "text": "",
+    "codes": "",
+    "access": "CC0"
+   },
+   "metadata_usage": {
+    "access": "CC0"
+   },
+   "url": "https://3d-api.si.edu/content/document/3d_package:dc07b41e-2a0e-4e76-a02b-ed36751fb0d0/USNM_210-150k-2048-high.glb",
+   "md5": "91171c8f3dad54808184f4f280ebffcc",
+   "size": 3415108,
+   "unit": 0.001,
+   "rot": [
+    -90,
+    0,
+    0
+   ],
+   "cut": 0.06,
+   "polyp": 0.003,
+   "branch": 0.012,
+   "tris": 45000,
+   "polyps": {
+    "r": 0.0024,
+    "gap": 0.0062,
+    "open": [
+     0.3,
+     1
+    ],
+    "n": 18,
+    "calyx": 1.2,
+    "fill": 1,
+    "bumps": false,
+    "up": 0.12
+   }
+  },
+  "coral_goniastrea": {
+   "role": "coral",
+   "use": "脑珊瑚（迷宫沟回）",
+   "specimen": "Goniastrea favulus",
+   "accepted": "Goniastrea favulus (Dana, 1846)",
+   "record": "nmnhinvertebratezoology_62996",
+   "record_link": "http://n2t.net/ark:/65665/3959ef605-8e5f-49f8-ab2c-d7bfd7b240ba",
+   "package": "7e4dcb32-b69c-4905-aca5-05c0bea7019d",
+   "usage": {
+    "text": "",
+    "codes": "",
+    "access": "CC0"
+   },
+   "metadata_usage": {
+    "access": "CC0"
+   },
+   "url": "https://3d-api.si.edu/content/document/3d_package:7e4dcb32-b69c-4905-aca5-05c0bea7019d/USNM_91274-150k-4096-high.glb",
+   "md5": "8f3016fefe373856d6b596ea5ea8b530",
+   "size": 10830280,
+   "unit": 1,
+   "rot": [
+    -90,
+    0,
+    0
+   ],
+   "cut": 0,
+   "polyp": 0.005,
+   "branch": 0.012,
+   "tris": 40000
+  },
+  "coral_favites": {
+   "role": "coral",
+   "use": "蜂巢珊瑚（多边形杯）",
+   "specimen": "Astraea (Fissicella) favistella",
+   "accepted": "Goniastrea pectinata (Ehrenberg, 1834)",
+   "record": "nmnhinvertebratezoology_44873",
+   "record_link": "http://n2t.net/ark:/65665/3bb15f55f-2347-4fb6-abb4-705110cf5ec3",
+   "package": "3063aada-c389-4f9a-9ee7-455cd06079b9",
+   "usage": {
+    "text": "",
+    "codes": "",
+    "access": "CC0"
+   },
+   "metadata_usage": {
+    "access": "CC0"
+   },
+   "url": "https://3d-api.si.edu/content/document/3d_package:3063aada-c389-4f9a-9ee7-455cd06079b9/USNM_73-150k-4096-high.glb",
+   "md5": "56492dea10ed122635c59953ad030c1c",
+   "size": 10499392,
+   "unit": 1,
+   "rot": [
+    -90,
+    0,
+    0
+   ],
+   "cut": 0,
+   "polyp": 0.006,
+   "branch": 0.014,
+   "tris": 40000
+  },
+  "coral_lobophyllia": {
+   "role": "coral",
+   "use": "大水螅体珊瑚（叶状脑）",
+   "specimen": "Mussa cactus",
+   "accepted": "Mussa cactus Dana, 1846",
+   "record": "nmnhinvertebratezoology_21009",
+   "record_link": "http://n2t.net/ark:/65665/3d2aa3a8a-2def-47da-86d5-18f03b0a6ef5",
+   "package": "7b0bcf89-4494-4f39-a507-ba4dae0f21d2",
+   "usage": {
+    "text": "",
+    "codes": "",
+    "access": "CC0"
+   },
+   "metadata_usage": {
+    "access": "CC0"
+   },
+   "url": "https://3d-api.si.edu/content/document/3d_package:7b0bcf89-4494-4f39-a507-ba4dae0f21d2/Mussa_cactus-150k-4096-high.glb",
+   "md5": "caf0a81d1fcbc3c21fb308f2734d47e3",
+   "size": 8444200,
+   "unit": 1,
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "cut": 0.05,
+   "polyp": 0.016,
+   "branch": 0.016,
+   "tris": 55000
+  },
+  "coral_seafan": {
+   "role": "coral",
+   "use": "柳珊瑚（海扇）",
+   "specimen": "Thesea rubra",
+   "accepted": "Thesea rubra Deichmann, 1936",
+   "record": "nmnhinvertebratezoology_14943339",
+   "record_link": "http://n2t.net/ark:/65665/3be9120b4-4797-40cb-8710-416954f750dd",
+   "package": "26c5a051-0833-4de0-8e9a-65328366a4ea",
+   "usage": {
+    "text": "",
+    "codes": "",
+    "access": "CC0"
+   },
+   "metadata_usage": {
+    "access": "CC0"
+   },
+   "url": "https://3d-api.si.edu/content/document/3d_package:26c5a051-0833-4de0-8e9a-65328366a4ea/Thesea_rubra-150k-4096-high.glb",
+   "md5": "13008b12fb2f14b5ef3be3751e3f49d6",
+   "size": 4529396,
+   "unit": 1,
+   "rot": [
+    0,
+    180,
+    0
+   ],
+   "cut": 0,
+   "rot2": [
+    0,
+    -22,
+    0
+   ],
+   "polyp": 0.0014,
+   "branch": 0.002,
+   "tris": 28000,
+   "polyps": {
+    "r": 0.00055,
+    "gap": 0.0014,
+    "open": [
+     0.5,
+     1
+    ],
+    "n": 8,
+    "calyx": 0.9,
+    "fill": 0.8,
+    "bumps": false,
+    "zmin": 0.12
+   },
+   "fringe": {
+    "gap": 0.0018,
+    "r": 0.0007,
+    "h": 0.0008,
+    "n": 8,
+    "max": 850
+   }
+  },
+  "coral_anemone": {
+   "role": "coral",
+   "use": "奶嘴海葵（148 根触手）",
+   "source": "Blender 建模，无外部素材",
+   "license": "本仓库自建，随仓库授权",
+   "polyp": 0.0016,
+   "branch": 0.0032,
+   "tris": 61900
+  },
+  "coral_leather": {
+   "role": "coral",
+   "use": "皮革珊瑚（褶皱菌盖 + 水螅绒面）",
+   "source": "Blender 建模，无外部素材",
+   "license": "本仓库自建，随仓库授权",
+   "polyp": 0.0014,
+   "branch": 0.006,
+   "tris": 27000,
+   "polyps": {
+    "r": 0.00105,
+    "gap": 0.00175,
+    "open": [
+     0.6,
+     1
+    ],
+    "n": 8,
+    "calyx": 0.5,
+    "fill": 1,
+    "bumps": false,
+    "up": 0.0,
+    "lean": 0.1
+   },
+   "fringe": {
+    "gap": 0.0024,
+    "r": 0.00125,
+    "h": 0.0019,
+    "n": 8,
+    "max": 880
+   }
+  },
+  "coral_rock_1": {
+   "role": "rock",
+   "use": "活石：多孔主石",
+   "specimen": "Favia hawaiiensis",
+   "accepted": "Leptastrea purpurea (Dana, 1846)",
+   "record": "nmnhinvertebratezoology_13122",
+   "record_link": "http://n2t.net/ark:/65665/382494834-a3a6-4d85-b651-9d0b90b83bfd",
+   "package": "e4c38b55-1e97-48bd-96d2-f595502d1d19",
+   "usage": {
+    "text": "",
+    "codes": "",
+    "access": "CC0"
+   },
+   "metadata_usage": {
+    "access": "CC0"
+   },
+   "url": "https://3d-api.si.edu/content/document/3d_package:e4c38b55-1e97-48bd-96d2-f595502d1d19/Favia_hawaiiensis-150k-4096-high.glb",
+   "md5": "9f02c2f668ac95e0e59457a108771dab",
+   "size": 8282192,
+   "unit": 1,
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "cut": 0,
+   "polyp": 0.004,
+   "branch": 0.016,
+   "tris": 58000
+  },
+  "coral_rock_2": {
+   "role": "rock",
+   "use": "活石：瘤状立石",
+   "specimen": "Porites lobata",
+   "accepted": "Porites lobata Dana, 1846",
+   "record": "nmnhinvertebratezoology_36632",
+   "record_link": "http://n2t.net/ark:/65665/33208dce1-020c-422c-a12c-b2816db01898",
+   "package": "010228bb-75de-4fff-a848-c70584ce1087",
+   "usage": {
+    "text": "",
+    "codes": "",
+    "access": "CC0"
+   },
+   "metadata_usage": {
+    "access": "CC0"
+   },
+   "url": "https://3d-api.si.edu/content/document/3d_package:010228bb-75de-4fff-a848-c70584ce1087/USNM_646-150k-4096-high.glb",
+   "md5": "aa28664de012527cd2a5104308ec214c",
+   "size": 7450508,
+   "unit": 1,
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "cut": 0,
+   "rot2": [
+    0,
+    15,
+    0
+   ],
+   "polyp": 0.0014,
+   "branch": 0.016,
+   "tris": 58000
+  },
+  "coral_rock_3": {
+   "role": "rock",
+   "use": "活石：侵蚀片状石",
+   "specimen": "Goniopora muscosa",
+   "accepted": "Goniopora muscosa Wells, 1954",
+   "record": "nmnhinvertebratezoology_21706",
+   "record_link": "http://n2t.net/ark:/65665/387c1216b-7c5c-4c92-9e72-46e72f9680ca",
+   "package": "ba440594-3f1a-4cab-b546-e8db15bc331b",
+   "usage": {
+    "text": "",
+    "codes": "",
+    "access": "CC0"
+   },
+   "metadata_usage": {
+    "access": "CC0"
+   },
+   "url": "https://3d-api.si.edu/content/document/3d_package:ba440594-3f1a-4cab-b546-e8db15bc331b/Goniopora_muscosa-150k-4096-high.glb",
+   "md5": "1a7c31ef63d0e6131a01ddd54e059cc3",
+   "size": 7163064,
+   "unit": 1,
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "cut": 0,
+   "polyp": 0.0025,
+   "branch": 0.012,
+   "tris": 58000
+  }
+ }
+}

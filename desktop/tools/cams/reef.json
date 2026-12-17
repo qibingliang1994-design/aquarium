@@ -1,0 +1,8 @@
+{
+  "cam_coral_white": {"pos": [0.6, 1.05, 2.45], "tgt": [0.5, 0.55, 0], "fov": 30, "light": "white"},
+  "cam_coral_blue": {"pos": [0.6, 1.05, 2.45], "tgt": [0.5, 0.55, 0], "fov": 30, "light": "blue"},
+  "cam_wood_root": {"pos": [-0.75, 0.98, 3.3], "tgt": [-0.92, 0.66, 0], "fov": 30},
+  "cam_plant_macro": {"pos": [0.42, 1.18, 1.95], "tgt": [0.08, 0.98, 0.1], "fov": 24},
+  "cam_substrate_cut": {"pos": [0.72, 0.62, 2.6], "tgt": [0.58, 0.2, 0.75], "fov": 26},
+  "cam_isle": {"pos": [1.35, 0.95, 3.0], "tgt": [1.42, 0.52, 0], "fov": 24}
+}

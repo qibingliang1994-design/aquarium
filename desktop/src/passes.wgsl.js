@@ -1,0 +1,499 @@
+/* ================================================================
+ * 全屏 pass 的 WGSL 主体。光照只做一次（延迟着色），叶片重叠再多也不重复算 PCSS
+ * ================================================================ */
+import { wgsl, wgslFn } from 'three/tsl';
+import { HW, HD, WY, HX, HZ, TH, FLOOR_Y, WALL_Z } from './dims.js';
+import { FOV, LAMP_Y } from './lamps.js';
+import { giCodeRead } from './gi.js';
+import { SCENE } from './scenes/index.js';
+import { panelsOf } from './shells/panels.js';
+
+const f = v => { const s = String(v); return /[.e]/.test(s) ? s : `${s}.0`; };
+const EDGE = { w:0.012, col:[0.34,0.37,0.37], ...SCENE.edge };
+/** 离最近一段发光面的横向距离（负 = 在面内） */
+const PANEL_X = panelsOf(SCENE.shell).map(([x,w])=>`abs( q.x - ${f(x)} ) - ${f(w)}`).reduce((a,b)=>`min( ${a}, ${b} )`).replaceAll('- -','+ ');
+/** 弯月面爬升高度：约 3 mm */
+const MENISCUS = 0.012;
+const TAN = Math.tan(FOV*Math.PI/360);
+const SH = 'ptr<storage, array<vec4<f32>>, read>';
+const v3 = a => `vec3f( ${a.map(v=>f(+v.toFixed(4))).join(',')} )`, BD = SCENE.backdrop, BED = SCENE.bed;
+/** 缸灯三组灯珠：与 lamps.js 同一份布置。只给"看得见、但没有几何"的面估直射用 */
+const LAMPS = [[0.15,1.22],[-1.35,0.46],[1.45,0.40]], EFF_Y = WY+(LAMP_Y-WY)*1.333, LAMP_I = 19*SCENE.lamp.k;
+/** 底床高度的粗网格（17×7）与平均反照率：多次反射的视线落到土里时用 */
+const BX = 17, BZ = 7, bedGrid = Array.from({ length:BX*BZ }, (_,i)=>{ const x = ((i%BX)/(BX-1)*2-1)*HX, z = (Math.floor(i/BX)/(BZ-1)*2-1)*HZ; return f(+BED.height(x,z,BED.path(x,z)).toFixed(3)); });
+const bedTone = [0,1,2].map(c=>{ let s = 0, n = 0; for(let i=0;i<17;i++) for(let j=0;j<7;j++){ const k = BED.path((i/8-1)*HX, (j/3-1)*HZ), g = BED.grain, m = a => (a[0][c]+a[1][c])/2; s += m(g.soil)*(1-k)+m(g.sand)*k; n++; } const a = s/n; return (SCENE.plants?.length ?? 0)>20 ? a*0.6+[0.070,0.088,0.046][c]*0.4 : a; });
+
+/** 位置重建 + 环境取样 + PCSS + 焦散 */
+export const common = wgsl(/* wgsl */`
+const LAMP_SEEN = 0.16;                                                            // 隔着水面直接看到的灯带亮度（相对灯强），压在胶片肩部以内，不整片死白
+const WAVE_SEEN = 0.32;
+struct Hit { P: vec3f, V: vec3f, E: vec3f, path: f32, pane: f32, mir: f32, W: vec3f, ok: bool };
+var<private> gInd: vec3f;
+var<private> gLampE: vec3f;                                                        // 缸灯颜色 × 光强 × 开关；各入口函数开头写好
+var<private> gScreen: f32;                                                         // 背光屏亮度 = 缸灯开关
+fn worldAt( uv: vec2f, z: f32, ivp: mat4x4f ) -> vec3f { let h = ivp * vec4f( uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, z, 1.0 ); return h.xyz / h.w; }
+/* 视位置 → 真实位置：入水点、折射方向、水中光程 */
+fn rebuild( uv: vec2f, z: f32, code: f32, ivp: mat4x4f, cam: vec3f ) -> Hit {
+  var h: Hit; let c = round( code * 64.0 ); h.pane = floor( c / 8.0 ); h.mir = c - h.pane * 8.0; h.ok = z < 1.0;
+  h.W = worldAt( uv, min( z, 0.99999 ), ivp ); let dir = normalize( h.W - cam );
+  h.E = cam; h.path = 0.0; h.P = h.W; h.V = -dir;
+  if( z >= 1.0 ){                                                               // 没有几何、但视线穿过水体：补上入射面与水中光程，吸收 / 散射 / 玻璃反射照算
+    let e = entryOf( cam, dir ); h.pane = 0.0; h.mir = 0.0;
+    if( e.w > 0.5 && e.w < 5.5 ){ let d = refrIn( dir, e.w ); h.pane = e.w; h.E = e.xyz; h.path = exitOf( e.xyz, d ).x; h.P = h.E + d * h.path; h.V = -d; }
+    return h;
+  }
+  if( h.pane > 0.5 ){
+    var d = dir;
+    if( isPane( h.pane ) ){
+      let N = paneN( h.pane ); let pl = paneO( h.pane );
+      h.E = cam + dir * ( ( dot( cam, N ) - pl ) / max( -dot( dir, N ), 1e-5 ) );
+      d = refrIn( dir, h.pane );
+      let dep = max( pl - dot( h.W, N ), 0.0 ) * NW;
+      h.path = dep / max( -dot( d, N ), 1e-4 );
+    } else { h.path = distance( h.W, cam ); }
+    h.P = mirrorP( h.E + d * h.path, h.mir ); h.V = -mirrorD( d, h.mir );
+  }
+  return h;
+}
+fn eqUV( d: vec3f, yaw: f32 ) -> vec2f { return vec2f( fract( atan2( d.z, d.x ) * 0.15915494 + 0.5 + yaw ), 0.5 - asin( clamp( d.y, -1.0, 1.0 ) ) * 0.31830989 ); }
+/* 预滤波图集：6 档粗糙度竖排 */
+fn envSpec( d: vec3f, rough: f32, yaw: f32, T: texture_2d<f32>, S: sampler ) -> vec3f {
+  let uv = eqUV( d, yaw ); let l = clamp( rough, 0.0, 1.0 ) * 5.0; let a = floor( l ); let y = clamp( uv.y, 0.002, 0.998 );
+  return mix( textureSampleLevel( T, S, vec2f( uv.x, ( y + a ) / 6.0 ), 0.0 ).rgb, textureSampleLevel( T, S, vec2f( uv.x, ( y + min( a + 1.0, 5.0 ) ) / 6.0 ), 0.0 ).rgb, l - a );
+}
+/* 灯具发光面：视线从 ro 出发往上是否落在 LED 条上 */
+fn lampPanel( ro: vec3f, rd: vec3f ) -> f32 {
+  if( rd.y < 0.02 ){ return 0.0; } let t = ( ${f(LAMP_Y)} - ro.y ) / rd.y; let q = ro + rd * t; let e = vec2f( ${PANEL_X}, abs( q.z - 0.02 ) - 0.11 );
+  return ( 1.0 - smoothstep( -0.05, 0.05, e.x ) ) * ( 1.0 - smoothstep( -0.035, 0.035, e.y ) );
+}
+/* 隔着水看 LED 条：看到的是一排灯珠，不是一整条白板 */
+fn ledBeads( ro: vec3f, rd: vec3f ) -> f32 {
+  let q = ro + rd * ( ${f(LAMP_Y)} - ro.y ) / max( rd.y, 0.02 ); let g = vec2f( fract( q.x / 0.085 ) - 0.5, ( q.z - 0.02 ) / 0.085 ); let z = g.y - clamp( round( g.y - 0.5 ), -1.0, 0.0 ) - 0.5;
+  return 0.22 + 1.9 * exp( - ( g.x * g.x + z * z ) * 22.0 );
+}
+/* 隔着水看出去的窗：亮度过膝后按对数压缩，窗外树影仍有层次，不是一片死白。只用于直接看到的像，不改它照进来的光 */
+fn seenRoom( c: vec3f ) -> vec3f { let l = dot( c, vec3f( 0.2126, 0.7152, 0.0722 ) ); let k = 0.55; return c * select( 1.0, ( k + 0.28 * log( 1.0 + ( l - k ) / 0.28 ) ) / max( l, 1e-4 ), l > k ); }
+/* 从水里看水面：反射 / 折射都按波面法线走。幅度低于真实斜率，与 interface_ 里几何倒影的抖动量对齐，两边的像才接得上 */
+fn waveN( H: vec3f, tW: texture_2d<f32>, S: sampler ) -> vec3f { let g = textureSampleLevel( tW, S, H.xz / vec2f( ${f(HW*2)}, ${f(HD*2)} ) + 0.5, 0.0 ).yz * WAVE_SEEN; return normalize( vec3f( g.x, -1.0, g.y ) ); }
+/* 从水里看向侧 / 前玻璃：缸角的立柱（或硅胶缝）与水线。H 出射点，face 同 exitOf；返回 颜色, 遮住多少 */
+fn edgeSeen( H: vec3f, face: f32, sh: ptr<storage, array<vec4f>, read> ) -> vec4f {
+  if( face < 1.5 || face > 8.5 ){ return vec4f( 0.0 ); }
+  var d = ${f(HX)} - abs( H.x ); if( face < 3.5 ){ d = ${f(HZ)} - abs( H.z ); }
+  let line = 1.0 - smoothstep( 0.004, 0.009, ${f(WY)} - H.y ); let post = 1.0 - smoothstep( ${f(EDGE.w)}, ${f(EDGE.w)} + 0.004, d );
+  if( max( line, post ) <= 0.0 ){ return vec4f( 0.0 ); }
+  let y = min( max( H.y, bedAt( H.xz ) + 0.14 ), ${f(WY-0.06)} ); let E = giE( vec3f( H.x * 0.97, y, H.z * 0.95 ), vec3f( 0.0, 1.0, 0.0 ), sh ) * 0.3183;        // 取样点抬到底床以上：埋在土里的探针是黑的，立柱会变成一道黑描线
+  return vec4f( mix( E * 0.25, E * vec3f( ${EDGE.col.map(f).join(',')} ), post ), max( post * ${f(EDGE.w>0.013 ? 0.95 : 0.6)}, line * 0.5 ) );
+}
+const BEDG = array<f32, ${BX*BZ}>( ${bedGrid.join(',')} );
+/* 底床在水平位置 p 处的高度（粗网格双线性） */
+fn bedAt( p: vec2f ) -> f32 {
+  let g = clamp( p / vec2f( ${f(HX*2)}, ${f(HZ*2)} ) + 0.5, vec2f( 0.0 ), vec2f( 0.9999 ) ) * vec2f( ${f(BX-1)}, ${f(BZ-1)} ); let i = vec2i( g ); let w = fract( g ); let o = i.x + i.y * ${BX};
+  return mix( mix( BEDG[ o ], BEDG[ o + 1 ], w.x ), mix( BEDG[ o + ${BX} ], BEDG[ o + ${BX+1} ], w.x ), w.y );
+}
+/* 射线与底床的交点：终点已在床面以下，二分 7 次 */
+fn bedHit( p: vec3f, d: vec3f, t: f32 ) -> vec3f { var a = 0.0; var b = t; for( var i = 0; i < 7; i++ ){ let m = ( a + b ) * 0.5; let q = p + d * m; if( q.y < bedAt( q.xz ) ){ b = m; } else { a = m; } } return p + d * b; }
+/* 缸灯直射照度，不算遮挡 */
+fn lampDirect( P: vec3f, N: vec3f ) -> vec3f {
+  var s = 0.0; ${LAMPS.map(([x,k])=>`{ let q = lampGeom( P, vec3f( ${f(x)}, ${f(EFF_Y)}, 0.02 ) ); s += ${f(k)} * q.w * max( dot( N, q.xyz ), 0.0 ); }`).join(' ')}
+  return gLampE * s * select( vec3f( 1.0 ), exp( - SIG * ( ${f(WY)} - P.y ) ), P.y < ${f(WY)} );
+}
+/* 缸背上 (x, y) 处看到的亮度，与 shells/backdrop.js 同一套参数。镜像之外的多次反射、水面以上的那一条都看得到它，却没有几何可画 */
+fn backSeen( x: f32, y: f32, sh: ptr<storage, array<vec4f>, read> ) -> vec3f {
+  let al = mix( ${v3(BD.bottom)}, ${v3(BD.top)}, smoothstep( 0.0, 1.0, y / ${f(TH)} ) );
+  ${BD.kind==='screen' ? `let u = x / ${f(HX)}; let v = ( y / ${f(TH)} - 0.64 ) / 0.80; return al * ( 1.04 / ( u * u * 0.42 + v * v * 0.62 + 1.0 ) * ${f(BD.glow ?? 0.8)} * gScreen );`
+    : `let P = vec3f( clamp( x, ${f(-HX+0.05)}, ${f(HX-0.05)} ), y, ${f(-HZ+0.02)} ); let N = vec3f( 0.0, 0.0, 1.0 ); return al * 0.3183 * ( giE( P, N, sh ) + lampDirect( P, N ) );`}
+}
+/* 反射视线落进底床：按平均反照率与那一点的照度估 */
+fn bedSeen( x: f32, z: f32, y: f32, sh: ptr<storage, array<vec4f>, read> ) -> vec3f {
+  let P = vec3f( x * 0.97, y + 0.06, z * 0.95 ); let N = vec3f( 0.0, 1.0, 0.0 ); return ${v3(bedTone)} * 0.3183 * ( giE( P, N, sh ) + 0.6 * lampDirect( P, N ) );
+}
+/* 多次反射后落在缸里 P 处：那一点多半也直接看得见，投影回上一帧的画面取色，草石的纹理才在。刚好在画外的折回来取；投到空处、缸外、别的倒影里的用估算色 fb */
+fn seenBefore( P: vec3f, pane: f32, cam: vec3f, fb: vec3f, tP: texture_2d<f32>, S: sampler, tD: texture_depth_2d, tM: texture_2d<f32>, pvp: mat4x4f, res: vec2f, on: f32, dy: f32 ) -> vec3f {
+  let c = pvp * vec4f( warpP( P, cam, pane ), 1.0 ); if( on < 0.5 || c.w < 0.05 ){ return fb; }
+  let u = vec2f( c.x, -c.y ) / c.w * 0.5 + 0.5; if( any( u < vec2f( -0.6 ) ) || any( u > vec2f( 1.6 ) ) ){ return fb; }
+  let q = clamp( 1.0 - abs( 1.0 - abs( u ) ), vec2f( 0.002 ), vec2f( 0.998 ) ); let iq = vec2i( q * res ); let k = round( textureLoad( tM, iq, 0 ).w * 64.0 );
+  if( textureLoad( tD, iq, 0 ) >= 1.0 || k < 7.5 || k - floor( k / 8.0 ) * 8.0 > 0.5 ){ return fb; } // 低机位直接看过去床面被压得很扁，倒影里却是俯视的：照搬会拉成一道道长条。按两边的俯角之比换更糊的层级，并向估算色靠
+  let o = max( max( -u.x, u.x - 1.0 ), max( -u.y, u.y - 1.0 ) ); let e = log2( max( dy / max( abs( normalize( P - cam ).y ), 0.03 ), 1.0 ) ) + 4.0 * smoothstep( 0.0, 0.22, o );
+  return mix( min( textureSampleLevel( tP, S, q, 1.0 + min( 0.9 * e, 3.6 ) ).rgb, vec3f( 8.0 ) ), fb, 0.15 * smoothstep( 0.5, 3.0, e ) );
+}
+fn vogel( i: f32, n: f32, r: f32 ) -> vec2f { let a = i * 2.39996323 + r * 6.2831853; return sqrt( ( i + 0.5 ) / n ) * vec2f( cos( a ), sin( a ) ); }
+/* PCSS：先找遮挡物平均深度，再按相似三角形定半影。LS = 灯珠直径（场景单位） */
+/* 灯正对下方：深度图上 uv 处的光线与受光平面求交，得到那里"本该有"的深度 → 大半影核在斜面上也不会自阴影 */
+fn planeZ( uv: vec2f, P: vec3f, N: vec3f, L: vec3f, zr: f32, lim: f32 ) -> f32 {
+  let d = vec3f( ( uv.x * 2.0 - 1.0 ) * ${f(TAN)}, -1.0, ( uv.y * 2.0 - 1.0 ) * ${f(TAN)} ); let k = dot( d, N );
+  return clamp( dot( P - L, N ) / select( k, -1e-4, abs( k ) < 1e-4 ), zr - lim, zr + lim );
+}
+fn pcss( P: vec3f, N: vec3f, nl: f32, M: mat4x4f, T: texture_depth_2d, LS: f32, rnd: f32, L: vec3f, nt: i32 ) -> f32 {
+  let c = M * vec4f( P + N * ( 0.006 + 0.010 * ( 1.0 - nl ) ), 1.0 ); let q = c.xyz / c.w; let uv = vec2f( q.x, -q.y ) * 0.5 + 0.5;
+  if( c.w < 0.0 || any( uv < vec2f( 0.0 ) ) || any( uv > vec2f( 1.0 ) ) ){ return 1.0; }
+  let s = vec2f( textureDimensions( T ) ); let zr = linZ( q.z ); let w = 1.0 / ( 2.0 * zr * ${f(TAN)} );     // 世界长度 → uv
+  let tb = 0.004 + 1.6 / ( w * s.x ) * sqrt( 1.0 - nl * nl ) / max( nl, 0.12 );                         // 一个纹素在斜面上造成的深度误差
+  if( LS > 0.5 ){                                                               // 缸外：遮挡物就是缸沿，深度已知；不搜索（细框时有时无会变成噪点），采样全给半影
+    let pw = LS * ( zr - 1.05 ) / 1.05 * w; var ls = 0.0;
+    for( var i = 0; i < 10; i++ ){ let t = clamp( uv + vogel( f32( i ), 10.0, rnd ) * pw, vec2f( 0.0 ), vec2f( 0.9999 ) ); ls += select( 0.0, 1.0, linZ( textureLoad( T, vec2i( t * s ), 0 ) ) > planeZ( t, P, N, L, zr, pw / w * 3.0 ) - tb ); }
+    return ls / 10.0;
+  }
+  let rs = max( LS * 0.75 * w, 2.0 / s.x ); var zb = 0.0; var nb = 0.0;
+  let nb0 = min( nt - 2, 8 );
+  for( var i = 0; i < nb0; i++ ){
+    let t = clamp( uv + vogel( f32( i ), f32( nb0 ), rnd ) * rs, vec2f( 0.0 ), vec2f( 0.9999 ) ); let z = linZ( textureLoad( T, vec2i( t * s ), 0 ) );
+    if( z < planeZ( t, P, N, L, zr, rs / w * 3.0 ) - tb ){ zb += z; nb += 1.0; }
+  }
+  if( nb < 0.5 ){ return 1.0; } if( nb > f32( nb0 ) - 0.5 ){ return 0.0; }
+  zb /= nb;
+  let pen = max( LS * ( zr - zb ) / zb * w, 0.8 / s.x ); var lit = 0.0;
+  for( var i = 0; i < nt; i++ ){
+    let t = clamp( uv + vogel( f32( i ), f32( nt ), rnd ) * pen, vec2f( 0.0 ), vec2f( 0.9999 ) ); let z = linZ( textureLoad( T, vec2i( t * s ), 0 ) );
+    lit += select( 0.0, 1.0, z > planeZ( t, P, N, L, zr, pen / w * 3.0 ) - tb );
+  }
+  return lit / f32( nt );
+}
+/* 焦散：沿光线回到水面，取那一点在对应深度层的聚光强度；LED 灯珠有面积，越深越糊 */
+fn causticAt( P: vec3f, l: vec3f, T: texture_2d<f32>, S: sampler, k: f32, both: bool ) -> f32 {
+  let h = surfHit( P, l ); if( ! crossesWater( h ) ){ return select( 1.0, 0.0, P.y < ${f(WY)} && inTank( P ) ); }
+  let far = select( distance( P, h ), 0.0, inTank( P ) );                        // 照到墙、地的光程长得多，灯珠面积把焦散抹成大片柔光
+  let dep = max( ${f(WY)} - P.y, 0.0 ); let uv = h.xz / vec2f( ${f(HW*2)}, ${f(HD*2)} ) + 0.5;
+  let y = clamp( uv.y, 0.01, 0.99 ); let lv = clamp( dep / 0.55 - 1.0, 0.0, 2.0 ); let a = floor( lv ); let m = min( 0.35 + dep * 0.45 + far * 0.6, 5.0 );
+  let near = select( a, floor( lv + 0.5 ), ! both );                            // 侧灯弱得多，只取最近的一层
+  let c0 = textureSampleLevel( T, S, vec2f( uv.x, ( y + near ) / 3.0 ), m ).r; var c1 = c0; if( both ){ c1 = textureSampleLevel( T, S, vec2f( uv.x, ( y + min( a + 1.0, 2.0 ) ) / 3.0 ), m ).r; }
+  // 灯带等效三组灯珠，各自的焦散已分别取样；取 1.55 次幂把能量收回亮纹；实测各深度层的均值 0.99–1.04，系数 0.985 归一，开关焦散不改变总光量
+  return mix( 1.0, pow( max( mix( c0, c1, lv - a ), 0.0 ), 1.55 ) * 0.985, k * smoothstep( 0.0, 0.25, dep ) * exp( - far * 0.08 ) );
+}
+/* 光程衰减：水下走 P→水面；缸外的受光点说明光穿过了水和玻璃 */
+fn lightAtt( P: vec3f, l: vec3f ) -> vec3f { if( inTank( P ) ){ return exp( - SIG * distance( P, surfHit( P, l ) ) ); } return exp( - SIG * 1.7 ) * 0.86; }
+fn ggx( nl: f32, nv: f32, nh: f32, vh: f32, a: f32, f0: vec3f ) -> vec3f {
+  let a2 = a * a; let d = ( nh * a2 - nh ) * nh + 1.0; let D = a2 / ( 3.14159265 * d * d + 1e-7 );
+  let V = 0.5 / ( nl * sqrt( nv * nv * ( 1.0 - a2 ) + a2 ) + nv * sqrt( nl * nl * ( 1.0 - a2 ) + a2 ) + 1e-5 );
+  return ( f0 + ( 1.0 - f0 ) * pow( 1.0 - vh, 5.0 ) ) * ( D * V );
+}
+fn envBrdf( r: f32, nv: f32 ) -> vec2f {
+  let q = r * vec4f( -1.0, -0.0275, -0.572, 0.022 ) + vec4f( 1.0, 0.0425, 1.04, -0.04 ); let a = min( q.x * q.x, exp2( -9.28 * nv ) ) * q.x + q.y;
+  return vec2f( -1.04, 1.04 ) * a + q.zw;
+}
+/* 室内视线：墙 / 地按平面求交取探针辐照度，其余看 HDRI。玻璃、水面的反射与出射用它 */
+fn roomRad0( ro: vec3f, rd: vec3f, rough: f32, room: f32, yaw: f32, sh: ptr<storage, array<vec4f>, read>, T: texture_2d<f32>, S: sampler, F: texture_2d<f32> ) -> vec3f {
+  // 粗糙面的反射瓣有宽度：墙、地、环境之间按粗糙度过渡，不出现一刀切的"地平线"
+  let sp = 0.02 + rough * rough * 0.9; var c = envSpec( rd, rough, yaw, T, S ) * room;
+  let kf = smoothstep( sp, -sp, rd.y ); let kw = smoothstep( sp, -sp, rd.z );
+  if( kf > 0.0 ){ let t = ( ro.y - ${f(FLOOR_Y)} ) / max( -rd.y, 0.12 ); let H = ro + rd * t; let al = textureSampleLevel( F, S, H.zx / 7.7, 2.0 + rough * 7.0 + log2( 1.0 + t * 0.3 ) ).rgb * 0.62; c = mix( c, al * giE( vec3f( clamp( H.x, -5.0, 5.0 ), ${f(FLOOR_Y)}, min( H.z, 4.4 ) ), vec3f( 0.0, 1.0, 0.0 ), sh ) * 0.3183, kf ); }
+  if( kw > 0.0 ){ let t = ( ro.z - ${f(WALL_Z)} ) / max( -rd.z, 0.12 ); let H = ro + rd * t; c = mix( c, vec3f( 0.56, 0.53, 0.46 ) * giE( vec3f( clamp( H.x, -5.0, 5.0 ), clamp( H.y, ${f(FLOOR_Y)}, 3.5 ), ${f(WALL_Z)} ), vec3f( 0.0, 0.0, 1.0 ), sh ) * 0.3183, kw * select( 0.0, 1.0, H.y > ${f(FLOOR_Y)} ) ); }
+  // 从缸外看过去的反射里要有缸本身：发亮的水体与深色底柜
+  let away = ( ro.z > ${f(HD)} && rd.z > 0.0 ) || ( abs( ro.x ) > ${f(HW)} && ro.x * rd.x > 0.0 ) || ( ro.y > ${f(WY)} && rd.y > 0.0 );         // 已在缸外且背离缸体：不可能再碰到它
+  if( ! away && ! inTank( ro ) ){
+    let e = entryOf( ro, rd );
+    if( e.w > 0.5 && e.w < 4.5 ){ let d = refrIn( rd, e.w ); c = mix( c, evalSH( shAt( e.xyz + d * 0.45, d, sh, ${'vec3i(18,10,8)'}, vec3f( ${f(-HX+0.06)}, 0.1, ${f(-HZ+0.05)} ), vec3f( ${f(HX-0.06)}, ${f(WY-0.03)}, ${f(HZ-0.05)} ), 0 ), d ) * 0.3183, pow( 1.0 - rough, 2.5 ) ); }
+    else if( rd.y < 0.0 || ro.y < 0.0 ){
+      let bl = vec3f( ${f(-HW-0.08)}, ${f(FLOOR_Y)}, ${f(-HD-0.06)} ); let bh = vec3f( ${f(HW+0.08)}, -0.02, ${f(HD+0.08)} ); let i1 = ( bl - ro ) / rd; let i2 = ( bh - ro ) / rd; let a = min( i1, i2 ); let b = max( i1, i2 );
+      let ta = max( a.x, max( a.y, a.z ) ); if( ta > 0.03 && ta < min( b.x, min( b.y, b.z ) ) ){ c = mix( c, vec3f( 0.035, 0.028, 0.022 ) * giE( ro, vec3f( 0.0, 0.0, 1.0 ), sh ) * 0.3183, pow( 1.0 - rough, 2.5 ) ); }
+    }
+  }
+  return c;
+}
+/* 缸口以内、水面以上往后看：先碰到的是露出水面的那段缸背，不是后面的墙。水面的掠射反射几乎全是它。往缸沿去渐变到房间：硬切的话波面一晃就来回跳 */
+fn roomRad( ro: vec3f, rd: vec3f, rough: f32, room: f32, yaw: f32, sh: ptr<storage, array<vec4f>, read>, T: texture_2d<f32>, S: sampler, F: texture_2d<f32> ) -> vec3f {
+  var b = vec4f( 0.0 );
+  if( rough < 0.1 && rd.z < -0.01 && ro.z > ${f(-HZ)} && ro.y > ${f(WY-0.04)} && abs( ro.x ) < ${f(HW)} && ro.z < ${f(HD+0.01)} ){
+    let Q = ro + rd * ( ( ${f(-HZ)} - ro.z ) / rd.z ); if( Q.y > ${f(WY-0.04)} && Q.y < ${f(TH)} && abs( Q.x ) < ${f(HX)} ){ b = vec4f( backSeen( Q.x, max( Q.y, ${f(WY+0.03)} ), sh ), 1.0 - smoothstep( ${f(WY+0.10)}, ${f(TH)}, Q.y ) ); }
+  }
+  if( b.a > 0.999 ){ return b.rgb; } return mix( roomRad0( ro, rd, rough, room, yaw, sh, T, S, F ), b.rgb, b.a );
+}
+`, [giCodeRead]);
+
+/* 水面反上来的波光：把灯带关于水面取镜像，照到缸外墙面。波峰波谷像一片小凹凸镜，把反射光聚成缓慢游动的亮纹；背膜挡住贴着缸沿的那一段 */
+const glint = wgsl(/* wgsl */`fn waterGlint( P: vec3f, N: vec3f, L: vec3f, T: texture_2d<f32>, S: sampler, k: f32 ) -> f32 {
+  let M = vec3f( L.x + clamp( P.x - L.x, -0.62, 0.62 ) * 0.85, ${f(WY*2-LAMP_Y)}, L.z ); let v = M - P; let d2 = dot( v, v ); let l = v / sqrt( d2 ); let nl = dot( N, l ); if( nl <= 0.0 || l.y > -0.03 ){ return 0.0; }
+  let H = P + l * ( ( ${f(WY)} - P.y ) / l.y ); if( ! crossesWater( H ) ){ return 0.0; }
+  var open = 1.0; if( P.z < ${f(-HD)} ){ open = smoothstep( ${f(TH-0.02)}, ${f(TH+0.10)}, P.y + l.y * ( ${f(-HD)} - P.z ) / l.z ); }
+  let uv = H.xz / vec2f( ${f(HW*2)}, ${f(HD*2)} ) + 0.5; let c = textureSampleLevel( T, S, vec2f( uv.x, ( clamp( uv.y, 0.01, 0.99 ) + 1.0 ) / 3.0 ), 1.2 + 0.5 * distance( P, H ) ).r;
+  return nl * pow( -l.y, 1.6 ) / d2 * open * fresnelD( -l.y, 1.0 / NW ) * mix( 1.0, pow( max( c, 0.0 ), 2.2 ), k );
+}`, [common]);
+export const lightFn = wgslFn(/* wgsl */`fn lighting( uv: vec2f, px: vec2f, tA: texture_2d<f32>, tN: texture_2d<f32>, tM: texture_2d<f32>, tD: texture_depth_2d, ivp: mat4x4f, cam: vec3f, frame: f32,
+  P0: vec3f, P1: vec3f, P2: vec3f, M0: mat4x4f, M1: mat4x4f, M2: mat4x4f, T0: texture_depth_2d, T1: texture_depth_2d, T2: texture_depth_2d, K: vec3f, lampCol: vec3f, LS: f32,
+  cT: texture_2d<f32>, cS: sampler, eT: texture_2d<f32>, eS: sampler, fT: texture_2d<f32>, sh: ${SH}, room: f32, yaw: f32, kDirect: f32, kGI: f32, kCau: f32, blue: f32, tW: texture_2d<f32>, wS: sampler, lampOn: f32, tP: texture_2d<f32>, pvp: mat4x4f, res: vec2f, seen: f32, kP: f32 ) -> vec4f {
+  gLampE = lampCol; gScreen = lampOn;
+  let ip = vec2i( px ); let z = textureLoad( tD, ip, 0 ); let nr = textureLoad( tN, ip, 0 ); let mt = textureLoad( tM, ip, 0 ); gInd = vec3f( 0.0 );
+  if( z >= 1.0 ){                                                               // 没有几何：HDRI；若隔着水体，则折射穿出后看到的室内
+    let dir = normalize( worldAt( uv, 0.9999, ivp ) - cam ); let e = entryOf( cam, dir );
+    if( e.w < 0.5 ){ return vec4f( roomRad( cam, dir, 0.0, room, yaw, sh, eT, eS, fT ), 0.0 ); }
+    // 水里空无一物的视线：在水面、玻璃之间一路反射下去，每次把折射出去的那份换成真正看到的房间、灯带、缸角立柱
+    var d = refrIn( dir, e.w ); var p = e.xyz; var T = vec3f( 1.0 ); var c = vec3f( 0.0 );
+    for( var i = 0; i < 4; i++ ){
+      let x = exitOf( p, d ); let H = p + d * x.x; var n = vec3f( 0.0, 0.0, -sign( d.z ) );
+      if( x.y < 1.5 ){ n = waveN( H, tW, wS ); } else if( x.y > 8.5 ){ n = vec3f( 0.0, 1.0, 0.0 ); } else if( x.y < 3.5 ){ n = vec3f( -sign( d.x ), 0.0, 0.0 ); }
+      if( i > 0 ){ T *= exp( - SIG * x.x ); }                                       // 第一段光程在合成时统一衰减
+      // 经前玻璃、缸角多次反射之后落到底床或缸背：这些像没有单独画几何，取那一点真正的颜色。只填一个平均照度会成一整块平色，边上再被立柱描一圈
+      if( x.y > 8.5 || ( i > 0 && H.y < bedAt( H.xz ) ) ){ let B = bedHit( p, d, x.x ); c += T * seenBefore( B, e.w, cam, bedSeen( B.x, B.z, B.y, sh ) / kP, tP, wS, tD, tM, pvp, res, seen, abs( d.y ) ) * kP; T = vec3f( 0.0 ); break; }
+      if( x.y > 7.5 && d.z < 0.0 ){ c += T * seenBefore( H, e.w, cam, backSeen( H.x, H.y, sh ) / kP, tP, wS, tD, tM, pvp, res, seen * f32( i ), 0.0 ) * kP; T = vec3f( 0.0 ); break; }
+      let Fr = fresnelD( -dot( d, n ), NW ); var ed = edgeSeen( H, x.y, sh ); ed.a *= 1.0 - Fr; c += T * ed.rgb * ed.a; T *= 1.0 - ed.a;       // 立柱在玻璃外侧：全反射时看不见它
+      if( Fr < 0.999 ){ let o = refract( d, n, NW ); c += T * ( 1.0 - Fr ) * mix( seenRoom( roomRad( H - n * 0.02, o, 0.02, room, yaw, sh, eT, eS, fT ) ), lampCol * LAMP_SEEN * ledBeads( H, o ), lampPanel( H, o ) ); }
+      T *= Fr; if( max( T.x, max( T.y, T.z ) ) < 0.02 ){ break; } d = reflect( d, n ); if( x.y < 1.5 ){ d.y = min( d.y, -0.01 ); d = normalize( d ); } p = H + d * 1e-4;
+    }
+    return vec4f( c + T * giE( p, d, sh ) * 0.31830989, 0.0 );
+  }
+  let h = rebuild( uv, z, mt.w, ivp, cam ); let al = textureLoad( tA, ip, 0 ); let base = al.rgb * al.rgb;
+  if( nr.w > 1.5 ){ return vec4f( base * ( nr.w - 2.0 ), 1.0 ); }
+  let N = normalize( nr.xyz ); let V = h.V; let nv = max( dot( N, V ), 0.02 ); let trans = mt.x; let flu = mt.z; let metal = select( mt.y, 0.0, flu > 0.004 );
+  let wet = h.pane > 0.5 && h.P.y < ${f(WY)};
+  let f0d = select( 0.04, 0.0036, wet );                                        // 水 / 物界面的折射率差小得多，水下几乎没有高光
+  let dif = base * ( 1.0 - metal ); let f0 = mix( vec3f( f0d ), base, metal ); let a = max( nr.w * nr.w, 0.0016 );
+  var D = vec3f( 0.0 ); var even = 0.0; var spot = 0.0; var exc = 0.0; let ls = LS * select( 7.0, 1.0, inTank( h.P ) );            // 墙、地离灯远，整条 4 单位长的灯带都在贡献半影，缸框的影子应该化开
+  for( var j = 0; j < 3; j++ ){
+    var L = P0; if( j == 1 ){ L = P1; } if( j == 2 ){ L = P2; }
+    if( h.P.y > ${f(WY+0.02)} && h.pane < 0.5 && nr.w > 0.4 ){ D += lampCol * K[ j ] * dif * 0.31830989 * waterGlint( h.P, N, L, cT, cS, kCau ); }
+    let q = lampGeom( h.P, L ); let nl = dot( N, q.xyz ); let back = max( -nl, 0.0 ) * trans;
+    let front = max( nl, 0.0 );
+    if( front + back <= 0.0 || q.w <= 0.0 ){ continue; }
+    let Ns = select( -N, N, nl > 0.0 ); let rnd = ign( px, frame + f32( j ) * 7.0 ); let anl = abs( nl );
+    var s = 0.0;
+    if( j == 0 ){ s = pcss( h.P, Ns, anl, M0, T0, ls, rnd, L, 9 ); } else if( j == 1 ){ s = pcss( h.P, Ns, anl, M1, T1, ls * 1.5, rnd, L, 6 ); } else { s = pcss( h.P, Ns, anl, M2, T2, ls * 1.5, rnd, L, 6 ); }
+    if( s <= 0.0 ){ continue; }
+    let ca = causticAt( h.P, q.xyz, cT, cS, kCau, j == 0 ); let E = lampCol * K[ j ] * q.w * s * ca * lightAtt( h.P, q.xyz ); let ew = K[ j ] * q.w * s * ( front + back ); even += ew; spot += ew * ca;
+    exc += E.b * ( front + 0.35 * back ); let H = normalize( q.xyz + V );
+    D += E * front * ( dif * 0.31830989 + ggx( front, nv, max( dot( N, H ), 0.0 ), max( dot( V, H ), 0.0 ), a, f0 ) );
+    D += E * back * 0.31830989 * pow( max( dif, vec3f( 1e-4 ) ), vec3f( 0.62, 0.55, 0.75 ) ) * 0.9;     // 透射光穿过叶肉一程，比反射光更饱和、偏黄绿
+  }
+  var flC = vec3f( 0.0 );
+  if( flu > 0.004 && blue > 0.0 ){                                              // 荧光：蓝光激发、按自身色相再发射，没有蓝光就没有它
+        let hue = clamp( abs( fract( vec3f( mt.y ) + vec3f( 0.0, 2.0 / 3.0, 1.0 / 3.0 ) ) * 6.0 - 3.0 ) - 1.0, vec3f( 0.02 ), vec3f( 1.0 ) ); flC = hue * flu * blue * 0.31830989 * 2.2;
+  }
+  let S0 = giSH( h.P, N, sh ); let I = evalSH( S0, N );                            // 球谐只取一次，正面 / 背面 / 反射方向各自求值
+  D += flC * ( exc + I.b * al.a * kGI ); var G = I * dif * 0.31830989;
+  if( trans > 0.01 ){ G += evalSH( S0, -N ) * trans * 0.31830989 * pow( max( dif, vec3f( 1e-4 ) ), vec3f( 0.75, 0.68, 0.85 ) ) * 0.7; }
+  // 环境高光：缸内按局部辐照度折算遮蔽
+  let R = reflect( -V, N ); let ab = envBrdf( nr.w, nv ); var sp = vec3f( 0.0 );
+  if( wet || nr.w > 0.62 ){ sp = evalSH( S0, R ) * 0.31830989; }       // 很粗糙的反射瓣宽到接近半球，直接用已取出的球谐
+   else { sp = roomRad( h.P + N * 0.02, R, nr.w, room, yaw, sh, eT, eS, fT ); }
+  G += sp * ( f0 * ab.x + ab.y * select( 1.0, 0.1, wet ) );
+  gInd = G * mix( 1.0, al.a, 0.85 ) * kGI;
+  // a = 抹平焦散的比例：近场反弹按平均光强算，单个亮斑不会让旁边石头的背阴面跟着一闪一闪
+  return vec4f( D * kDirect, even / max( spot, 1e-4 ) );
+}`, [common, glint]);
+export const indFn = wgslFn('fn getInd( dep: f32 ) -> vec4f { return vec4f( gInd, dep ); }', [common]);
+
+/** 屏幕空间间接光：可见性位掩码（SSILVB，参考 three r181 SSGINode / cdrinmatane SSRT3，MIT）。半分辨率，.rgb = 近场反弹，.a = 远场可见度 */
+export const ssgiFn = wgslFn(/* wgsl */`fn ssgi( uvh: vec2f, px: vec2f, tD: texture_depth_2d, tN: texture_2d<f32>, tL: texture_2d<f32>, tI: texture_2d<f32>, tM: texture_2d<f32>, ivp: mat4x4f, cam: vec3f, fwd: vec3f, res: vec2f, frame: f32, pxPerUnit: f32 ) -> vec4f {
+  let ip = vec2i( uvh * res - 0.5 ); let uv = ( vec2f( ip ) + 0.5 ) / res;         // 半分辨率像素固定对应 2×2 里的同一个纹素，不落在取整边界上
+  let z = textureLoad( tD, ip, 0 ); if( z >= 1.0 ){ return vec4f( 0.0, 0.0, 0.0, 1.0 ); }
+  let P = worldAt( uv, z, ivp ); let nr = textureLoad( tN, ip, 0 ); if( nr.w > 1.5 ){ return vec4f( 0.0, 0.0, 0.0, 1.0 ); }
+  let me = textureLoad( tM, ip, 0 ).w; let N = normalize( nr.xyz ); let V = normalize( cam - P ); let dist = dot( P - cam, fwd );
+  let rt = normalize( worldAt( uv + vec2f( 0.001, 0.0 ), z, ivp ) - P ); let up = normalize( worldAt( uv - vec2f( 0.0, 0.001 ), z, ivp ) - P );
+  let R = 0.42; let rp = clamp( R * pxPerUnit / dist, 6.0, 0.11 * res.y ); let jit = ign( px, frame ); let jit2 = ign( px.yx + 37.0, frame );
+  var gi = vec3f( 0.0 ); var ao = 0.0; let SL = 2; let ST = 3;
+  for( var s = 0; s < SL; s++ ){
+    let phi = ( f32( s ) + jit ) * 3.14159265 / f32( SL ); let om = vec2f( cos( phi ), sin( phi ) );
+    let D = normalize( rt * om.x + up * om.y ); let O = normalize( D - V * dot( D, V ) ); let ax = cross( O, V );
+    let pn = N - ax * dot( N, ax ); let ln = max( length( pn ), 1e-4 ); let n = sign( dot( O, pn ) ) * acos( clamp( dot( pn, V ) / ln, -1.0, 1.0 ) );
+    var bits = 0u;
+    for( var side = -1.0; side < 1.5; side += 2.0 ){
+      for( var j = 0; j < ST; j++ ){
+        let t = pow( ( f32( j ) + jit2 ) / f32( ST ), 1.8 ) * rp + 1.5;
+        let suv = uv + om * vec2f( 1.0, -1.0 ) * side * t / res;
+        if( any( suv <= vec2f( 0.0 ) ) || any( suv >= vec2f( 1.0 ) ) ){ break; }
+        let ic = vec2i( suv * res ); let sz = textureLoad( tD, ic, 0 ); if( sz >= 1.0 ){ continue; } if( abs( textureLoad( tM, ic, 0 ).w - me ) > 0.004 ){ continue; }      // 不同折射像里的像素在空间上不相邻，不能互相反弹
+        let S = worldAt( suv, sz, ivp ); let ds = S - P; let ld = length( ds ); if( ld < 1e-4 || ld > R * 2.0 ){ continue; }
+        let l = ds / ld; let b = normalize( ds - V * 0.1 );
+        let t0 = side * acos( clamp( dot( l, V ), -1.0, 1.0 ) ); let t1 = side * acos( clamp( dot( b, V ), -1.0, 1.0 ) );
+        let u0 = clamp( ( min( t0, t1 ) - n ) / 3.14159265 + 0.5, 0.0, 1.0 ); let u1 = clamp( ( max( t0, t1 ) - n ) / 3.14159265 + 0.5, 0.0, 1.0 );
+        let b0 = u32( u0 * 32.0 ); let cnt = u32( ceil( ( u1 - u0 ) * 32.0 ) ); if( cnt == 0u || b0 > 31u ){ continue; }
+        let mask = ( 0xFFFFFFFFu >> ( 32u - min( cnt, 32u ) ) ) << b0; let fresh = mask & ( ~ bits ); bits |= mask;
+        let k = f32( countOneBits( fresh ) ) / 32.0;
+        if( k > 0.0 ){
+          let Ns = textureLoad( tN, ic, 0 ); if( Ns.w > 1.5 ){ continue; }
+          let face = smoothstep( -0.05, 0.25, -dot( Ns.xyz, l ) ) * max( dot( N, l ), 0.0 );
+          let sl = textureLoad( tL, ic, 0 ); gi += min( sl.rgb * min( sl.a, 4.0 ) + textureLoad( tI, ic, 0 ).rgb, vec3f( 6.0 ) ) * k * face * 1.57;
+        }
+      }
+    }
+    ao += 1.0 - f32( countOneBits( bits ) ) / 32.0;
+  }
+  return vec4f( gi / f32( SL ), clamp( ao / f32( SL ) * 1.08, 0.0, 1.0 ) );
+}`, [common]);
+
+/** 写了 water.scatter 的缸（海水）：环境内散射取各向平均辐亮度 c0 / 4π，按各通道散射系数着色（短波散得多；蓝光灯是 450 nm 窄带，比宽带蓝通道的重心 480 nm 再多散 (480/450)^4.3 ≈ 1.32 倍）；没写的沿用旧式，着色器逐字不变 */
+const SCAT = SCENE.water.scatter;
+/** 水中体积光：沿折射后的视线步进，阴影图 + 焦散切出光柱；半分辨率 */
+export const volFn = wgslFn(/* wgsl */`fn volume( uvh: vec2f, px: vec2f, tD: texture_depth_2d, tM: texture_2d<f32>, ivp: mat4x4f, cam: vec3f, res: vec2f, frame: f32,
+  P0: vec3f, P1: vec3f, M0: mat4x4f, M1: mat4x4f, T0: texture_depth_2d, T1: texture_depth_2d, K: vec3f, lampCol: vec3f, cT: texture_2d<f32>, cS: sampler, sh: ${SH}, dens: f32, kDirect: f32, kCau: f32 ) -> vec4f {
+  let ip = vec2i( uvh * res - 0.5 ); let uv = ( vec2f( ip ) + 0.5 ) / res; let z = textureLoad( tD, ip, 0 ); let code = textureLoad( tM, ip, 0 ).w; let h = rebuild( uv, z, code, ivp, cam );
+  if( h.pane < 0.5 ){ return vec4f( 0.0 ); }
+  let d = - mirrorD( h.V, h.mir ); var len = h.path; if( h.mir > 0.5 ){ len = min( len, exitOf( h.E, d ).x ); }
+  let n = 6; let dt = len / f32( n ); let j = ign( px, frame ); var S = vec3f( 0.0 );
+  let amb = ${SCAT ? 'max( giSH( h.E + d * len * ( 0.2 + 0.6 * j ), vec3f( 0.0, 1.0, 0.0 ), sh ).c0, vec3f( 0.0 ) ) * 0.0796' : 'giE( h.E + d * len * ( 0.2 + 0.6 * j ), vec3f( 0.0, 1.0, 0.0 ), sh ) * 0.05'};
+  for( var i = 0; i < n; i++ ){
+    let t = ( f32( i ) + j ) * dt; let p = h.E + d * t; if( p.y > ${f(WY)} ){ continue; }
+    let q = lampGeom( p, P0 ); let q1 = lampGeom( p, P1 );
+    let a = q.w * K.x * shadow1( p, vec3f( 0.0 ), M0, T0 ) * pow( causticAt( p, q.xyz, cT, cS, kCau, false ), 1.4 ) * 0.97 * ( 0.5 + 1.2 * pow( max( dot( d, -q.xyz ) * -1.0, 0.0 ), 3.0 ) );
+    let b = q1.w * K.y * shadow1( p, vec3f( 0.0 ), M1, T1 ) * 0.6;
+    S += exp( - SIG * t ) * ( lampCol * kDirect * ( a + b ) * lightAtt( p, q.xyz ) * 0.0796 + amb ) * dt;
+  }
+  return vec4f( S * dens * vec3f( ${SCAT ? `${f(SCAT[0])}, ${f(SCAT[1])}, ${f(SCAT[2])} * ( 1.0 + 0.32 * max( 1.0 - lampCol.g / max( lampCol.b, 1e-4 ), 0.0 ) )` : '0.82, 1.0, 1.02'} ), 1.0 );
+}`, [common]);
+
+/** 合成：直射 + 间接 ×AO + 近场反弹，水中吸收，体积光，内壁全反射 */
+export const compFn = wgslFn(/* wgsl */`fn composite( uv: vec2f, px: vec2f, tA: texture_2d<f32>, tN: texture_2d<f32>, tM: texture_2d<f32>, tD: texture_depth_2d, tL: texture_2d<f32>, tI: texture_2d<f32>, tG: texture_2d<f32>, tV: texture_2d<f32>, lS: sampler,
+  ivp: mat4x4f, cam: vec3f, res: vec2f, kSS: f32, sh: ${SH}, eT: texture_2d<f32>, eS: sampler, fT: texture_2d<f32>, room: f32, yaw: f32, view: f32, lampCol: vec3f, tW: texture_2d<f32>, wS: sampler, lampOn: f32 ) -> vec4f {
+  gLampE = lampCol; gScreen = lampOn; var tag = 1.0;
+  let ip = vec2i( px ); let z = textureLoad( tD, ip, 0 ); let dl = textureLoad( tL, ip, 0 ); if( z >= 1.0 && entryOf( cam, normalize( worldAt( uv, 0.9999, ivp ) - cam ) ).w < 0.5 ){ return vec4f( dl.rgb, 1.0 ); }
+  let nr = textureLoad( tN, ip, 0 ); let mt = textureLoad( tM, ip, 0 ); let al = textureLoad( tA, ip, 0 ); let h = rebuild( uv, z, mt.w, ivp, cam );
+  // 半分辨率间接光：按平面距离与法线加权上采样
+  var g = vec4f( 0.0 ); var vv = vec3f( 0.0 ); var w = 0.0; let hr = res * 0.5; let c = floor( uv * hr - 0.5 );
+  for( var y = 0; y <= 1; y++ ){ for( var x = 0; x <= 1; x++ ){
+    let q = ( c + vec2f( f32( x ), f32( y ) ) + 0.5 ) / hr; if( any( q < vec2f( 0.0 ) ) || any( q > vec2f( 1.0 ) ) ){ continue; }
+    let fp = vec2i( q * res - 0.5 ); let S = worldAt( ( vec2f( fp ) + 0.5 ) / res, textureLoad( tD, fp, 0 ), ivp ); let sn = textureLoad( tN, fp, 0 ).xyz;
+    let k = exp( - abs( dot( S - h.W, nr.xyz ) ) * 60.0 ) * pow( max( dot( sn, nr.xyz ), 0.0 ), 4.0 ) * exp( - 0.35 * dot( uv * hr - ( c + vec2f( f32( x ), f32( y ) ) + 0.5 ), uv * hr - ( c + vec2f( f32( x ), f32( y ) ) + 0.5 ) ) ) + 1e-4;
+    g += textureLoad( tG, vec2i( q * hr ), 0 ) * k; vv += textureLoad( tV, vec2i( q * hr ), 0 ).rgb * k; w += k;
+  } }
+  g /= w; vv /= w; let emis = nr.w > 1.5 || z >= 1.0;
+  g = mix( vec4f( 0.0, 0.0, 0.0, 1.0 ), g, kSS ); let dif = al.rgb * al.rgb * ( 1.0 - select( mt.y, 0.0, mt.z > 0.004 ) );
+  let ind = textureLoad( tI, ip, 0 ).rgb;
+  var col = dl.rgb; if( ! emis ){ col += ind * g.a + dif * g.rgb; }
+  if( view > 0.5 ){                                                                                           // 通道剥离诊断
+    if( view < 1.5 ){ return vec4f( al.rgb * al.rgb, 1.0 ); } if( view < 2.5 ){ return vec4f( nr.xyz * 0.5 + 0.5, 1.0 ); }
+    if( view < 3.5 ){ return vec4f( vec3f( nr.w ), 1.0 ); } if( view < 4.5 ){ return vec4f( ind * g.a + dif * g.rgb, 1.0 ); } if( view < 5.5 ){ return vec4f( vec3f( mt.x ), 1.0 ); } if( view < 6.5 ){ return vec4f( vec3f( g.a ), 1.0 ); } return vec4f( dl.rgb, 1.0 );
+  }
+  if( h.pane > 0.5 ){
+    col *= exp( - SIG * h.path );
+    if( h.mir > 0.5 ){                                                                                        // 内壁镜像：临界角外全反射，角内按介质菲涅尔混入缸外
+      var d = - mirrorD( h.V, h.mir ); var p = h.E; var T = 1.0; var ext = vec3f( 0.0 ); var run = 0.0; var H1 = p; var d1 = d; let nb = select( 1, 2, h.mir > 3.5 );
+      for( var i = 0; i < nb; i++ ){
+        let ex = exitOf( p, d ); var n = vec3f( 0.0, -1.0, 0.0 ); if( ex.y > 1.5 ){ n = vec3f( -sign( d.x ), 0.0, 0.0 ); } run += ex.x;
+        let H = p + d * ex.x; let n0 = n; if( ex.y < 1.5 ){ n = waveN( H, tW, wS ); H1 = H; d1 = reflect( d, n ); } let Fr = fresnelD( -dot( d, n ), NW );
+        var ed = edgeSeen( H, ex.y, sh ); ed.a *= 1.0 - Fr; ext += T * exp( - SIG * run ) * ed.rgb * ed.a; T *= 1.0 - ed.a;
+        if( Fr < 0.999 ){ let o = refract( d, n, NW ); ext += T * ( 1.0 - Fr ) * exp( - SIG * run ) * mix( seenRoom( roomRad( H - n * 0.02, o, 0.02, room, yaw, sh, eT, eS, fT ) ), lampCol * LAMP_SEEN * ledBeads( H, o ), lampPanel( H, o ) ); }
+        T *= Fr; d = reflect( d, n0 ); p = H + d * 1e-4;
+      }
+      col = ext + col * 0.97 * T;
+      // 倒影里缸背的左右边：几何像的边是直的，旁边空路径却按波面晃，一截直、一截弯。按波面反射方向重判，射出侧玻璃的像素改成看到缸外
+      if( h.mir < 1.5 && h.P.z < ${f(-HZ+0.012)} ){
+        d1 = normalize( vec3f( d1.x, min( d1.y, -0.01 ), d1.z ) ); let e2 = exitOf( H1 + d1 * 1e-4, d1 );
+        if( e2.y > 1.5 && e2.y < 3.5 ){
+          let H = H1 + d1 * e2.x; let n = vec3f( -sign( d1.x ), 0.0, 0.0 ); let Fr = fresnelD( -dot( d1, n ), NW ); var ed = edgeSeen( H, e2.y, sh ); ed.a *= 1.0 - Fr; let K = T * exp( - SIG * ( run + e2.x ) );
+          if( Fr < 0.5 && H.y > bedAt( H.xz ) ){ col = ext + K * ( ed.rgb * ed.a + ( 1.0 - ed.a ) * ( 1.0 - Fr ) * seenRoom( roomRad( H - n * 0.02, refract( d1, n, NW ), 0.02, room, yaw, sh, eT, eS, fT ) ) ); tag = 2.0; }
+        }
+      }
+    }
+    col += vv;
+  }
+  return vec4f( max( col, vec3f( 0.0 ) ), tag );                                 // a = 2：这个像素已按波面算过出射，界面通道不再挪它
+}`, [common]);
+
+/** 界面：水面波动引起的折射 / 反射抖动，玻璃与水面的外表面反射，弯月面 */
+export const faceFn = wgslFn(/* wgsl */`fn interface_( uv: vec2f, px: vec2f, tC: texture_2d<f32>, cS: sampler, tM: texture_2d<f32>, tD: texture_depth_2d, tW: texture_2d<f32>, tN: texture_2d<f32>, ivp: mat4x4f, cam: vec3f, res: vec2f,
+  sh: ${SH}, eT: texture_2d<f32>, eS: sampler, fT: texture_2d<f32>, room: f32, yaw: f32, lampCol: vec3f, lampK: f32, view: f32, vpj: mat4x4f ) -> vec4f {
+  gScreen = lampK / 14.0; gLampE = lampCol * gScreen * ${f(LAMP_I)};
+  let ip = vec2i( px ); let z = textureLoad( tD, ip, 0 ); let code = textureLoad( tM, ip, 0 ).w; let cc = textureLoad( tC, ip, 0 ); var col = cc.rgb;
+  let h = rebuild( uv, z, code, ivp, cam ); if( view > 0.5 ){ return vec4f( col, 1.0 ); }                    // 通道诊断图不叠界面反射
+  if( h.pane < 0.5 ){                                                           // 出水的枝、石、水管：水沿着它爬升约 3 mm，这一圈是湿的，凹面映出灯带和缸背
+    let up = ( h.W.y - ${f(WY)} ) / ${f(MENISCUS)}; if( z >= 1.0 || up < 0.0 || up > 1.0 || abs( h.W.x ) > ${f(HX-0.004)} || abs( h.W.z ) > ${f(HZ-0.004)} ){ return vec4f( col, 1.0 ); }
+    let o = textureLoad( tN, ip, 0 ).xyz; let t = 1.0 - up; let m = normalize( vec3f( o.x, 0.0, o.z ) + vec3f( 0.0, 0.25 + 1.6 * t, 0.0 ) ); let v = normalize( h.W - cam );
+    let cover = smoothstep( 0.0, 0.35, t ); let r = reflect( v, m ); let refl = mix( roomRad( vec3f( h.W.x, max( h.W.y, ${f(WY+0.01)} ), h.W.z ), r, 0.0, room, yaw, sh, eT, eS, fT ), lampCol * lampK * 0.5, lampPanel( h.W, r ) );
+    let R = fresnelD( max( -dot( v, m ), 0.05 ), 1.0 / NW ); return vec4f( mix( col, col * 0.62 * ( 1.0 - R ) + min( refl, vec3f( 8.0 ) ) * R, cover ), 1.0 );
+  }
+  let dir = normalize( h.W - cam ); let d = - mirrorD( h.V, h.mir );
+  var S = h.E; var wavy = false;
+  if( ( h.mir > 0.5 && h.mir < 1.5 ) || h.mir > 3.5 ){ S = h.E + d * exitOf( h.E, d ).x; wavy = true; } else if( h.pane > 3.5 && h.pane < 4.5 ){ wavy = true; }
+  var n = vec3f( 0.0, 1.0, 0.0 );
+  if( wavy ){
+    let sl = textureSampleLevel( tW, cS, S.xz / vec2f( ${f(HW*2)}, ${f(HD*2)} ) + 0.5, 0.0 ).yz; n = normalize( vec3f( -sl.x, 1.0, -sl.y ) );
+    let dist = distance( S, cam ); var amp = 0.35; if( h.mir > 0.5 ){ amp = 1.1; }
+    // 斜率 → 屏幕偏移：水面法线偏 δ，折射像移 (n-1)δ·深度，反射像移 2δ·深度
+    let dep = min( h.path, 1.4 ); let o = sl * amp * dep * 0.3 / dist; var off = vec2f( o.x, o.y * 0.8 );
+    // 靠近画幅边时收小偏移：屏外没有像可取，夹在边上取会把最后一列像素拉成条纹
+    let rim = min( uv, 1.0 - uv ); off *= smoothstep( vec2f( 0.0 ), abs( off ) * 2.0 + 1e-5, rim );
+    // 偏移后的取样点要仍属于同一张像；撞到前景的鱼、枝就逐步缩短偏移，而不是一下归零（那样倒影会沿轮廓断开）
+    for( var k = 1.0; k > 0.1; k *= 0.7 ){
+      if( cc.a > 1.5 ){ break; }
+      let q = uv + off * k; let iq = vec2i( clamp( q, vec2f( 0.0 ), vec2f( 0.9999 ) ) * res ); let c2 = textureLoad( tM, iq, 0 ).w;
+      // 从水面往下看，取到的若是刚没入水面的东西（水管、枝条），它离水面近、本就不该移这么多：按它自己的水下距离限住，否则轮廓外会多一道影子
+      if( h.pane > 3.5 && h.mir < 0.5 ){ let zq = textureLoad( tD, iq, 0 ); if( zq < z && distance( worldAt( q, zq, ivp ), h.E ) * 2.0 < dep * k ){ continue; } }
+      if( abs( c2 - code ) < 0.004 && textureLoad( tC, iq, 0 ).a < 1.5 ){ col = textureSampleLevel( tC, cS, q, 0.0 ).rgb; break; }
+    }
+  }
+  if( isPane( h.pane ) ){
+    // 水沿着出水的枝条、石头爬升约 2 mm：贴着物体那一圈水面翘起来，映出灯带或墙面，物体和水才是粘在一起的
+    if( h.pane > 3.5 && h.mir < 0.5 ){
+      let cw = 0.62 + 0.24 * sin( S.x * 2.3 + S.z * 3.1 + 0.8 ) + 0.16 * sin( S.x * 6.1 - S.z * 4.7 + 2.0 ) + 0.10 * sin( S.x * 14.7 + S.z * 11.3 );      // 玻璃上有水垢、油膜，接触角处处不同：爬升高度沿线起伏，映出的灯带才不是一条尺子画的线
+      let cl = 1.0 - smoothstep( 0.002 * cw, 0.020 * cw, h.path ); if( cl > 0.0 ){ let o = textureLoad( tN, ip, 0 ).xyz; n = normalize( n + vec3f( o.x, 0.0, o.z ) * cl * cl * 1.3 ); } }
+    if( h.pane > 3.5 && h.mir < 0.5 && dir.y > -0.45 ){                          // 掠射时水下那一圈被压成不到一个像素，改从水面找：旁边几毫米内有出水的物体，水面就朝它翘起
+      let wpp = distance( worldAt( uv + vec2f( 1.0 / res.x, 0.0 ), min( z, 0.99999 ), ivp ), h.W ) * distance( h.E, cam ) / max( distance( h.W, cam ), 1e-3 ); var best = 1.0; var away = vec2f( 0.0 );
+      for( var j = 0; j < 8; j++ ){
+        let s = select( -1.0, 1.0, j % 2 == 0 ); var q = vec2f( s * ( 0.003 + 0.006 * f32( j / 2 ) ) / wpp, 0.0 ); if( j > 5 ){ q = vec2f( 0.0, -1.5 * f32( j - 5 ) ); }
+        let iq = clamp( vec2i( px + q ), vec2i( 0 ), vec2i( res ) - 1 ); if( textureLoad( tM, iq, 0 ).w > 0.004 ){ continue; } let zq = textureLoad( tD, iq, 0 ); if( zq >= 1.0 ){ continue; }
+        let S = worldAt( ( vec2f( iq ) + 0.5 ) / res, zq, ivp ); if( S.y < ${f(WY-0.004)} || S.y > ${f(WY+0.3)} || abs( S.z ) > ${f(HZ-0.004)} ){ continue; } let g = h.E.xz - S.xz; let dd = length( g ); if( dd < best ){ best = dd; away = g / max( dd, 1e-4 ); }
+      }
+      if( best < 0.05 ){ let k = 0.75 * exp( - best / 0.0110 ); n = normalize( n + vec3f( away.x, 0.0, away.y ) * k ); }        // 毛细长度 2.7 mm
+    }
+    var m = paneN( h.pane ); if( h.pane > 3.5 ){ m = n; }
+    let ci = max( -dot( dir, m ), 0.001 ); var R = fresnelD( ci, 1.0 / NW ); if( h.pane < 3.5 ){ R = 1.0 - ( 1.0 - fresnelD( ci, 1.0 / 1.52 ) ) * ( 1.0 - 0.004 ); }
+    var r = reflect( dir, m ); if( h.pane > 3.5 ){ r.y = max( r.y, 0.03 ); r = normalize( r ); }            // 波面很斜时反射线会扎回水里，按贴着水面出射处理
+    var refl = roomRad( h.E + m * 0.03, r, 0.0, room, yaw, sh, eT, eS, fT );
+    refl = mix( refl, lampCol * lampK, lampPanel( h.E, r ) );                                                  // 灯具发光面的实形反射
+    if( h.pane > 3.5 && h.mir < 0.5 && dir.y > -0.2 && r.z < -0.05 ){            // 掠射时水面近乎镜子，映出的是露出水面的枝条本身：沿反射线在屏幕上走 10 步，深度对得上就取那里的颜色
+      let t = min( ( h.E.z + ${f(HZ-0.01)} ) / -r.z, 2.0 ); let a = vpj * vec4f( h.E, 1.0 ); let b = vpj * vec4f( h.E + r * t, 1.0 );
+      let sa = vec3f( a.xy, 1.0 ) / a.w; let sb = vec3f( b.xy, 1.0 ) / b.w; var w0 = a.w;
+      for( var i = 1; i <= 10; i++ ){
+        let s = mix( sa, sb, f32( i ) / 10.0 ); let w1 = 1.0 / s.z; let q = vec2f( s.x, -s.y ) * 0.5 + 0.5; if( any( q < vec2f( 0.0 ) ) || any( q >= vec2f( 1.0 ) ) ){ break; }
+        let iq = vec2i( q * res ); let zq = textureLoad( tD, iq, 0 ); let wq = 2.0 / ( 40.0 - 39.95 * zq );     // 相机 near 0.05 / far 40
+        if( zq < 1.0 && wq > w0 - 0.03 && wq < w1 + 0.03 && textureLoad( tM, iq, 0 ).w < 0.004 && worldAt( q, zq, ivp ).z > ${f(0.03-HZ)} ){ refl = textureLoad( tC, iq, 0 ).rgb; break; }
+        w0 = w1;
+      }
+    }
+    if( h.pane < 3.5 ){
+      col = col * ( 1.0 - R ) * vec3f( 0.965, 0.985, 0.975 ) + min( refl, vec3f( 12.0 ) ) * R;                   // 低铁玻璃仍带一丝青绿
+      let wl = textureSampleLevel( tW, cS, h.E.xz / vec2f( ${f(HW*2)}, ${f(HD*2)} ) + 0.5, 0.0 ).x; let y = h.E.y - ${f(WY)} - wl * 0.4;
+      // 弯月面：水沿玻璃爬升约 2 mm，截面是一小段凹面镜，上沿一条细亮线映出灯带，其下把背后的像倒过来压暗
+      let t = ( y + 0.006 ) / 0.006; let men = select( 0.0, pow( max( t, 0.0 ), 4.0 ), y < 0.0 && t > 0.0 ); let dk = smoothstep( -0.013, -0.006, y ) * ( 1.0 - smoothstep( -0.005, -0.002, y ) );
+      if( men > 0.0 || dk > 0.0 ){ col = col * ( 1.0 - 0.45 * dk ) + ( giE( vec3f( h.E.x * 0.98, ${f(WY-0.05)}, h.E.z * 0.9 ), vec3f( 0.0, 1.0, 0.0 ), sh ) * 0.22 + lampCol * lampK * 0.0013 ) * men; }
+    } else { col = col * ( 1.0 - R ) + min( refl, vec3f( 12.0 ) ) * R; }
+  }
+  return vec4f( col, 1.0 );
+}`, [common]);
+
+export const taaFn = wgslFn(/* wgsl */`fn taa( uv: vec2f, px: vec2f, tC: texture_2d<f32>, tH: texture_2d<f32>, hS: sampler, tVel: texture_2d<f32>, tD: texture_depth_2d, res: vec2f, reset: f32 ) -> vec4f {
+  let ip = vec2i( px ); let mx = vec2i( res ) - 1; var bz = 2.0; var bo = vec2i( 0 ); var m1 = vec3f( 0.0 ); var m2 = vec3f( 0.0 ); var cur = vec3f( 0.0 );
+  var mn = vec3f( 1e9 ); var mxc = vec3f( -1e9 );
+  for( var y = -1; y <= 1; y++ ){ for( var x = -1; x <= 1; x++ ){
+    let q = clamp( ip + vec2i( x, y ), vec2i( 0 ), mx ); let z = textureLoad( tD, q, 0 ); if( z < bz ){ bz = z; bo = q; }
+    let c = textureLoad( tC, q, 0 ).rgb; let t = c / ( 1.0 + max( c.r, max( c.g, c.b ) ) );
+    let k = vec3f( dot( t, vec3f( 0.25, 0.5, 0.25 ) ), dot( t, vec3f( 0.5, 0.0, -0.5 ) ), dot( t, vec3f( -0.25, 0.5, -0.25 ) ) );
+    m1 += k; m2 += k * k; mn = min( mn, k ); mxc = max( mxc, k ); if( x == 0 && y == 0 ){ cur = k; }
+  } }
+  let mu = m1 / 9.0; let sd = sqrt( max( m2 / 9.0 - mu * mu, vec3f( 0.0 ) ) );
+  let v = textureLoad( tVel, bo, 0 ).xy; let p = uv - v; let spd = length( v * res ); let tag = floor( min( spd * 4.0, 31.0 ) );      // a = 这一帧的速度档（¼ 像素一档）+ 已积累帧数 / 32
+  if( reset > 0.5 || any( p < vec2f( 0.0 ) ) || any( p > vec2f( 1.0 ) ) ){ return vec4f( textureLoad( tC, ip, 0 ).rgb, tag + 1.0 / 32.0 ); }
+  // 历史在那一点比现在快得多 → 那是刚游开的鱼，不是同一个表面。密草里邻域色域很宽，只靠色域裁切拦不住它。只查这一个方向、只认大块的：鱼身自己和一串小气泡若也每帧重新积累，边缘会闪（T6.2）
+  let ga = textureGather( 3, tH, hS, p ); let gw = fract( p * res - 0.5 ); let ha = select( select( ga.w, ga.z, gw.x > 0.5 ), select( ga.x, ga.y, gw.x > 0.5 ), gw.y > 0.5 ); let ht0 = floor( ha ) * 0.25; let ct0 = tag * 0.25; var gone = ht0 - ct0 > 0.40 + 0.30 * ht0;
+  if( gone ){ var c4 = 0; for( var i = 0; i < 4; i++ ){ let o = select( vec2i( 0, i * 10 - 25 ), vec2i( i * 10 - 5, 0 ), i < 2 ); if( floor( textureLoad( tH, clamp( vec2i( p * res ) + o, vec2i( 0 ), mx ), 0 ).a ) * 0.25 > ht0 * 0.6 ){ c4 += 1; } } gone = c4 > 1; }
+  // Catmull-Rom 五抽头取历史，避免双线性越积越糊
+  let sp = p * res; let t1 = floor( sp - 0.5 ) + 0.5; let f = sp - t1; let w0 = f * ( -0.5 + f * ( 1.0 - 0.5 * f ) ); let w1 = 1.0 + f * f * ( -2.5 + 1.5 * f ); let w2 = f * ( 0.5 + f * ( 2.0 - 1.5 * f ) ); let w3 = f * f * ( -0.5 + 0.5 * f );
+  let w12 = w1 + w2; let a0 = ( t1 - 1.0 ) / res; let a3 = ( t1 + 2.0 ) / res; let a12 = ( t1 + w2 / w12 ) / res;
+  var h = textureSampleLevel( tH, hS, vec2f( a12.x, a12.y ), 0.0 ) * ( w12.x * w12.y ) + textureSampleLevel( tH, hS, vec2f( a12.x, a0.y ), 0.0 ) * ( w12.x * w0.y ) + textureSampleLevel( tH, hS, vec2f( a0.x, a12.y ), 0.0 ) * ( w0.x * w12.y )
+        + textureSampleLevel( tH, hS, vec2f( a3.x, a12.y ), 0.0 ) * ( w3.x * w12.y ) + textureSampleLevel( tH, hS, vec2f( a12.x, a3.y ), 0.0 ) * ( w12.x * w3.y );
+  h /= ( w12.x * w12.y + w12.x * w0.y + w0.x * w12.y + w3.x * w12.y + w12.x * w3.y );
+  let hc = max( h.rgb, vec3f( 0.0 ) ); let ht = hc / ( 1.0 + max( hc.r, max( hc.g, hc.b ) ) );
+  var hk = vec3f( dot( ht, vec3f( 0.25, 0.5, 0.25 ) ), dot( ht, vec3f( 0.5, 0.0, -0.5 ) ), dot( ht, vec3f( -0.25, 0.5, -0.25 ) ) );
+  let g = mix( 2.2, 1.35, clamp( spd * 0.5, 0.0, 1.0 ) );
+  let lo = max( mu - sd * g, mn - sd * 0.6 ); let hi = min( mu + sd * g, mxc + sd * 0.6 ); let cl = clamp( hk, lo, hi );
+  let hit = length( cl - hk ) < 1e-4; let gn = fract( ga ) * 32.0; let hn = mix( mix( gn.w, gn.z, gw.x ), mix( gn.x, gn.y, gw.x ), gw.y ); var n = min( select( hn * 0.6, hn, hit ) + 1.0, 24.0 ); hk = cl;
+  if( gone ){ n = min( n, 2.0 ); cur = mix( cur, mu, 0.5 ); }                     // 重新积累；头一帧掺邻域均值，免得露出单帧锯齿
+  let o = mix( hk, cur, max( 1.0 / n, 0.045 ) );
+  let rgb = vec3f( o.x + o.y - o.z, o.x + o.z, o.x - o.y - o.z ); let c = max( rgb, vec3f( 0.0 ) );
+  return vec4f( c / max( 1.0 - max( c.r, max( c.g, c.b ) ), 1e-3 ), tag + n / 32.0 );
+}`);
+
+/** HDRI 预滤波：一档粗糙度一条带，GGX 重要性采样 */
+export const prefilterFn = wgslFn(/* wgsl */`fn prefilter( uv: vec2f, T: texture_2d<f32>, S: sampler ) -> vec4f {
+  let l = floor( uv.y * 6.0 ); let v = fract( uv.y * 6.0 ); let r = l / 5.0; let th = ( 0.5 - v ) * 3.14159265; let ph = ( uv.x - 0.5 ) * 6.2831853;
+  let N = vec3f( cos( th ) * cos( ph ), sin( th ), cos( th ) * sin( ph ) );
+  if( l < 0.5 ){ return vec4f( min( textureSampleLevel( T, S, vec2f( uv.x, v ), 0.0 ).rgb, vec3f( 80.0 ) ), 1.0 ); }
+  let a = r * r; var c = vec3f( 0.0 ); var w = 0.0; let up = select( vec3f( 0.0, 1.0, 0.0 ), vec3f( 1.0, 0.0, 0.0 ), abs( N.y ) > 0.99 ); let X = normalize( cross( up, N ) ); let Y = cross( N, X );
+  let sz = f32( textureDimensions( T ).x );
+  for( var i = 0; i < 256; i++ ){
+    let e1 = ( f32( i ) + 0.5 ) / 256.0; let e2 = fract( f32( i ) * 0.61803399 ); let ct = sqrt( ( 1.0 - e1 ) / ( 1.0 + ( a * a - 1.0 ) * e1 ) ); let st = sqrt( 1.0 - ct * ct );
+    let H = X * ( st * cos( 6.2831853 * e2 ) ) + Y * ( st * sin( 6.2831853 * e2 ) ) + N * ct; let L = reflect( -N, H ); let nl = dot( N, L ); if( nl <= 0.0 ){ continue; }
+    let D = a * a / ( 3.14159265 * pow( ct * ct * ( a * a - 1.0 ) + 1.0, 2.0 ) ); let lod = 0.5 * log2( 4.0 / ( 256.0 * D * 0.25 ) / ( 12.566 / ( sz * sz * 0.5 ) ) ) + 1.0;
+    let q = vec2f( fract( atan2( L.z, L.x ) * 0.15915494 + 0.5 ), 0.5 - asin( clamp( L.y, -1.0, 1.0 ) ) * 0.31830989 );
+    c += min( textureSampleLevel( T, S, q, lod ).rgb, vec3f( 80.0 ) ) * nl; w += nl;
+  }
+  return vec4f( c / w, 1.0 );
+}`);

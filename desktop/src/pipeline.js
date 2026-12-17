@@ -1,0 +1,124 @@
+/* ================================================================
+ * 帧图（全部显式调度，不用 PassNode）：
+ *   灯具阴影 → 波面 / 焦散 → GI 计算 → G-buffer（逐张成像）→ 光照 → SSGI / 体积光（半分辨率）→ 合成 → 界面 → TAA → 景深 → 泛光 → AgX 输出
+ * ================================================================ */
+import { RenderTarget, HalfFloatType, FloatType, UnsignedByteType, RGBAFormat, RGFormat, NearestFilter, LinearFilter, LinearMipmapLinearFilter, DepthTexture,
+  NodeMaterial, QuadMesh, NoBlending, RepeatWrapping, Color, Vector2 } from 'three/webgpu';
+import { uv, screenCoordinate, texture, sampler, mrt, vec2, vec3, vec4, uniform, Fn, agxToneMapping, sRGBTransferOETF, mix, dot, float, fract, sin, pow } from 'three/tsl';
+import { F, advanceFrame } from './frame.js';
+import { gMRT } from './gbuffer.js';
+import { createDof } from './dof.js';
+import { activeImages } from './optics.js';
+import { lightFn, indFn, ssgiFn, volFn, compFn, faceFn, taaFn, prefilterFn } from './passes.wgsl.js';
+
+export const VIEWS = { final:0, albedo:1, normal:2, roughness:3, indirect:4, transmission:5, ao:6, direct:7 };
+
+const post = node => { const m = new NodeMaterial(); m.fragmentNode = node; m.blending = NoBlending; m.depthTest = m.depthWrite = false; return new QuadMesh(m); };
+const rtOpt = { type:HalfFloatType, format:RGBAFormat, depthBuffer:false, minFilter:LinearFilter, magFilter:LinearFilter, generateMipmaps:false };
+
+/** HDRI → 6 档粗糙度图集 */
+export function buildEnv(renderer, hdr){
+  hdr.wrapS = RepeatWrapping; hdr.generateMipmaps = true; hdr.minFilter = LinearMipmapLinearFilter; hdr.magFilter = LinearFilter; hdr.needsUpdate = true;
+  const rt = new RenderTarget(2048, 6144, rtOpt); rt.texture.wrapS = RepeatWrapping; rt.texture.name = 'envAtlas';
+  const t = texture(hdr);
+  renderer.setMRT(null); renderer.setRenderTarget(rt); post(prefilterFn(vec2(uv().x, uv().y), t, sampler(t))).render(renderer); renderer.setRenderTarget(null);
+  return rt.texture;
+}
+
+export function createPipeline(renderer, { scene, interior, images, exterior, camera, lamps, lampCol, gi, water, env, yaw, floor }){
+  const g = new RenderTarget(1, 1, { count:4, minFilter:NearestFilter, magFilter:NearestFilter, generateMipmaps:false, type:UnsignedByteType, format:RGBAFormat });
+  ['gAlb','gNor','gMat','gVel'].forEach((n,i)=>{ g.textures[i].name = n; });
+  g.textures[1].type = HalfFloatType; g.textures[3].type = HalfFloatType; g.textures[3].format = RGFormat;
+  g.depthTexture = new DepthTexture(1, 1, FloatType);
+  const lit = new RenderTarget(1, 1, { ...rtOpt, count:2 }); lit.textures[0].name = 'direct'; lit.textures[1].name = 'ind';
+  const ss = new RenderTarget(1, 1, rtOpt), vol = new RenderTarget(1, 1, rtOpt), comp = new RenderTarget(1, 1, rtOpt), face = new RenderTarget(1, 1, rtOpt);
+  const hist = [new RenderTarget(1, 1, rtOpt), new RenderTarget(1, 1, rtOpt)];
+  const bloomRT = new RenderTarget(1, 1, { ...rtOpt, generateMipmaps:true, minFilter:LinearMipmapLinearFilter });
+
+  const tA = texture(g.textures[0]), tN = texture(g.textures[1]), tM = texture(g.textures[2]), tVel = texture(g.textures[3]), tD = texture(g.depthTexture);
+  const fT = texture(floor), eT = texture(env), eS = sampler(eT), cT = texture(water.caustic), cS = sampler(cT), tW = texture(water.wave), wS = sampler(tW);
+  const [l0,l1,l2] = lamps.lamps, T = lamps.lamps.map(l=>texture(l.rt.depthTexture)), col = lampCol.mul(lamps.intensity).mul(F.lamp);
+  const px = screenCoordinate.xy, suv = px.div(F.res);
+
+  const reset = uniform(1), pxPerUnit = uniform(1), dof = createDof({ hist, tD, reset, post, pxPerUnit }), tS = texture(dof.rt.texture), exposure = uniform(1);
+  // ---- 光照 ----
+  const light = new NodeMaterial(); light.blending = NoBlending; light.depthTest = light.depthWrite = false;
+  const d0 = lightFn({ uv:suv, px, tA, tN, tM, tD, ivp:F.ivpj, cam:F.cam, frame:F.frame, P0:l0.pos, P1:l1.pos, P2:l2.pos, M0:l0.mat, M1:l1.mat, M2:l2.mat, T0:T[0], T1:T[1], T2:T[2],
+    K:gi.K, lampCol:col, LS:lamps.emitter, cT, cS, eT, eS, fT, sh:gi.sh, room:F.room, yaw, kDirect:F.direct, kGI:F.gi, kCau:F.caustic, blue:F.blue, tW, wS, lampOn:F.lamp, tP:texture(bloomRT.texture), pvp:F.pvp, res:F.res, seen:reset.oneMinus(), kP:exposure.reciprocal() }).toVar();
+  light.fragmentNode = mrt({ direct:d0, ind:indFn(d0.w) });
+  const qLight = new QuadMesh(light);
+
+  // ---- 半分辨率 ----
+  const hres = F.res.mul(0.5).floor(), huv = px.div(hres), dens = uniform(0.020);
+  const qSS = post(ssgiFn({ uvh:huv, px, tD, tN, tL:texture(lit.textures[0]), tI:texture(lit.textures[1]), tM, ivp:F.ivpj, cam:F.cam, fwd:F.fwd, res:F.res, frame:F.frame, pxPerUnit }));
+  const qVol = post(volFn({ uvh:huv, px, tD, tM, ivp:F.ivpj, cam:F.cam, res:F.res, frame:F.frame, P0:l0.pos, P1:l1.pos, M0:l0.mat, M1:l1.mat, T0:T[0], T1:T[1], K:gi.K, lampCol:col, cT, cS, sh:gi.sh, dens, kDirect:F.direct, kCau:F.caustic }));
+
+  // ---- 合成 / 界面 / TAA ----
+  const view = uniform(0), tL = texture(lit.textures[0]);
+  const qComp = post(compFn({ uv:suv, px, tA, tN, tM, tD, tL, tI:texture(lit.textures[1]), tG:texture(ss.texture), tV:texture(vol.texture), lS:sampler(tL), ivp:F.ivpj, cam:F.cam, res:F.res, kSS:F.ssgi, sh:gi.sh, eT, eS, fT, room:F.room, yaw, view, lampCol:col, tW, wS, lampOn:F.lamp }));
+  const tC = texture(comp.texture);
+  const qFace = post(faceFn({ uv:suv, px, tC, cS:sampler(tC), tM, tD, tW, tN, ivp:F.ivpj, cam:F.cam, res:F.res, sh:gi.sh, eT, eS, fT, room:F.room, yaw, lampCol, lampK:F.lamp.mul(14), view, vpj:F.vpj }));
+  void wS;
+  const tF = texture(face.texture), tH = hist.map(h=>texture(h.texture));
+  const qTAA = [0,1].map(i=>post(taaFn({ uv:suv, px, tC:tF, tH:tH[1-i], hS:sampler(tH[1-i]), tVel, tD, res:F.res, reset })));
+
+  // ---- 输出：曝光 → 泛光 → AgX → sRGB ----
+  const bloomK = uniform(0.04), toneOn = uniform(1), sat = uniform(1.14), con = uniform(1.14);
+  // 半分辨率取样点正落在 2×2 像素中心，双线性一次就是精确平均
+  const bright = post(Fn(()=>{ const c = tS.sample(uv()).rgb.mul(exposure).toVar(); return vec4(c.min(24),1); })());
+  const tB = texture(bloomRT.texture);
+  const out = post(Fn(()=>{
+    const c = tS.load(px).rgb.mul(exposure).toVar(), b = vec3(0).toVar(), p = px.div(F.res);
+    [[1,0.34],[2,0.27],[3,0.2],[4,0.12],[5,0.07]].forEach(([l,w])=>{                 // 亮度图从半分辨率起步
+      const o = vec2(2**(l+1)).div(F.res).mul(0.75);
+      const taps = l<3 ? [[0,0]] : [[-1,-1],[1,-1],[-1,1],[1,1]];                  // 细的两层双线性已经够平滑，粗层才需要多抽几次去方块
+      for(const [x,y] of taps) b.addAssign(tB.sample(p.add(o.mul(vec2(x,y)))).level(l).rgb.mul(w/taps.length));
+    });
+    // 场景线性空间里的轻微胶片响应：以 18% 灰为支点的反差与饱和，之后只剩 AgX，显示空间不再二次调色
+    const veil = tB.sample(vec2(0.5)).level(12).rgb.mul(0.010);                          // 镜头杂散光：全画面均值的 1%，深缝里是暗而不是死黑
+    const mixd = mix(c, b, bloomK).add(veil).max(1e-5).toVar(), l = dot(mixd, vec3(0.2126,0.7152,0.0722)).toVar();
+    const hdr = mix(vec3(l), mixd, sat).max(0).mul(pow(l.div(0.18), con.sub(1)));
+    const ldr = sRGBTransferOETF(agxToneMapping(hdr, float(1)).clamp(0,1));
+    const raw = mix(sRGBTransferOETF(c.clamp(0,1)), ldr, toneOn);
+    const dith = fract(sin(dot(px, vec2(12.9898,78.233))).mul(43758.5453)).sub(0.5).div(255);
+    return vec4(raw.add(dith), 1);
+  })());
+
+  let w = 0, h = 0, flip = 0; const _c = new Color(), size = new Vector2();
+  const stats = { images:0 };
+  function resize(nw, nh){
+    w = nw; h = nh; const a = Math.floor(w/2), b = Math.floor(h/2);
+    for(const t of [g,lit,comp,face,...hist]) t.setSize(w,h);
+    ss.setSize(a,b); vol.setSize(a,b); bloomRT.setSize(a,b); dof.resize(w,h); reset.value = 1;
+  }
+  /** 分项计时用：置入 pass 名即跳过那个 pass（只在测量脚本里用） */
+  const skip = new Set();
+  // 全屏通道每个像素都会写到，一律不清屏。先清再画时，部分显卡在某些窗口尺寸下会把最后一个 1024 块里的零星 8×4 小块仍当成清屏色，画面上就是逐帧闪的黑斑
+  const full = (rt, q, name)=>{ if(skip.has(name)) return; renderer.autoClear = false; try { renderer.setRenderTarget(rt); q.render(renderer); } finally { renderer.autoClear = true; } };
+  return {
+    skip, dof:dof.amount, view, exposure, bloomK, toneOn, sat, con, dens, reset, stats, targets:{ g, lit, ss, vol, comp, face, hist, dof:dof.rt },
+    cut(){ reset.value = 1; },
+    /** 把最近一帧的成片再输出一次到指定目标（验收回读用，与画布逐像素相同） */
+    present(rt){ full(rt, out, 'output'); renderer.setRenderTarget(null); },
+    render(time, { target=null, jitter=true }={}){
+      renderer.getDrawingBufferSize(size); if(size.x!==w || size.y!==h) resize(size.x, size.y);
+      advanceFrame(camera, w, h, time, { jitter });
+      pxPerUnit.value = h/(2*Math.tan(camera.fov*Math.PI/360));
+      renderer.autoClear = true; renderer.getClearColor(_c);
+      interior.visible = exterior.visible = true;
+      if(!skip.has('shadow')) lamps.render(scene);
+      if(!skip.has('water')) water.update(time);
+      if(!skip.has('gi')) gi.update();
+      // G-buffer：缸外物件与全部折射像在同一个 pass 里画完
+      const cam = F.cam.value.toArray(), imgs = activeImages(cam); stats.images = imgs.length;
+      F.multi.value = new Set(imgs.map(v=>v[0]).filter(Boolean)).size>1 || Math.abs(cam[0])>1.8 || cam[1]>1.6 ? 1 : 0;
+      stats.draws = images.update(skip.has('gbuffer') ? [] : imgs, cam, F.vp.value, pxPerUnit.value);
+      renderer.setRenderTarget(g); renderer.setMRT(gMRT()); renderer.setClearColor(0x000000,0);
+      interior.visible = false; renderer.render(scene, camera); interior.visible = true;
+      renderer.setMRT(null);
+      full(lit, qLight, 'light'); full(ss, qSS, 'ssgi'); full(vol, qVol, 'volume'); full(comp, qComp, 'composite'); full(face, qFace, 'interface');
+      full(hist[flip], qTAA[flip], 'taa'); dof.render(full, flip, camera, view.value===0); full(bloomRT, bright, 'bloom'); full(target, out, 'output');
+      renderer.setRenderTarget(null); flip = 1-flip; reset.value = view.value>0 ? 1 : 0;
+    },
+  };
+}

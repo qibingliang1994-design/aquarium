@@ -1,0 +1,76 @@
+/* ================================================================
+ * 折射像的绘制代理：缸内每个物件在每张像（入射面 × 镜像面）里各有一个代理，共享几何、材质和实例矩阵，
+ * 只是 slot 不同。这样所有像能在同一个 render pass 里画完，省掉 4K G-buffer 反复装载 / 存回
+ * 每帧在 CPU 上按"视位置"剔除，并按像的种类选几何档位（镜像、远处用减面版）
+ * ================================================================ */
+import { Box3, Frustum, Group, InstancedMesh, Matrix4, Mesh, Sphere, Vector3, WebGPUCoordinateSystem } from 'three/webgpu';
+import { HX, WY } from './dims.js';
+import { imageRects, warpPoint } from './optics.js';
+
+export const IMAGE_LAYER = 4, MAX_IMAGES = 15;
+/** 绘制次序：遮挡多的先画，片元最贵的底床、背膜最后 */
+const ORDER = { plant:0, grass:1, fish:1, bubble:1, mote:1, food:1, wood:2, moss:2, rockHi:3, rockLo:3, pebble:4, grain:5, bed:6, film:7 };
+
+/** 毫米级的东西：二次镜像只占几条窄边，里面不画它们 */
+const SMALL = new Set(['grain','pebble','grass','moss','mote','bubble']);
+
+/** @param {Group} interior 原件（只参与阴影） */
+export function createImages(interior){
+  const root = new Group(); root.name = 'images';
+  /** 合批的每一段各算一个世界包围盒：取该段所有实例 */
+  const box1 = new Box3(), mt = new Matrix4(), measurePart = (o, p) => { const box = new Box3(); for(let i=0;i<p.n;i++){ o.getMatrixAt(p.start+i, mt); box.union(box1.copy(p.src.boundingBox).applyMatrix4(mt)); } return { p, s:box.getBoundingSphere(new Sphere()), cross:box.max.y>WY }; };
+  const measure = o => {
+    if(o.parts){ const parts = o.parts.map(p=>measurePart(o,p)); return { parts, lods:o.parts.some(p=>p.lod>0), cross:parts.some(p=>p.cross) }; }
+    const inst = o.isInstancedMesh; if(inst){ o.computeBoundingSphere(); o.computeBoundingBox(); } else { if(!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if(!o.geometry.boundingBox) o.geometry.computeBoundingBox(); }
+    const s = (inst ? o.boundingSphere : o.geometry.boundingSphere).clone(), box = new Box3(); if(inst) box.copy(o.boundingBox); else { s.applyMatrix4(o.matrix); box.copy(o.geometry.boundingBox).applyMatrix4(o.matrix); }
+    return { s, cross:box.max.y>WY && o.name!=='film' };                       // 跨水线的在 [0,0] 里再画一次水上那段
+  };
+  const src = interior.children.map(o=>({ o, inst:/** @type {any} */ (o).isInstancedMesh, m:measure(o) }));
+  const slots = Array.from({ length:MAX_IMAGES }, (_,k)=>{
+    const slot = { pane:0, mirror:0, rect:/** @type {number[]|null} */ (null), items:/** @type {any[]} */ ([]) };
+    for(const { o, inst, m } of src){
+      const c = inst ? new InstancedMesh(o.geometry, o.material, o.count) : new Mesh(o.geometry, o.material);
+      if(inst){ c.instanceMatrix.array = new Float32Array(0); c.instanceMatrix = o.instanceMatrix; }
+      if(o.parts){ c.parts = o.parts; c.drawn = []; }
+      c.matrixAutoUpdate = false; c.matrix = o.matrix; c.frustumCulled = false; c.name = o.name; c.layers.set(IMAGE_LAYER); c.renderOrder = k*10+(ORDER[o.name] ?? 6); c.userData = { slot, src:o };
+      root.add(c); slot.items.push({ c, m });
+    }
+    return slot;
+  });
+  let rectKey = '', rects = /** @type {any[]} */ ([]); const crop = new Matrix4(), fr = new Frustum(), v = new Vector3(), eye = new Vector3(), sp = new Sphere(), cuts = new Map();
+  /** 颗粒按半径从大到小排：屏幕半径不到一两个像素的画了也只是噪点，贴图已有同样的颗粒 */
+  const thin = (key, r, min) => { let h = cuts.get(key); if(!h) cuts.set(key, h = {}); let lo = 0, hi = r.n; while(lo<hi){ const m = lo+hi>>1; if(r.radii[m]>min) lo = m+1; else hi = m; } return Object.assign(h, r, { n:lo }); };
+  return {
+    root, slots,
+    /** 物件挪动后重算包围球与是否跨水线（代理与原件共享矩阵，不必同步）。only 筛出动过的原件，拖动中只算那几件 */
+    refresh(/** @type {((o:any)=>boolean)=} */ only){ for(const r of src) if((!only || only(r.o)) && !['fish','bubble','mote','food'].includes(r.o.name)) Object.assign(r.m, measure(r.o)); },
+    /** @param {[number,number][]} imgs @param {number[]} cam @param {import("three").Matrix4} vp @param {number} pxPerUnit */
+    update(imgs, cam, vp, pxPerUnit){
+      let drawn = 0; const key = vp.elements.join(); if(key!==rectKey){ rectKey = key; rects = imageRects(imgs, cam, vp.elements); }
+      slots.forEach((slot,k)=>{
+        const im = imgs[k]; if(!im){ for(const { c } of slot.items) c.visible = false; return; }
+        const [p,m] = im, direct = m===0, minor = m>3 || m>0 && (p===2 || p===3 || p===4); slot.pane = p; slot.mirror = m;
+        // 只在这张像真正占据的屏幕矩形里剔除与光栅化（裁剪框由 batch.js 设到 pass 上）
+        const R = slot.rect = rects[k]; if(R && R[2]<=R[0]){ for(const { c } of slot.items) c.visible = false; return; }
+        if(R) crop.set(2/(R[2]-R[0]),0,0,-(R[2]+R[0])/(R[2]-R[0]), 0,2/(R[3]-R[1]),0,-(R[3]+R[1])/(R[3]-R[1]), 0,0,1,0, 0,0,0,1).multiply(vp); fr.setFromProjectionMatrix(R ? crop : vp, WebGPUCoordinateSystem);
+        const seen = s => { const P = s.center.toArray(); if(m===1 || m>3) P[1] = 2*WY-P[1]; if(m===2 || m===4) P[0] = 2*HX-P[0]; else if(m===3 || m===5) P[0] = -2*HX-P[0]; return fr.intersectsSphere(sp.set(v.fromArray(warpPoint(P, cam, p)), s.radius*1.3+0.06)); };
+        for(const { c, m:M } of slot.items){
+          let on = c.userData.src.visible && !(p===0 && !M.cross) && !(minor && SMALL.has(c.name));
+          if(on && c.name==='mote' && !direct) on = false;
+          if(on && (c.name==='rockHi' || c.name==='rockLo')) on = (c.name==='rockHi')===direct;
+          if(on && c.parts){
+            c.drawn.length = 0;
+            for(const { p:r, s, cross } of M.parts){
+              if(p===0 && !cross || !seen(s)) continue;
+              if(c.name==='grain'){ const px = pxPerUnit/Math.max(v.distanceTo(eye.fromArray(cam))-s.radius, 0.1); if(r.lod!==(direct && px*0.02>=70 ? 0 : direct && px*0.02>=24 ? 1 : 2)) continue; const q = k*512+c.drawn.length, g = thin(q, r, (direct ? 1.5 : 2.6)/px); g.far = v.distanceTo(eye); if(g.n) c.drawn.push(g); }
+              else if((r.lod>0)===(!direct && M.lods)) c.drawn.push(r);                  // 有减面版的：镜像里用减面版
+            }
+            on = c.drawn.length>0; if(on && c.name==='grain') c.drawn.sort((a,b)=>a.far-b.far);
+          } else if(on) on = seen(M.s);
+          c.visible = on; if(on) drawn++;
+        }
+      });
+      return drawn;
+    },
+  };
+}

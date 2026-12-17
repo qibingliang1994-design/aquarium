@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>水族箱 · 桌面标杆</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0d0f;overflow:hidden;font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;color:#dfe6e8}
+  canvas{display:block;width:100vw;height:100vh}
+  #msg{position:fixed;inset:0;display:grid;place-items:center;background:#0b0d0f;transition:opacity .6s}
+  #msg.done{opacity:0;pointer-events:none}
+</style>
+</head>
+<body><div id="app"></div><div id="msg" role="status">正在加载扫描资产…</div>
+<script src="./guard.js"></script>
+<script type="module" src="./src/main.js"></script></body>
+</html>

@@ -1,0 +1,17 @@
+[
+ { "clause":"T1.2", "scenes":["iwagumi","donha","yururi","ashy"], "rule":"no_table",
+  "reason":"ADA 柜与缸同宽，没有外露台面可取样；墙、影、悬空、焦散仍按原条款核验",
+  "evidence":["docs/desktop-phase3/README.md#条款","docs/desktop-phase3/review-gemini-5.md"] },
+ { "clause":"T5.1", "scenes":["iwagumi","donha","yururi","ashy"], "rule":"lamp_reflection",
+  "reason":"三盏等距吊灯的倒影让反射项出现空间周期峰 0.927–0.928；波面法线本身无周期",
+  "evidence":["docs/desktop-phase3/README.md#条款","docs/desktop-phase3/review-gemini-5.md"],
+  "limits":{ "spatialPeak":0.98, "temporal":0.98, "correlation":0.999 } },
+ { "clause":"T5.3", "scenes":["donha"], "rule":"regions",
+  "reason":"主峰背阴区在根脚机位受镜头前光柱晃动影响，三轮实测 1.19–1.27/255；直射漏光严格为 0",
+  "evidence":["docs/desktop-phase3/README.md#条款","docs/desktop-phase3/verify/t53-donha.txt","docs/desktop-phase3/review-gemini-5.md"],
+  "limits":{ "regions":["cam_wood_root/p1"], "difference255":2.0, "leak":0 } },
+ { "clause":"T5.3", "scenes":["ashy"], "rule":"regions",
+  "reason":"主视机位沉木漏光 5.53e-8，是半精度最小单位 2⁻²⁴ 的取整，不是漏光",
+  "evidence":["docs/desktop-phase3/README.md#条款","docs/desktop-phase3/review-gemini-5.md"],
+  "limits":{ "regions":["cam_hero/wood"], "difference255":1, "leak":5.9604644775390625e-8 } }
+]

@@ -1,0 +1,710 @@
+{
+ "classic": {
+  "cam_hero-fixed-60": {
+   "current": {
+    "p99": 6,
+    "jump": 0.0007921173238612175,
+    "pixels": 120268800
+   },
+   "baseline": {
+    "p99": 6,
+    "jump": 0.0006205433163048106,
+    "pixels": 120268800
+   },
+   "passed": true
+  },
+  "cam_hero-fixed-180": {
+   "current": {
+    "p99": 6,
+    "jump": 0.0008823362073449854,
+    "pixels": 369100800
+   },
+   "baseline": {
+    "p99": 7,
+    "jump": 0.0009161264348383965,
+    "pixels": 369100800
+   },
+   "passed": true
+  },
+  "cam_hero-orbit-60": {
+   "current": {
+    "p99": 9,
+    "jump": 0.0007862002256287555,
+    "pixels": 22597297
+   },
+   "baseline": {
+    "p99": 26,
+    "jump": 0.003116790215107626,
+    "pixels": 8879648
+   },
+   "passed": true,
+   "raw": {
+    "current": {
+     "p99": 33,
+     "jump": 0.006940661252128565,
+     "pixels": 120268800
+    },
+    "baseline": {
+     "p99": 32,
+     "jump": 0.006706336140378885,
+     "pixels": 120268800
+    },
+    "passed": false
+   }
+  },
+  "cam_hero-orbit-180": {
+   "current": {
+    "p99": 7,
+    "jump": 0.0005252762979723128,
+    "pixels": 71602317
+   },
+   "baseline": {
+    "p99": 19,
+    "jump": 0.001510311063402999,
+    "pixels": 36719588
+   },
+   "passed": true,
+   "raw": {
+    "current": {
+     "p99": 10,
+     "jump": 0.001228108961020946,
+     "pixels": 369100800
+    },
+    "baseline": {
+     "p99": 17,
+     "jump": 0.0022298949230129005,
+     "pixels": 369100800
+    },
+    "passed": true
+   }
+  },
+  "cam_wood_root-fixed-60": {
+   "current": {
+    "p99": 25,
+    "jump": 0.004952689309280545,
+    "pixels": 120268800
+   },
+   "baseline": {
+    "p99": 28,
+    "jump": 0.005815057604299702,
+    "pixels": 120268800
+   },
+   "passed": true
+  },
+  "cam_wood_root-fixed-180": {
+   "current": {
+    "p99": 23,
+    "jump": 0.004898030565092246,
+    "pixels": 369100800
+   },
+   "baseline": {
+    "p99": 28,
+    "jump": 0.005986001655916216,
+    "pixels": 369100800
+   },
+   "passed": true
+  },
+  "cam_wood_root-orbit-60": {
+   "current": {
+    "p99": 19,
+    "jump": 0.0021645411145978927,
+    "pixels": 22339608
+   },
+   "baseline": {
+    "p99": 26,
+    "jump": 0.002945040157584387,
+    "pixels": 21464563
+   },
+   "passed": true,
+   "raw": {
+    "current": {
+     "p99": 118,
+     "jump": 0.11244117343816518,
+     "pixels": 120268800
+    },
+    "baseline": {
+     "p99": 107,
+     "jump": 0.09514801843869732,
+     "pixels": 120268800
+    },
+    "passed": false
+   }
+  },
+  "cam_wood_root-orbit-180": {
+   "current": {
+    "p99": 14,
+    "jump": 0.0009791930596718902,
+    "pixels": 67146105
+   },
+   "baseline": {
+    "p99": 23,
+    "jump": 0.0020408267756472963,
+    "pixels": 68749098
+   },
+   "passed": true,
+   "raw": {
+    "current": {
+     "p99": 51,
+     "jump": 0.017179131012449715,
+     "pixels": 369100800
+    },
+    "baseline": {
+     "p99": 39,
+     "jump": 0.009033898057116106,
+     "pixels": 369100800
+    },
+    "passed": false
+   }
+  },
+  "cam_oblique_45-fixed-60": {
+   "current": {
+    "p99": 7,
+    "jump": 0.0010511454342273308,
+    "pixels": 120268800
+   },
+   "baseline": {
+    "p99": 6,
+    "jump": 0.0004528689069816943,
+    "pixels": 120268800
+   },
+   "passed": false
+  },
+  "cam_oblique_45-fixed-180": {
+   "current": {
+    "p99": 7,
+    "jump": 0.0011215310289221807,
+    "pixels": 369100800
+   },
+   "baseline": {
+    "p99": 7,
+    "jump": 0.0007347477978915244,
+    "pixels": 369100800
+   },
+   "passed": true
+  },
+  "cam_oblique_45-orbit-60": {
+   "current": {
+    "p99": 12,
+    "jump": 0.0010195106740769203,
+    "pixels": 23469102
+   },
+   "baseline": {
+    "p99": 27,
+    "jump": 0.003775481765148093,
+    "pixels": 11144538
+   },
+   "passed": true,
+   "raw": {
+    "current": {
+     "p99": 79,
+     "jump": 0.038366824978714346,
+     "pixels": 120268800
+    },
+    "baseline": {
+     "p99": 57,
+     "jump": 0.01967076249201788,
+     "pixels": 120268800
+    },
+    "passed": false
+   }
+  },
+  "cam_oblique_45-orbit-180": {
+   "current": {
+    "p99": 9,
+    "jump": 0.000584294653288025,
+    "pixels": 72614048
+   },
+   "baseline": {
+    "p99": 20,
+    "jump": 0.001655242486041853,
+    "pixels": 41175236
+   },
+   "passed": true,
+   "raw": {
+    "current": {
+     "p99": 30,
+     "jump": 0.005445179203079484,
+     "pixels": 369100800
+    },
+    "baseline": {
+     "p99": 23,
+     "jump": 0.0029481404537730614,
+     "pixels": 369100800
+    },
+    "passed": false
+   }
+  }
+ },
+ "planted": {
+  "cam_hero-fixed-60": {
+   "current": {
+    "p99": 6,
+    "jump": 0.0004170574579608344,
+    "pixels": 120268800
+   },
+   "baseline": {
+    "p99": 10,
+    "jump": 0.0005324656103661132,
+    "pixels": 120268800
+   },
+   "passed": true
+  },
+  "cam_hero-fixed-180": {
+   "current": {
+    "p99": 6,
+    "jump": 0.00044514669163545566,
+    "pixels": 369100800
+   },
+   "baseline": {
+    "p99": 11,
+    "jump": 0.0008037885585726176,
+    "pixels": 369100800
+   },
+   "passed": true
+  },
+  "cam_hero-orbit-60": {
+   "current": {
+    "p99": 9,
+    "jump": 0.0005789739526979847,
+    "pixels": 22985490
+   },
+   "baseline": {
+    "p99": 33,
+    "jump": 0.00502728815397992,
+    "pixels": 9208941
+   },
+   "passed": true,
+   "raw": {
+    "current": {
+     "p99": 32,
+     "jump": 0.006727073023094934,
+     "pixels": 120268800
+    },
+    "baseline": {
+     "p99": 46,
+     "jump": 0.013028166906130269,
+     "pixels": 120268800
+    },
+    "passed": true
+   }
+  },
+  "cam_hero-orbit-180": {
+   "current": {
+    "p99": 7,
+    "jump": 0.0003699673948507885,
+    "pixels": 71930663
+   },
+   "baseline": {
+    "p99": 25,
+    "jump": 0.0021129604341152877,
+    "pixels": 39252983
+   },
+   "passed": true,
+   "raw": {
+    "current": {
+     "p99": 10,
+     "jump": 0.0009061833515397419,
+     "pixels": 369100800
+    },
+    "baseline": {
+     "p99": 23,
+     "jump": 0.002552197123387432,
+     "pixels": 369100800
+    },
+    "passed": true
+   }
+  },
+  "cam_wood_root-fixed-60": {
+   "current": {
+    "p99": 26,
+    "jump": 0.005250730031396339,
+    "pixels": 120268800
+   },
+   "baseline": {
+    "p99": 25,
+    "jump": 0.0037056493454661558,
+    "pixels": 120268800
+   },
+   "passed": false
+  },
+  "cam_wood_root-fixed-180": {
+   "current": {
+    "p99": 26,
+    "jump": 0.005217981104348731,
+    "pixels": 369100800
+   },
+   "baseline": {
+    "p99": 25,
+    "jump": 0.004047745222985157,
+    "pixels": 369100800
+   },
+   "passed": false
+  },
+  "cam_wood_root-orbit-60": {
+   "current": {
+    "p99": 27,
+    "jump": 0.004392080548088639,
+    "pixels": 23360455
+   },
+   "baseline": {
+    "p99": 31,
+    "jump": 0.00439461202486792,
+    "pixels": 22457045
+   },
+   "passed": true,
+   "raw": {
+    "current": {
+     "p99": 122,
+     "jump": 0.12826693207215836,
+     "pixels": 120268800
+    },
+    "baseline": {
+     "p99": 98,
+     "jump": 0.100312865847169,
+     "pixels": 120268800
+    },
+    "passed": false
+   }
+  },
+  "cam_wood_root-orbit-180": {
+   "current": {
+    "p99": 20,
+    "jump": 0.002447843366503973,
+    "pixels": 71349745
+   },
+   "baseline": {
+    "p99": 27,
+    "jump": 0.0025977457773605577,
+    "pixels": 70630468
+   },
+   "passed": true,
+   "raw": {
+    "current": {
+     "p99": 58,
+     "jump": 0.0223400762068248,
+     "pixels": 369100800
+    },
+    "baseline": {
+     "p99": 45,
+     "jump": 0.012927097421625745,
+     "pixels": 369100800
+    },
+    "passed": false
+   }
+  },
+  "cam_oblique_45-fixed-60": {
+   "current": {
+    "p99": 6,
+    "jump": 0.000462098233290762,
+    "pixels": 120268800
+   },
+   "baseline": {
+    "p99": 9,
+    "jump": 0.0001979233184333759,
+    "pixels": 120268800
+   },
+   "passed": true
+  },
+  "cam_oblique_45-fixed-180": {
+   "current": {
+    "p99": 6,
+    "jump": 0.00047345061294909143,
+    "pixels": 369100800
+   },
+   "baseline": {
+    "p99": 10,
+    "jump": 0.00028925431751976695,
+    "pixels": 369100800
+   },
+   "passed": true
+  },
+  "cam_oblique_45-orbit-60": {
+   "current": {
+    "p99": 12,
+    "jump": 0.0007561905841167236,
+    "pixels": 23578712
+   },
+   "baseline": {
+    "p99": 30,
+    "jump": 0.004125327068472204,
+    "pixels": 11525874
+   },
+   "passed": true,
+   "raw": {
+    "current": {
+     "p99": 79,
+     "jump": 0.04073035566996594,
+     "pixels": 120268800
+    },
+    "baseline": {
+     "p99": 69,
+     "jump": 0.03158948122871435,
+     "pixels": 120268800
+    },
+    "passed": false
+   }
+  },
+  "cam_oblique_45-orbit-180": {
+   "current": {
+    "p99": 8,
+    "jump": 0.0003169946622166999,
+    "pixels": 72859271
+   },
+   "baseline": {
+    "p99": 26,
+    "jump": 0.0020786528599830456,
+    "pixels": 42089760
+   },
+   "passed": true,
+   "raw": {
+    "current": {
+     "p99": 30,
+     "jump": 0.005009222412956027,
+     "pixels": 369100800
+    },
+    "baseline": {
+     "p99": 29,
+     "jump": 0.004046536880982106,
+     "pixels": 369100800
+    },
+    "passed": false
+   }
+  }
+ },
+ "reef": {
+  "cam_hero-fixed-60": {
+   "current": {
+    "p99": 5,
+    "jump": 0.000236910986057897,
+    "pixels": 120268800
+   },
+   "baseline": {
+    "p99": 5,
+    "jump": 0.0010629772642613878,
+    "pixels": 120268800
+   },
+   "passed": true
+  },
+  "cam_hero-fixed-180": {
+   "current": {
+    "p99": 5,
+    "jump": 0.000250124085344708,
+    "pixels": 369100800
+   },
+   "baseline": {
+    "p99": 6,
+    "jump": 0.0013618447860313497,
+    "pixels": 369100800
+   },
+   "passed": true
+  },
+  "cam_hero-orbit-60": {
+   "current": {
+    "p99": 7,
+    "jump": 0.0003162884179424757,
+    "pixels": 21350766
+   },
+   "baseline": {
+    "p99": 22,
+    "jump": 0.002057148617336526,
+    "pixels": 8690184
+   },
+   "passed": true,
+   "raw": {
+    "current": {
+     "p99": 32,
+     "jump": 0.007082501862494679,
+     "pixels": 120268800
+    },
+    "baseline": {
+     "p99": 31,
+     "jump": 0.0064255484381651766,
+     "pixels": 120268800
+    },
+    "passed": false
+   }
+  },
+  "cam_hero-orbit-180": {
+   "current": {
+    "p99": 5,
+    "jump": 0.0001487498659309936,
+    "pixels": 70057206
+   },
+   "baseline": {
+    "p99": 14,
+    "jump": 0.0007935638991877343,
+    "pixels": 36862816
+   },
+   "passed": true,
+   "raw": {
+    "current": {
+     "p99": 8,
+     "jump": 0.0008186923463725898,
+     "pixels": 369100800
+    },
+    "baseline": {
+     "p99": 14,
+     "jump": 0.001946923442051602,
+     "pixels": 369100800
+    },
+    "passed": true
+   }
+  },
+  "cam_wood_root-fixed-60": {
+   "current": {
+    "p99": 26,
+    "jump": 0.005669084583865475,
+    "pixels": 120268800
+   },
+   "baseline": {
+    "p99": 39,
+    "jump": 0.00949129782620264,
+    "pixels": 120268800
+   },
+   "passed": true
+  },
+  "cam_wood_root-fixed-180": {
+   "current": {
+    "p99": 32,
+    "jump": 0.0072283262458385355,
+    "pixels": 369100800
+   },
+   "baseline": {
+    "p99": 42,
+    "jump": 0.010480475794146207,
+    "pixels": 369100800
+   },
+   "passed": true
+  },
+  "cam_wood_root-orbit-60": {
+   "current": {
+    "p99": 14,
+    "jump": 0.0010995846222323323,
+    "pixels": 21830971
+   },
+   "baseline": {
+    "p99": 23,
+    "jump": 0.0023476754816872964,
+    "pixels": 19525271
+   },
+   "passed": true,
+   "raw": {
+    "current": {
+     "p99": 103,
+     "jump": 0.10565420957056194,
+     "pixels": 120268800
+    },
+    "baseline": {
+     "p99": 83,
+     "jump": 0.037696102397296725,
+     "pixels": 120268800
+    },
+    "passed": false
+   }
+  },
+  "cam_wood_root-orbit-180": {
+   "current": {
+    "p99": 9,
+    "jump": 0.0003102706822919038,
+    "pixels": 66831967
+   },
+   "baseline": {
+    "p99": 17,
+    "jump": 0.0010668629651630524,
+    "pixels": 65280174
+   },
+   "passed": true,
+   "raw": {
+    "current": {
+     "p99": 48,
+     "jump": 0.014771517699230128,
+     "pixels": 369100800
+    },
+    "baseline": {
+     "p99": 40,
+     "jump": 0.009907431790990429,
+     "pixels": 369100800
+    },
+    "passed": false
+   }
+  },
+  "cam_oblique_45-fixed-60": {
+   "current": {
+    "p99": 5,
+    "jump": 0.00037653156928480207,
+    "pixels": 120268800
+   },
+   "baseline": {
+    "p99": 5,
+    "jump": 0.0004273011786930609,
+    "pixels": 120268800
+   },
+   "passed": true
+  },
+  "cam_oblique_45-fixed-180": {
+   "current": {
+    "p99": 5,
+    "jump": 0.0003632178526841448,
+    "pixels": 369100800
+   },
+   "baseline": {
+    "p99": 6,
+    "jump": 0.0005911501681925371,
+    "pixels": 369100800
+   },
+   "passed": true
+  },
+  "cam_oblique_45-orbit-60": {
+   "current": {
+    "p99": 11,
+    "jump": 0.0005284027328976806,
+    "pixels": 22329559
+   },
+   "baseline": {
+    "p99": 25,
+    "jump": 0.0032869004697913254,
+    "pixels": 10983600
+   },
+   "passed": true,
+   "raw": {
+    "current": {
+     "p99": 81,
+     "jump": 0.03602961865421456,
+     "pixels": 120268800
+    },
+    "baseline": {
+     "p99": 60,
+     "jump": 0.01815671229778629,
+     "pixels": 120268800
+    },
+    "passed": false
+   }
+  },
+  "cam_oblique_45-orbit-180": {
+   "current": {
+    "p99": 7,
+    "jump": 0.00022837902916017502,
+    "pixels": 71674707
+   },
+   "baseline": {
+    "p99": 17,
+    "jump": 0.0009302947938947176,
+    "pixels": 43914037
+   },
+   "passed": true,
+   "raw": {
+    "current": {
+     "p99": 28,
+     "jump": 0.004394284704882785,
+     "pixels": 369100800
+    },
+    "baseline": {
+     "p99": 21,
+     "jump": 0.002910654758808434,
+     "pixels": 369100800
+    },
+    "passed": false
+   }
+  }
+ }
+}

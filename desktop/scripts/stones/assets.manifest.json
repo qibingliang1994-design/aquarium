@@ -1,0 +1,188 @@
+{
+ "models": {
+  "stone_seiryu_1": {
+   "role": "stone",
+   "res": "4k",
+   "source": "https://polyhaven.com/a/dark_rock",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "stone_seiryu_2": {
+   "role": "stone",
+   "res": "4k",
+   "source": "https://polyhaven.com/a/dark_rock_02",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "stone_seiryu_3": {
+   "role": "stone",
+   "res": "4k",
+   "source": "https://polyhaven.com/a/marble_cliff_04",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "stone_seiryu_4": {
+   "role": "stone",
+   "res": "4k",
+   "source": "https://polyhaven.com/a/dark_rock",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "stone_seiryu_5": {
+   "role": "stone",
+   "res": "4k",
+   "source": "https://polyhaven.com/a/dark_rock_02",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "stone_moss_1": {
+   "role": "stone",
+   "res": "4k",
+   "source": "https://polyhaven.com/a/rock_boulder_cracked",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "stone_moss_2": {
+   "role": "stone",
+   "res": "4k",
+   "source": "https://polyhaven.com/a/marble_cliff_04",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "stone_moss_3": {
+   "role": "stone",
+   "res": "4k",
+   "source": "https://polyhaven.com/a/rock_06",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "stone_moss_4": {
+   "role": "stone",
+   "res": "4k",
+   "source": "https://polyhaven.com/a/rock_boulder_cracked",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "stone_slate_1": {
+   "role": "stone",
+   "res": "4k",
+   "source": "https://polyhaven.com/a/dark_rock_02",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "stone_slate_2": {
+   "role": "stone",
+   "res": "4k",
+   "source": "https://polyhaven.com/a/dark_rock",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "stone_slate_3": {
+   "role": "stone",
+   "res": "4k",
+   "source": "https://polyhaven.com/a/dark_rock_02",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "stone_taihu_1": {
+   "role": "stone",
+   "res": "4k",
+   "source": "https://polyhaven.com/a/rock_08",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "stone_taihu_2": {
+   "role": "stone",
+   "res": "4k",
+   "source": "https://polyhaven.com/a/rock_08",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "stone_rubble": {
+   "role": "stone",
+   "res": "4k",
+   "source": "https://polyhaven.com/a/rock_boulder_cracked",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "stone_river": {
+   "role": "stone",
+   "res": "4k",
+   "source": "https://polyhaven.com/a/rock_01",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "prop_bridge": {
+   "role": "prop",
+   "res": "4k",
+   "source": "https://polyhaven.com/a/rock_01",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "prop_porcelain": {
+   "role": "prop",
+   "res": "4k",
+   "source": "原创器型、缠枝莲与釉面",
+   "license": "项目原创",
+   "build": "scripts/stones/build.py"
+  }
+ },
+ "textures": {
+  "wood_oak": {
+   "role": "veneer",
+   "res": "4k",
+   "source": "https://polyhaven.com/a/oak_veneer_01",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "wood_walnut": {
+   "role": "veneer",
+   "res": "4k",
+   "source": "https://polyhaven.com/a/american_walnut_veneer",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "wood_ash": {
+   "role": "veneer",
+   "res": "4k",
+   "source": "https://polyhaven.com/a/ash_veneer",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "wood_rosewood": {
+   "role": "veneer",
+   "res": "4k",
+   "source": "https://polyhaven.com/a/rosewood_veneer_02",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "metal_brushed_dark": {
+   "role": "finish",
+   "res": "2k",
+   "source": "https://ambientcg.com/a/Metal009",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "metal_brushed_silver": {
+   "role": "finish",
+   "res": "2k",
+   "source": "https://ambientcg.com/a/Metal011",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "lacquer_white": {
+   "role": "finish",
+   "res": "2k",
+   "source": "https://ambientcg.com/a/Metal027",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  },
+  "lacquer_dark": {
+   "role": "finish",
+   "res": "2k",
+   "source": "https://ambientcg.com/a/Metal029",
+   "license": "CC0-1.0",
+   "build": "scripts/stones/build.py"
+  }
+ }
+}

@@ -1,0 +1,158 @@
+"""正式帧循环和受控测量分开；仅全机位 4K 正式循环可用于门禁。自动独占显卡槽，等别的取图、验收都停下才开测。
+开测前先看环境安不安静（quiet.py），不安静就立刻退出（退出码 3）；--allow-dirty-env 硬跑，结果标记为不可用于门禁。
+平时只看正式循环：--modes official（约省三分之二时间）；查原因再加 manual（CPU 提交、在途队列）与 gpu（时间戳）。"""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from pathlib import Path
+import re
+import statistics
+import subprocess
+import sys
+import math
+from playwright.sync_api import sync_playwright
+from driver import Browser, Run, parser, write, fingerprint
+from slot import hold
+import quiet
+
+OFFICIAL = """n=>new Promise(resolve=>{
+  const d=__dt, render=d.pipe.render, t=[];
+  d.pipe.render=function(...args){
+    render.apply(this,args);
+    t.push(performance.now());
+    if(t.length===n+1){
+      d.pipe.render=render;
+      resolve(t.slice(1).map((v,i)=>v-t[i]));
+    }
+  };
+})"""
+
+CONTROL = """async ([n,serial])=>{
+  const d=__dt,q=d.renderer.backend.device.queue,interval=[],submit=[],pending=[];
+  await q.onSubmittedWorkDone();
+  // 先填满在途队列的两个前置槽，计时窗口内每个间隔均等待一帧。
+  if(!serial) for(let i=0;i<2;i++){d.frame(1/60);pending.push(q.onSubmittedWorkDone())}
+  let last=performance.now();
+  for(let i=0;i<n;i++){
+    const start=performance.now();
+    d.frame(1/60);
+    submit.push(performance.now()-start);
+    pending.push(q.onSubmittedWorkDone());
+    if(serial||pending.length===3) await pending.shift();
+    const end=performance.now();interval.push(end-last);last=end;
+  }
+  const tail=performance.now();await Promise.all(pending);
+  return {interval,submit,drain:performance.now()-tail};
+}"""
+
+
+def clocks():
+    result = dict(utc=datetime.now(timezone.utc).isoformat())
+    for key,cmd in [('gpuMHz','nvidia-smi --query-gpu=name,clocks.current.graphics,clocks.current.memory --format=csv,noheader,nounits'),
+                    ('cpuLimitAC_DC_percent','powercfg.exe /qh SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX'),
+                    ('cpuLimitAC_DC_MHz','powercfg.exe /qh SCHEME_CURRENT SUB_PROCESSOR PROCFREQMAX')]:
+        try:
+            raw = subprocess.check_output(cmd.split(), timeout=8)
+            if key=='gpuMHz':
+                result[key] = raw.decode().strip().splitlines()
+            else:
+                result[key] = [int(v,16) for v in re.findall(rb'0x[\da-fA-F]+',raw)[-2:]]
+        except (OSError,subprocess.SubprocessError) as e:
+            result[key] = dict(error=str(e))
+    return result
+
+
+def metrics(t):
+    m = statistics.median(t)
+    p = sorted(t)[math.ceil(.95*len(t))-1]
+    return dict(n=len(t),median=m,p95=p,gate43=m<10,gate34=m<=12 and p<=16.6,ms=t)
+
+
+def main():
+    ap = parser('3840x2160')
+    ap.add_argument('--n',type=int,default=240)
+    ap.add_argument('--cams')
+    ap.add_argument('--modes',default='official,manual,gpu')
+    ap.add_argument('--allow-dirty-env',action='store_true',help='环境不安静也跑，结果不能用于门禁')
+    a = ap.parse_args()
+    if a.n<1:
+        ap.error('--n 必须为正')
+    # 兼容旧入口的输出.json，主证据始终独立，拒绝覆盖。
+    report = Path(a.out) if a.out.endswith('.json') else None
+    if report:
+        if report.exists():
+            ap.error('输出已存在，请换用新文件名')
+        a.out = str(report.with_suffix(''))
+    modes = a.modes.split(',')
+    if modes[0]!='official' or set(modes)-{'official','manual','gpu'}:
+        ap.error('--modes 以 official 打头，可加 manual、gpu')
+    hold(every=True)
+    env = quiet.guard()
+    if not env['quiet']:
+        print('环境不安静，'+('照跑，结果不能用于门禁' if a.allow_dirty_env else '没有开测')+'：'+'；'.join(env['reasons']),file=sys.stderr,flush=True)
+        if not a.allow_dirty_env:
+            return quiet.DIRTY
+    r = Run(a,modes)
+    all_cams = [c for c in r.cams if c.startswith('cam_')]
+    cams = a.cams.split(',') if a.cams else all_cams
+    if set(cams)-set(all_cams) or len(cams)!=len(set(cams)):
+        ap.error('机位须来自场景机位表且不重复')
+    results = dict(envCheck=dict(before=env,quiet=False,bypassed=a.allow_dirty_env),eligible=False,before=clocks(),during={},data={},size=a.size,order=cams)
+    path = r.out/'perf.json'
+    with sync_playwright() as p, ThreadPoolExecutor(1) as executor:
+        b = Browser(p,r.w,r.h,'perf',['--disable-gpu-vsync','--disable-frame-rate-limit'])
+        for mode in modes:
+            r.open(b,mode)
+            if mode=='official':
+                # OrbitControls 的交互限位会把缸内仰视机位推回水面上方。
+                r.ev('__dt.controls.maxPolarAngle=Math.PI')
+            for cam in cams:
+                r.pose(cam)
+                data = results['data'].setdefault(cam,{})
+                if mode=='official':
+                    r.ev(OFFICIAL,60)
+                    pos = r.ev('__dt.camera.position.toArray()')
+                    if math.dist(pos,r.cams[cam]['pos'])>1e-5:
+                        raise RuntimeError(f'{cam} 预热后机位漂移 {pos}')
+                else:
+                    r.ev('__dt.step(60)')
+                if mode=='gpu':
+                    # 先收走预热阶段累积的时间戳，不能把它们算进第一个样本。
+                    r.ev('__dt.gpuTime()')
+                reading = executor.submit(clocks)
+                if mode=='official':
+                    data['official'] = metrics(r.ev(OFFICIAL,a.n))
+                elif mode=='manual':
+                    for serial,key in ((False,'throughput3'),(True,'waitEach')):
+                        t = r.ev(CONTROL,[a.n,serial])
+                        data[key] = dict(**metrics(t['interval']),drain=t['drain'],cpuSubmit=t['submit'])
+                else:
+                    samples = r.ev("""async n=>{const samples=[];for(let i=0;i<n;i++){
+                        __dt.frame(1/60);samples.push(await __dt.gpuTime());
+                    }return samples}""",a.n)
+                    data['timestamps'] = samples
+                    totals = [v['render']+v['compute'] for v in samples]
+                    data['gpu'] = metrics(totals) if min(totals)>0 else None
+                results['during'][mode+'/'+cam] = reading.result()
+                write(path,results)
+                print(mode,cam,flush=True)
+        b.close()
+    results['after'] = clocks()
+    complete = (r.w,r.h)==(3840,2160) and set(cams)==set(all_cams) and a.n>=240 and not r.errors
+    results['allCameras'] = {k:{gate:all(v.get(k) and v[k][gate] for v in results['data'].values())
+                                 for gate in ('gate43','gate34')} for k in ('official','throughput3','waitEach','gpu')}
+    results['envCheck'],results['eligible'] = quiet.verdict(env,quiet.guard(),a.allow_dirty_env,complete)
+    results['passed'] = results['eligible'] and all(results['allCameras']['official'].values())
+    results['evidence'] = str(r.out.resolve())
+    write(path,results)
+    r.meta['endFingerprint'] = fingerprint()
+    r.save()
+    if report:
+        with report.open('xb') as f:
+            f.write(path.read_bytes())
+    print(path,results['allCameras'],'可用于门禁',results['eligible'])
+    if after := results['envCheck']['after']['reasons']:
+        print('测完时环境已不安静：'+'；'.join(after),file=sys.stderr)
+
+
+if __name__=='__main__':
+    sys.exit(main())

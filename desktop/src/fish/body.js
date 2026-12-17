@@ -1,0 +1,83 @@
+/* ================================================================
+ * 鱼体碰撞：身体 + 中线鳍用一串贴着侧影的球代替（头 / 中 / 尾各站，高身鱼每站竖排几颗），跟着摆尾与弯身走
+ * 求解：逐球对玻璃 / 水面 / 砂面 / 硬景取最小平移，Gauss-Seidel 迭代到全部脱离
+ * 左右张开的胸鳍、腹鳍不计入（会贴着石面收拢的软鳍）
+ * ================================================================ */
+import { Vector3 } from 'three';
+
+/** @typedef {{ n:number, s:Float32Array, body:Uint8Array, R:number, gait:{ snout:number, len:number, lam:number, amp:number, env:number[] }|null }} Shape
+ *  s 每 4 个数一颗球 (x,y,z,r)，模型坐标（未乘缩放） */
+
+/** @param {{ a:number, y:number, w:number, body:boolean }[]} pts 沿体轴位置 a（头大尾小）、高度、半宽 @param {(a:number,y:number)=>[number,number,number]} put */
+export function fitShape(pts, put, gait=null){
+  let a0 = Infinity, a1 = -Infinity; for(const p of pts){ if(p.a<a0) a0 = p.a; if(p.a>a1) a1 = p.a; }
+  const L = a1-a0, slab = (c, h) => { let y0 = Infinity, y1 = -Infinity, b0 = Infinity, b1 = -Infinity, w = 0; for(const p of pts) if(Math.abs(p.a-c)<=h){ if(p.y<y0) y0 = p.y; if(p.y>y1) y1 = p.y; if(p.body){ if(p.w>w) w = p.w; if(p.y<b0) b0 = p.y; if(p.y>b1) b1 = p.y; } } return { y0, y1, b0, b1, w }; };
+  const n = 7, step = L/n, out = [], body = [];
+  for(let i=0;i<n;i++){
+    const a = a0+(i+0.5)*step, { y0, y1, b0, b1, w } = slab(a, step/2); if(!(y1>=y0)) continue;
+    const h = (y1-y0)/2, r = Math.max(w, Math.min(h, step*0.62), step*0.5), m = Math.max(1, Math.ceil((2*h-2*r)/(1.5*r))+1);
+    for(let k=0;k<m;k++){ const y = m===1 ? (y0+y1)/2 : y0+r+(2*h-2*r)*k/(m-1); out.push(...put(a, y), r); body.push(y>=b0 && y<=b1 ? 1 : 0); }
+  }
+  const s = new Float32Array(out); let R = 0; for(let i=0;i<s.length;i+=4) R = Math.max(R, Math.hypot(s[i],s[i+1],s[i+2])+s[i+3]);
+  return { n:s.length/4, s, body:new Uint8Array(body), R:gait ? R+gait.len*0.2 : R, gait };
+}
+
+/** 照片鱼：头朝 +X，侧向 z @param {any} geo enhancePhotoGeometry 的产物 @param {any} swim */
+export function photoShape(geo, swim){
+  const P = geo.attributes.position, F = geo.attributes._fin, pts = [];
+  for(let i=0;i<P.count;i++){ const part = Math.round(F.getX(i)); if(part<=3 || part===6) pts.push({ a:P.getX(i), y:P.getY(i), w:Math.abs(P.getZ(i)), body:part===0 }); }
+  return fitShape(pts, (a,y)=>[a,y,0], { snout:swim.snout, len:swim.length, lam:swim.lambda, amp:swim.amp, env:swim.env ?? [0.02,-0.08,0.16] });
+}
+/** 没有网格时的等效鱼形（单测、资产缺失）：体长 L、体高 H、体厚取高的一半，头朝 +X */
+export function specShape(spec){
+  const pts = []; for(let i=0;i<=24;i++){ const u = i/24, h = spec.H/2*Math.sqrt(Math.max(0.05, 1-(1.6*u-0.6)**2)); for(const k of [-1,0,1]) pts.push({ a:(0.5-u)*spec.L, y:k*h, w:h*0.5, body:true }); }
+  return fitShape(pts, (a,y)=>[a,y,0], { snout:spec.L/2, len:spec.L, lam:0.95, amp:0.7, env:[0.015,-0.07,0.16] });
+}
+
+const off = new Float32Array(256*4), g = new Vector3();
+/** 把各球摆到当前姿态（相对鱼心，已旋转缩放）。q 四元数，st = 步态 [相位, 幅度, 弯曲] @returns {Float32Array} 模块级复用 */
+export function poseShape(sh, q, k, cyc, amp, bend, out=off){
+  const { s, n, gait:G } = sh, x = q.x, y = q.y, z = q.z, w = q.w;
+  for(let i=0;i<n;i++){
+    const o = i*4, a = s[o], b = s[o+1]; let c = s[o+2];
+    if(G){ const u = (G.snout-a)/G.len, bx = (u-0.35)*G.len; c += G.len*amp*G.amp*(G.env[0]+G.env[1]*u+G.env[2]*u*u)*Math.sin(6.2831853*(u/G.lam-cyc))+0.5*bend*bx*bx; }
+    const tx = 2*(y*c-z*b), ty = 2*(z*a-x*c), tz = 2*(x*b-y*a);
+    out[o] = (a+w*tx+y*tz-z*ty)*k; out[o+1] = (b+w*ty+z*tx-x*tz)*k; out[o+2] = (c+w*tz+x*ty-y*tx)*k; out[o+3] = s[o+3]*k;
+  }
+  return out;
+}
+
+/** @typedef {{ field:ReturnType<typeof import('./field.js').createField>, ground:(x:number,z:number)=>number, rise?:(x:number,z:number)=>number, half:{x:number,z:number}, top:number }} Space */
+/** 当前姿态的最小余量（负 = 穿入）。kind 同时给出是哪一类 @param {Space} S */
+export function clearance(S, sh, P, p, hard=false){
+  const rise = S.rise ?? flat;
+  const r = { solid:Infinity, sand:Infinity, glass:Infinity, top:Infinity };
+  for(let i=0;i<sh.n;i++){
+    const o = i*4, x = p.x+P[o], y = p.y+P[o+1], z = p.z+P[o+2], R = P[o+3];
+    r.glass = Math.min(r.glass, S.half.x-Math.abs(x)-R, S.half.z-Math.abs(z)-R); { const k = rise(x,z); r.sand = Math.min(r.sand, (y-S.ground(x,z))/k-R); } if(sh.body[i] || hard) r.top = Math.min(r.top, S.top-y-R); r.solid = Math.min(r.solid, S.field.dist(x,y,z)-R);
+  }
+  return r;
+}
+
+/** 坡面修正 1/cosθ：球心到坡面的垂距 = 竖直落差 × cosθ，只按竖直算，下坡一侧会陷进砂里 */
+const flat = () => 1;
+const EPS = 1e-4;
+/** 把 p 推到所有球都脱离的位置。finTop：背鳍也不许出水（换气的鱼只管身体） @returns {boolean} 迭代内解出 */
+export function resolve(S, sh, P, p, finTop, push, iters=14){
+  const { field, ground, rise=flat, half, top } = S, n = sh.n; let free = true;
+  for(let it=0;it<iters;it++){
+    free = true; const near = field.count>0 && field.dist(p.x,p.y,p.z)<sh.R*push.k+0.02;
+    for(let i=0;i<n;i++){
+      const o = i*4, R = P[o+3]; let x = p.x+P[o], y = p.y+P[o+1], z = p.z+P[o+2];
+      if(x+R>half.x+EPS){ p.x -= x+R-half.x; free = false; } else if(x-R<-half.x-EPS){ p.x += -half.x-x+R; free = false; }
+      if(z+R>half.z+EPS){ p.z -= z+R-half.z; free = false; } else if(z-R<-half.z-EPS){ p.z += -half.z-z+R; free = false; }
+      if((finTop || sh.body[i]) && y+R>top+EPS){ p.y -= y+R-top; free = false; }
+      const h = ground(x,z)+R*rise(x,z)-y; if(h>EPS){ p.y += h; free = false; }
+      if(!near) continue;
+      x = p.x+P[o]; y = p.y+P[o+1]; z = p.z+P[o+2]; const d = R-field.dist(x,y,z);
+      if(d>EPS){ free = false; if(field.grad(g,x,y,z)>1e-9){ p.addScaledVector(g, d+EPS); push.n.add(g); push.hit = true; } }
+    }
+    if(free) return true;
+  }
+  return false;
+}

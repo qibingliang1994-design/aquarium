@@ -1,0 +1,236 @@
+/* window.__dt：验收协议的驱动接口（定格、机位、通道剥离、像素回读、GPU 计时） */
+import { Vector3, Box3, RenderTarget, RGBAFormat, UnsignedByteType, NearestFilter } from 'three/webgpu';
+import { giCodeRead } from './gi.js';
+import { mrt, vec4, positionWorld, sqrt, uniform, wgslFn } from 'three/tsl';
+import { gMRT } from './gbuffer.js';
+import { HX, HZ, TH, WY, FLOOR_Y, WALL_Z } from './dims.js';
+import { LAMP_Y } from './lamps.js';
+import { warpPoint } from './optics.js';
+import { F } from './frame.js';
+import { VIEWS } from './pipeline.js';
+
+/** G-buffer 非灯具必须走粗糙度分支。即使实体全被遮挡，也要查到材质的发光分支。 */
+export function hasEmission(m){
+  const w = m.mrtNode?.outputNodes.gNor?.nodes?.at(-1);
+  return !!(m.emissive?.getHex() || m.emissiveNode || (w?.op==='+' && w.bNode?.value===2));
+}
+
+/** 有没有化妆砂：看砂路权重，不看材质名（悠然的 sand 填的也是水草泥） */
+export function hasSand(def, n=64){
+  for(let j=0;j<=n;j++) for(let i=0;i<=n;i++) if(def.bed.path((i/n*2-1)*HX,(j/n*2-1)*HZ)>0.5) return true;
+  return false;
+}
+const isPlane = (o,w,h)=>o.geometry?.type==='PlaneGeometry' && Math.abs(o.geometry.parameters.width-w)<1e-6 && Math.abs(o.geometry.parameters.height-h)<1e-6;
+/** 灯面：灯高处朝下的平板 */
+export const isLampPlane = o=>o.geometry?.type==='PlaneGeometry' && Math.abs(o.position.y-LAMP_Y)<0.05 && Math.abs(o.rotation.x-Math.PI/2)<1e-3;
+/** 背光屏水线以上那段：缸型件库 backStrip 画的板，按它的尺寸与贴在后玻璃上这两点认 */
+export const isBackStrip = o=>isPlane(o,HX*2,TH-WY) && Math.abs(o.position.z+HZ)<0.002;
+
+export function installDebug(ctx){
+  const { renderer, camera, controls, pipe, clock, gi } = ctx;
+  const { scene, tank, exterior, rig } = ctx;
+  const isLamp = o=>o.parent===exterior && isLampPlane(o), cosmetic = hasSand(ctx.def), bedTint = uniform(1); let dimmable = false;
+  /** 背光屏（缸内段 film 与水线以上那段）是真实灯板，算光源；背膜、水墨不算 */
+  const isScreen = o=>ctx.def.backdrop.kind==='screen' && (o.name==='film' || o.parent===exterior && isBackStrip(o));
+  /** 没有化妆砂的缸：把整个底床（泥面、剖面、颗粒、体素）接到同一个倍率上。只在验收时改材质 */
+  const dimBed = ()=>{
+    if(dimmable) return; dimmable = true;
+    for(const m of new Set(tank.group.children.filter(o=>o.name==='bed' || o.name==='grain').map(o=>o.material))){
+      const out = m.mrtNode.outputNodes;                                        // gAlb 存的是反照率的平方根
+      m.mrtNode = mrt({ ...out, gAlb:vec4(out.gAlb.xyz.mul(sqrt(bedTint)),out.gAlb.w) }); m.needsUpdate = true;
+    }
+    const raw = tank.bedAlbedo; tank.bedAlbedo = (x,z)=>raw(x,z).map(v=>v*bedTint.value);
+  };
+  let blueOn = false, shotRT = /** @type {any} */ (null), start = /** @type {any} */ (null);
+  const copySets = new Map(), ids = new Map();                                  // 标注用的材质副本跨次复用，不用每次重新编译
+  const snap = v => v?.clone ? v.clone() : v, put = (u,v)=>{ if(u.value?.copy) u.value.copy(v); else u.value = v; };
+  const api = {
+    ...ctx, F, VIEWS, hasSand:cosmetic, dims:{ HX, HZ },
+    /** 记下开场状态，供 reset() 退回；页面一就绪就调 */
+    mark(){
+      start = { F:Object.entries(F).filter(([k])=>!['pane','mirror'].includes(k)).map(([k,u])=>[k,snap(u.value)]), t:clock.t, lamp:ctx.lampCol.value.clone(), K:gi.K.value.clone(), dens:pipe.dens.value, dof:pipe.dof.value,
+        fish:ctx.fish.schools.map(s=>s.view.inst.slice()) };
+    },
+    /** 退回 mark() 时的状态：同一页接着跑下一条验收，与新开一页结果相同，省掉重新加载 */
+    reset(){
+      pipe.skip.clear(); for(const [k,v] of start.F) put(F[k],v);
+      clock.t = start.t; ctx.lampCol.value.copy(start.lamp); gi.K.value.copy(start.K); pipe.dens.value = start.dens; pipe.dof.value = start.dof; blueOn = false;
+      if(bedTint.value!==1 || api.relit){ bedTint.value = 1; api.relit = false; ctx.world.relight(); }
+      ctx.fish.schools.forEach((s,i)=>s.view.inst.set(start.fish[i])); ctx.fish.touch();
+      ctx.water.reset(); api.calib(false); api.only(null); api.view('final'); api.clearGI();
+    },
+    /** 画布上这一帧的 8 位成片，直接从显存读 */
+    async shot(){
+      const { x:w, y:h } = F.res.value; api.target(w,h); pipe.present(shotRT); return pack(await renderer.readRenderTargetPixelsAsync(shotRT,0,0,w,h),w,h);
+    },
+    /** 这一帧成片的灰度图，直接交给收件口。换算与 PIL 的 convert('L') 逐位相同。回读在调用当下就排进队列，不等它完成也能接着画下一帧 */
+    async luma(name){
+      const { x:w, y:h } = F.res.value; api.target(w,h); pipe.present(shotRT);
+      const a = await renderer.readRenderTargetPixelsAsync(shotRT,0,0,w,h), u = new Uint32Array(a.buffer,a.byteOffset,a.byteLength/4), row = u.length===w*h ? w : Math.ceil(w/64)*64, L = new Uint8Array(w*h);
+      for(let y=0,k=0;y<h;y++) for(let x=0,s=y*row;x<w;x++,k++,s++){ const v = u[s]; L[k] = ((v&255)*19595+(v>>>8&255)*38470+(v>>>16&255)*7471+32768)>>>16; }
+      sent++; await post(`${/** @type {any} */ (window).__sink}/${name}`,L,40);
+    },
+    /** 这一帧成片的 RGBA 原始数据，录视频用 */
+    async frameTo(name){
+      const { x:w, y:h } = F.res.value; api.target(w,h); pipe.present(shotRT); const a = await renderer.readRenderTargetPixelsAsync(shotRT,0,0,w,h);
+      sent++; await post(`${/** @type {any} */ (window).__sink}/${name}`,new Uint8Array(a.buffer,a.byteOffset,w*h*4),16);
+    },
+    target(w,h){
+      shotRT ??= new RenderTarget(w,h,{ depthBuffer:false, type:UnsignedByteType, format:RGBAFormat, minFilter:NearestFilter, magFilter:NearestFilter, generateMipmaps:false });
+      if(shotRT.width!==w || shotRT.height!==h) shotRT.setSize(w,h);
+    },
+    look(pos, tgt, fov){ camera.position.set(...pos); controls.target.set(...tgt); camera.lookAt(...tgt); if(fov){ camera.fov = fov; camera.updateProjectionMatrix(); } pipe.cut(); },
+    /** 推进 n 帧（固定步长）并等 GPU 完成 */
+    async step(n=1, dt=1/60){ for(let i=0;i<n;i++){ ctx.frame(dt); if(i%8===7) await renderer.backend.device.queue.onSubmittedWorkDone(); } await renderer.backend.device.queue.onSubmittedWorkDone(); return clock.t; },
+    set(o){ for(const [k,v] of Object.entries(o)) F[k].value = v; pipe.cut(); },
+    calib(on){ ctx.calibGroup.visible = on; ctx.lamps.invalidate(); pipe.cut(); },
+    /** 只保留指定名字的缸内物件可见（null = 全部恢复），并重画静物阴影 */
+    only(names){ for(const o of ctx.tank.group.children) o.visible = names ? names.includes(o.name) : o.name!=='rig'; ctx.lamps.invalidate(); pipe.cut(); },
+    /** 通道剥离：诊断图按线性值直接转 sRGB，不经曝光、泛光和 AgX（direct 除外，它是光照量） */
+    view(name){ const v = VIEWS[name] ?? 0, raw = v>0 && v!==VIEWS.direct && v!==VIEWS.indirect; pipe.view.value = v; pipe.toneOn.value = raw ? 0 : 1; pipe.exposure.value = raw ? 1 : ctx.exposure; pipe.cut(); },
+    /** 回读某张渲染目标（Float16 → 普通数组可 JSON 化时请裁小区域） */
+    async read(name, x, y, w, h, idx=0){ const t = name.split('.').reduce((o,k)=>o[k], pipe.targets); return Array.from(await renderer.readRenderTargetPixelsAsync(t, x, y, w, h, idx)); },
+    /** 不推进模拟，不抖动。固定帧号便于在相同 PCSS 样本上做开关对照。 */
+    still(frame){ if(frame!==undefined) F.frame.value = frame; pipe.render(clock.t, { jitter:false }); },
+    project(p, pane=0){
+      const v = new Vector3(...warpPoint(p,camera.position.toArray(),pane)).project(camera);
+      return [(1+v.x)*F.res.value.x/2,(1-v.y)*F.res.value.y/2];
+    },
+    pose(c){
+      if(c.light || blueOn){ blueOn = c.light==='blue';                        // 没写灯光的机位一律回到日光，不沿用上一个机位的蓝光
+        ctx.lampCol.value.setRGB(...(c.light==='blue' ? [0.025,0.12,1] : [1,1,1]));
+        api.set({ room:ctx.def.room.k*(c.light==='blue' ? 0.06 : 1), blue:c.light==='blue' ? 1 : 0 });
+        gi.restart();
+      }
+      if(c.set) api.set(c.set);
+      api.look(c.pos,c.tgt,c.fov);
+    },
+    async wave(){
+      const t = ctx.water.wave, { width:w, height:h } = t.image;
+      const a = await renderer.backend.copyTextureToBuffer(t,0,0,w,h,0);
+      // 1024 宽，整行对齐。隔四点取 GPU 实际斜率，仍远高于波谱最高频率。
+      const u = new Uint16Array(a.buffer,a.byteOffset,a.byteLength/2), out = new Uint16Array(w/4*Math.ceil(h/4)*2);
+      let j = 0;
+      for(let y=0;y<h;y+=4) for(let x=0;x<w;x+=4){
+        const i = (y*w+x)*4; out[j++] = u[i+1]; out[j++] = u[i+2];
+      }
+      return pack(out,w/4,Math.ceil(h/4));
+    },
+    async pixels(name, idx=0){
+      const t = pipe.targets[name], a = await renderer.readRenderTargetPixelsAsync(t,0,0,t.width,t.height,idx);
+      return pack(a,t.width,t.height);
+    },
+    /** 在完全相同的代理、裁切、轮廓和深度测试下重画 G-buffer，只改 gNor 为世界位置和物件号。 */
+    async labels(ortho=false, irradiance=false){
+      // 复用正式着色器的球谐插值，直接量入射辐照度，不含材质反照率、AO 与高光。
+      const probe = wgslFn('fn probe( p: vec3f, n: vec3f, sh: ptr<storage, array<vec4<f32>>, read> ) -> vec3f { return giE(p,normalize(n),sh); }',[giCodeRead]);
+      const objects = [...tank.group.children,...exterior.children], same = `${ortho}|${irradiance}`;
+      ids.clear(); objects.forEach((o,i)=>ids.set(o,i+1));
+      const labels = ['空',...objects.map(o=>{
+        if(rig.includes(o)) return rig.indexOf(o)===0 ? 'board' : 'rod';
+        if(o.parent===tank.group){
+          const item = tank.hard.list.find(e=>e.hi===o || e.lo===o);
+          return item?.kind==='wood' ? 'wood' : item?.kind==='rock' ? 'rockHi' : item?.kind ?? o.name;
+        }
+        const b = new Box3().setFromObject(o), size = b.getSize(new Vector3());
+        if(Math.abs(o.position.z-WALL_Z)<0.001 && size.x>10) return 'wall';
+        if(size.x>4 && size.x<5 && size.y<0.12 && size.z>1.8 && o.position.y<0) return 'table';
+        if(isLamp(o)) return 'led'; if(isScreen(o)) return 'film';
+        return o.userData.shell && !o.material.userData.cavity && b.max.y<0.12 ? 'cabinet' : '室内';
+      })];
+      const id = uniform(0).onObjectUpdate(({ object })=>ids.get(object.userData.src ?? object) ?? 0);
+      if(!copySets.has(same)) copySets.set(same,new Map());
+      const orig = new Map(), copies = copySets.get(same), g = pipe.targets.g;
+      const change = o=>{
+        if(!o.isMesh) return;
+        const m = o.material;
+        if(copies.get(m)?.from!==m.mrtNode){ copies.get(m)?.c.dispose();
+          const c = m.clone();
+          if(ortho){
+            // 正俯视整个底床，跳过透视与折射，深度仍按世界高度。
+            c.vertexNode = vec4(positionWorld.x.div(HX),positionWorld.z.div(-HZ),positionWorld.y.mul(-0.5).add(1),1);
+            c.maskNode = null;
+          }
+          const out = m.mrtNode.outputNodes;
+          const xyz = irradiance ? probe(positionWorld,out.gNor.xyz,gi.sh) : positionWorld;
+          c.mrtNode = mrt({ ...out, gNor:vec4(xyz,id) });
+          copies.set(m,{ c, from:m.mrtNode });
+        }
+        orig.set(o,m); o.material = copies.get(m).c;
+      };
+      try {
+        tank.group.visible = ortho; exterior.visible = ctx.images.root.visible = !ortho;
+        scene.traverseVisible(change);
+        renderer.setRenderTarget(g); renderer.setMRT(gMRT()); renderer.setClearColor(0,0);
+        renderer.render(scene,camera);
+        const entities = ['空',...objects.map(o=>tank.hard.list.find(e=>e.hi===o || e.lo===o)?.id ?? '')];
+        return { labels, entities, ...await api.pixels('g',ortho ? 0 : 1) };
+      } finally {
+        renderer.setMRT(null); renderer.setRenderTarget(null);
+        for(const [o,m] of orig) o.material = m;
+        tank.group.visible = exterior.visible = ctx.images.root.visible = true;
+      }
+    },
+    audit(){
+      let additive = 0, emission = 0, gap = Infinity;
+      scene.traverse(o=>{
+        if(!o.material || o.userData.src) return;
+        if(o.material.blending===2) additive++;
+        if(!isLamp(o) && !isScreen(o) && hasEmission(o.material)) emission++;
+        if(o.parent===exterior && o.position.y<0){
+          const b = new Box3().setFromObject(o), s = b.getSize(new Vector3());
+          if(s.x>4 && s.x<5 && s.y>1) gap = Math.min(gap,b.min.y-FLOOR_Y);
+        }
+      });
+      return { additive, emission, gap:Number.isFinite(gap) ? gap : null };
+    },
+    /** 砂路权重与几何均不变。材质、砂粒和体素使用同一个颜色倍率；没有化妆砂的缸改为调暗整个底床。 */
+    sand(black){
+      const k = black ? .05 : 1; if(cosmetic) F.sandTint.value.setScalar(k); else { dimBed(); bedTint.value = k; }
+      ctx.world.relight(); api.clearGI(); api.relit = black;
+      return k;
+    },
+    /** 透射底图清黑，只保留正式界面着色器中的水面反射。 */
+    isolateReflection(){
+      api.only(['bed']);
+      for(const pass of ['shadow','gi','light','ssgi','volume','composite','taa','bloom','output']) pipe.skip.add(pass);
+      renderer.setRenderTarget(pipe.targets.comp); renderer.setClearColor(0,0); renderer.clear();
+      renderer.setRenderTarget(null);
+    },
+    async waveFrame([x,y,w,h]){
+      clock.t += 1/60; api.still();
+      const a = await renderer.readRenderTargetPixelsAsync(pipe.targets.face,x,y,w,h);
+      return [await api.wave(),await pack(a,w,h)];
+    },
+    /** 速度缓冲（gVel，uv 单位）整张打包成 base64 的 Float16 */
+    velocity:()=>api.pixels('g',3),
+    async gpuTime(){ await renderer.resolveTimestampsAsync('render'); await renderer.resolveTimestampsAsync('compute'); const i = renderer.info; return { render:i.render.timestamp, compute:i.compute.timestamp, calls:i.render.drawCalls, tris:i.render.triangles, mem:i.memory }; },
+    /** GI 的 age 归零不会清除上一帧的球谐值。A/B 组从同一个全黑缓冲启动。 */
+    clearGI(){
+      const backend = renderer.backend, buffer = backend.get(gi.sh.value).buffer;
+      backend.device.queue.writeBuffer(buffer,0,new Uint8Array(buffer.size));
+      gi.restart(); pipe.cut();
+    },
+    relit:false,
+    restartGI(){ gi.restart(); },
+  };
+  window.__dt = api;
+}
+
+/** 回读的数据交给检查工具：它开了收件口（window.__sink）就直接传二进制，1080p 半浮点一张约 40 毫秒；没开就转 base64，约半秒。
+ *  必须包成 Blob：直接传数组时自动化框架会把内容再抄进网络日志，反而更慢 */
+let sent = 0;
+/** Blob 占满浏览器的配额就传不出去：每 every 次回收一次，失败也先回收再试 */
+async function post(url, u, every){
+  const gc = /** @type {any} */ (globalThis).gc; if(sent%every===0) gc?.();
+  for(let k=0;;k++) try { await fetch(url,{ method:'POST', body:new Blob([u]) }); return; } catch(e){ if(k===5) throw e; gc?.(); await new Promise(r=>setTimeout(r,60*(k+1))); }
+}
+async function pack(a,w,h){
+  const u = new Uint8Array(a.buffer,a.byteOffset,a.byteLength), sink = /** @type {any} */ (window).__sink;
+  if(sink){
+    const id = ++sent; await post(`${sink}/${id}`,u,12); return { w,h,id,page:/** @type {any} */ (window).__page };
+  }
+  let s = '';
+  for(let i=0;i<u.length;i+=32768) s += String.fromCharCode(...u.subarray(i,i+32768));
+  return { w,h,data:btoa(s) };
+}

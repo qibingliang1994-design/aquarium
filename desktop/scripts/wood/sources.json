@@ -1,0 +1,8 @@
+{
+  "source": "Poly Haven (CC0) https://polyhaven.com",
+  "models": {
+    "dry_branches_medium_01": { "res": "4k", "use": "细枝与根的表皮卷（扫描枝木 3 件）" },
+    "dead_tree_trunk":        { "res": "4k", "use": "去皮主干的表皮卷；wood_fallen 的本体" },
+    "moss_01":                { "res": "4k", "use": "苔藓微枝扫描卡片" }
+  }
+}

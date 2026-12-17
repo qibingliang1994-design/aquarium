@@ -1,0 +1,98 @@
+# 桌面标杆（WebGPU + TSL）
+
+高规格桌面端，九个室内缸都在这里：经典混养、荷兰草缸、珊瑚礁、岩组、苔石山、悠然、灰色山脉、锦鲤石庭、江南园林。规格见 [desktop-tank-realism-spec.md](../docs/desktop-tank-realism-spec.md)，验收见 [Phase 0 报告](../docs/desktop-poc-phase0/README.md) 与 [Phase 3 报告](../docs/desktop-phase3/README.md)（九缸已落地，进度与缺口见规格 5.1 节）。three 与 vite 用仓库根目录的依赖，鱼群模拟和底层工具直接引用 `../src/`。
+
+## 运行
+
+```bash
+cd desktop
+npm install          # Electron 与减面工具
+npm run assets       # 下载扫描原件→ 加工 → 减面 → 石、木、草、珊瑚 → 审计；需要 Python + Pillow + numpy，木、草、珊瑚还要 Blender 5.x（环境变量 BLENDER 指定路径）
+npm run dev          # http://127.0.0.1:5195/?scene=reef ，需要支持 WebGPU 的 Chrome / Edge；不带参数是经典混养
+npm run build && npm run shell     # 桌面壳，F11 全屏
+```
+
+资产来自 [Poly Haven](https://polyhaven.com) 与史密森学会开放获取（珊瑚），全部 CC0，清单是 `assets.manifest.json` 和各构建目录里的 `sources.json` / `manifest.json`。原件和产物都不入 Git。
+
+## 结构
+
+| 文件 | 职责 |
+| --- | --- |
+| `optics.js` `images.js` | 平板折射：把水下顶点搬到视位置，每个入射面 × 镜像面一张像，一个 pass 画完 |
+| `gbuffer.js` | 只写几何与材质属性的材质；法线贴图、双面叶片、速度向量 |
+| `passes.wgsl.js` `pipeline.js` | 光照（PCSS、透射、焦散）→ SSGI / 体积光 → 合成 → 界面 → TAA → AgX |
+| `gi.js` `voxelize.js` | 体素场 + 辐照度探针，多次反弹，缸内与室内各一组 |
+| `waves.js` `lamps.js` | 水面波谱与焦散图；缸灯与深度图（静物缓存，动物每帧叠加） |
+| `bc.js` | 加载期在 GPU 上把贴图压成 BC7 / BC5 |
+| `dof.js` | 景深：f/8 口径，容差内完全锐利，只柔化极近 / 极远 |
+| `scenes/` `library.js` | 九个缸的布局数据（纯数据，字段说明在 `schema.js`）；资产、水草物种与软体的登记 |
+| `shells/` `room.js` | 六种缸型（缸框、柜、灯、水里的固定件）、缸背、室内 |
+| `aquascape.js` `build/` | 按布局建底床、石木、珊瑚、水草、苔藓，并给出避障实体、洞和海葵位置 |
+| `fish.js` `fish/` | 鱼群视图、零穿模碰撞、花纹；小丑鱼守海葵 |
+| `ui.js` `editor.js` `pick.js` `store.js` `feed.js` | 界面、编辑、折射拾取、存档（`aquarium.desktop.v1`）、喂食 |
+| `debug.js` | `window.__dt`：机位、定格、通道剥离、计时 |
+
+## 容易踩的坑
+
+- 桌面壳一启动就退出、没有任何提示（代码 0x80000003）：看 `icacls node_modules\electron\dist\electron.exe` 里有没有 `Low Mandatory Level`。AI 工具的沙箱会给整个项目目录加这个标签，exe 就以低权限运行，Chromium 起不来。`shell/start.cjs` 会打印恢复命令；重装 `node_modules` 后要再执行一次。
+- 缸内物件加在 `tank.group` 上，`createImages` 之后才加的不会出现在画面里（只有影子）。
+- 会动的物件放 `DYN_LAYER`；静物移动后要调 `lamps.invalidate()` 重画静态阴影。
+- 一次绘制最多 8 个顶点缓冲，逐实例数据要并进交错缓冲（见 `fish.js`）。
+- 半分辨率 pass 取全分辨率纹素时，用 `uv * res - 0.5` 取整。直接取整会落在边界上，出现横条。
+- 跨水线的物件目前会在水线处被拉伸，因为折射按顶点是否在水下判断。
+
+## 开发与验收流程
+
+流程按一个事实定：显卡出帧很快，时间都花在反复开页、串行等待和把画面搬出显存上。2026-12-16 统计过一次：主对话 12.5 小时里 65% 在等测试，写代码只占 15%。渲染 80 帧只要 0.4 秒，打开一次页面却要 9–13 秒，所以同一口缸的检查都挤在一张页面里跑。
+
+| 什么时候 | 跑什么 | 用时 |
+| --- | --- | --- |
+| 改完一处 | `python -X utf8 tools/check.py quick [场景]` | 一缸约 28 秒（合并开页前 51 秒），九缸约 1.9 分钟 |
+| 一批改动做完 | `python -X utf8 tools/check.py full`，哪条过期跑哪条 | 一缸约 1 分钟，九缸全跑约 5.3 分钟 |
+| 改动可能拖慢渲染，先摸底 | `python -X utf8 tools/check.py perf --top 3 [场景]`，只测最慢的 3 个机位，不记缓存 | 一缸约 20 秒，独占显卡 |
+| 定稿 | `python -X utf8 tools/check.py perf` | 一缸约 40 秒，九缸约 6 分钟，独占显卡 |
+| 动过 TAA、鱼、水草或颗粒，定稿时 | `python -X utf8 tools/check.py flicker` | 三缸约 2.5 分钟；旧版 WebGL 或鱼群变了要重算基线，约 4.5 分钟 |
+
+- `check.py` 自己打快照、起服务、三路并行，测试期间可以继续改源码。没改到的缸直接沿用上次结果：只改一口缸，其余八缸不重跑；只改注释，什么都不重跑。改公共代码时 `quick` 只跑经典、珊瑚礁、岩组三口代表缸，其余留给 `full`。
+- 资产也按缸算：改一件只有珊瑚礁用的珊瑚，只有珊瑚礁要重测；改室内 HDRI、地板、墙面、苔藓底层或鱼模型，九缸全部重测。名单由 `tools/scene-assets.mjs` 从 `sceneAssets(def)` 与缸型的 `surfaces` 导出。加载资产只走 `assets.js` 与 `main.js`：别处出现加载器、名单导不出或目录对不上，就退回按全部资产算；页面实际请求了名单外的资产，那次结果不记缓存并打印出来。
+- `quick` 在新开的页面上先取图，再退回开场状态跑全机位 T6.1，只开一次页。T6.1 与 `full` 里的是同一条，结果互相沿用。
+- 汇总分三类：**通过**、**已知豁免（已核验边界）**、**新增未过 / 出错（阻断）**。默认只有第三类返回 1；加 `--strict` 按原始条款全绿才返回 0。`--plan` 会列出要跑的项和沿用结论的分类。
+- `quick` 给出四机位拼图 `.tmp/check/<场景>.jpg` 和每个机位变化的像素比例。变化是 0 的图不用看；不该变的机位变了，就是误伤。
+- 一次攒几处改动再测，别改一行测一遍。同一缸的多个机位写进一条命令，页面只开一次。
+- 显卡排队是自动的：取图、验收各占一个槽，性能测试等别人都停下再独占。不要再手工套 `slot.py`，也不用人为错开时间。
+- 性能开测前先看环境（`tools/quiet.py`，可单独运行）：显卡核心或显存带宽占用超过 15%、处理器占用超过 35%、当前供电方式下处理器限频、有 Blender / ffmpeg / Electron 等重负载进程，都会在约 3 秒内退出并写明原因；读不到数据也算不安静。测完再看一次，中途变忙同样作废。普通浏览器不按进程名拦，靠占用率兜底。`--allow-dirty-env` 可以硬跑看个大概，`perf.json` 里 `eligible` 恒为 `false`，`check.py` 不记缓存并归为阻断。
+- 性能默认只测正式循环。超标要查原因时，再用 `perf.py --modes official,manual,gpu`。
+- 派并行任务按文件划界；每个任务只跑自己缸的 `quick`，`full` 和 `perf` 由主代理最后统一跑一次。审查意见攒齐一轮再改。
+
+### 已知豁免
+
+登记在 `tools/waivers.json`，精确到（缸，条款），依据见 [Phase 3 报告](../docs/desktop-phase3/README.md#条款)与[第三轮复审](../docs/desktop-phase3/review-gemini-5.md)。条款的阈值与 `passed` 一概不动，`verify.json` 里照样是未过；`waivers.py` 每次汇总都拿原始数据核验前提，有一项不成立就按新增未过阻断。
+
+| 缸 · 条款 | 原因 | 前提（全部成立才算豁免） |
+| --- | --- | --- |
+| ADA 四缸 · T1.2 | 柜与缸同宽，没有外露台面 | 台面像素为 0；墙、影调光比例、悬空、加法贴片、墙面焦散按原条款全部达标 |
+| ADA 四缸 · T5.1 | 三盏等距吊灯的倒影有空间周期 | 波面法线通过；反射的空间峰 ≤ 0.98（实测 0.928），时间上没有循环与重放 |
+| 苔石山 · T5.3 | 镜头前的光柱晃动 | 只有 `cam_wood_root/p1` 未过；直射漏光严格为 0；亮度差 < 2.0/255（三轮实测 1.19–1.27） |
+| 灰色山脉 · T5.3 | 半精度取整 | 只有 `cam_hero/wood` 未过；漏光 ≤ 2⁻²⁴；亮度差仍 < 1/255 |
+
+新增豁免要先有审查结论，再写规则与「越界必须阻断」的测试。T6.2 那 3 段 P99 高 1/255 没有登记，跑 `flicker` 仍会报红。
+
+单项工具（都在 `tools/`）：
+
+```bash
+python tools/shoot.py <目录> all --scene reef   # 各缸机位在 tools/cams/<场景>.json；--view albedo|normal|roughness|indirect 出通道图
+python tools/verify.py <目录> [项,项]           # 规格里可量化的条款；--self-check 验证检查本身能抓住反例
+python tools/perf.py <输出目录>                 # 4K 帧耗时
+python tools/quiet.py                           # 现在的环境能不能测性能
+python -X utf8 -m unittest discover -s tools    # 工具自己的单测，也随 Vitest 跑
+python tools/passes.py cam_hero                # 逐 pass 分项
+python tools/film.py <输出.mp4> <场景>          # 10 秒环绕视频，一段约 34 秒，三段同时录共 52 秒
+```
+
+画质升级宣传片（都在 `tools/promo/`，4K 60 帧，分镜在 `shots.json`，时间表在 `plan.py`）：
+
+```bash
+python -X utf8 tools/promo/clips.py [镜头名] [--still]    # 拍素材；带 old 的镜头会用同一机位、同一帧的鱼再拍一遍网页版
+python -X utf8 tools/promo/score.py                        # 配乐，公式合成，没有外来素材
+python -X utf8 tools/promo/cut.py <输出目录> [--at 秒,秒]  # 剪辑与字幕；--at 只出静帧预览
+```

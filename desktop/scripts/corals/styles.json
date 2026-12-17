@@ -1,0 +1,215 @@
+{
+ "_说明": "活体色板（sRGB）。base = 共骨组织，deep = 背光 / 内部组织，polyp = 水螅体与杯底，tip = 枝梢 / 生长缘，ridge = 骨脊（缺省同 base），alt = 大尺度色斑的另一极，dead = 老死基部；foot = 老死基部占高度的比例，soften = 肉质对细法线的填平，*_amt = 各层强度；flu = 荧光发射色（线性 RGB）：polyp / tip / base 三处的发射色 × 强度",
+ "coral_acropora_humilis": {
+  "base": "#8f7350",
+  "deep": "#5b4a30",
+  "polyp": "#a98a63",
+  "tip": "#b9a7d0",
+  "alt": "#7d7a52",
+  "dead": "#6d6252",
+  "flu": {
+   "polyp": [0.1, 0.62, 0.22],
+   "tip": [0.12, 0.42, 0.7],
+   "base": [0.01, 0.1, 0.05]
+  }
+ },
+ "coral_acropora_cervicornis": {
+  "base": "#8f6d42",
+  "deep": "#5c4327",
+  "polyp": "#ab8a56",
+  "tip": "#dccfae",
+  "alt": "#7d6c3c",
+  "dead": "#6f6250",
+  "flu": {
+   "polyp": [0.08, 0.55, 0.12],
+   "tip": [0.1, 0.4, 0.3],
+   "base": [0.01, 0.07, 0.02]
+  }
+ },
+ "coral_acropora_valenciennesi": {
+  "foot": 0.1,
+  "base": "#84706c",
+  "deep": "#564650",
+  "polyp": "#a68f70",
+  "tip": "#8f98d6",
+  "alt": "#756690",
+  "dead": "#6d6358",
+  "flu": {
+   "polyp": [0.06, 0.5, 0.34],
+   "tip": [0.08, 0.3, 0.8],
+   "base": [0.02, 0.06, 0.14]
+  }
+ },
+ "coral_acropora_retusa": {
+  "base": "#71803f",
+  "deep": "#475427",
+  "polyp": "#93a052",
+  "tip": "#cdd48a",
+  "alt": "#86793c",
+  "dead": "#675f4c",
+  "flu": {
+   "polyp": [0.1, 0.8, 0.16],
+   "tip": [0.2, 0.85, 0.18],
+   "base": [0.02, 0.22, 0.05]
+  }
+ },
+ "coral_acropora_table": {
+  "foot": 0.42,
+  "base": "#8a6555",
+  "deep": "#5c4236",
+  "polyp": "#a98371",
+  "tip": "#d9b3ac",
+  "alt": "#7a6a4c",
+  "dead": "#6f6455",
+  "flu": {
+   "polyp": [0.08, 0.46, 0.2],
+   "tip": [0.14, 0.32, 0.5],
+   "base": [0.02, 0.06, 0.04]
+  }
+ },
+ "coral_pocillopora_damicornis": {
+  "base": "#965c6b",
+  "deep": "#744554",
+  "polyp": "#6b4a3c",
+  "tip": "#cfa0a9",
+  "alt": "#a8705f",
+  "dead": "#6c6152",
+  "flu": {
+   "polyp": [0.1, 0.52, 0.16],
+   "tip": [0.5, 0.14, 0.2],
+   "base": [0.1, 0.03, 0.04]
+  }
+ },
+ "coral_pocillopora_grandis": {
+  "base": "#8d7647",
+  "deep": "#5b4b2c",
+  "polyp": "#6e6a3c",
+  "tip": "#d3c091",
+  "alt": "#8a6a58",
+  "dead": "#6b614f",
+  "flu": {
+   "polyp": [0.08, 0.55, 0.12],
+   "tip": [0.06, 0.3, 0.1],
+   "base": [0.01, 0.08, 0.03]
+  }
+ },
+ "coral_pavona_cactus": {
+  "tip_amt": 0.62,
+  "pit_amt": 0.15,
+  "base": "#857a44",
+  "deep": "#585028",
+  "polyp": "#6f8048",
+  "tip": "#d4cf9c",
+  "alt": "#8e6e46",
+  "dead": "#6c6350",
+  "flu": {
+   "polyp": [0.07, 0.48, 0.12],
+   "tip": [0.12, 0.4, 0.14],
+   "base": [0.02, 0.1, 0.03]
+  }
+ },
+ "coral_turbinaria": {
+  "foot": 0.12,
+  "base": "#a38a40",
+  "deep": "#6d5a2a",
+  "polyp": "#c6ab55",
+  "tip": "#d8c67c",
+  "alt": "#8c7c3e",
+  "dead": "#6a5f4c",
+  "flu": {
+   "polyp": [0.18, 0.62, 0.08],
+   "tip": [0.16, 0.44, 0.08],
+   "base": [0.02, 0.08, 0.02]
+  }
+ },
+ "coral_goniastrea": {
+  "soften": 0.2,
+  "foot": 0.07,
+  "base": "#73593b",
+  "deep": "#3f5f3c",
+  "polyp": "#5f9058",
+  "ridge": "#94754e",
+  "tip": "#a88d66",
+  "alt": "#6a6a3c",
+  "dead": "#6b6150",
+  "flu": {
+   "polyp": [0.08, 0.85, 0.16],
+   "tip": [0.02, 0.06, 0.02],
+   "base": [0.02, 0.1, 0.03]
+  }
+ },
+ "coral_favites": {
+  "soften": 0.3,
+  "foot": 0.07,
+  "base": "#7c4a41",
+  "deep": "#54673c",
+  "polyp": "#82a75c",
+  "ridge": "#8f5a50",
+  "tip": "#9c6c60",
+  "alt": "#76553a",
+  "dead": "#6b6150",
+  "flu": {
+   "polyp": [0.14, 0.9, 0.14],
+   "tip": [0.4, 0.1, 0.05],
+   "base": [0.16, 0.04, 0.02]
+  }
+ },
+ "coral_lobophyllia": {
+  "soften": 0.55,
+  "foot": 0.1,
+  "base": "#80382f",
+  "deep": "#5e3a30",
+  "polyp": "#7f9464",
+  "ridge": "#94503c",
+  "tip": "#a9664a",
+  "alt": "#7f4a3a",
+  "dead": "#6a5f50",
+  "flu": {
+   "polyp": [0.1, 0.55, 0.14],
+   "tip": [0.75, 0.16, 0.05],
+   "base": [0.42, 0.07, 0.03]
+  }
+ },
+ "coral_seafan": {
+  "foot": 0.16,
+  "base": "#a04e56",
+  "deep": "#75343f",
+  "polyp": "#d9c08a",
+  "tip": "#cf7c7f",
+  "alt": "#9c5a4a",
+  "dead": "#7a7060",
+  "flu": {
+   "polyp": [0.2, 0.3, 0.06],
+   "tip": [0.3, 0.06, 0.06],
+   "base": [0.1, 0.02, 0.02]
+  }
+ },
+ "coral_anemone": {
+  "base": "#75683e",
+  "deep": "#4a4226",
+  "polyp": "#8f8a52",
+  "ridge": "#e0d8b4",
+  "tip": "#b9788c",
+  "alt": "#667447",
+  "dead": "#6b5b45",
+  "flu": {
+   "polyp": [0.06, 0.42, 0.1],
+   "tip": [0.62, 0.16, 0.22],
+   "base": [0.02, 0.08, 0.02]
+  }
+ },
+ "coral_leather": {
+  "base": "#8c774a",
+  "deep": "#56482c",
+  "polyp": "#a3a263",
+  "ridge": "#a5876a",
+  "tip": "#cfcf9a",
+  "alt": "#7a7a46",
+  "dead": "#8a7a5c",
+  "flu": {
+   "polyp": [0.08, 0.55, 0.16],
+   "tip": [0.12, 0.6, 0.2],
+   "base": [0.02, 0.12, 0.05]
+  }
+ }
+}

@@ -1,0 +1,653 @@
+{
+ "before": {
+  "utc": "2026-12-16T07:45:57.052657+00:00",
+  "gpuMHz": [
+   "NVIDIA GeForce RTX 5070 Ti, 2505, 14001"
+  ],
+  "cpuLimitAC_DC_percent": [
+   100,
+   100
+  ],
+  "cpuLimitAC_DC_MHz": [
+   0,
+   0
+  ]
+ },
+ "during": {
+  "official/cam_hero": {
+   "utc": "2026-12-16T07:46:08.452964+00:00",
+   "gpuMHz": [
+    "NVIDIA GeForce RTX 5070 Ti, 2512, 14001"
+   ],
+   "cpuLimitAC_DC_percent": [
+    100,
+    100
+   ],
+   "cpuLimitAC_DC_MHz": [
+    0,
+    0
+   ]
+  },
+  "official/cam_oblique_45": {
+   "utc": "2026-12-16T07:46:11.860519+00:00",
+   "gpuMHz": [
+    "NVIDIA GeForce RTX 5070 Ti, 2910, 14001"
+   ],
+   "cpuLimitAC_DC_percent": [
+    100,
+    100
+   ],
+   "cpuLimitAC_DC_MHz": [
+    0,
+    0
+   ]
+  },
+  "official/cam_wood_root": {
+   "utc": "2026-12-16T07:46:14.350885+00:00",
+   "gpuMHz": [
+    "NVIDIA GeForce RTX 5070 Ti, 2775, 14001"
+   ],
+   "cpuLimitAC_DC_percent": [
+    100,
+    100
+   ],
+   "cpuLimitAC_DC_MHz": [
+    0,
+    0
+   ]
+  },
+  "official/cam_plant_macro": {
+   "utc": "2026-12-16T07:46:17.290699+00:00",
+   "gpuMHz": [
+    "NVIDIA GeForce RTX 5070 Ti, 2722, 14001"
+   ],
+   "cpuLimitAC_DC_percent": [
+    100,
+    100
+   ],
+   "cpuLimitAC_DC_MHz": [
+    0,
+    0
+   ]
+  },
+  "official/cam_substrate_cut": {
+   "utc": "2026-12-16T07:46:19.983892+00:00",
+   "gpuMHz": [
+    "NVIDIA GeForce RTX 5070 Ti, 2730, 14001"
+   ],
+   "cpuLimitAC_DC_percent": [
+    100,
+    100
+   ],
+   "cpuLimitAC_DC_MHz": [
+    0,
+    0
+   ]
+  },
+  "official/cam_waterline": {
+   "utc": "2026-12-16T07:46:22.930663+00:00",
+   "gpuMHz": [
+    "NVIDIA GeForce RTX 5070 Ti, 2767, 14001"
+   ],
+   "cpuLimitAC_DC_percent": [
+    100,
+    100
+   ],
+   "cpuLimitAC_DC_MHz": [
+    0,
+    0
+   ]
+  },
+  "official/cam_underwater_up": {
+   "utc": "2026-12-16T07:46:25.580361+00:00",
+   "gpuMHz": [
+    "NVIDIA GeForce RTX 5070 Ti, 2752, 14001"
+   ],
+   "cpuLimitAC_DC_percent": [
+    100,
+    100
+   ],
+   "cpuLimitAC_DC_MHz": [
+    0,
+    0
+   ]
+  },
+  "manual/cam_hero": {
+   "utc": "2026-12-16T07:46:38.749535+00:00",
+   "gpuMHz": [
+    "NVIDIA GeForce RTX 5070 Ti, 2820, 14001"
+   ],
+   "cpuLimitAC_DC_percent": [
+    100,
+    100
+   ],
+   "cpuLimitAC_DC_MHz": [
+    0,
+    0
+   ]
+  },
+  "manual/cam_oblique_45": {
+   "utc": "2026-12-16T07:46:45.238938+00:00",
+   "gpuMHz": [
+    "NVIDIA GeForce RTX 5070 Ti, 2842, 14001"
+   ],
+   "cpuLimitAC_DC_percent": [
+    100,
+    100
+   ],
+   "cpuLimitAC_DC_MHz": [
+    0,
+    0
+   ]
+  },
+  "manual/cam_wood_root": {
+   "utc": "2026-12-16T07:46:51.211952+00:00",
+   "gpuMHz": [
+    "NVIDIA GeForce RTX 5070 Ti, 2737, 14001"
+   ],
+   "cpuLimitAC_DC_percent": [
+    100,
+    100
+   ],
+   "cpuLimitAC_DC_MHz": [
+    0,
+    0
+   ]
+  },
+  "manual/cam_plant_macro": {
+   "utc": "2026-12-16T07:46:57.400225+00:00",
+   "gpuMHz": [
+    "NVIDIA GeForce RTX 5070 Ti, 2745, 14001"
+   ],
+   "cpuLimitAC_DC_percent": [
+    100,
+    100
+   ],
+   "cpuLimitAC_DC_MHz": [
+    0,
+    0
+   ]
+  },
+  "manual/cam_substrate_cut": {
+   "utc": "2026-12-16T07:47:03.290361+00:00",
+   "gpuMHz": [
+    "NVIDIA GeForce RTX 5070 Ti, 2775, 14001"
+   ],
+   "cpuLimitAC_DC_percent": [
+    100,
+    100
+   ],
+   "cpuLimitAC_DC_MHz": [
+    0,
+    0
+   ]
+  },
+  "manual/cam_waterline": {
+   "utc": "2026-12-16T07:47:09.016693+00:00",
+   "gpuMHz": [
+    "NVIDIA GeForce RTX 5070 Ti, 2805, 14001"
+   ],
+   "cpuLimitAC_DC_percent": [
+    100,
+    100
+   ],
+   "cpuLimitAC_DC_MHz": [
+    0,
+    0
+   ]
+  },
+  "manual/cam_underwater_up": {
+   "utc": "2026-12-16T07:47:14.358394+00:00",
+   "gpuMHz": [
+    "NVIDIA GeForce RTX 5070 Ti, 2760, 14001"
+   ],
+   "cpuLimitAC_DC_percent": [
+    100,
+    100
+   ],
+   "cpuLimitAC_DC_MHz": [
+    0,
+    0
+   ]
+  },
+  "gpu/cam_hero": {
+   "utc": "2026-12-16T07:47:30.443020+00:00",
+   "gpuMHz": [
+    "NVIDIA GeForce RTX 5070 Ti, 2842, 14001"
+   ],
+   "cpuLimitAC_DC_percent": [
+    100,
+    100
+   ],
+   "cpuLimitAC_DC_MHz": [
+    0,
+    0
+   ]
+  },
+  "gpu/cam_oblique_45": {
+   "utc": "2026-12-16T07:47:35.804851+00:00",
+   "gpuMHz": [
+    "NVIDIA GeForce RTX 5070 Ti, 2857, 14001"
+   ],
+   "cpuLimitAC_DC_percent": [
+    100,
+    100
+   ],
+   "cpuLimitAC_DC_MHz": [
+    0,
+    0
+   ]
+  },
+  "gpu/cam_wood_root": {
+   "utc": "2026-12-16T07:47:40.503253+00:00",
+   "gpuMHz": [
+    "NVIDIA GeForce RTX 5070 Ti, 2730, 14001"
+   ],
+   "cpuLimitAC_DC_percent": [
+    100,
+    100
+   ],
+   "cpuLimitAC_DC_MHz": [
+    0,
+    0
+   ]
+  },
+  "gpu/cam_plant_macro": {
+   "utc": "2026-12-16T07:47:45.049076+00:00",
+   "gpuMHz": [
+    "NVIDIA GeForce RTX 5070 Ti, 2760, 14001"
+   ],
+   "cpuLimitAC_DC_percent": [
+    100,
+    100
+   ],
+   "cpuLimitAC_DC_MHz": [
+    0,
+    0
+   ]
+  },
+  "gpu/cam_substrate_cut": {
+   "utc": "2026-12-16T07:47:49.456186+00:00",
+   "gpuMHz": [
+    "NVIDIA GeForce RTX 5070 Ti, 2760, 14001"
+   ],
+   "cpuLimitAC_DC_percent": [
+    100,
+    100
+   ],
+   "cpuLimitAC_DC_MHz": [
+    0,
+    0
+   ]
+  },
+  "gpu/cam_waterline": {
+   "utc": "2026-12-16T07:47:53.699664+00:00",
+   "gpuMHz": [
+    "NVIDIA GeForce RTX 5070 Ti, 2775, 14001"
+   ],
+   "cpuLimitAC_DC_percent": [
+    100,
+    100
+   ],
+   "cpuLimitAC_DC_MHz": [
+    0,
+    0
+   ]
+  },
+  "gpu/cam_underwater_up": {
+   "utc": "2026-12-16T07:47:57.773665+00:00",
+   "gpuMHz": [
+    "NVIDIA GeForce RTX 5070 Ti, 2812, 14001"
+   ],
+   "cpuLimitAC_DC_percent": [
+    100,
+    100
+   ],
+   "cpuLimitAC_DC_MHz": [
+    0,
+    0
+   ]
+  }
+ },
+ "data": {
+  "cam_hero": {
+   "official": {
+    "n": 240,
+    "median": 8.0,
+    "p95": 8.800000011920929,
+    "gate43": true,
+    "gate34": true
+   },
+   "throughput3": {
+    "n": 240,
+    "median": 8.099999994039536,
+    "p95": 8.799999982118607,
+    "gate43": true,
+    "gate34": true,
+    "drain": 16.200000017881393,
+    "cpuSubmit": {
+     "n": 240,
+     "min": 2.5999999940395355,
+     "max": 4.300000011920929
+    }
+   },
+   "waitEach": {
+    "n": 240,
+    "median": 12.0,
+    "p95": 14.099999994039536,
+    "gate43": false,
+    "gate34": true,
+    "drain": 0.09999999403953552,
+    "cpuSubmit": {
+     "n": 240,
+     "min": 2.5999999940395355,
+     "max": 4.5
+    }
+   },
+   "gpu": {
+    "n": 240,
+    "median": 7.7495199999999995,
+    "p95": 8.04144,
+    "gate43": true,
+    "gate34": true
+   }
+  },
+  "cam_oblique_45": {
+   "official": {
+    "n": 240,
+    "median": 9.0,
+    "p95": 10.300000011920929,
+    "gate43": true,
+    "gate34": true
+   },
+   "throughput3": {
+    "n": 240,
+    "median": 9.150000005960464,
+    "p95": 9.899999976158142,
+    "gate43": true,
+    "gate34": true,
+    "drain": 18.200000017881393,
+    "cpuSubmit": {
+     "n": 240,
+     "min": 2.699999988079071,
+     "max": 4.800000011920929
+    }
+   },
+   "waitEach": {
+    "n": 240,
+    "median": 13.0,
+    "p95": 14.900000005960464,
+    "gate43": false,
+    "gate34": false,
+    "drain": 0,
+    "cpuSubmit": {
+     "n": 240,
+     "min": 2.7000000178813934,
+     "max": 4.399999976158142
+    }
+   },
+   "gpu": {
+    "n": 240,
+    "median": 8.608864,
+    "p95": 9.21232,
+    "gate43": true,
+    "gate34": true
+   }
+  },
+  "cam_wood_root": {
+   "official": {
+    "n": 240,
+    "median": 9.600000008940697,
+    "p95": 10.699999988079071,
+    "gate43": true,
+    "gate34": true
+   },
+   "throughput3": {
+    "n": 240,
+    "median": 10.099999994039536,
+    "p95": 11.099999994039536,
+    "gate43": false,
+    "gate34": true,
+    "drain": 20.19999998807907,
+    "cpuSubmit": {
+     "n": 240,
+     "min": 2,
+     "max": 5.0999999940395355
+    }
+   },
+   "waitEach": {
+    "n": 240,
+    "median": 13.0,
+    "p95": 15.300000011920929,
+    "gate43": false,
+    "gate34": false,
+    "drain": 0,
+    "cpuSubmit": {
+     "n": 240,
+     "min": 2.0999999940395355,
+     "max": 4.700000017881393
+    }
+   },
+   "gpu": {
+    "n": 240,
+    "median": 9.132896,
+    "p95": 9.729344,
+    "gate43": true,
+    "gate34": true
+   }
+  },
+  "cam_plant_macro": {
+   "official": {
+    "n": 240,
+    "median": 9.299999997019768,
+    "p95": 10.100000023841858,
+    "gate43": true,
+    "gate34": true
+   },
+   "throughput3": {
+    "n": 240,
+    "median": 9.699999988079071,
+    "p95": 10.599999994039536,
+    "gate43": true,
+    "gate34": true,
+    "drain": 19.599999994039536,
+    "cpuSubmit": {
+     "n": 240,
+     "min": 2,
+     "max": 4.199999988079071
+    }
+   },
+   "waitEach": {
+    "n": 240,
+    "median": 12.100000023841858,
+    "p95": 14.099999994039536,
+    "gate43": false,
+    "gate34": false,
+    "drain": 0,
+    "cpuSubmit": {
+     "n": 240,
+     "min": 2,
+     "max": 3.899999976158142
+    }
+   },
+   "gpu": {
+    "n": 240,
+    "median": 8.63408,
+    "p95": 9.337024,
+    "gate43": true,
+    "gate34": true
+   }
+  },
+  "cam_substrate_cut": {
+   "official": {
+    "n": 240,
+    "median": 8.900000005960464,
+    "p95": 9.899999976158142,
+    "gate43": true,
+    "gate34": true
+   },
+   "throughput3": {
+    "n": 240,
+    "median": 9.300000011920929,
+    "p95": 9.899999976158142,
+    "gate43": true,
+    "gate34": true,
+    "drain": 21.200000017881393,
+    "cpuSubmit": {
+     "n": 240,
+     "min": 1.7999999821186066,
+     "max": 3.5
+    }
+   },
+   "waitEach": {
+    "n": 240,
+    "median": 12.0,
+    "p95": 14,
+    "gate43": false,
+    "gate34": true,
+    "drain": 0,
+    "cpuSubmit": {
+     "n": 240,
+     "min": 1.899999976158142,
+     "max": 4.100000023841858
+    }
+   },
+   "gpu": {
+    "n": 240,
+    "median": 8.53768,
+    "p95": 8.969984,
+    "gate43": true,
+    "gate34": true
+   }
+  },
+  "cam_waterline": {
+   "official": {
+    "n": 240,
+    "median": 7.75,
+    "p95": 8.699999988079071,
+    "gate43": true,
+    "gate34": true
+   },
+   "throughput3": {
+    "n": 240,
+    "median": 8.049999997019768,
+    "p95": 9,
+    "gate43": true,
+    "gate34": true,
+    "drain": 17.19999998807907,
+    "cpuSubmit": {
+     "n": 240,
+     "min": 2,
+     "max": 4.300000011920929
+    }
+   },
+   "waitEach": {
+    "n": 240,
+    "median": 11.0,
+    "p95": 13.5,
+    "gate43": false,
+    "gate34": true,
+    "drain": 0,
+    "cpuSubmit": {
+     "n": 240,
+     "min": 2.0999999940395355,
+     "max": 4.0999999940395355
+    }
+   },
+   "gpu": {
+    "n": 240,
+    "median": 7.345968,
+    "p95": 7.95776,
+    "gate43": true,
+    "gate34": true
+   }
+  },
+  "cam_underwater_up": {
+   "official": {
+    "n": 240,
+    "median": 8.5,
+    "p95": 9.599999994039536,
+    "gate43": true,
+    "gate34": true
+   },
+   "throughput3": {
+    "n": 240,
+    "median": 8.600000008940697,
+    "p95": 10,
+    "gate43": true,
+    "gate34": true,
+    "drain": 17.5,
+    "cpuSubmit": {
+     "n": 240,
+     "min": 2.199999988079071,
+     "max": 3.7000000178813934
+    }
+   },
+   "waitEach": {
+    "n": 240,
+    "median": 12.0,
+    "p95": 14.099999994039536,
+    "gate43": false,
+    "gate34": true,
+    "drain": 0,
+    "cpuSubmit": {
+     "n": 240,
+     "min": 2.300000011920929,
+     "max": 5.4000000059604645
+    }
+   },
+   "gpu": {
+    "n": 240,
+    "median": 7.911552,
+    "p95": 8.456096,
+    "gate43": true,
+    "gate34": true
+   }
+  }
+ },
+ "size": "3840x2160",
+ "order": [
+  "cam_hero",
+  "cam_oblique_45",
+  "cam_wood_root",
+  "cam_plant_macro",
+  "cam_substrate_cut",
+  "cam_waterline",
+  "cam_underwater_up"
+ ],
+ "after": {
+  "utc": "2026-12-16T07:48:01.693842+00:00",
+  "gpuMHz": [
+   "NVIDIA GeForce RTX 5070 Ti, 2835, 14001"
+  ],
+  "cpuLimitAC_DC_percent": [
+   100,
+   100
+  ],
+  "cpuLimitAC_DC_MHz": [
+   0,
+   0
+  ]
+ },
+ "allCameras": {
+  "official": {
+   "gate43": true,
+   "gate34": true
+  },
+  "throughput3": {
+   "gate43": false,
+   "gate34": true
+  },
+  "waitEach": {
+   "gate43": false,
+   "gate34": false
+  },
+  "gpu": {
+   "gate43": true,
+   "gate34": true
+  }
+ },
+ "eligible": true,
+ "passed": true,
+ "evidence": "C:\\work\\code\\aquarium\\.tmp\\core\\fin-perf\\20261216T074556.868182Z"
+}

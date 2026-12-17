@@ -1,0 +1,186 @@
+/* ================================================================
+ * 鱼群世界（不碰渲染，Node 可跑）：FishSim + 步态 + 鱼体碰撞 → 逐实例数据
+ * FishSim 每算完一条鱼立刻回调 FishState.fish：推进步态、摆姿态、从障碍里推出、改速度。画面用的就是检查过的那个姿态，
+ * 推不出来就整条鱼退回上一帧的姿态（上一帧必然合法），所以「每帧零穿模」是归纳成立的，不靠概率
+ *
+ * 逐实例 32 个 float = 8 个 vec4：前 4 个是当前帧，后 4 个是上一帧（算运动向量）
+ *   [0] 位置, 缩放   [1] 四元数   [2][3] 照片鱼 = (尾相位, 尾幅, 弯曲, 胸鳍张开)(划水相位, 划幅, 背鳍竖起, 腹鳍张开)
+ *                                        锦鲤   = 三个片段的相位, 体色偏移 / 三个片段的权重, 0
+ * ================================================================ */
+import { Matrix4, Object3D, Quaternion, Vector3 } from 'three';
+import { FishSim, biteEnvelope, BITE_DUR } from '../../../src/entities/fish/fish-sim.js';
+import { createFishGrid, rebuildFishGrid } from '../../../src/entities/fish/steering.js';
+import { DEFAULT_BOUNDS } from '../../../src/scenes/tank-bounds.js';
+import { setGround } from '../../../src/scene/ground.js';
+import { makeRng, seedRandom } from '../../../src/systems/random.js';
+import { PhotoGait } from '../../../src/fish/photo-gait.js';
+import { createField, missing, prepare, prepareSync } from './field.js';
+import { clearance, poseShape, resolve } from './body.js';
+/** 底床颗粒高出高度场的厚度：鱼落在颗粒上，不是陷进去 */
+const GRAIN = 0.010;
+
+export const STRIDE = 32, HALF = 16;
+const dummy = new Object3D(), ahead = new Vector3(), p0 = new Vector3(), side = new Vector3(), g = new Vector3(), dir = new Vector3(), mat = new Matrix4(), q1 = new Quaternion(), q2 = new Quaternion();
+const push = { n:new Vector3(), hit:false, k:1 };
+const clamp = (v,a,b) => v<a ? a : v>b ? b : v;
+
+/** 家鱼：这些种认定一株海葵，两条一对守着，平时不离开，喂食才放远，受惊缩回触手丛 */
+export const HOME_FISH = new Set(['clown']);
+
+export class FishState {
+  /** @param {any} spec @param {import('./body.js').Shape} shape @param {{ k:number, swim?:any, clips?:{ swim:number, fast:number, bite:number } }} m k = 模型 → 场景缩放；swim = 照片鱼步态参数，clips = 骨骼鱼三个片段的时长 @param {number} cap */
+  constructor(spec, shape, { k, swim=null, clips=null }, cap=spec.count){
+    this.spec = spec; this.shape = shape; this.k = k; this.clips = clips; this.cap = cap;
+    this.gait = swim ? new PhotoGait(cap, swim, { pectSwim:spec.pectSwim ?? 0.5, burst:spec.burst ?? 0 }) : null;
+    this.inst = new Float32Array(cap*STRIDE); this.ok = new Uint8Array(cap); this.stuck = new Uint16Array(cap); this.yaw = new Float32Array(cap); this.bank = new Float32Array(cap); this.smv = Array.from({ length:cap }, ()=>new Vector3());
+    /** 合法位置被新硬景占掉后的去处 @type {(Vector3|null)[]} */ this.goal = new Array(cap).fill(null); /** @type {{ c:Vector3, r:number }[]} */ this.hosts = [];
+    this.phase = new Float32Array(cap*3); this.space = /** @type {any} */ (null); this.stat = { hits:0, frozen:0, maxCorr:0 };
+    const r = makeRng(cap*977+31); for(let i=0;i<cap;i++){ this.phase[i*3] = r()*0.8; this.phase[i*3+1] = r()*0.8; this.phase[i*3+2] = 1; }
+  }
+  /** 姿态 → dummy.quaternion @param {FishSim} sim */
+  orient(sim, i, time){
+    dummy.position.copy(sim.pos[i]); dummy.lookAt(ahead.copy(sim.pos[i]).add(sim.smv[i])); dummy.rotateZ(sim.bank[i]*0.5); if(this.gait) dummy.rotateY(-Math.PI/2);
+    const C = sim.cling?.[i]; if(!C || C.w<=0.002) return;
+    mat.makeBasis(C.f, C.n, side.crossVectors(C.f, C.n)); q1.setFromRotationMatrix(mat).premultiply(q2.setFromAxisAngle(C.n, Math.sin(time*5+i)*0.08)); dummy.quaternion.slerp(q1, C.w);
+  }
+  shapeAt(sim, i, scale){ const G = this.gait; return poseShape(this.shape, dummy.quaternion, scale, G ? G.tail[i] : 0, G ? G.amp[i] : 0, G ? G.bend[i] : 0); }
+  write(sim, i, scale){
+    const a = this.inst, o = i*STRIDE, p = sim.pos[i], q = dummy.quaternion, G = this.gait;
+    a[o] = p.x; a[o+1] = p.y; a[o+2] = p.z; a[o+3] = scale; a[o+4] = q.x; a[o+5] = q.y; a[o+6] = q.z; a[o+7] = q.w;
+    if(G){ a[o+8] = G.tail[i]; a[o+9] = G.amp[i]; a[o+10] = G.bend[i]; a[o+11] = G.open[i]; a[o+12] = G.flap[i]; a[o+13] = G.flapAmp[i]; a[o+14] = G.dorsal[i]; a[o+15] = G.pelvic[i]; }
+    this.yaw[i] = sim.yaw[i]; this.bank[i] = sim.bank[i]; this.smv[i].copy(sim.smv[i]);
+  }
+  /** 这条鱼此刻该待的点：触手丛上方一小圈里慢慢换位置；同一对错开相位，不叠在一起 */
+  spot(i, time, out){
+    const h = this.hosts[(i>>1)%this.hosts.length], a = time*(0.21+0.05*(i%3))+i*2.4, r = h.r*(0.45+0.35*Math.sin(time*0.13+i*1.7));
+    return out.set(h.c.x+Math.cos(a)*r, h.c.y+this.spec.H*(0.9+0.8*Math.sin(time*0.17+i)), h.c.z+Math.sin(a)*r);
+  }
+  /** 往家拉：越远越用力，绳长内不管，让它自己晃 */
+  homeward(v, p, i, dt, ctx){
+    this.spot(i, ctx.time, g).sub(p); const d = g.length(), fear = ctx.fear ?? 0, food = ctx.pellets?.length ? 1 : 0, leash = this.spec.L*(0.35+food*5)*(1-0.7*fear), w = clamp((d-leash)/(this.spec.L*2), 0, 1); if(w<=0) return;
+    g.divideScalar(d); v.lerp(g.multiplyScalar(this.spec.maxSpeed*(0.35+0.6*w+fear)), Math.min(1, dt*(1.2+3.5*w)));
+  }
+  /** 开场 / 入缸：原地推不出来就在活动范围里另找一处 */
+  settle(sim, i, rng){
+    const p = sim.pos[i], [y0,y1] = sim.spec.band, scale = this.k*sim.growth[i]; push.k = scale; if(this.hosts.length) this.spot(i, 0, p);
+    for(let t=0;t<400;t++){
+      this.orient(sim, i, 0); const P = this.shapeAt(sim, i, scale);
+      if(resolve(this.space, this.shape, P, p, true, push, 40)){ this.ok[i] = 1; break; }
+      p.set((rng()*2-1)*sim.lim.x*0.9, y0+(y1-y0)*rng(), (rng()*2-1)*sim.lim.z*0.9);
+    }
+    this.orient(sim, i, 0); this.write(sim, i, scale); this.inst.copyWithin(i*STRIDE+HALF, i*STRIDE, i*STRIDE+HALF);
+  }
+  /** 硬景变了：还合法的不动；被压住的找最近的空位游过去 */
+  recheck(sim, rng){
+    for(let i=0;i<sim.spec.count;i++){
+      const a = this.inst, o = i*STRIDE, scale = a[o+3], q = dummy.quaternion.set(a[o+4],a[o+5],a[o+6],a[o+7]), G = this.gait, P = poseShape(this.shape, q, scale, G ? a[o+8] : 0, G ? a[o+9] : 0, G ? a[o+10] : 0);
+      const c = clearance(this.space, this.shape, P, sim.pos[i]); this.ok[i] = Math.min(c.solid, c.sand)>-1e-3 ? 1 : 0; this.goal[i] = null; if(this.ok[i]) continue;
+      const best = new Vector3(), t = new Vector3(); let bd = Infinity; push.k = scale;
+      for(let k=0;k<260;k++){ const r = 0.05+1.6*(k/260); t.set(rng()*2-1, rng()*2-1, rng()*2-1).normalize().multiplyScalar(r).add(sim.pos[i]); t.x = clamp(t.x,-sim.lim.x,sim.lim.x); t.z = clamp(t.z,-sim.lim.z,sim.lim.z); if(!resolve(this.space, this.shape, P, t, true, push, 20)) continue; const d = t.distanceTo(sim.pos[i]); if(d<bd){ bd = d; best.copy(t); } if(bd<r) break; }
+      if(bd<Infinity) this.goal[i] = best;
+    }
+  }
+  /** FishSim 的视图回调 @param {FishSim} sim @param {number} i @param {number} dt @param {any} ctx */
+  fish(sim, i, dt, ctx){
+    const { space:S, shape:sh, spec } = this, p = sim.pos[i], v = sim.vel[i], a = this.inst, o = i*STRIDE, scale = this.k*sim.growth[i], C = sim.cling?.[i];
+    const bite = biteEnvelope(sim.biteT[i]), still = sim.still[i] || (C && C.w>0.5) ? 1 : 0;
+    this.gait?.step(i, dt, sim.spd[i]/spec.L, sim.yawRate[i], ctx.fear ?? 0, bite, still, (1+0.4*ctx.excite)*(1-0.45*(ctx.sleep ?? 0)));
+    this.orient(sim, i, ctx.time); const P = this.shapeAt(sim, i, scale), breathing = !!(sim.breath && sim.breath[i].mode);
+    p0.set(a[o], a[o+1], a[o+2]); push.n.set(0,0,0); push.hit = false; push.k = scale;
+    if(!this.ok[i]){                                        // 被新放下的硬景压住：以不超过常速 1.5 倍游到空位，途中一旦脱离立即恢复正常
+      const goal = this.goal[i], s = spec.maxSpeed*1.5*dt; if(goal){ dir.subVectors(goal, p0); const l = dir.length(); p.copy(p0).addScaledVector(dir, l>s ? s/l : 1); v.copy(dir).multiplyScalar(spec.maxSpeed*0.6/Math.max(l,1e-3)); }
+      g.copy(p); if(resolve(S, sh, P, p, !breathing, push) && p.distanceTo(p0)<s*1.25+1e-4) this.ok[i] = 1; else p.copy(g);
+      dummy.position.copy(p); this.write(sim, i, scale); return;
+    }
+    // 走得快时分段推进，避免一步跨过细枝
+    // FishSim 在习性切换时（离开玻璃、换完气）会把鱼硬钳回活动范围，一帧跳出两三厘米（实物尺寸）：按速度上限摊开
+    const cap = spec.maxSpeed*(1.15+1.6*(ctx.fear ?? 0)+0.8*ctx.excite)*dt+1e-4; let far = p.distanceTo(p0); if(far>cap){ p.lerpVectors(p0, p, cap/far); far = cap; }
+    const steps = Math.max(1, Math.ceil(far/0.02)); let ok = true, corr = 0;
+    if(steps===1){ g.copy(p); ok = resolve(S, sh, P, p, !breathing, push); corr = p.distanceTo(g); }
+    else { dir.subVectors(p, p0).divideScalar(steps); p.copy(p0); for(let t=0;t<steps && ok;t++){ p.add(dir); g.copy(p); ok = resolve(S, sh, P, p, !breathing, push); corr += p.distanceTo(g); } }
+    const n = push.n;
+    if(ok && corr>this.stat.maxCorr) this.stat.maxCorr = corr;
+    if(push.hit){ this.stat.hits++; if(n.lengthSq()>1e-9){ n.normalize(); const c = v.dot(n); if(c<0) v.addScaledVector(n, -c); } }
+    if(!ok || p.distanceTo(p0)>cap*1.6) return this.back(sim, i, dt, n, cap, breathing);
+    this.stuck[i] = 0;
+    if(this.hosts.length && !still) this.homeward(v, p, i, dt, ctx);
+    if(S.field.count && !still && sim.thread[i]?.mode!==2) this.steer(S.field, v, p, scale, spec, i, dt);
+    this.write(sim, i, scale);
+  }
+  /** 夹在缝里或转身扫到石头：朝向与鳍姿退回上一帧（必然合法），身子慢慢挪出来；先顺着受力方向，不行就倒退，再不行往上 */
+  back(sim, i, dt, n, cap, breathing){
+    const { shape:sh, spec } = this, p = sim.pos[i], v = sim.vel[i], a = this.inst, o = i*STRIDE, G = this.gait, t = this.stuck[i]++; this.stat.frozen++;
+    sim.yaw[i] = this.yaw[i]; sim.bank[i] = this.bank[i]; sim.smv[i].copy(this.smv[i]); if(G){ G.tail[i] = a[o+8]; G.amp[i] = a[o+9]; G.bend[i] = a[o+10]; G.open[i] = a[o+11]; }
+    const m = Math.floor(t/15)%3; if(m===0 && n.lengthSq()>1e-9) dir.copy(n); else if(m===2) dir.set(0,1,0); else dir.copy(this.smv[i]).multiplyScalar(-1);
+    const P = poseShape(sh, dummy.quaternion.set(a[o+4],a[o+5],a[o+6],a[o+7]), a[o+3], G ? a[o+8] : 0, G ? a[o+9] : 0, G ? a[o+10] : 0);
+    p.copy(p0).addScaledVector(dir, cap*0.4); if(!resolve(this.space, sh, P, p, !breathing, push) || p.distanceTo(p0)>cap) p.copy(p0);
+    a[o] = p.x; a[o+1] = p.y; a[o+2] = p.z; v.lerp(dir.multiplyScalar(spec.maxSpeed*0.5), Math.min(1, dt*6));
+  }
+  /** 提前拐弯：看前方半个身长 + 半秒路程，快碰到时沿表面切向转开，碰撞求解只做兜底 */
+  steer(field, v, p, scale, spec, i, dt){
+    const s = v.length(); if(s<1e-4) return; dir.copy(v).divideScalar(s);
+    const l = spec.L*0.55+s*0.45, x = p.x+dir.x*l, y = p.y+dir.y*l, z = p.z+dir.z*l, need = this.shape.R*scale*0.45+0.05, d = field.dist(x,y,z); if(d>=need || field.grad(g,x,y,z)<1e-9) return;
+    const w = clamp((need-d)/need, 0, 1), f = g.dot(dir); g.addScaledVector(dir, -f);
+    if(g.length()<0.25){ side.set(dir.z, 0, -dir.x); if(side.lengthSq()<1e-4) side.set(1,0,0); g.addScaledVector(side.normalize(), g.dot(side)<-0.02 || (Math.abs(g.dot(side))<=0.02 && i%2) ? -0.5 : 0.5); }
+    v.addScaledVector(g.normalize(), w*spec.maxSpeed*4.5*dt).multiplyScalar(1-Math.max(0,-f)*w*1.2*dt); const m = Math.max(s, spec.minSpeed); v.clampLength(0, m);
+  }
+  finish(sim, dt, ctx){
+    if(!this.clips) return; const T = this.phase, a = this.inst, c = this.clips, k = dt*(0.75+1.5*(sim.avgSpeed/sim.spec.maxSpeed)+0.9*ctx.excite)*(1-0.5*(ctx.sleep ?? 0)), fw = clamp((ctx.fear ?? 0)*1.5, 0, 1);
+    for(let i=0;i<sim.spec.count;i++){
+      const t = i*3, o = i*STRIDE, b = c.bite ? biteEnvelope(sim.biteT[i]) : 0, f = c.fast ? fw*(1-b) : 0;
+      T[t] = (T[t]+k/c.swim)%1; if(c.fast) T[t+1] = (T[t+1]+k/c.fast)%1; if(c.bite && T[t+2]<1) T[t+2] = Math.min(1, T[t+2]+k/c.bite);
+      a[o+8] = T[t]; a[o+9] = T[t+1]; a[o+10] = T[t+2]; a[o+11] = i%2 ? -1 : 1; a[o+12] = 1-b-f; a[o+13] = f; a[o+14] = b; a[o+15] = 0;
+    }
+  }
+  bite(i){ this.phase[i*3+2] = 0; }
+}
+
+/**
+ * @param {{ spec:any, shape:import('./body.js').Shape, k:number, swim?:any, clips?:any }[]} kinds spec.count 已定
+ * @param {{ ground:(x:number,z:number)=>number, solids?:import('./field.js').Solid[], bounds?:import('../../../src/scenes/tank-bounds.js').TankBounds, passages?:any[], hosts?:{ c:Vector3, r:number }[], rngSeed?:number }} o solids 的距离场必须已备好（prepare / prepareSync）
+ */
+export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS, passages=[], hosts=[], rngSeed=40 }){
+  seedRandom(rngSeed); const rng = makeRng(rngSeed*131+7), half = { x:b.glassInner.x-0.003, z:b.glassInner.z-0.003 }, floor = heightMap(ground, b.glassInner); setGround(floor);
+  const field = createField({ x:b.glassInner.x, y:b.waterY, z:b.glassInner.z }, floor), mk = (x,y,z,r) => ({ c:new Vector3(x,y,z), r }), space = { field, ground:(x,z)=>floor(x,z)+GRAIN, rise:(x,z)=>{ const e = 0.0125; return Math.hypot(1, (floor(x+e,z)-floor(x-e,z))/(2*e), (floor(x,z+e)-floor(x,z-e))/(2*e)); }, half, top:b.waterY-0.004 };
+  prepareSync(solids); field.set(solids, mk);
+  const homes = list => { for(const s of schools) if(HOME_FISH.has(s.spec.id)) s.view.hosts = list; };
+  const schools = /** @type {any[]} */ ([]); for(const raw of kinds){
+    const home = HOME_FISH.has(raw.spec.id) && hosts.length>0, kd = home ? { ...raw, spec:{ ...raw.spec, wCoh:0, wAli:0.1, band:[Math.max(0.15, Math.min(...hosts.map(h=>h.c.y))-0.15), Math.min(b.waterY-0.1, Math.max(...hosts.map(h=>h.c.y))+0.5)] } } : raw;
+    const state = new FishState(kd.spec, kd.shape, kd), sim = new FishSim(kd.spec, field.spheres, { swim:b.swim, yCeil:b.yCeil, waterY:b.waterY, glass:b.glassInner }); sim.thrust = state.gait?.thrust ?? null; state.space = space; if(home) state.hosts = hosts;
+    for(let i=0;i<kd.spec.count;i++) state.settle(sim, i, rng);
+    schools.push({ spec:kd.spec, sim, view:state, get pos(){ return sim.pos; }, get vel(){ return sim.vel; } });
+  }
+  const grid = createFishGrid(0.7, b.grid), feeder = { consume:()=>false }; let holes = passages, gen = 0;
+  const apply = list => { floor.refresh(); field.set(list, mk); for(const s of schools) s.view.recheck(s.sim, rng); };
+  return {
+    schools, space, obstacles:field.spheres, setPassages(list){ holes = list; },
+    /** env：可选的缸况（fear / sleep / excite / appetite / current / pellets / feeder / lure …），字段同主应用 ctx */
+    step(dt, time, env=null){
+      const d = Math.min(dt, 0.05), ctx = { obstacles:field.spheres, passages:holes, pellets:[], feeder, excite:0, time, schools, current:0, appetite:1, fear:0, sleep:0, grid, ...env };
+      rebuildFishGrid(grid, schools);
+      for(const s of schools){ const a = s.view.inst; for(let o=0;o<a.length;o+=STRIDE) a.copyWithin(o+HALF, o, o+HALF); s.sim.step(d, ctx, s.view, s); }
+    },
+    /** 编辑后重算：床面高度（挪石会带着堆沙走）、障碍、鱼的去处。只动了矩阵（拖 / 转 / 小幅缩放）时场都在缓存里，立即生效；有新几何体时在 Worker 里算完再换，期间沿用旧场 */
+    async rebuild(list, pass, house){
+      const my = ++gen; list = list.map(s=>({ geometry:s.geometry, matrix:s.matrix.clone() })); if(missing(list).size) await prepare(list);
+      if(my!==gen) return false; if(pass) holes = pass; if(house) homes(house); apply(list); return true;
+    },
+  };
+}
+
+/** 底床高度预采样（1 cm 场景单位的网格，双线性）：模拟每步要查几百次，原函数含多层噪声。坡度由它现场差分，跟着更新
+ * refresh()：原地重采样，拿着这个函数的模拟、碰撞、喂食都立刻用上新床面。先隔 4 格抽查，只重算变了的块（挪一块石头只有石脚一圈），全算一遍要 60–100 ms */
+export function heightMap(fn, half, step=0.0125){
+  const nx = Math.ceil(half.x*2/step)+1, nz = Math.ceil(half.z*2/step)+1, h = new Float32Array(nx*nz); for(let j=0;j<nz;j++) for(let i=0;i<nx;i++) h[j*nx+i] = fn(-half.x+i*step, -half.z+j*step);
+  const B = 4, bx = Math.ceil((nx-1)/B), bz = Math.ceil((nz-1)/B), at = (i,j) => fn(-half.x+i*step, -half.z+j*step), off = new Uint8Array((bx+1)*(bz+1));
+  const refresh = () => {
+    for(let j=0;j<=bz;j++) for(let i=0;i<=bx;i++){ const x = Math.min(i*B,nx-1), z = Math.min(j*B,nz-1); off[j*(bx+1)+i] = Math.abs(at(x,z)-h[z*nx+x])>1e-6 ? 1 : 0; }
+    let n = 0; for(let j=0;j<bz;j++) for(let i=0;i<bx;i++){
+      const o = j*(bx+1)+i; if(!(off[o] | off[o+1] | off[o+bx+1] | off[o+bx+2])) continue; n++;
+      for(let z=j*B;z<=Math.min(j*B+B,nz-1);z++) for(let x=i*B;x<=Math.min(i*B+B,nx-1);x++) h[z*nx+x] = at(x,z);
+    }
+    return n;
+  };
+  return Object.assign((x, z) => { const u = clamp((x+half.x)/step, 0, nx-1.001), w = clamp((z+half.z)/step, 0, nz-1.001), i = u|0, j = w|0, a = u-i, b = w-j, o = j*nx+i; return (h[o]*(1-a)+h[o+1]*a)*(1-b)+(h[o+nx]*(1-a)+h[o+nx+1]*a)*b; }, { refresh });
+}
+export { BITE_DUR };

@@ -1,0 +1,3316 @@
+{
+ "classic": {
+  "T1.2": {
+   "pixels": {
+    "table": 4493,
+    "wall": 117060,
+    "shadow": 466
+   },
+   "causticDelta": {
+    "table": 0.0063270386308431625,
+    "wall": 0.0011483465787023306,
+    "shadow": 0.0
+   },
+   "linear": {
+    "table": [
+     0.033443186432123184,
+     0.016721591353416443,
+     0.008360795676708221,
+     0.033443186432123184
+    ],
+    "wall": [
+     0.022037405520677567,
+     0.011018696241080761,
+     0.005509342532604933,
+     0.022037405520677567
+    ],
+    "shadow": [
+     0.004781566560268402,
+     0.002390780486166477,
+     0.0011953829089179635,
+     0.004781566560268402
+    ]
+   },
+   "ratios": {
+    "table": [
+     1.0,
+     0.4999999443041962,
+     0.2499999721520981,
+     1.0
+    ],
+    "wall": [
+     1.0,
+     0.49999970417306994,
+     0.2499995985205949,
+     1.0
+    ],
+    "shadow": [
+     1.0,
+     0.4999994156794246,
+     0.24999817399820184,
+     1.0
+    ]
+   },
+   "audit": {
+    "additive": 0,
+    "emission": 0,
+    "gap": -2.8610229740877458e-08
+   },
+   "passed": true,
+   "seconds": 27.7
+  },
+  "T1.3①": {
+   "dimmed": "化妆砂",
+   "pixels": {
+    "stone": 72763,
+    "wood": 134507,
+    "plants": 263688
+   },
+   "tint": [
+    1,
+    0.05,
+    1
+   ],
+   "bedAlbedo": [
+    0.05608581006526947,
+    0.03106231428682804,
+    0.05608581006526947
+   ],
+   "irradiance": {
+    "stone": [
+     0.5161954760551453,
+     0.4387626647949219,
+     0.5161954760551453
+    ],
+    "wood": [
+     0.47037044167518616,
+     0.39666855335235596,
+     0.47037044167518616
+    ],
+    "plants": [
+     0.5018482804298401,
+     0.4821646511554718,
+     0.5018482804298401
+    ]
+   },
+   "absent": [],
+   "passed": true,
+   "seconds": 31.2
+  },
+  "T1.3②": {
+   "materials": 0,
+   "extra": 0,
+   "interfacePeak": {
+    "cam_hero": 0.0,
+    "cam_oblique_45": 0.0,
+    "cam_wood_root": 0.0,
+    "cam_plant_macro": 0.0,
+    "cam_substrate_cut": 0.0,
+    "cam_waterline": 0.0,
+    "cam_underwater_up": 0.0
+   },
+   "directPeak": {
+    "cam_hero": 0.0,
+    "cam_oblique_45": 0.0,
+    "cam_wood_root": 0.0,
+    "cam_plant_macro": 0.0,
+    "cam_substrate_cut": 0.0,
+    "cam_waterline": 0.0,
+    "cam_underwater_up": 0.0
+   },
+   "passed": true,
+   "seconds": 5.3
+  },
+  "T1.3③": {
+   "row": 540,
+   "centres": [
+    -0.5239121361660235,
+    1.2930523634562487
+   ],
+   "widthsPx": [
+    2,
+    2,
+    56,
+    56
+   ],
+   "withoutRods": [],
+   "passed": true,
+   "seconds": 1.2
+  },
+  "T2.2": {
+   "soil": {
+    "peak": 4.03979845388331,
+    "share": 0.0038095940835773945,
+    "repeat": 0.06970448046922684,
+    "passed": true
+   },
+   "sand": {
+    "peak": 3.641605090932901,
+    "share": 0.0077891880646348,
+    "repeat": 0.06927467882633209,
+    "passed": true
+   },
+   "full": {
+    "peak": 4.3386110467630115,
+    "share": 0.0034658986630906993,
+    "repeat": 0.04524334777242607,
+    "passed": true
+   },
+   "soilAll": {
+    "repeat": 0.05700641027173771,
+    "passed": true
+   },
+   "sandAll": {
+    "repeat": 0.07157707616569617,
+    "passed": true
+   },
+   "raw": {
+    "peak": 4.366080559659681,
+    "share": 0.09731031954288483,
+    "repeat": 0.0,
+    "passed": true
+   },
+   "absent": [],
+   "passed": true,
+   "seconds": 4.2
+  },
+  "T3.1": {
+   "samples": [
+    [
+     0.11096122860908508,
+     0.06396728754043579,
+     0.11006125062704086
+    ],
+    [
+     0.10699713230133057,
+     0.05100677162408829,
+     0.10207072645425797
+    ],
+    [
+     0.10594072192907333,
+     0.04315764456987381,
+     0.09560702741146088
+    ],
+    [
+     0.08872465044260025,
+     0.03568563982844353,
+     0.08292453736066818
+    ],
+    [
+     0.050385940819978714,
+     0.04276507347822189,
+     0.052199870347976685
+    ]
+   ],
+   "left": 0.0926019348204136,
+   "mid": 0.047316483408212665,
+   "right": 0.08857268244028091,
+   "ratio": 0.5223301599707907,
+   "passed": true,
+   "seconds": 1.3
+  },
+  "T5.1": {
+   "normal": {
+    "spatialPeaks": {
+     "n": 180,
+     "max": 0.6618520021438599,
+     "min": 0.0
+    },
+    "temporal": {
+     "n": 179,
+     "max": 0.9716019630432129,
+     "min": -0.6525169610977173
+    },
+    "closest": [
+     56,
+     57
+    ],
+    "correlation": 0.9834105372428894,
+    "passed": true
+   },
+   "highlight": {
+    "spatialPeaks": {
+     "n": 180,
+     "max": 0.0,
+     "min": 0.0
+    },
+    "temporal": {
+     "n": 179,
+     "max": 0.9510117173194885,
+     "min": 0.13253791630268097
+    },
+    "closest": [
+     125,
+     126
+    ],
+    "correlation": 0.9878119826316833,
+    "passed": true
+   },
+   "roi": [
+    448,
+    348,
+    1024,
+    384
+   ],
+   "passed": true,
+   "seconds": 18.0
+  },
+  "T5.3": {
+   "primary": {
+    "cam_wood_root": [
+     "main",
+     "rock-0"
+    ],
+    "cam_hero": [
+     "main",
+     "rock-0"
+    ]
+   },
+   "regions": {
+    "cam_wood_root/wood": {
+     "samples": 62324,
+     "difference255": 0.23371998823834397,
+     "pixel255": 1.2384088424852528,
+     "leak": 0.0,
+     "light255": 2.55584223375162,
+     "passed": true
+    },
+    "cam_wood_root/rockHi": {
+     "samples": 60373,
+     "difference255": 0.4114172681440701,
+     "pixel255": 1.2830770281158772,
+     "leak": 0.0,
+     "light255": 2.55584223375162,
+     "passed": true
+    },
+    "cam_wood_root/main": {
+     "samples": 62324,
+     "difference255": 0.23371998823834397,
+     "pixel255": 1.2384088424852528,
+     "leak": 0.0,
+     "light255": 2.55584223375162,
+     "passed": true
+    },
+    "cam_wood_root/rock-0": {
+     "samples": 7463,
+     "difference255": 0.2023372254773532,
+     "pixel255": 1.0144143712180367,
+     "leak": 0.0,
+     "light255": 2.55584223375162,
+     "passed": true
+    },
+    "cam_hero/wood": {
+     "samples": 11448,
+     "difference255": 0.15096145655873944,
+     "pixel255": 1.001964620274318,
+     "leak": 0.0,
+     "light255": 1.1913924049047608,
+     "passed": true
+    },
+    "cam_hero/rockHi": {
+     "samples": 9376,
+     "difference255": 0.07711041360178082,
+     "pixel255": 1.1666616600121247,
+     "leak": 0.0,
+     "light255": 1.1913924049047608,
+     "passed": true
+    },
+    "cam_hero/main": {
+     "samples": 11448,
+     "difference255": 0.15096145655873944,
+     "pixel255": 1.001964620274318,
+     "leak": 0.0,
+     "light255": 1.1913924049047608,
+     "passed": true
+    },
+    "cam_hero/rock-0": {
+     "samples": 541,
+     "difference255": 0.17147735800187788,
+     "pixel255": 1.3327488668304275,
+     "leak": 0.0,
+     "light255": 1.1913924049047608,
+     "passed": true
+    }
+   },
+   "passed": true,
+   "seconds": 13.8
+  },
+  "T6.1": {
+   "cameras": {
+    "cam_hero": {
+     "white": 1.0645741654948287e-05,
+     "subject": 691243,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_oblique_45": {
+     "white": 1.4467592592592593e-05,
+     "subject": 582784,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_wood_root": {
+     "white": 0.0,
+     "subject": 1753453,
+     "black": 4,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_plant_macro": {
+     "white": 0.0,
+     "subject": 1976421,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_substrate_cut": {
+     "white": 0.0,
+     "subject": 1919617,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_waterline": {
+     "white": 3.385096291481937e-06,
+     "subject": 424002,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_underwater_up": {
+     "white": 0.0006500771604938272,
+     "subject": 1309029,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    }
+   },
+   "passed": true,
+   "seconds": 36.7
+  },
+  "3.4": {
+   "frames": 3600,
+   "samples": 216000,
+   "meshes": 110,
+   "broad": {
+    "wood": 5,
+    "rock": 139,
+    "outside": 453
+   },
+   "outside": 0,
+   "hits": {},
+   "examples": [],
+   "passed": true,
+   "seconds": 6.1
+  }
+ },
+ "planted": {
+  "T1.2": {
+   "pixels": {
+    "table": 5089,
+    "wall": 118227,
+    "shadow": 463
+   },
+   "causticDelta": {
+    "table": 0.020344283431768417,
+    "wall": 0.0011152933584526181,
+    "shadow": 0.0
+   },
+   "linear": {
+    "table": [
+     0.10643620043992996,
+     0.05321808159351349,
+     0.026609037071466446,
+     0.10643620043992996
+    ],
+    "wall": [
+     0.022135889157652855,
+     0.01106793712824583,
+     0.005533962044864893,
+     0.022135889157652855
+    ],
+    "shadow": [
+     0.004649827256798744,
+     0.0023249094374477863,
+     0.0011624450562521815,
+     0.004649827256798744
+    ]
+   },
+   "ratios": {
+    "table": [
+     1.0,
+     0.4999998249989062,
+     0.24999987749923436,
+     1.0
+    ],
+    "wall": [
+     1.0,
+     0.49999966341624935,
+     0.24999953719734283,
+     1.0
+    ],
+    "shadow": [
+     1.0,
+     0.49999909868660614,
+     0.2499974713152005,
+     1.0
+    ]
+   },
+   "audit": {
+    "additive": 0,
+    "emission": 0,
+    "gap": -2.8610229740877458e-08
+   },
+   "passed": true,
+   "seconds": 17.0
+  },
+  "T1.3①": {
+   "dimmed": "化妆砂",
+   "pixels": {
+    "stone": 840,
+    "plants": 979482
+   },
+   "tint": [
+    1,
+    0.05,
+    1
+   ],
+   "bedAlbedo": [
+    0.040062736719846725,
+    0.0280303955078125,
+    0.040062736719846725
+   ],
+   "irradiance": {
+    "stone": [
+     0.5159776210784912,
+     0.37447649240493774,
+     0.5159776210784912
+    ],
+    "plants": [
+     0.5138170123100281,
+     0.49726834893226624,
+     0.5138170123100281
+    ]
+   },
+   "absent": [
+    "wood"
+   ],
+   "passed": true,
+   "seconds": 21.4
+  },
+  "T1.3②": {
+   "materials": 0,
+   "extra": 0,
+   "interfacePeak": {
+    "cam_hero": 0.0,
+    "cam_oblique_45": 0.0,
+    "cam_wood_root": 0.0,
+    "cam_plant_macro": 0.0,
+    "cam_substrate_cut": 0.0,
+    "cam_waterline": 0.0,
+    "cam_underwater_up": 0.0,
+    "cam_canopy_top": 0.0,
+    "cam_canopy_level": 0.0
+   },
+   "directPeak": {
+    "cam_hero": 0.0,
+    "cam_oblique_45": 0.0,
+    "cam_wood_root": 0.0,
+    "cam_plant_macro": 0.0,
+    "cam_substrate_cut": 0.0,
+    "cam_waterline": 0.0,
+    "cam_underwater_up": 0.0,
+    "cam_canopy_top": 0.0,
+    "cam_canopy_level": 0.0
+   },
+   "passed": true,
+   "seconds": 4.1
+  },
+  "T1.3③": {
+   "row": 540,
+   "centres": [
+    -0.5239121361660235,
+    1.2930523634562487
+   ],
+   "widthsPx": [
+    2,
+    2,
+    56,
+    56
+   ],
+   "withoutRods": [],
+   "passed": true,
+   "seconds": 0.9
+  },
+  "T2.2": {
+   "soil": {
+    "peak": 4.046616472035035,
+    "share": 0.0026020719669759274,
+    "repeat": 0.0311689842492342,
+    "passed": true
+   },
+   "sand": {
+    "peak": 3.6780657206768588,
+    "share": 0.0023656152188777924,
+    "repeat": 0.05396534129977226,
+    "passed": true
+   },
+   "full": {
+    "peak": 4.61136723106711,
+    "share": 0.002018969427529295,
+    "repeat": 0.03019266126173771,
+    "passed": true
+   },
+   "soilAll": {
+    "repeat": 0.030282945872036664,
+    "passed": true
+   },
+   "sandAll": {
+    "repeat": 0.05354977783082827,
+    "passed": true
+   },
+   "raw": {
+    "peak": 4.211756055284576,
+    "share": 0.07913114130496979,
+    "repeat": 0.21397872269153595,
+    "passed": true
+   },
+   "absent": [],
+   "passed": true,
+   "seconds": 2.8
+  },
+  "T5.1": {
+   "normal": {
+    "spatialPeaks": {
+     "n": 180,
+     "max": 0.6627690196037292,
+     "min": 0.0
+    },
+    "temporal": {
+     "n": 179,
+     "max": 0.9722528457641602,
+     "min": -0.6544784307479858
+    },
+    "closest": [
+     56,
+     57
+    ],
+    "correlation": 0.9837948083877563,
+    "passed": true
+   },
+   "highlight": {
+    "spatialPeaks": {
+     "n": 180,
+     "max": 0.0,
+     "min": 0.0
+    },
+    "temporal": {
+     "n": 179,
+     "max": 0.9508395791053772,
+     "min": 0.13391511142253876
+    },
+    "closest": [
+     125,
+     126
+    ],
+    "correlation": 0.987781286239624,
+    "passed": true
+   },
+   "roi": [
+    448,
+    348,
+    1024,
+    384
+   ],
+   "passed": true,
+   "seconds": 14.3
+  },
+  "T5.3": {
+   "primary": {
+    "cam_wood_root": [
+     "rock-0"
+    ],
+    "cam_hero": [
+     "rock-1"
+    ]
+   },
+   "regions": {
+    "cam_wood_root/rockHi": {
+     "samples": 775,
+     "difference255": 0.9261633345080962,
+     "pixel255": 1.7022650274461313,
+     "leak": 0.0,
+     "light255": 2.530275801460461,
+     "passed": true
+    },
+    "cam_wood_root/rock-0": {
+     "samples": 775,
+     "difference255": 0.9261633345080962,
+     "pixel255": 1.7022650274461313,
+     "leak": 0.0,
+     "light255": 2.530275801460461,
+     "passed": true
+    },
+    "cam_hero/rockHi": {
+     "samples": 964,
+     "difference255": 0.07909657173631615,
+     "pixel255": 1.1666218852601111,
+     "leak": 0.0,
+     "light255": 1.5423889437284863,
+     "passed": true
+    },
+    "cam_hero/rock-1": {
+     "samples": 714,
+     "difference255": 0.09540268179415347,
+     "pixel255": 1.2801370150568772,
+     "leak": 0.0,
+     "light255": 1.5423889437284863,
+     "passed": true
+    }
+   },
+   "passed": true,
+   "seconds": 9.3
+  },
+  "T6.1": {
+   "cameras": {
+    "cam_hero": {
+     "white": 0.0,
+     "subject": 681144,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_oblique_45": {
+     "white": 0.0,
+     "subject": 603116,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_wood_root": {
+     "white": 0.0,
+     "subject": 1763299,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_plant_macro": {
+     "white": 0.0,
+     "subject": 1958910,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_substrate_cut": {
+     "white": 0.0,
+     "subject": 1989050,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_waterline": {
+     "white": 0.0,
+     "subject": 294636,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_underwater_up": {
+     "white": 0.0006148726851851852,
+     "subject": 1289850,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_canopy_top": {
+     "white": 0.0,
+     "subject": 1019665,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_canopy_level": {
+     "white": 0.0,
+     "subject": 1035123,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    }
+   },
+   "passed": true,
+   "seconds": 7.3
+  },
+  "3.4": {
+   "frames": 3600,
+   "samples": 115200,
+   "meshes": 41,
+   "broad": {
+    "outside": 7
+   },
+   "outside": 0,
+   "hits": {},
+   "examples": [],
+   "passed": true,
+   "seconds": 1.1
+  }
+ },
+ "reef": {
+  "T1.2": {
+   "pixels": {
+    "table": 3633,
+    "wall": 118440,
+    "shadow": 356
+   },
+   "causticDelta": {
+    "table": 0.0716668963432312,
+    "wall": 0.00136455032043159,
+    "shadow": 0.0
+   },
+   "linear": {
+    "table": [
+     0.37053215503692627,
+     0.18526600301265717,
+     0.09263298660516739,
+     0.37053215503692627
+    ],
+    "wall": [
+     0.021618030965328217,
+     0.010809010826051235,
+     0.005404500290751457,
+     0.021618030965328217
+    ],
+    "shadow": [
+     0.007991182617843151,
+     0.0039955792017281055,
+     0.0019977823831140995,
+     0.007991182617843151
+    ]
+   },
+   "ratios": {
+    "table": [
+     1.0,
+     0.4999997989221584,
+     0.2499998592455109,
+     1.0
+    ],
+    "wall": [
+     1.0,
+     0.4999997845958829,
+     0.24999965535341268,
+     1.0
+    ],
+    "shadow": [
+     1.0,
+     0.4999984849309484,
+     0.2499983392512319,
+     1.0
+    ]
+   },
+   "audit": {
+    "additive": 0,
+    "emission": 0,
+    "gap": -2.8610229740877458e-08
+   },
+   "passed": true,
+   "seconds": 38.9
+  },
+  "T1.3①": {
+   "dimmed": "化妆砂",
+   "pixels": {
+    "stone": 149351
+   },
+   "tint": [
+    1,
+    0.05,
+    1
+   ],
+   "bedAlbedo": [
+    0.36433613300323486,
+    0.018307039514183998,
+    0.36433613300323486
+   ],
+   "irradiance": {
+    "stone": [
+     0.4349898099899292,
+     0.28932881355285645,
+     0.4349898099899292
+    ]
+   },
+   "absent": [
+    "wood",
+    "plants"
+   ],
+   "passed": true,
+   "seconds": 25.7
+  },
+  "T1.3②": {
+   "materials": 0,
+   "extra": 0,
+   "interfacePeak": {
+    "cam_hero": 0.0,
+    "cam_oblique_45": 0.0,
+    "cam_wood_root": 0.0,
+    "cam_plant_macro": 0.0,
+    "cam_substrate_cut": 0.0,
+    "cam_waterline": 0.0,
+    "cam_underwater_up": 0.0,
+    "cam_coral_white": 0.0,
+    "cam_coral_blue": 0.0,
+    "cam_isle": 0.0
+   },
+   "directPeak": {
+    "cam_hero": 0.0,
+    "cam_oblique_45": 0.0,
+    "cam_wood_root": 0.0,
+    "cam_plant_macro": 0.0,
+    "cam_substrate_cut": 0.0,
+    "cam_waterline": 0.0,
+    "cam_underwater_up": 0.0,
+    "cam_coral_white": 0.0,
+    "cam_coral_blue": 0.0,
+    "cam_isle": 0.0
+   },
+   "passed": true,
+   "seconds": 5.3
+  },
+  "T1.3③": {
+   "row": 540,
+   "centres": [
+    -0.5239121361660235,
+    1.2930523634562487
+   ],
+   "widthsPx": [
+    2,
+    2,
+    56,
+    56
+   ],
+   "withoutRods": [],
+   "passed": true,
+   "seconds": 0.9
+  },
+  "T2.2": {
+   "sand": {
+    "peak": 4.004492758093701,
+    "share": 0.0004096594057045877,
+    "repeat": 0.018314583227038383,
+    "passed": true
+   },
+   "full": {
+    "peak": 5.422927362738031,
+    "share": 0.00033605446052194736,
+    "repeat": 0.009516755765841097,
+    "passed": true
+   },
+   "soilAll": {
+    "repeat": null,
+    "passed": true
+   },
+   "sandAll": {
+    "repeat": 0.01575109975139781,
+    "passed": true
+   },
+   "raw": {
+    "peak": 5.422927568850242,
+    "share": 0.0003360545088071376,
+    "repeat": 0.009516755118966103,
+    "passed": true
+   },
+   "absent": [
+    "水草泥"
+   ],
+   "passed": true,
+   "seconds": 2.5
+  },
+  "T5.1": {
+   "normal": {
+    "spatialPeaks": {
+     "n": 180,
+     "max": 0.6627690196037292,
+     "min": 0.0
+    },
+    "temporal": {
+     "n": 179,
+     "max": 0.9722528457641602,
+     "min": -0.6544784307479858
+    },
+    "closest": [
+     56,
+     57
+    ],
+    "correlation": 0.9837948083877563,
+    "passed": true
+   },
+   "highlight": {
+    "spatialPeaks": {
+     "n": 180,
+     "max": 0.0,
+     "min": 0.0
+    },
+    "temporal": {
+     "n": 179,
+     "max": 0.9479669332504272,
+     "min": 0.1736522763967514
+    },
+    "closest": [
+     125,
+     126
+    ],
+    "correlation": 0.9878014922142029,
+    "passed": true
+   },
+   "roi": [
+    448,
+    348,
+    1024,
+    384
+   ],
+   "passed": true,
+   "seconds": 15.4
+  },
+  "T5.3": {
+   "primary": {
+    "cam_wood_root": [
+     "beam"
+    ],
+    "cam_hero": [
+     "beam"
+    ]
+   },
+   "regions": {
+    "cam_wood_root/rockHi": {
+     "samples": 411094,
+     "difference255": 0.3663967103380071,
+     "pixel255": 1.2326079337915998,
+     "leak": 0.0,
+     "light255": 2.0346205673428877,
+     "passed": true
+    },
+    "cam_wood_root/beam": {
+     "samples": 90250,
+     "difference255": 0.43884575028723305,
+     "pixel255": 1.4588907996333538,
+     "leak": 0.0,
+     "light255": 2.0346205673428877,
+     "passed": true
+    },
+    "cam_hero/rockHi": {
+     "samples": 56133,
+     "difference255": 0.044813526917176744,
+     "pixel255": 0.9383835349989256,
+     "leak": 0.0,
+     "light255": 1.1184353805532234,
+     "passed": true
+    },
+    "cam_hero/beam": {
+     "samples": 10846,
+     "difference255": 0.2872380170702561,
+     "pixel255": 1.1142892622143146,
+     "leak": 0.0,
+     "light255": 1.1184353805532234,
+     "passed": true
+    }
+   },
+   "passed": true,
+   "seconds": 15.0
+  },
+  "T6.1": {
+   "cameras": {
+    "cam_hero": {
+     "white": 0.0,
+     "subject": 678154,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_oblique_45": {
+     "white": 0.0,
+     "subject": 555817,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_wood_root": {
+     "white": 2.8935185185185184e-06,
+     "subject": 1656507,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_plant_macro": {
+     "white": 0.0,
+     "subject": 1239453,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_substrate_cut": {
+     "white": 5.787037037037037e-06,
+     "subject": 1893917,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_waterline": {
+     "white": 5.318166566910755e-06,
+     "subject": 450489,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_underwater_up": {
+     "white": 0.0006568287037037037,
+     "subject": 1441731,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_coral_white": {
+     "white": 9.645061728395062e-07,
+     "subject": 1598983,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_coral_blue": {
+     "white": 0.0,
+     "subject": 1598983,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_isle": {
+     "white": 0.0,
+     "subject": 1272222,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    }
+   },
+   "passed": true,
+   "seconds": 9.3
+  },
+  "3.4": {
+   "frames": 3600,
+   "samples": 75600,
+   "meshes": 76,
+   "broad": {
+    "coral": 7214,
+    "rock": 4837
+   },
+   "outside": 0,
+   "hits": {},
+   "examples": [],
+   "passed": true,
+   "seconds": 54.8
+  }
+ },
+ "iwagumi": {
+  "T1.2": {
+   "pixels": {
+    "table": 0,
+    "wall": 118067,
+    "shadow": 440
+   },
+   "causticDelta": {
+    "table": 0,
+    "wall": 0.0012325695715844631,
+    "shadow": 0.0
+   },
+   "linear": {
+    "table": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "wall": [
+     0.026637045666575432,
+     0.013318516314029694,
+     0.006659253034740686,
+     0.026637045666575432
+    ],
+    "shadow": [
+     0.006130903027951717,
+     0.0030654503498226404,
+     0.0015327208675444126,
+     0.006130903027951717
+    ]
+   },
+   "ratios": {
+    "table": [],
+    "wall": [
+     1.0,
+     0.49999975525596557,
+     0.24999968532909855,
+     1.0
+    ],
+    "shadow": [
+     1.0,
+     0.4999998101171699,
+     0.2499992024921134,
+     1.0
+    ]
+   },
+   "audit": {
+    "additive": 0,
+    "emission": 0,
+    "gap": -2.8610229740877458e-08
+   },
+   "passed": false,
+   "seconds": 20.4
+  },
+  "T1.3①": {
+   "dimmed": "化妆砂",
+   "pixels": {
+    "stone": 122196,
+    "plants": 371688
+   },
+   "tint": [
+    1,
+    0.05,
+    1
+   ],
+   "bedAlbedo": [
+    0.04636430740356445,
+    0.026105063036084175,
+    0.04636430740356445
+   ],
+   "irradiance": {
+    "stone": [
+     0.6953139305114746,
+     0.6654764413833618,
+     0.6953139305114746
+    ],
+    "plants": [
+     0.8811926245689392,
+     0.8669174313545227,
+     0.8811926245689392
+    ]
+   },
+   "absent": [
+    "wood"
+   ],
+   "passed": true,
+   "seconds": 16.2
+  },
+  "T1.3②": {
+   "materials": 0,
+   "extra": 0,
+   "interfacePeak": {
+    "cam_hero": 0.0,
+    "cam_oblique_45": 0.0,
+    "cam_wood_root": 0.0,
+    "cam_plant_macro": 0.0,
+    "cam_substrate_cut": 0.0,
+    "cam_waterline": 0.0,
+    "cam_underwater_up": 0.0,
+    "cam_full": 0.0,
+    "cam_valley": 0.0,
+    "cam_shell_corner": 0.0,
+    "cam_shell_pipe": 0.0,
+    "cam_shell_lamp": 0.0
+   },
+   "directPeak": {
+    "cam_hero": 0.0,
+    "cam_oblique_45": 0.0,
+    "cam_wood_root": 0.0,
+    "cam_plant_macro": 0.0,
+    "cam_substrate_cut": 0.0,
+    "cam_waterline": 0.0,
+    "cam_underwater_up": 0.0,
+    "cam_full": 0.0,
+    "cam_valley": 0.0,
+    "cam_shell_corner": 0.0,
+    "cam_shell_pipe": 0.0,
+    "cam_shell_lamp": 0.0
+   },
+   "passed": true,
+   "seconds": 7.6
+  },
+  "T1.3③": {
+   "row": 540,
+   "centres": [
+    -0.5239121361660235,
+    1.2930523634562487
+   ],
+   "widthsPx": [
+    2,
+    2,
+    56,
+    56
+   ],
+   "withoutRods": [],
+   "passed": true,
+   "seconds": 0.8
+  },
+  "T2.2": {
+   "soil": {
+    "peak": 4.193572640358695,
+    "share": 0.00478338822722435,
+    "repeat": 0.04091959446668625,
+    "passed": true
+   },
+   "sand": {
+    "peak": 4.09855939437125,
+    "share": 0.0045284186489880085,
+    "repeat": 0.046709220856428146,
+    "passed": true
+   },
+   "full": {
+    "peak": 4.105934391431635,
+    "share": 0.006881272754562824,
+    "repeat": 0.0433635735153209,
+    "passed": true
+   },
+   "soilAll": {
+    "repeat": 0.047081478369977954,
+    "passed": true
+   },
+   "sandAll": {
+    "repeat": 0.06545450647286644,
+    "passed": true
+   },
+   "raw": {
+    "peak": 5.5606000427784155,
+    "share": 0.10534892976284027,
+    "repeat": 0.4285215437412262,
+    "passed": false
+   },
+   "absent": [],
+   "passed": true,
+   "seconds": 4.4
+  },
+  "T5.1": {
+   "normal": {
+    "spatialPeaks": {
+     "n": 180,
+     "max": 0.6627690196037292,
+     "min": 0.0
+    },
+    "temporal": {
+     "n": 179,
+     "max": 0.9722528457641602,
+     "min": -0.6544784307479858
+    },
+    "closest": [
+     56,
+     57
+    ],
+    "correlation": 0.9837948083877563,
+    "passed": true
+   },
+   "highlight": {
+    "spatialPeaks": {
+     "n": 180,
+     "max": 0.9271988868713379,
+     "min": 0.0
+    },
+    "temporal": {
+     "n": 179,
+     "max": 0.9361297488212585,
+     "min": 0.08249003440141678
+    },
+    "closest": [
+     143,
+     144
+    ],
+    "correlation": 0.9816163182258606,
+    "passed": false
+   },
+   "roi": [
+    448,
+    348,
+    1024,
+    384
+   ],
+   "passed": false,
+   "seconds": 18.2
+  },
+  "T5.3": {
+   "primary": {
+    "cam_wood_root": [
+     "main"
+    ],
+    "cam_hero": [
+     "main"
+    ]
+   },
+   "regions": {
+    "cam_wood_root/rockHi": {
+     "samples": 110778,
+     "difference255": 0.46626906193596834,
+     "pixel255": 1.2118094511165887,
+     "leak": 0.0,
+     "light255": 0.8559346468514011,
+     "passed": true
+    },
+    "cam_wood_root/main": {
+     "samples": 76489,
+     "difference255": 0.5804365319692875,
+     "pixel255": 1.2640295509582056,
+     "leak": 0.0,
+     "light255": 0.8559346468514011,
+     "passed": true
+    },
+    "cam_hero/rockHi": {
+     "samples": 42611,
+     "difference255": 0.015100573971932244,
+     "pixel255": 1.010875630012235,
+     "leak": 0.0,
+     "light255": 0.39743290761520195,
+     "passed": true
+    },
+    "cam_hero/main": {
+     "samples": 24036,
+     "difference255": 0.054113930992485806,
+     "pixel255": 0.9546082375787184,
+     "leak": 0.0,
+     "light255": 0.39743290761520195,
+     "passed": true
+    }
+   },
+   "passed": true,
+   "seconds": 16.1
+  },
+  "T6.1": {
+   "cameras": {
+    "cam_hero": {
+     "white": 0.0,
+     "subject": 910319,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_oblique_45": {
+     "white": 0.0,
+     "subject": 539772,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_wood_root": {
+     "white": 3.453485168887472e-05,
+     "subject": 1245119,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_plant_macro": {
+     "white": 0.0,
+     "subject": 2068224,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_substrate_cut": {
+     "white": 0.0,
+     "subject": 1848637,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_waterline": {
+     "white": 9.845378931618373e-05,
+     "subject": 264198,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_underwater_up": {
+     "white": 0.0008789645220207436,
+     "subject": 1211653,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_full": {
+     "white": 0.0,
+     "subject": 471761,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_valley": {
+     "white": 9.347011542312987e-06,
+     "subject": 1600855,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_shell_corner": {
+     "white": 0.0,
+     "subject": 570692,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_shell_pipe": {
+     "white": 0.0010777878003238725,
+     "subject": 618597,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_shell_lamp": {
+     "white": 3.7783565660280405e-06,
+     "subject": 3537,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    }
+   },
+   "passed": true,
+   "seconds": 12.0
+  },
+  "3.4": {
+   "frames": 3600,
+   "samples": 97200,
+   "meshes": 68,
+   "broad": {
+    "outside": 614
+   },
+   "outside": 0,
+   "hits": {},
+   "examples": [],
+   "passed": true,
+   "seconds": 2.0
+  }
+ },
+ "donha": {
+  "T1.2": {
+   "pixels": {
+    "table": 0,
+    "wall": 118102,
+    "shadow": 409
+   },
+   "causticDelta": {
+    "table": 0,
+    "wall": 0.0012117382138967514,
+    "shadow": 0.0
+   },
+   "linear": {
+    "table": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "wall": [
+     0.02479226142168045,
+     0.012396126054227352,
+     0.006198057439178228,
+     0.02479226142168045
+    ],
+    "shadow": [
+     0.005860793869942427,
+     0.002930386457592249,
+     0.0014651833334937692,
+     0.005860793869942427
+    ]
+   },
+   "ratios": {
+    "table": [],
+    "wall": [
+     1.0,
+     0.499999812174743,
+     0.2499996806970631,
+     1.0
+    ],
+    "shadow": [
+     1.0,
+     0.4999982122935567,
+     0.24999741775735962,
+     1.0
+    ]
+   },
+   "audit": {
+    "additive": 0,
+    "emission": 0,
+    "gap": -2.8610229740877458e-08
+   },
+   "passed": false,
+   "seconds": 14.5
+  },
+  "T1.3①": {
+   "dimmed": "化妆砂",
+   "pixels": {
+    "stone": 155771,
+    "plants": 294971
+   },
+   "tint": [
+    1,
+    0.05,
+    1
+   ],
+   "bedAlbedo": [
+    0.03293319791555405,
+    0.027214020490646362,
+    0.03293319791555405
+   ],
+   "irradiance": {
+    "stone": [
+     0.5268871188163757,
+     0.5103203654289246,
+     0.5268871188163757
+    ],
+    "plants": [
+     0.6898186206817627,
+     0.685197651386261,
+     0.6898186206817627
+    ]
+   },
+   "absent": [
+    "wood"
+   ],
+   "passed": true,
+   "seconds": 22.5
+  },
+  "T1.3②": {
+   "materials": 0,
+   "extra": 0,
+   "interfacePeak": {
+    "cam_hero": 0.0,
+    "cam_oblique_45": 0.0,
+    "cam_wood_root": 0.0,
+    "cam_plant_macro": 0.0,
+    "cam_substrate_cut": 0.0,
+    "cam_waterline": 0.0,
+    "cam_underwater_up": 0.0,
+    "cam_full": 0.0,
+    "cam_valley": 0.0
+   },
+   "directPeak": {
+    "cam_hero": 0.0,
+    "cam_oblique_45": 0.0,
+    "cam_wood_root": 0.0,
+    "cam_plant_macro": 0.0,
+    "cam_substrate_cut": 0.0,
+    "cam_waterline": 0.0,
+    "cam_underwater_up": 0.0,
+    "cam_full": 0.0,
+    "cam_valley": 0.0
+   },
+   "passed": true,
+   "seconds": 4.4
+  },
+  "T1.3③": {
+   "row": 540,
+   "centres": [
+    -0.5239121361660235,
+    1.2930523634562487
+   ],
+   "widthsPx": [
+    2,
+    2,
+    56,
+    56
+   ],
+   "withoutRods": [],
+   "passed": true,
+   "seconds": 0.9
+  },
+  "T2.2": {
+   "soil": {
+    "peak": 3.9776673474971296,
+    "share": 0.023416869342327118,
+    "repeat": 0.1404513567686081,
+    "passed": true
+   },
+   "sand": {
+    "peak": 3.879403354069045,
+    "share": 0.0033307999838143587,
+    "repeat": 0.04466167837381363,
+    "passed": true
+   },
+   "full": {
+    "peak": 4.264627426045947,
+    "share": 0.013634300781943602,
+    "repeat": 0.09852718045750061,
+    "passed": true
+   },
+   "soilAll": {
+    "repeat": 0.11898983570400332,
+    "passed": true
+   },
+   "sandAll": {
+    "repeat": 0.05840259554082752,
+    "passed": true
+   },
+   "raw": {
+    "peak": 4.539966564000726,
+    "share": 0.12450527399778366,
+    "repeat": 0.6173366904258728,
+    "passed": false
+   },
+   "absent": [],
+   "passed": true,
+   "seconds": 3.3
+  },
+  "T5.1": {
+   "normal": {
+    "spatialPeaks": {
+     "n": 180,
+     "max": 0.6627690196037292,
+     "min": 0.0
+    },
+    "temporal": {
+     "n": 179,
+     "max": 0.9722528457641602,
+     "min": -0.6544784307479858
+    },
+    "closest": [
+     56,
+     57
+    ],
+    "correlation": 0.9837948083877563,
+    "passed": true
+   },
+   "highlight": {
+    "spatialPeaks": {
+     "n": 180,
+     "max": 0.9272539615631104,
+     "min": 0.0
+    },
+    "temporal": {
+     "n": 179,
+     "max": 0.9361938834190369,
+     "min": 0.08244316279888153
+    },
+    "closest": [
+     143,
+     144
+    ],
+    "correlation": 0.9816555380821228,
+    "passed": false
+   },
+   "roi": [
+    448,
+    348,
+    1024,
+    384
+   ],
+   "passed": false,
+   "seconds": 14.2
+  },
+  "T5.3": {
+   "primary": {
+    "cam_wood_root": [
+     "p1"
+    ],
+    "cam_hero": [
+     "p1"
+    ]
+   },
+   "regions": {
+    "cam_wood_root/rockHi": {
+     "samples": 271987,
+     "difference255": 0.629611907306696,
+     "pixel255": 2.515764378700323,
+     "leak": 0.0,
+     "light255": 0.534491377419483,
+     "passed": true
+    },
+    "cam_wood_root/p1": {
+     "samples": 92408,
+     "difference255": 1.1936146382800057,
+     "pixel255": 2.7588201275037774,
+     "leak": 0.0,
+     "light255": 0.534491377419483,
+     "passed": false
+    },
+    "cam_hero/rockHi": {
+     "samples": 110782,
+     "difference255": 0.02381606688491442,
+     "pixel255": 2.1034589425747576,
+     "leak": 0.0,
+     "light255": 0.338171237639913,
+     "passed": true
+    },
+    "cam_hero/p1": {
+     "samples": 29293,
+     "difference255": 0.21292517526646318,
+     "pixel255": 2.2672550256175863,
+     "leak": 0.0,
+     "light255": 0.338171237639913,
+     "passed": true
+    }
+   },
+   "passed": false,
+   "seconds": 12.8
+  },
+  "T6.1": {
+   "cameras": {
+    "cam_hero": {
+     "white": 7.478284930134123e-07,
+     "subject": 988411,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_oblique_45": {
+     "white": 0.0,
+     "subject": 570907,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_wood_root": {
+     "white": 2.384481792494446e-06,
+     "subject": 1258135,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_plant_macro": {
+     "white": 0.0,
+     "subject": 1919120,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_substrate_cut": {
+     "white": 0.0,
+     "subject": 1949286,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_waterline": {
+     "white": 6.0191913708872506e-05,
+     "subject": 355221,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_underwater_up": {
+     "white": 0.0005478646218945133,
+     "subject": 1584333,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_full": {
+     "white": 0.0,
+     "subject": 486877,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_valley": {
+     "white": 0.0,
+     "subject": 1699264,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    }
+   },
+   "passed": true,
+   "seconds": 7.3
+  },
+  "3.4": {
+   "frames": 3600,
+   "samples": 133200,
+   "meshes": 148,
+   "broad": {
+    "rock": 3
+   },
+   "outside": 0,
+   "hits": {},
+   "examples": [],
+   "passed": true,
+   "seconds": 4.2
+  }
+ },
+ "yururi": {
+  "T1.2": {
+   "pixels": {
+    "table": 0,
+    "wall": 117773,
+    "shadow": 653
+   },
+   "causticDelta": {
+    "table": 0,
+    "wall": 0.0008380900253541768,
+    "shadow": 0.0
+   },
+   "linear": {
+    "table": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "wall": [
+     0.022524768486618996,
+     0.011262377724051476,
+     0.005631184671074152,
+     0.022524768486618996
+    ],
+    "shadow": [
+     0.0045705512166023254,
+     0.0022852711845189333,
+     0.001142631284892559,
+     0.0045705512166023254
+    ]
+   },
+   "ratios": {
+    "table": [],
+    "wall": [
+     1.0,
+     0.4999997105738056,
+     0.24999966922720643,
+     1.0
+    ],
+    "shadow": [
+     1.0,
+     0.4999990321118789,
+     0.24999857363855837,
+     1.0
+    ]
+   },
+   "audit": {
+    "additive": 0,
+    "emission": 0,
+    "gap": -2.8610229740877458e-08
+   },
+   "passed": false,
+   "seconds": 16.3
+  },
+  "T1.3①": {
+   "dimmed": "整个底床（这口缸没有化妆砂）",
+   "pixels": {
+    "stone": 434,
+    "wood": 138772,
+    "plants": 524135
+   },
+   "tint": [
+    1,
+    0.05,
+    1
+   ],
+   "bedAlbedo": [
+    0.03501160815358162,
+    0.0017789729172363877,
+    0.03501160815358162
+   ],
+   "irradiance": {
+    "stone": [
+     0.5289201140403748,
+     0.4970153570175171,
+     0.5289201140403748
+    ],
+    "wood": [
+     0.6748442649841309,
+     0.6386774778366089,
+     0.6748442649841309
+    ],
+    "plants": [
+     0.8331232666969299,
+     0.8128675222396851,
+     0.8331232666969299
+    ]
+   },
+   "absent": [],
+   "passed": true,
+   "seconds": 22.7
+  },
+  "T1.3②": {
+   "materials": 0,
+   "extra": 0,
+   "interfacePeak": {
+    "cam_hero": 0.0,
+    "cam_oblique_45": 0.0,
+    "cam_wood_root": 0.0,
+    "cam_plant_macro": 0.0,
+    "cam_substrate_cut": 0.0,
+    "cam_waterline": 0.0,
+    "cam_underwater_up": 0.0,
+    "cam_room": 0.0,
+    "cam_left_water": 0.0
+   },
+   "directPeak": {
+    "cam_hero": 0.0,
+    "cam_oblique_45": 0.0,
+    "cam_wood_root": 0.0,
+    "cam_plant_macro": 0.0,
+    "cam_substrate_cut": 0.0,
+    "cam_waterline": 0.0,
+    "cam_underwater_up": 0.0,
+    "cam_room": 0.0,
+    "cam_left_water": 0.0
+   },
+   "passed": true,
+   "seconds": 4.7
+  },
+  "T1.3③": {
+   "row": 540,
+   "centres": [
+    -0.5239121361660235,
+    1.2930523634562487
+   ],
+   "widthsPx": [
+    2,
+    2,
+    56,
+    56
+   ],
+   "withoutRods": [],
+   "passed": true,
+   "seconds": 1.1
+  },
+  "T2.2": {
+   "soil": {
+    "peak": 4.181384461964159,
+    "share": 0.003220428479835391,
+    "repeat": 0.04100005701184273,
+    "passed": true
+   },
+   "full": {
+    "peak": 4.368806298121624,
+    "share": 0.004221781743231021,
+    "repeat": 0.057449485958553204,
+    "passed": true
+   },
+   "soilAll": {
+    "repeat": 0.057542414968535134,
+    "passed": true
+   },
+   "sandAll": {
+    "repeat": null,
+    "passed": true
+   },
+   "raw": {
+    "peak": 4.368806137750942,
+    "share": 0.004221782088279724,
+    "repeat": 0.05744948983192444,
+    "passed": true
+   },
+   "absent": [
+    "化妆砂"
+   ],
+   "passed": true,
+   "seconds": 1.9
+  },
+  "T5.1": {
+   "normal": {
+    "spatialPeaks": {
+     "n": 180,
+     "max": 0.6627690196037292,
+     "min": 0.0
+    },
+    "temporal": {
+     "n": 179,
+     "max": 0.9722528457641602,
+     "min": -0.6544784307479858
+    },
+    "closest": [
+     56,
+     57
+    ],
+    "correlation": 0.9837948083877563,
+    "passed": true
+   },
+   "highlight": {
+    "spatialPeaks": {
+     "n": 180,
+     "max": 0.9275789856910706,
+     "min": 0.0
+    },
+    "temporal": {
+     "n": 179,
+     "max": 0.9365870356559753,
+     "min": 0.08220840990543365
+    },
+    "closest": [
+     143,
+     144
+    ],
+    "correlation": 0.9818832278251648,
+    "passed": false
+   },
+   "roi": [
+    448,
+    348,
+    1024,
+    384
+   ],
+   "passed": false,
+   "seconds": 14.2
+  },
+  "T5.3": {
+   "primary": {
+    "cam_wood_root": [
+     "limb-a",
+     "rock-0"
+    ],
+    "cam_hero": [
+     "limb-a",
+     "rock-0"
+    ]
+   },
+   "regions": {
+    "cam_wood_root/wood": {
+     "samples": 60457,
+     "difference255": 0.11089858956417979,
+     "pixel255": 0.8901563966112771,
+     "leak": 0.0,
+     "light255": 1.2960347278529376,
+     "passed": true
+    },
+    "cam_wood_root/rockHi": {
+     "samples": 14681,
+     "difference255": 0.01655167263361785,
+     "pixel255": 0.7947261669729803,
+     "leak": 0.0,
+     "light255": 1.2960347278529376,
+     "passed": true
+    },
+    "cam_wood_root/limb-a": {
+     "samples": 27357,
+     "difference255": 0.047604637565714564,
+     "pixel255": 0.9912427356239039,
+     "leak": 0.0,
+     "light255": 1.2960347278529376,
+     "passed": true
+    },
+    "cam_wood_root/rock-0": {
+     "samples": 4970,
+     "difference255": 0.02349458947747776,
+     "pixel255": 1.027644725431139,
+     "leak": 0.0,
+     "light255": 1.2960347278529376,
+     "passed": true
+    },
+    "cam_hero/wood": {
+     "samples": 26197,
+     "difference255": 0.001221421331277623,
+     "pixel255": 0.7221574217680597,
+     "leak": 0.0,
+     "light255": 0.3786307020001506,
+     "passed": true
+    },
+    "cam_hero/rockHi": {
+     "samples": 4278,
+     "difference255": 0.16977789126695364,
+     "pixel255": 0.9647773111797259,
+     "leak": 0.0,
+     "light255": 0.3786307020001506,
+     "passed": true
+    },
+    "cam_hero/limb-a": {
+     "samples": 12330,
+     "difference255": 0.026894253887785987,
+     "pixel255": 0.7452340552213225,
+     "leak": 0.0,
+     "light255": 0.3786307020001506,
+     "passed": true
+    },
+    "cam_hero/rock-0": {
+     "samples": 1643,
+     "difference255": 0.18249999445092674,
+     "pixel255": 0.9331115828297591,
+     "leak": 0.0,
+     "light255": 0.3786307020001506,
+     "passed": true
+    }
+   },
+   "passed": true,
+   "seconds": 11.7
+  },
+  "T6.1": {
+   "cameras": {
+    "cam_hero": {
+     "white": 0.0,
+     "subject": 951858,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_oblique_45": {
+     "white": 0.0,
+     "subject": 582929,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_wood_root": {
+     "white": 0.0,
+     "subject": 1819075,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_plant_macro": {
+     "white": 0.0,
+     "subject": 1881130,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_substrate_cut": {
+     "white": 0.0,
+     "subject": 1649843,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_waterline": {
+     "white": 9.304285425532028e-05,
+     "subject": 376530,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_underwater_up": {
+     "white": 0.00022296574441579907,
+     "subject": 1466593,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_room": {
+     "white": 0.0,
+     "subject": 659303,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_left_water": {
+     "white": 0.0,
+     "subject": 955653,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    }
+   },
+   "passed": true,
+   "seconds": 7.1
+  },
+  "3.4": {
+   "frames": 3600,
+   "samples": 115200,
+   "meshes": 11,
+   "broad": {},
+   "outside": 0,
+   "hits": {},
+   "examples": [],
+   "passed": true,
+   "seconds": 1.1
+  }
+ },
+ "ashy": {
+  "T1.2": {
+   "pixels": {
+    "table": 0,
+    "wall": 118050,
+    "shadow": 451
+   },
+   "causticDelta": {
+    "table": 0,
+    "wall": 0.001084882882423699,
+    "shadow": 0.0
+   },
+   "linear": {
+    "table": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "wall": [
+     0.021628720685839653,
+     0.010814355686306953,
+     0.005407171323895454,
+     0.021628720685839653
+    ],
+    "shadow": [
+     0.004736239556223154,
+     0.0023681153543293476,
+     0.001184054184705019,
+     0.004736239556223154
+    ]
+   },
+   "ratios": {
+    "table": [],
+    "wall": [
+     1.0,
+     0.4999997847023437,
+     0.24999959093445298,
+     1.0
+    ],
+    "shadow": [
+     1.0,
+     0.4999990659716053,
+     0.24999879559496477,
+     1.0
+    ]
+   },
+   "audit": {
+    "additive": 0,
+    "emission": 0,
+    "gap": -2.8610229740877458e-08
+   },
+   "passed": false,
+   "seconds": 16.8
+  },
+  "T1.3①": {
+   "dimmed": "化妆砂",
+   "pixels": {
+    "stone": 106407,
+    "wood": 150122,
+    "plants": 44090
+   },
+   "tint": [
+    1,
+    0.05,
+    1
+   ],
+   "bedAlbedo": [
+    0.3220027685165405,
+    0.04711146280169487,
+    0.3220027685165405
+   ],
+   "irradiance": {
+    "stone": [
+     0.9202541708946228,
+     0.37476930022239685,
+     0.9202541708946228
+    ],
+    "wood": [
+     1.1257847547531128,
+     0.5114471912384033,
+     1.1257847547531128
+    ],
+    "plants": [
+     0.6895455121994019,
+     0.6128228306770325,
+     0.6895455121994019
+    ]
+   },
+   "absent": [],
+   "passed": true,
+   "seconds": 28.1
+  },
+  "T1.3②": {
+   "materials": 0,
+   "extra": 0,
+   "interfacePeak": {
+    "cam_hero": 0.0,
+    "cam_oblique_45": 0.0,
+    "cam_wood_root": 0.0,
+    "cam_plant_macro": 0.0,
+    "cam_substrate_cut": 0.0,
+    "cam_waterline": 0.0,
+    "cam_underwater_up": 0.0,
+    "cam_room": 0.0,
+    "cam_fallen": 0.0
+   },
+   "directPeak": {
+    "cam_hero": 0.0,
+    "cam_oblique_45": 0.0,
+    "cam_wood_root": 0.0,
+    "cam_plant_macro": 0.0,
+    "cam_substrate_cut": 0.0,
+    "cam_waterline": 0.0,
+    "cam_underwater_up": 0.0,
+    "cam_room": 0.0,
+    "cam_fallen": 0.0
+   },
+   "passed": true,
+   "seconds": 4.1
+  },
+  "T1.3③": {
+   "row": 540,
+   "centres": [
+    -0.5239121361660235,
+    1.2930523634562487
+   ],
+   "widthsPx": [
+    2,
+    2,
+    56,
+    56
+   ],
+   "withoutRods": [],
+   "passed": true,
+   "seconds": 0.8
+  },
+  "T2.2": {
+   "soil": {
+    "peak": 4.145885949888334,
+    "share": 0.0008226996287703514,
+    "repeat": 0.02553803101181984,
+    "passed": true
+   },
+   "sand": {
+    "peak": 4.664964300686438,
+    "share": 0.0036476447712630033,
+    "repeat": 0.03908253088593483,
+    "passed": true
+   },
+   "full": {
+    "peak": 4.007819407671669,
+    "share": 0.001831718941202271,
+    "repeat": 0.02738749281756116,
+    "passed": true
+   },
+   "soilAll": {
+    "repeat": 0.021750030878301237,
+    "passed": true
+   },
+   "sandAll": {
+    "repeat": 0.05706827146329837,
+    "passed": true
+   },
+   "raw": {
+    "peak": 7.383274183805076,
+    "share": 0.18197600543498993,
+    "repeat": 0.3933722674846649,
+    "passed": false
+   },
+   "absent": [],
+   "passed": true,
+   "seconds": 3.2
+  },
+  "T5.1": {
+   "normal": {
+    "spatialPeaks": {
+     "n": 180,
+     "max": 0.6627690196037292,
+     "min": 0.0
+    },
+    "temporal": {
+     "n": 179,
+     "max": 0.9722528457641602,
+     "min": -0.6544784307479858
+    },
+    "closest": [
+     56,
+     57
+    ],
+    "correlation": 0.9837948083877563,
+    "passed": true
+   },
+   "highlight": {
+    "spatialPeaks": {
+     "n": 180,
+     "max": 0.9274284839630127,
+     "min": 0.0
+    },
+    "temporal": {
+     "n": 179,
+     "max": 0.9363966584205627,
+     "min": 0.08229061961174011
+    },
+    "closest": [
+     143,
+     144
+    ],
+    "correlation": 0.981777012348175,
+    "passed": false
+   },
+   "roi": [
+    448,
+    348,
+    1024,
+    384
+   ],
+   "passed": false,
+   "seconds": 14.6
+  },
+  "T5.3": {
+   "primary": {
+    "cam_wood_root": [
+     "main",
+     "grip"
+    ],
+    "cam_hero": [
+     "main",
+     "grip"
+    ]
+   },
+   "regions": {
+    "cam_wood_root/wood": {
+     "samples": 138813,
+     "difference255": 0.09145721143068335,
+     "pixel255": 0.763400283168996,
+     "leak": 0.0,
+     "light255": 1.7008617847335705,
+     "passed": true
+    },
+    "cam_wood_root/rockHi": {
+     "samples": 154426,
+     "difference255": 0.10210780306378588,
+     "pixel255": 0.6188484127402666,
+     "leak": 0.0,
+     "light255": 1.7008617847335705,
+     "passed": true
+    },
+    "cam_wood_root/main": {
+     "samples": 104351,
+     "difference255": 0.12494705033973341,
+     "pixel255": 0.8587050124556617,
+     "leak": 0.0,
+     "light255": 1.7008617847335705,
+     "passed": true
+    },
+    "cam_wood_root/grip": {
+     "samples": 78142,
+     "difference255": 0.08651974581917891,
+     "pixel255": 0.5995484223807215,
+     "leak": 0.0,
+     "light255": 1.7008617847335705,
+     "passed": true
+    },
+    "cam_hero/wood": {
+     "samples": 54668,
+     "difference255": 0.04673450742389256,
+     "pixel255": 0.6104543355507884,
+     "leak": 5.5301189405554396e-08,
+     "light255": 1.0602896706172247,
+     "passed": false
+    },
+    "cam_hero/rockHi": {
+     "samples": 65250,
+     "difference255": 0.01707627025326541,
+     "pixel255": 0.5380531774323563,
+     "leak": 0.0,
+     "light255": 1.0602896706172247,
+     "passed": true
+    },
+    "cam_hero/main": {
+     "samples": 32783,
+     "difference255": 0.05081579584630718,
+     "pixel255": 0.6235768190905271,
+     "leak": 0.0,
+     "light255": 1.0602896706172247,
+     "passed": true
+    },
+    "cam_hero/grip": {
+     "samples": 21815,
+     "difference255": 0.08248535053079191,
+     "pixel255": 0.4388045106512293,
+     "leak": 0.0,
+     "light255": 1.0602896706172247,
+     "passed": true
+    }
+   },
+   "passed": false,
+   "seconds": 10.7
+  },
+  "T6.1": {
+   "cameras": {
+    "cam_hero": {
+     "white": 0.0,
+     "subject": 872956,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_oblique_45": {
+     "white": 0.0,
+     "subject": 542871,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_wood_root": {
+     "white": 0.0,
+     "subject": 1447691,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_plant_macro": {
+     "white": 0.0,
+     "subject": 1379121,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_substrate_cut": {
+     "white": 0.0,
+     "subject": 1760941,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_waterline": {
+     "white": 2.562593770382895e-05,
+     "subject": 242732,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_underwater_up": {
+     "white": 0.0001388888888888889,
+     "subject": 1435661,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_room": {
+     "white": 0.0,
+     "subject": 629316,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_fallen": {
+     "white": 0.0,
+     "subject": 1456516,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    }
+   },
+   "passed": true,
+   "seconds": 6.5
+  },
+  "3.4": {
+   "frames": 3600,
+   "samples": 86400,
+   "meshes": 78,
+   "broad": {
+    "wood": 28,
+    "outside": 44
+   },
+   "outside": 0,
+   "hits": {},
+   "examples": [],
+   "passed": true,
+   "seconds": 2.7
+  }
+ },
+ "pond": {
+  "T1.2": {
+   "pixels": {
+    "table": 2832,
+    "wall": 115736,
+    "shadow": 306
+   },
+   "causticDelta": {
+    "table": 0.008803787641227245,
+    "wall": 0.0010417323792353272,
+    "shadow": 0.0
+   },
+   "linear": {
+    "table": [
+     0.04817064851522446,
+     0.02408532425761223,
+     0.012042662128806114,
+     0.04817064851522446
+    ],
+    "wall": [
+     0.019939476624131203,
+     0.009969732724130154,
+     0.004984860774129629,
+     0.019939476624131203
+    ],
+    "shadow": [
+     0.005349301267415285,
+     0.0026746487710624933,
+     0.0013373199617490172,
+     0.005349301267415285
+    ]
+   },
+   "ratios": {
+    "table": [
+     1.0,
+     0.5,
+     0.25,
+     1.0
+    ],
+    "wall": [
+     1.0,
+     0.49999971975515944,
+     0.24999957963273914,
+     1.0
+    ],
+    "shadow": [
+     1.0,
+     0.4999996517965513,
+     0.2499989989150851,
+     1.0
+    ]
+   },
+   "audit": {
+    "additive": 0,
+    "emission": 0,
+    "gap": 2.3841857821338408e-08
+   },
+   "passed": true,
+   "seconds": 19.8
+  },
+  "T1.3①": {
+   "dimmed": "化妆砂",
+   "pixels": {
+    "stone": 104272,
+    "plants": 112814
+   },
+   "tint": [
+    1,
+    0.05,
+    1
+   ],
+   "bedAlbedo": [
+    0.31018373370170593,
+    0.028951028361916542,
+    0.31018373370170593
+   ],
+   "irradiance": {
+    "stone": [
+     0.9062886834144592,
+     0.4223743677139282,
+     0.9062886834144592
+    ],
+    "plants": [
+     0.7320863604545593,
+     0.5675393342971802,
+     0.7320863604545593
+    ]
+   },
+   "absent": [
+    "wood"
+   ],
+   "passed": true,
+   "seconds": 29.9
+  },
+  "T1.3②": {
+   "materials": 0,
+   "extra": 0,
+   "interfacePeak": {
+    "cam_hero": 0.0,
+    "cam_oblique_45": 0.0,
+    "cam_wood_root": 0.0,
+    "cam_plant_macro": 0.0,
+    "cam_substrate_cut": 0.0,
+    "cam_waterline": 0.0,
+    "cam_underwater_up": 0.0,
+    "cam_cabinet": 0.0,
+    "cam_joint": 0.0
+   },
+   "directPeak": {
+    "cam_hero": 0.0,
+    "cam_oblique_45": 0.0,
+    "cam_wood_root": 0.0,
+    "cam_plant_macro": 0.0,
+    "cam_substrate_cut": 0.0,
+    "cam_waterline": 0.0,
+    "cam_underwater_up": 0.0,
+    "cam_cabinet": 0.0,
+    "cam_joint": 0.0
+   },
+   "passed": true,
+   "seconds": 4.6
+  },
+  "T1.3③": {
+   "row": 540,
+   "centres": [
+    -0.5239121361660235,
+    1.2930523634562487
+   ],
+   "widthsPx": [
+    2,
+    2,
+    56,
+    56
+   ],
+   "withoutRods": [],
+   "passed": true,
+   "seconds": 1.2
+  },
+  "T2.2": {
+   "soil": {
+    "peak": 4.159345127552332,
+    "share": 0.0029666470363736153,
+    "repeat": 0.03941531106829643,
+    "passed": true
+   },
+   "sand": {
+    "peak": 3.9309190718217897,
+    "share": 0.0017568925395607948,
+    "repeat": 0.01858421415090561,
+    "passed": true
+   },
+   "full": {
+    "peak": 4.372491066398447,
+    "share": 0.00086453424296052,
+    "repeat": 0.023836127775328928,
+    "passed": true
+   },
+   "soilAll": {
+    "repeat": 0.03399674563283034,
+    "passed": true
+   },
+   "sandAll": {
+    "repeat": 0.025985032849511275,
+    "passed": true
+   },
+   "raw": {
+    "peak": 4.425413858588767,
+    "share": 0.1821165829896927,
+    "repeat": 0.12303397059440613,
+    "passed": false
+   },
+   "absent": [],
+   "passed": true,
+   "seconds": 4.1
+  },
+  "T5.1": {
+   "normal": {
+    "spatialPeaks": {
+     "n": 180,
+     "max": 0.6627690196037292,
+     "min": 0.0
+    },
+    "temporal": {
+     "n": 179,
+     "max": 0.9722528457641602,
+     "min": -0.6544784307479858
+    },
+    "closest": [
+     56,
+     57
+    ],
+    "correlation": 0.9837948083877563,
+    "passed": true
+   },
+   "highlight": {
+    "spatialPeaks": {
+     "n": 180,
+     "max": 0.0,
+     "min": 0.0
+    },
+    "temporal": {
+     "n": 179,
+     "max": 0.9518856406211853,
+     "min": 0.13277457654476166
+    },
+    "closest": [
+     125,
+     126
+    ],
+    "correlation": 0.9882171154022217,
+    "passed": true
+   },
+   "roi": [
+    448,
+    348,
+    1024,
+    384
+   ],
+   "passed": true,
+   "seconds": 16.5
+  },
+  "T5.3": {
+   "primary": {
+    "cam_wood_root": [
+     "main"
+    ],
+    "cam_hero": [
+     "main"
+    ]
+   },
+   "regions": {
+    "cam_wood_root/rockHi": {
+     "samples": 121827,
+     "difference255": 0.07589734945386717,
+     "pixel255": 0.5995791861673702,
+     "leak": 0.0,
+     "light255": 1.8696494851988577,
+     "passed": true
+    },
+    "cam_wood_root/main": {
+     "samples": 50225,
+     "difference255": 0.16666358296464137,
+     "pixel255": 0.5534952691146068,
+     "leak": 0.0,
+     "light255": 1.8696494851988577,
+     "passed": true
+    },
+    "cam_hero/rockHi": {
+     "samples": 17822,
+     "difference255": 0.013020542454283418,
+     "pixel255": 0.4905882182553112,
+     "leak": 0.0,
+     "light255": 1.0742083850399384,
+     "passed": true
+    },
+    "cam_hero/main": {
+     "samples": 5362,
+     "difference255": 0.04586797964657385,
+     "pixel255": 0.39838613380651244,
+     "leak": 0.0,
+     "light255": 1.0742083850399384,
+     "passed": true
+    }
+   },
+   "passed": true,
+   "seconds": 13.6
+  },
+  "T6.1": {
+   "cameras": {
+    "cam_hero": {
+     "white": 1.4492067525305566e-06,
+     "subject": 579552,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_oblique_45": {
+     "white": 0.0,
+     "subject": 482550,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_wood_root": {
+     "white": 4.147376543209877e-05,
+     "subject": 1248372,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_plant_macro": {
+     "white": 0.0,
+     "subject": 1781192,
+     "black": 3,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_substrate_cut": {
+     "white": 0.0,
+     "subject": 1397394,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_waterline": {
+     "white": 2.223699317179286e-05,
+     "subject": 236453,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_underwater_up": {
+     "white": 0.0005589313271604938,
+     "subject": 1167563,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_cabinet": {
+     "white": 0.0,
+     "subject": 1488565,
+     "black": 1,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_joint": {
+     "white": 0.0,
+     "subject": 263098,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    }
+   },
+   "passed": true,
+   "seconds": 30.9
+  },
+  "3.4": {
+   "frames": 3600,
+   "samples": 50400,
+   "meshes": 80,
+   "broad": {
+    "rock": 92
+   },
+   "outside": 0,
+   "hits": {},
+   "examples": [],
+   "passed": true,
+   "seconds": 4.4
+  }
+ },
+ "garden": {
+  "T1.2": {
+   "pixels": {
+    "table": 7068,
+    "wall": 115156,
+    "shadow": 346
+   },
+   "causticDelta": {
+    "table": 0.002713071182370186,
+    "wall": 0.0010958947241306305,
+    "shadow": 0.0
+   },
+   "linear": {
+    "table": [
+     0.015918968245387077,
+     0.007959484122693539,
+     0.003979741595685482,
+     0.015918968245387077
+    ],
+    "wall": [
+     0.0200793519616127,
+     0.010039670392870903,
+     0.005019829608500004,
+     0.0200793519616127
+    ],
+    "shadow": [
+     0.005262328777462244,
+     0.002631150418892503,
+     0.0013155729975551367,
+     0.005262328777462244
+    ]
+   },
+   "ratios": {
+    "table": [
+     1.0,
+     0.5,
+     0.24999997074802335,
+     1.0
+    ],
+    "wall": [
+     1.0,
+     0.4999997217073809,
+     0.24999958256107133,
+     1.0
+    ],
+    "shadow": [
+     1.0,
+     0.49999734531246337,
+     0.24999825233070505,
+     1.0
+    ]
+   },
+   "audit": {
+    "additive": 0,
+    "emission": 0,
+    "gap": 2.3841857821338408e-08
+   },
+   "passed": true,
+   "seconds": 40.3
+  },
+  "T1.3①": {
+   "dimmed": "化妆砂",
+   "pixels": {
+    "stone": 80399,
+    "plants": 272624
+   },
+   "tint": [
+    1,
+    0.05,
+    1
+   ],
+   "bedAlbedo": [
+    0.11133651435375214,
+    0.030784286558628082,
+    0.11133651435375214
+   ],
+   "irradiance": {
+    "stone": [
+     0.9179967045783997,
+     0.37052690982818604,
+     0.9179967045783997
+    ],
+    "plants": [
+     0.6177834868431091,
+     0.5264843702316284,
+     0.6177834868431091
+    ]
+   },
+   "absent": [
+    "wood"
+   ],
+   "passed": true,
+   "seconds": 22.9
+  },
+  "T1.3②": {
+   "materials": 0,
+   "extra": 0,
+   "interfacePeak": {
+    "cam_hero": 0.0,
+    "cam_oblique_45": 0.0,
+    "cam_wood_root": 0.0,
+    "cam_plant_macro": 0.0,
+    "cam_substrate_cut": 0.0,
+    "cam_waterline": 0.0,
+    "cam_underwater_up": 0.0,
+    "cam_bridge": 0.0,
+    "cam_porcelain": 0.0,
+    "cam_cabinet": 0.0,
+    "cam_foot": 0.0,
+    "cam_joint": 0.0
+   },
+   "directPeak": {
+    "cam_hero": 0.0,
+    "cam_oblique_45": 0.0,
+    "cam_wood_root": 0.0,
+    "cam_plant_macro": 0.0,
+    "cam_substrate_cut": 0.0,
+    "cam_waterline": 0.0,
+    "cam_underwater_up": 0.0,
+    "cam_bridge": 0.0,
+    "cam_porcelain": 0.0,
+    "cam_cabinet": 0.0,
+    "cam_foot": 0.0,
+    "cam_joint": 0.0
+   },
+   "passed": true,
+   "seconds": 6.8
+  },
+  "T1.3③": {
+   "row": 540,
+   "centres": [
+    -0.5239121361660235,
+    1.2930523634562487
+   ],
+   "widthsPx": [
+    2,
+    2,
+    56,
+    56
+   ],
+   "withoutRods": [],
+   "passed": true,
+   "seconds": 0.8
+  },
+  "T2.2": {
+   "soil": {
+    "peak": 4.117019928796264,
+    "share": 0.0008926926529966295,
+    "repeat": 0.027842404320836067,
+    "passed": true
+   },
+   "sand": {
+    "peak": 3.5515422141126347,
+    "share": 0.001790468581020832,
+    "repeat": 0.019676880910992622,
+    "passed": true
+   },
+   "full": {
+    "peak": 4.657514877962587,
+    "share": 0.0011889648235963984,
+    "repeat": 0.0279141461931167,
+    "passed": true
+   },
+   "soilAll": {
+    "repeat": 0.03106171320183747,
+    "passed": true
+   },
+   "sandAll": {
+    "repeat": 0.0352326821978665,
+    "passed": true
+   },
+   "raw": {
+    "peak": 4.299276286537856,
+    "share": 0.1478516012430191,
+    "repeat": 0.11769376695156097,
+    "passed": false
+   },
+   "absent": [],
+   "passed": true,
+   "seconds": 4.1
+  },
+  "T5.1": {
+   "normal": {
+    "spatialPeaks": {
+     "n": 180,
+     "max": 0.6627690196037292,
+     "min": 0.0
+    },
+    "temporal": {
+     "n": 179,
+     "max": 0.9722528457641602,
+     "min": -0.6544784307479858
+    },
+    "closest": [
+     56,
+     57
+    ],
+    "correlation": 0.9837948083877563,
+    "passed": true
+   },
+   "highlight": {
+    "spatialPeaks": {
+     "n": 180,
+     "max": 0.0,
+     "min": 0.0
+    },
+    "temporal": {
+     "n": 179,
+     "max": 0.9514994025230408,
+     "min": 0.13320361077785492
+    },
+    "closest": [
+     125,
+     126
+    ],
+    "correlation": 0.9880496263504028,
+    "passed": true
+   },
+   "roi": [
+    448,
+    348,
+    1024,
+    384
+   ],
+   "passed": true,
+   "seconds": 14.1
+  },
+  "T5.3": {
+   "primary": {
+    "cam_wood_root": [
+     "main"
+    ],
+    "cam_hero": [
+     "main"
+    ]
+   },
+   "regions": {
+    "cam_wood_root/rockHi": {
+     "samples": 113863,
+     "difference255": 0.040590268376891996,
+     "pixel255": 0.5630982457145095,
+     "leak": 0.0,
+     "light255": 1.7554483054623686,
+     "passed": true
+    },
+    "cam_wood_root/main": {
+     "samples": 58775,
+     "difference255": 0.08079476990409733,
+     "pixel255": 0.41219507545696726,
+     "leak": 0.0,
+     "light255": 1.7554483054623686,
+     "passed": true
+    },
+    "cam_hero/rockHi": {
+     "samples": 16105,
+     "difference255": 0.1322001393349858,
+     "pixel255": 0.4836263743930262,
+     "leak": 0.0,
+     "light255": 1.164386992452157,
+     "passed": true
+    },
+    "cam_hero/main": {
+     "samples": 7143,
+     "difference255": 0.10599953127261165,
+     "pixel255": 0.4236972091679611,
+     "leak": 0.0,
+     "light255": 1.164386992452157,
+     "passed": true
+    }
+   },
+   "passed": true,
+   "seconds": 14.9
+  },
+  "T6.1": {
+   "cameras": {
+    "cam_hero": {
+     "white": 0.0,
+     "subject": 610098,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_oblique_45": {
+     "white": 9.645061728395062e-07,
+     "subject": 490355,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_wood_root": {
+     "white": 5.304783950617284e-05,
+     "subject": 1151478,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_plant_macro": {
+     "white": 0.0,
+     "subject": 1793234,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_substrate_cut": {
+     "white": 0.0,
+     "subject": 1534043,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_waterline": {
+     "white": 1.933830134294834e-06,
+     "subject": 153623,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_underwater_up": {
+     "white": 0.00010947145061728395,
+     "subject": 1779909,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_bridge": {
+     "white": 3.858024691358025e-06,
+     "subject": 1170790,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_porcelain": {
+     "white": 4.822530864197531e-07,
+     "subject": 1647326,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_cabinet": {
+     "white": 0.0,
+     "subject": 1530185,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_foot": {
+     "white": 0.0,
+     "subject": 961379,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    },
+    "cam_joint": {
+     "white": 0.0,
+     "subject": 267546,
+     "black": 0,
+     "blocks": 0,
+     "passed": true
+    }
+   },
+   "passed": true,
+   "seconds": 9.9
+  },
+  "3.4": {
+   "frames": 3600,
+   "samples": 46800,
+   "meshes": 90,
+   "broad": {
+    "rock": 77,
+    "prop": 26
+   },
+   "outside": 0,
+   "hits": {},
+   "examples": [],
+   "passed": true,
+   "seconds": 21.0
+  }
+ }
+}

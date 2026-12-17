@@ -1,0 +1,5 @@
+node_modules/
+dist/
+# 扫描原件与加工产物约 800 MB，不入库：npm run assets 可按 md5 校验重新得到
+.assets-src/
+public/assets/

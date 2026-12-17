@@ -1,0 +1,276 @@
+{
+ "wood_classic_main": {
+  "parts": {
+   "wood_classic_main": {
+    "faces": 86000,
+    "components": 1,
+    "open_edges": 0,
+    "nonmanifold_edges": 0,
+    "split_verts": 8134,
+    "max_gap": 0.0,
+    "max_normal_deg": 0.0,
+    "size_m": [
+     0.6197,
+     0.4008,
+     0.325
+    ],
+    "min_y": 0.0,
+    "seam": {
+     "n": 7854,
+     "normal_deg_median": 6.78,
+     "normal_deg_p95": 35.05,
+     "albedo_median": 0.00812,
+     "height_median": 0.00459
+    },
+    "interior": {
+     "n": 40000,
+     "normal_deg_median": 6.2,
+     "normal_deg_p95": 29.22,
+     "albedo_median": 0.00848,
+     "height_median": 0.00439
+    }
+   }
+  },
+  "res": 4096,
+  "faces": 86000,
+  "lod_faces": 8400,
+  "uv_fill": 0.493,
+  "albedo_lum": [
+   0.0224,
+   0.0677,
+   0.2286
+  ],
+  "albedo_mean": [
+   0.1160999983549118,
+   0.06239999830722809,
+   0.03229999914765358
+  ],
+  "std": {
+   "ao": 0.214,
+   "rough": 0.0492,
+   "cavity": 0.219
+  },
+  "hgt_std": 0.0195,
+  "fail": []
+ },
+ "wood_root_spider": {
+  "parts": {
+   "wood_root_spider": {
+    "faces": 84000,
+    "components": 1,
+    "open_edges": 0,
+    "nonmanifold_edges": 0,
+    "split_verts": 13871,
+    "max_gap": 0.0,
+    "max_normal_deg": 0.0,
+    "size_m": [
+     0.4132,
+     0.3585,
+     0.2802
+    ],
+    "min_y": 0.0,
+    "seam": {
+     "n": 13162,
+     "normal_deg_median": 7.97,
+     "normal_deg_p95": 35.46,
+     "albedo_median": 0.00872,
+     "height_median": 0.00423
+    },
+    "interior": {
+     "n": 40000,
+     "normal_deg_median": 6.15,
+     "normal_deg_p95": 27.28,
+     "albedo_median": 0.00853,
+     "height_median": 0.00373
+    }
+   }
+  },
+  "res": 4096,
+  "faces": 84000,
+  "lod_faces": 8400,
+  "uv_fill": 0.502,
+  "albedo_lum": [
+   0.0215,
+   0.0677,
+   0.2376
+  ],
+  "albedo_mean": [
+   0.11649999767541885,
+   0.06260000169277191,
+   0.03229999914765358
+  ],
+  "std": {
+   "ao": 0.2286,
+   "rough": 0.0483,
+   "cavity": 0.2261
+  },
+  "hgt_std": 0.0159,
+  "fail": []
+ },
+ "wood_branch_set": {
+  "parts": {
+   "wood_branch_set_a": {
+    "faces": 37358,
+    "components": 1,
+    "open_edges": 0,
+    "nonmanifold_edges": 0,
+    "split_verts": 3959,
+    "max_gap": 0.0,
+    "max_normal_deg": 0.0,
+    "size_m": [
+     0.5651,
+     0.2025,
+     0.1537
+    ],
+    "min_y": 0.0,
+    "seam": {
+     "n": 3824,
+     "normal_deg_median": 5.92,
+     "normal_deg_p95": 33.37,
+     "albedo_median": 0.00882,
+     "height_median": 0.00342
+    },
+    "interior": {
+     "n": 40000,
+     "normal_deg_median": 5.29,
+     "normal_deg_p95": 41.18,
+     "albedo_median": 0.00836,
+     "height_median": 0.00316
+    }
+   },
+   "wood_branch_set_b": {
+    "faces": 24872,
+    "components": 1,
+    "open_edges": 0,
+    "nonmanifold_edges": 0,
+    "split_verts": 2894,
+    "max_gap": 0.0,
+    "max_normal_deg": 0.0,
+    "size_m": [
+     0.4532,
+     0.1888,
+     0.1169
+    ],
+    "min_y": 0.0,
+    "seam": {
+     "n": 2791,
+     "normal_deg_median": 5.85,
+     "normal_deg_p95": 32.38,
+     "albedo_median": 0.00828,
+     "height_median": 0.00332
+    },
+    "interior": {
+     "n": 34517,
+     "normal_deg_median": 5.63,
+     "normal_deg_p95": 47.14,
+     "albedo_median": 0.0084,
+     "height_median": 0.00318
+    }
+   },
+   "wood_branch_set_c": {
+    "faces": 17766,
+    "components": 1,
+    "open_edges": 0,
+    "nonmanifold_edges": 0,
+    "split_verts": 2305,
+    "max_gap": 0.0,
+    "max_normal_deg": 0.0,
+    "size_m": [
+     0.3914,
+     0.1318,
+     0.1113
+    ],
+    "min_y": 0.0,
+    "seam": {
+     "n": 2219,
+     "normal_deg_median": 6.48,
+     "normal_deg_p95": 35.08,
+     "albedo_median": 0.00972,
+     "height_median": 0.00357
+    },
+    "interior": {
+     "n": 24430,
+     "normal_deg_median": 5.47,
+     "normal_deg_p95": 35.91,
+     "albedo_median": 0.00837,
+     "height_median": 0.00312
+    }
+   }
+  },
+  "res": 4096,
+  "faces": 79996,
+  "lod_faces": 8396,
+  "uv_fill": 0.517,
+  "albedo_lum": [
+   0.0226,
+   0.0679,
+   0.2229
+  ],
+  "albedo_mean": [
+   0.11659999936819077,
+   0.06300000101327896,
+   0.032499998807907104
+  ],
+  "std": {
+   "ao": 0.1712,
+   "rough": 0.0492,
+   "cavity": 0.2224
+  },
+  "hgt_std": 0.0161,
+  "fail": []
+ },
+ "wood_fallen": {
+  "parts": {
+   "wood_fallen": {
+    "faces": 86000,
+    "components": 1,
+    "open_edges": 0,
+    "nonmanifold_edges": 0,
+    "split_verts": 1595,
+    "max_gap": 0.0,
+    "max_normal_deg": 0.0,
+    "size_m": [
+     0.5797,
+     0.0761,
+     0.0727
+    ],
+    "min_y": 0.0,
+    "seam": {
+     "n": 1573,
+     "normal_deg_median": 8.58,
+     "normal_deg_p95": 45.28,
+     "albedo_median": 0.00745,
+     "height_median": 0.04924
+    },
+    "interior": {
+     "n": 40000,
+     "normal_deg_median": 5.51,
+     "normal_deg_p95": 26.05,
+     "albedo_median": 0.00645,
+     "height_median": 0.00814
+    }
+   }
+  },
+  "res": 4096,
+  "faces": 86000,
+  "lod_faces": 8000,
+  "uv_fill": 0.804,
+  "albedo_lum": [
+   0.0219,
+   0.0599,
+   0.1676
+  ],
+  "albedo_mean": [
+   0.10369999706745148,
+   0.05620000138878822,
+   0.028200000524520874
+  ],
+  "std": {
+   "ao": 0.1447,
+   "rough": 0.0349,
+   "cavity": 0.2123
+  },
+  "hgt_std": 0.1161,
+  "fail": []
+ }
+}

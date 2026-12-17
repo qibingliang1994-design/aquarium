@@ -1,0 +1,45 @@
+/* ================================================================
+ * 缸灯：一条 LED 灯带按三组灯珠算光（主 / 左 / 右），各有一张深度图，PCSS 求接触硬化的半影
+ * 灯在水面上方，水下看它的方向被折射拉高 → 用等效高度（水面 + 实际高度 × 1.333）代替逐点求折射
+ * ================================================================ */
+import { PerspectiveCamera, Vector3, Matrix4, RenderTarget, DepthTexture, FloatType, NodeMaterial, WebGPUCoordinateSystem, NearestFilter, RedFormat, UnsignedByteType } from 'three/webgpu';
+import { uniform, vec4, renderGroup } from 'three/tsl';
+import { WY, cm } from './dims.js';
+
+export const LAYER = 1;                                   // 灯壳所在图层：不进灯自己的阴影图
+export const DYN_LAYER = 3;                               // 会动的（水草、鱼）：每帧叠加到静态深度上
+export const LAMP_Y = 2.62, NEAR = 0.35, FAR = 7.2, FOV = 118;
+const EFF_Y = WY+(LAMP_Y-WY)*1.333;
+
+export function createLamps(renderer, { size=2560 }={}){
+  const shadowMat = new NodeMaterial(); shadowMat.colorNode = vec4(0,0,0,1); shadowMat.isShadowPassMaterial = true; shadowMat.lights = false;
+  const defs = [ { x:0.15, k:1.22 }, { x:-1.35, k:0.46 }, { x:1.45, k:0.40 } ];
+  const lamps = defs.map(({ x, k }, i)=>{
+    const cam = new PerspectiveCamera(FOV, 1, NEAR, FAR); cam.coordinateSystem = WebGPUCoordinateSystem; cam.updateProjectionMatrix();
+    cam.position.set(x, EFF_Y, 0.02); cam.up.set(0,0,-1); cam.lookAt(x, 0, 0.02); cam.updateMatrixWorld();
+    const dyn = cam.clone(); dyn.layers.set(DYN_LAYER); dyn.updateMatrixWorld();
+    const make = name => { const n = i ? size*0.75 : size, t = new RenderTarget(n, n, { format:RedFormat, type:UnsignedByteType, generateMipmaps:false, minFilter:NearestFilter, magFilter:NearestFilter }); t.depthTexture = new DepthTexture(n, n, FloatType); t.depthTexture.name = `${name}${i}`; return t; };
+    const rt = make('lampDepth'), still = make('lampStatic');
+    const m = new Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorld.clone().invert());
+    return { cam, dyn, rt, still, pos:uniform(new Vector3(x,EFF_Y,0.02)).setGroup(renderGroup), mat:uniform(m).setGroup(renderGroup), k:uniform(k).setGroup(renderGroup) };
+  });
+  let dirty = 2, tick = 0;                                           // 静物深度只在布局变动时重画
+  return {
+    lamps, invalidate(){ dirty = 1; }, emitter:uniform(cm(2.6)),                        // 灯珠等效直径：半影宽度与它成正比
+    intensity:uniform(19),
+    render(scene){
+      const bg = scene.background; scene.background = null; scene.overrideMaterial = shadowMat;
+      renderer.setMRT(null); renderer.setClearColor(0x000000,0);
+      tick++;
+      for(const [i,l] of lamps.entries()){
+        if(i && !dirty && (tick+i)%3) continue;              // 两盏侧灯弱得多：动态阴影每三帧轮流更新一次，50 ms 内草叶与鱼只挪几毫米
+        if(dirty){ renderer.autoClear = true; renderer.setRenderTarget(l.still); renderer.render(scene, l.cam); renderer.setRenderTarget(l.rt); renderer.render(scene, l.cam); }
+        renderer.copyTextureToTexture(l.still.depthTexture, l.rt.depthTexture);
+        renderer.autoClear = false; renderer.setRenderTarget(l.rt); renderer.render(scene, l.dyn);
+      }
+      renderer.autoClear = true; if(dirty) dirty--;
+      scene.overrideMaterial = null; scene.background = bg; renderer.setRenderTarget(null);
+    },
+    get triangles(){ return renderer.info.render.triangles; },
+  };
+}

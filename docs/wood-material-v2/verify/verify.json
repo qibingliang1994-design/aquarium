@@ -1,0 +1,136 @@
+[
+ {
+  "scene": "classic",
+  "switch": [
+   "same",
+   "switched",
+   "switched"
+  ],
+  "audit": {
+   "hits": [],
+   "bad": [],
+   "draws": 12,
+   "programs": 111
+  },
+  "edit": [
+   {
+    "id": "classic-1",
+    "way": "drag",
+    "moved": 0.355,
+    "undoErr": 0.0
+   }
+  ],
+  "sim": {
+   "samples": 230400,
+   "nan": 0,
+   "sunk": 0,
+   "out": 0,
+   "minGap": 0.041,
+   "threads": 0,
+   "obstacles": 30
+  },
+  "errors": []
+ },
+ {
+  "scene": "river",
+  "switch": [
+   "switched",
+   "switched",
+   "switched"
+  ],
+  "audit": {
+   "hits": [],
+   "bad": [],
+   "draws": 12,
+   "programs": 147
+  },
+  "edit": [
+   {
+    "id": "river-0",
+    "way": "nudge",
+    "moved": 0.15,
+    "undoErr": 0.0
+   },
+   {
+    "id": "river-14",
+    "way": "drag",
+    "moved": 0.787,
+    "undoErr": 0.0
+   }
+  ],
+  "sim": {
+   "samples": 90000,
+   "nan": 0,
+   "sunk": 0,
+   "out": 0,
+   "minGap": 0.033,
+   "threads": 0,
+   "obstacles": 12
+  },
+  "errors": []
+ },
+ {
+  "scene": "yururi",
+  "switch": [
+   "switched",
+   "switched",
+   "switched"
+  ],
+  "audit": {
+   "hits": [],
+   "bad": [],
+   "draws": 12,
+   "programs": 151
+  },
+  "edit": [
+   {
+    "id": "yururi-4",
+    "way": "drag",
+    "moved": 0.66,
+    "undoErr": 0.0
+   }
+  ],
+  "sim": {
+   "samples": 115200,
+   "nan": 0,
+   "sunk": 0,
+   "out": 0,
+   "minGap": 0.064,
+   "threads": 0,
+   "obstacles": 11
+  },
+  "errors": []
+ },
+ {
+  "scene": "ashy",
+  "switch": [
+   "switched",
+   "switched",
+   "switched"
+  ],
+  "audit": {
+   "hits": [],
+   "bad": [],
+   "draws": 12,
+   "programs": 152
+  },
+  "edit": [
+   {
+    "id": "ashy-1",
+    "way": "nudge",
+    "moved": 0.1,
+    "undoErr": 0.0
+   }
+  ],
+  "sim": {
+   "samples": 86400,
+   "nan": 0,
+   "sunk": 0,
+   "out": 0,
+   "minGap": 0.05,
+   "threads": 0,
+   "obstacles": 24
+  },
+  "errors": []
+ }
+]

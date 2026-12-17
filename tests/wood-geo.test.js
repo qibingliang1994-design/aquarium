@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { woodTube, branchCurve, growDriftwood, growLimb } from '../src/scenes/items/wood-geo.js';
+import { woodTube, branchCurve, growDriftwood, growLimb, forkOf } from '../src/scenes/items/wood-geo.js';
 import { makeRng } from '../src/utils.js';
 
 const TINT = { base: 0x7c3f26, dark: 0x2a120a, light: 0xa66c4c };
@@ -96,7 +96,7 @@ describe('沉木生长', () => {
     expect(covered).toBeGreaterThan(0.15);
     expect(covered).toBeLessThan(0.85);
     const br = growDriftwood(makeRng(9), 9, BRANCH).geometry;
-    expect(br.attributes.aBark.array.every(v => v === 0)).toBe(true);
+    expect(br.attributes.aBark.array.every(v => v === 0 || v === -1)).toBe(true);   // 没有树皮；-1 = 断口端面
     for (const seed of [20311, 20127, 20005, 20217, 20080]) {
       const log = growDriftwood(makeRng(seed), seed, LOG).geometry;
       expect(Object.keys(log.attributes).sort()).toEqual(Object.keys(br.attributes).sort());
@@ -121,5 +121,24 @@ describe('沉木生长', () => {
     expect(plain.n).toBe(1);
     expect(forked.n).toBeGreaterThan(2);
     expect(forked.r).toBeLessThan(plain.r * 0.9);
+  });
+
+  it('子枝再细也不把梢头吹成疙瘩；加节只挪局部，枝的跨度不变', () => {
+    expect(forkOf(0.5, 0.003, 0.0003).r).toBeLessThanOrEqual(0.2);      // 半径下限曾让子枝比母枝粗十倍，梢头鼓成黑点
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const size = (kink) => { const g = growDriftwood(makeRng(seed), seed, { ...BRANCH, kink }).geometry; g.computeBoundingBox(); return g.boundingBox; };
+      const a = size(0), b = size(0.34);
+      for (const k of ['x', 'y', 'z']) { expect(Math.abs(a.max[k] - b.max[k]), `${seed}${k}`).toBeLessThan(0.08); expect(Math.abs(a.min[k] - b.min[k]), `${seed}${k}`).toBeLessThan(0.08); }
+    }
+  });
+
+  it('断口端面带标记、坐标以半径为单位；侧面与收尖不带', () => {
+    const mk = end => woodTube(straight(), () => 0.05, { segs: 6, radial: 12, seed: 2, tint: TINT, end });
+    const brk = mk('break'), n = 7 * 13, { aBark, uv } = brk.attributes;
+    expect(mk('tip').attributes.aBark.array.every(v => v === 0)).toBe(true);
+    for (let i = 0; i < aBark.count; i++) {
+      expect(aBark.getX(i)).toBe(i < n ? 0 : -1);
+      if (i >= n) expect(Math.hypot(uv.getX(i), uv.getY(i))).toBeLessThan(2);
+    }
   });
 });

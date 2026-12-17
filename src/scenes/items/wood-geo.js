@@ -2,15 +2,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRng, rrange, vnoise, vnoise3, sstep, clamp } from '../../utils.js';
+import { fuseLimbs, weldSeam } from './wood-fuse.js';
 
 /* ================================================================
  * 沉木几何（纯几何，Node 可测）：漂木 / 杜鹃根 / 灰沉木枝的真实形态
  *  - 截面不是圆：扁圆 + 三瓣起伏，扁的朝向沿枝长慢慢转；顺纹的窄沟宽棱随木纹扭转；
  *    粗木有长裂缝、带凹心的树瘤；沿枝长有鼓胀和收腰，不是均匀的锥管
  *  - 枝条按"持续转向"生长（弯矩缓变 → S 形弯），分叉处母枝鼓起、子枝根部外扩，像长在一起而不是插进去
- *  - 末端：细枝收成圆钝的小尖；断枝和主枝断头是参差的劈裂面（纤维长短不齐，断口浅色）
+ *  - 末端：细枝收成圆钝的小尖；断枝和主枝断头是斜着撕开的劈裂面（纤维成束、长短不齐，断口浅色）
  *  - UV：u 绕枝一周取整数圈贴图，v 按弧长 → 照片木纹顺着枝条走、细枝上自然收拢；
- *    aBark = 树皮覆盖（残留的树皮片，比木质高出一层）
+ *    aBark = 树皮覆盖（残留的树皮片，比木质高出一层）；-1 = 断口端面（着色器画年轮与径裂，不采侧面照片）
+ *  - 纵缝：绕一周的噪声一律按 (cos a, sin a) 采样，首末两列用同一个角度算 → 位置、颜色、法线都闭合
  *  - 管道模型：每分一次杈，母枝往后按截面积守恒收细一截
  * ================================================================ */
 
@@ -33,6 +35,9 @@ const angDist=(a,b)=>{ const d=Math.abs(((a-b)%TAU+TAU)%TAU); return d>Math.PI ?
  * @property {Fork[]} [forks] @property {number} [flare] 起点外扩（子枝根部、扎沙的根）
  * @property {number} [flareAt] 外扩鼓起处距起点的弧长（子枝从母枝轴心长出：鼓在出母枝表面的地方）
  * @property {number} [pinch] 起点收细（子枝埋在母枝里的一段收细，敞口不会从母枝表面露出来）
+ * @property {number} [furrows] 宽沟条数：沿枝长延续的中尺度凹槽，截面出现缺口和薄边
+ * @property {number} [tear] 断口撕裂的长度倍率 @property {number} [field] 树皮与斑驳改按空间位置采样的种子（同一件木头的各段共用，斑块跨过分叉）
+ * @property {boolean} [sink] 贴沙一段湿暗（默认开；倒木的局部 y=0 不是沙面，关掉） @property {[number,number]} [uv0] 贴图起点（各段错开，别都从同一块纹理长出来）
  */
 
 /**
@@ -42,15 +47,22 @@ const angDist=(a,b)=>{ const d=Math.abs(((a-b)%TAU+TAU)%TAU); return d>Math.PI ?
  */
 export function woodTube(curve, radius, o){
   const { segs, radial, seed, tint, density=2.4, oval=0.16, ridges=6, ridgeK=0.06, cracks=0, knots=1, bark=0,
-    end='tip', start='none', forks=[], flare=0, flareAt=0, pinch=0 }=o;
+    end='tip', start='none', forks=[], flare=0, flareAt=0, pinch=0, furrows=0, tear=1, field, sink=true, uv0=[0,0] }=o;
   const len=curve.getLength();
   const fr=curve.computeFrenetFrames(segs, false);
   const rng=makeRng(seed*13+7), so=(seed%613)*0.731;
   const wraps=Math.max(1, Math.round(TAU*radius(0.35)*density));
   const kn=Array.from({ length:knots }, ()=>({ t:rrange(rng,0.15,0.85), a:rng()*TAU, s:rrange(rng,0.5,1) }));
   const cr=Array.from({ length:cracks }, ()=>({ a:rng()*TAU, t0:rrange(rng,0.02,0.3), t1:rrange(rng,0.6,0.98), w:rrange(rng,0.05,0.09), d:rrange(rng,0.1,0.17) }));
+  const step=TAU/radial, r2=makeRng(seed*29+5);
+  for(const c of cr) c.w=Math.max(c.w, step*0.62);                 // 裂缝至少跨住一列顶点，不会随采样位置时断时续
+  const fu=Array.from({ length:furrows }, (_, i)=>({ a:(i+rrange(r2,-0.25,0.25))/furrows*TAU, w:rrange(r2,0.26,0.42), d:rrange(r2,0.14,0.24), tw:rrange(r2,-0.9,0.9) }));
+  const slantA=r2()*TAU, slant=rrange(r2,0.5,1.15);                // 断口斜着撕开
   // 劈裂断口：纤维长短不齐（少数长纤维戳出来）
-  const splinter=(/** @type {number} */ j, /** @type {number} */ R)=>R*0.55*Math.pow(vnoise(j*0.83+so, so*1.7), 3)+R*0.08*vnoise(j*2.7, so);
+  const splinter=(/** @type {number} */ j, /** @type {number} */ R)=>{
+    const q=j/radial*TAU;
+    return R*tear*(slant*(0.5+0.5*Math.cos(q-slantA))+1.1*Math.pow(vnoise(q*2.7+so, so*1.7), 3)+0.3*vnoise(j*2.7, so));
+  };
   const W=radial+1;
   /** @type {number[][]} */ const [pos, uv, col, bk, idx]=[[], [], [], [], []];
   const cb=new THREE.Color(tint.base), cd=new THREE.Color(tint.dark), cl=new THREE.Color(tint.light);
@@ -68,14 +80,18 @@ export function woodTube(curve, radius, o){
     const phi=vnoise(s*0.9+so, 4.2)*TAU;                         // 扁圆的朝向沿枝缓慢旋转
     const tw=s*2.2+vnoise(s*1.4, so+9)*1.5;                       // 沟棱随木纹扭转
     for(let j=0;j<=radial;j++){
-      const a=j/radial*TAU;
+      const jj=j%radial, a=jj/radial*TAU, ca=Math.cos(a), sa=Math.sin(a);
       let k=1+oval*Math.cos(2*(a-phi))+oval*0.35*Math.cos(3*a+phi*1.3);
       // 顺纹窄沟宽棱：被水磨圆的纤维束
-      const g=Math.pow(0.5+0.5*Math.cos(a*ridges+tw+(vnoise(s*3+so, a*1.3)-0.5)*1.6), 3);
+      const g=Math.pow(0.5+0.5*Math.cos(a*ridges+tw+(vnoise3(s*3+so, ca*1.3, sa*1.3)-0.5)*2.4), 3)*(0.35+1.3*vnoise3(s*1.7+so, ca*0.9+7, sa*0.9));   // 有的沟深、有的浅到消失
       k-=ridgeK*g;
-      let dark=g*0.55;
+      let dark=Math.min(1, g)*0.55;
+      for(const c of fu){                                          // 宽沟：深浅沿枝长起伏，沟底偏暗
+        const v=Math.exp(-((angDist(a, c.a+s*c.tw+(vnoise(s*2.6+so, c.a)-0.5)*1.1)/c.w)**2))*(0.35+0.9*vnoise(s*2.1+c.a, so));
+        k-=c.d*v; dark=Math.max(dark, v*0.62);
+      }
       for(const c of cr){
-        const v=Math.exp(-((angDist(a, c.a+t*0.8)/c.w)**2))*sstep(c.t0, c.t0+0.08, t)*(1-sstep(c.t1-0.08, c.t1, t));
+        const v=Math.exp(-((angDist(a, c.a+t*0.8+(vnoise(s*4+so, c.a)-0.5)*0.35)/c.w)**2))*sstep(c.t0, c.t0+0.08, t)*(1-sstep(c.t1-0.08, c.t1, t));
         k-=c.d*v; dark=Math.max(dark, v);
       }
       for(const q of kn){
@@ -83,24 +99,30 @@ export function woodTube(curve, radius, o){
         k+=0.22*q.s*Math.exp(-d2*2.5)-0.14*q.s*Math.exp(-d2*20);   // 树瘤鼓包，中心一个凹坑
         dark=Math.max(dark, Math.exp(-d2*20)*0.8);
       }
-      k+=(vnoise3(s*14+so, Math.cos(a)*2, Math.sin(a)*2)-0.5)*0.05;
+      k+=(vnoise3(s*14+so, ca*2, sa*2)-0.5)*0.05;
+      _r.set(0,0,0).addScaledVector(N, ca).addScaledVector(B, sa);
+      _p.copy(C).addScaledVector(_r, R);
       let b=0;
       if(bark>0){                                                  // 树皮成片：比木质高一层，剥落处是台阶
-        const n=vnoise3(s*1.6+so, Math.cos(a)*1.2, Math.sin(a)*1.2+so);
-        b=sstep(0.66-bark*0.32, 0.72-bark*0.32, n); k+=0.05*b;
+        const n=(field===undefined ? vnoise3(s*1.6+so, ca*1.2, sa*1.2+so) : vnoise3(_p.x*4.2+field, _p.y*3.2, _p.z*4.2+field))
+          +(vnoise3(_p.x*26+so, _p.y*26, _p.z*26)-0.5)*0.14;       // 边缘啃碎
+        const th=(field===undefined ? 0.65 : 0.73)-bark*0.32; b=sstep(th-0.08, th+0.14, n); k+=0.05*sstep(0.35, 0.65, b);      // 权重留出几圈顶点宽的过渡带，边界由着色器按树皮裂片啃碎
       }
-      _r.set(0,0,0).addScaledVector(N, Math.cos(a)).addScaledVector(B, Math.sin(a));
+      // 斑驳：整件共用一个场时，颜色跨过分叉连着走
+      const blotch=field===undefined ? vnoise3(s*0.8+so, ca*0.6, sa*0.6+2) : vnoise3(_p.x*2.4+field, _p.y*2.4+9, _p.z*2.4);
       _p.copy(C).addScaledVector(_r, R*k);
-      const jj=j%radial;
-      if(i===segs && end==='break') _p.addScaledVector(T, splinter(jj, R));
-      if(i===0 && start==='break') _p.addScaledVector(T, -splinter(jj+57, R));
+      let out=0;
+      if(i===segs && end==='break') out=splinter(jj, R);
+      if(i===0 && start==='break') out=-splinter(jj, R);
+      _p.addScaledVector(T, out);
       pos.push(_p.x, _p.y, _p.z);
-      uv.push(j/radial*wraps, s*density);
+      uv.push(uv0[0]+j/radial*wraps, uv0[1]+(s+out)*density);
       // 颜色：底色斑驳 → 沟、裂缝、树瘤压暗 → 朝上的棱面泡浅 → 贴沙的一段湿暗
-      _c.copy(cb).lerp(cl, Math.max(0, vnoise3(s*0.8+so, a*0.4, 2.0)-0.45)*0.9);
+      _c.copy(cb).lerp(cl, Math.max(0, blotch-0.45)*0.9);
       _c.lerp(cd, Math.min(1, dark));
       _c.lerp(cl, Math.max(0, _r.y)*0.22*(1-g));
-      if(_p.y<0.05) _c.lerp(cd, Math.min(0.8, (0.05-_p.y)*10));
+      const wetY=0.03+0.06*vnoise3(_p.x*13, 3, _p.z*13+so);
+      if(sink && _p.y<wetY) _c.lerp(cd, Math.min(0.5, (wetY-_p.y)*7));   // 湿痕高低不齐、往下渐深，不是一条水平线
       col.push(_c.r, _c.g, _c.b);
       bk.push(b);
     }
@@ -116,17 +138,13 @@ export function woodTube(curve, radius, o){
   side.setAttribute('aBark', new THREE.Float32BufferAttribute(bk,1));
   side.setIndex(idx);
   side.computeVertexNormals();
-  const nrm=side.attributes.normal;                                // 接缝两列法线取平均，避免一道竖向明暗缝
-  for(let i=0;i<=segs;i++){
-    const a=i*W, b=i*W+radial;
-    _r.set(nrm.getX(a)+nrm.getX(b), nrm.getY(a)+nrm.getY(b), nrm.getZ(a)+nrm.getZ(b)).normalize();
-    nrm.setXYZ(a, _r.x, _r.y, _r.z); nrm.setXYZ(b, _r.x, _r.y, _r.z);
-  }
+  weldSeam(side, segs, radial);
   const parts=[side];
   if(end!=='none') parts.push(endCap(pos, segs*W, radial, curve.getPointAt(1), fr.tangents[segs], fr.normals[segs], fr.binormals[segs], ringR[segs], end, false, tint, density, so));
   if(start!=='none') parts.push(endCap(pos, 0, radial, curve.getPointAt(0), fr.tangents[0].clone().negate(), fr.normals[0], fr.binormals[0], ringR[0], start, true, tint, density, so+3));
   const g=parts.length>1 ? mergeGeometries(parts, false) : side;
   if(!g) throw new Error('woodTube: merge failed');
+  g.userData.tube={ segs, radial };                                // 侧面排在最前：融合后据此同步纵缝、取每圈的颜色
   return g;
 }
 
@@ -143,7 +161,8 @@ function endCap(pos, o0, radial, C, T, N, B, R, kind, flip, tint, density, so){
   const push=(/** @type {THREE.Vector3} */ v, /** @type {THREE.Color} */ c)=>{
     p.push(v.x, v.y, v.z);
     _r.subVectors(v, C);
-    uv.push(_r.dot(N)*density, _r.dot(B)*density);
+    const k=kind==='break' ? 1/R : density;                         // 断口：以半径为单位的截面坐标（年轮用）
+    uv.push(_r.dot(N)*k, _r.dot(B)*k);
     col.push(c.r, c.g, c.b);
     return p.length/3-1;
   };
@@ -154,14 +173,14 @@ function endCap(pos, o0, radial, C, T, N, B, R, kind, flip, tint, density, so){
     const apex=push(_p.copy(C).addScaledVector(T, R*0.9), cb);
     for(let j=0;j<radial;j++) tri(ring[j], ring[(j+1)%radial], apex);
   } else {
-    // 内圈：半径一半、沿切向参差；中心凹进去（朽心）
-    const inner=[];
+    // 内圈：半径一半、跟着外圈的斜口走并沿切向参差；中心凹进去（朽心）
+    const inner=[], lift=ring.map(i=>(p[i*3]-C.x)*T.x+(p[i*3+1]-C.y)*T.y+(p[i*3+2]-C.z)*T.z), mean=lift.reduce((q,v)=>q+v,0)/radial;
     for(let j=0;j<radial;j++){
-      const a=j/radial*TAU, jag=(vnoise(j*1.37+so, so*2.1)-0.4)*R*0.45;
+      const a=j/radial*TAU, jag=mean*0.7+(lift[j]-mean)*0.45+(vnoise(j*1.37+so, so*2.1)-0.5)*R*0.4;
       _p.copy(C).addScaledVector(N, Math.cos(a)*R*0.5).addScaledVector(B, Math.sin(a)*R*0.5).addScaledVector(T, jag);
       inner.push(push(_p, _c.copy(cl).lerp(cb, 0.3)));
     }
-    const ctr=push(_p.copy(C).addScaledVector(T, -R*0.25), _c.copy(cd).lerp(cb, 0.3));
+    const ctr=push(_p.copy(C).addScaledVector(T, mean*0.6-R*0.25), _c.copy(cd).lerp(cb, 0.3));
     for(let j=0;j<radial;j++){
       const j1=(j+1)%radial;
       tri(ring[j], ring[j1], inner[j]); tri(ring[j1], inner[j1], inner[j]);
@@ -172,7 +191,7 @@ function endCap(pos, o0, radial, C, T, N, B, R, kind, flip, tint, density, so){
   g.setAttribute('position', new THREE.Float32BufferAttribute(p,3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col,3));
-  g.setAttribute('aBark', new THREE.Float32BufferAttribute(new Float32Array(p.length/3),1));
+  g.setAttribute('aBark', new THREE.Float32BufferAttribute(new Float32Array(p.length/3).fill(kind==='break' ? -1 : 0),1));
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
@@ -219,6 +238,8 @@ export function branchCurve(rng, start, dir, len, { curl, top, step=0.09, ground
  * @property {number} [zMax] 局部 |z| 上限（长条沉木的占地半宽，见 branchCurve）
  * @property {number} [up] 侧枝朝上偏的程度（默认 0.8；堆成一堆的粗枝取小值，侧杈多往两边伸、少朝天）
  * @property {number} density @property {number} oval @property {number} ridgeK
+ * @property {number} [kink] 节：枝条隔两三步折一下、节上略鼓（相对每步长度的折幅），真枝不是一条匀滑的弧
+ * @property {number} [field] @property {boolean} [sink] @property {number} [thick] 径向段数上限（默认 16；全缸主景的粗枝调高）
  * 以下只用于主枝（growDriftwood）：
  * @property {number} [r0] 主枝起点半径 @property {[number,number]} [len] 主枝长度 @property {[number,number]} [elev] 主枝仰角
  * @property {number} [depth] 分叉级数
@@ -228,58 +249,91 @@ export function branchCurve(rng, start, dir, len, { curl, top, step=0.09, ground
  */
 /** @typedef {{ curve:THREE.Curve<THREE.Vector3>, rad:(t:number)=>number }} Limb */
 
+/** 控制点参数 u 对应的弧长比例 @param {THREE.Curve<THREE.Vector3>} c @param {number} u */
+const arcOf=(c, u)=>{ const L=c.getLengths(200); return L[Math.round(u*200)]/L[200]; };
+
+/** 给枝条加节：隔两三个控制点往侧面折一下，返回各节的控制点参数 @param {THREE.CatmullRomCurve3} curve @param {()=>number} rng @param {number} k */
+function addKinks(curve, rng, k){
+  const ps=curve.points, n=ps.length-1, d=new THREE.Vector3(), side=new THREE.Vector3(), ref=ps.map(p=>p.clone());
+  /** @type {number[]} */ const at=[];
+  for(let i=2, sg=1;i<n;i+=2+Math.floor(rng()*2), sg=-sg){
+    d.subVectors(ref[i+1], ref[i-1]);
+    const sl=d.length()*0.5; d.normalize();
+    side.set(rrange(rng,0.3,1), rrange(rng,-0.5,0.5), rrange(rng,0.3,1)*(rng()<0.5 ? -1 : 1));
+    side.addScaledVector(d, -side.dot(d)).normalize();
+    ps[i].addScaledVector(side, sg*sl*k*rrange(rng,0.5,1.1));
+    at.push(i/n);
+  }
+  curve.updateArcLengths();
+  return at;
+}
+
 /**
  * 长一根枝及其逐级侧枝，几何推进 geos；返回这根枝的中心线
  * @param {()=>number} rng @param {number} seed @param {TreeOpts} o @param {THREE.BufferGeometry[]} geos
  * @param {THREE.Vector3} start @param {THREE.Vector3} dir @param {number} len @param {number} r0 @param {number} depth
  * @param {boolean} main 主枝（起点扎沙、不会折断）
  * @param {number} exit 侧枝：从母枝轴心长出，穿出母枝表面处距起点的弧长（颈圈鼓在这里，之前收细埋着）
+ * @param {THREE.Vector3} [base] 分叉从母枝上"撕"出来：起点沿母枝轴心退回到这里，子枝先顺着母枝走再弯开——腋窝是连续的弧，
+ *   木纹斜着汇入，而不是垂直插进去
+ * @param {THREE.Vector3} [shift] 母枝加节、退根之后，分叉点相对原骨架的位移。骨架始终按原位置生长（branchCurve 里有随高度触发的随机调用，
+ *   起点一挪整条随机序列就错位），再把位移叠上去 → 同一种子的枝形与跨度不变
  */
-export function growLimb(rng, seed, o, geos, start, dir, len, r0, depth, main, exit){
+export function growLimb(rng, seed, o, geos, start, dir, len, r0, depth, main, exit, base, shift){
   const broken=!main && rng()<o.brk;
   if(broken){ len*=rrange(rng,o.stub[0],o.stub[1]); depth=0; }
-  const curve=branchCurve(rng, start, dir, len, { curl:main ? o.curl*0.7 : o.curl, top:o.top, ground:main, step:clamp(r0*3, 0.04, 0.11), zMax:o.zMax });
+  const bone=branchCurve(rng, start, dir, len, { curl:main ? o.curl*0.7 : o.curl, top:o.top, ground:main, step:clamp(r0*3, 0.04, 0.11), zMax:o.zMax });
+  const curve=new THREE.CatmullRomCurve3(bone.points.map(p=>shift ? p.clone().add(shift) : p.clone()), false, 'centripetal');
+  const r2=makeRng(seed*7+geos.length*131+17);                      // 节与贴图起点另用一路随机数，不动主序列
+  const nodes=o.kink ? addKinks(curve, r2, o.kink*clamp(1.25-r0*13, 0.45, 1)) : [];
+  if(base){
+    exit+=base.distanceTo(curve.points[0])*0.75;
+    curve.points[0].copy(base); curve.updateArcLengths();
+  }
   const end=main ? (o.mainEnd ?? 'tip') : broken ? 'break' : 'tip';
   const tipK=end==='tip' ? o.tipK : rrange(rng,0.5,0.7);
   // 管道模型：每分出一根侧枝，母枝往后按截面积守恒收细一截（真实枝条是分一次细一次，不是一根均匀的锥）
-  /** @type {{ t:number, f:number }[]} */ const steps=[];
-  const rad=(/** @type {number} */ t)=>{
+  // （tb = 原骨架上的弧长比例，子枝粗细按它算：粗细决定步数、步数决定随机调用次数，不能随加节漂移）
+  /** @type {{ t:number, tb:number, f:number }[]} */ const steps=[];
+  const radius=(/** @type {number} */ t, /** @type {'t'|'tb'} */ k)=>{
     let r=r0*(1-(1-tipK)*Math.pow(t, 0.85));
-    for(const s of steps) r*=1-(1-s.f)*sstep(s.t, s.t+0.06, t);
+    for(const s of steps) r*=1-(1-s.f)*sstep(s[k], s[k]+0.06, t);
     return r;
   };
-  /** @type {Fork[]} */ const forks=[];
-  /** @type {[THREE.Vector3, THREE.Vector3, number, number, number, number][]} */ const kids=[];
+  const rad=(/** @type {number} */ t)=>radius(t, 't');
+  /** @type {Fork[]} */ const forks=nodes.map(u=>({ t:arcOf(curve, u), r:rrange(r2,0.06,0.2), w:Math.max(0.02, r0*1.1) }));
+  /** @type {[THREE.Vector3, THREE.Vector3, number, number, number, number, THREE.Vector3, THREE.Vector3][]} */ const kids=[];
   const nk=depth>0 ? Math.max(1, (o.kids[depth] ?? 2)-Math.floor(rng()*2)) : (end==='tip' && rng()<(o.twigs ?? 0) ? 1+Math.floor(rng()*2) : 0);
   const twig=depth===0;
   const ts=Array.from({ length:nk }, ()=>twig ? rrange(rng,0.55,0.85) : rrange(rng,0.25,0.9)).sort((a,b)=>a-b);
   for(const t of ts){
-    const p=curve.getPointAt(t), tan=curve.getTangentAt(t);
+    const p=bone.getPointAt(t), tan=bone.getTangentAt(t), u=bone.getUtoTmapping(t, 0), ta=arcOf(curve, u);
     const side=new THREE.Vector3(rrange(rng,-1,1), rrange(rng,-0.15,o.up ?? 0.8), rrange(rng,-1,1));
     side.addScaledVector(tan, -side.dot(tan)).normalize();
     const ang=rrange(rng,0.35,0.9);
     const cdir=tan.clone().multiplyScalar(Math.cos(ang)).addScaledVector(side, Math.sin(ang));
     if(cdir.y<-0.25){ cdir.y=-cdir.y*0.5; cdir.normalize(); }
-    const rp=rad(t), rc=Math.max(0.003, rp*(twig ? rrange(rng,0.4,0.55) : rrange(rng,0.5,0.7)));
+    const rp=radius(t, 'tb'), rc=Math.min(rp*0.9, Math.max(0.003, rp*(twig ? rrange(rng,0.4,0.55) : rrange(rng,0.5,0.7))));   // 再细也不粗过母枝，否则梢头鼓成疙瘩
     const lc=twig ? len*rrange(rng,0.14,0.28) : len*(1-t*0.45)*rrange(rng,o.spread[0],o.spread[1]);
-    forks.push(forkOf(t, rc, rp));
-    steps.push({ t, f:Math.sqrt(1-0.6*Math.min(1, rc/rp)**2) });   // 细枝 rc 有下限，可能超过母枝半径
-    kids.push([p, cdir, lc, rc, twig ? 0 : depth-1, exitOf(rp, ang)]);
+    forks.push(forkOf(ta, rc, rp));
+    steps.push({ t:ta, tb:t, f:Math.sqrt(1-0.6*(rc/rp)**2) });
+    kids.push([p, cdir, lc, rc, twig ? 0 : depth-1, exitOf(rp, ang), curve.getPointAt(Math.max(0, ta-rp*rrange(r2,0.7,1.9)/len)), curve.getPoint(u).sub(p)]);
   }
-  const radial=clamp(Math.round(r0*260)+4, 5, 16);
-  const segs=clamp(Math.round(len*34+4), 5, 46);
+  const radial=r0<0.006 ? 4 : clamp(Math.round(r0*260)+4, 5, o.thick ?? 16);
+  const segs=clamp(Math.round(len*(o.kink ? (r0>0.014 ? 34 : 26) : 34)+4), 5, 56);
   geos.push(woodTube(curve, rad, { segs, radial, seed:seed+geos.length*31, tint:o.tint, density:o.density,
     oval:o.oval, ridges:Math.max(2, Math.floor(radial/3)), ridgeK:o.ridgeK*Math.min(1, radial/9),
     cracks:main ? (o.cracks ?? 0) : 0, knots:main ? (o.knots ?? 1) : (r0>0.02 && rng()<0.4 ? 1 : 0), bark:r0>0.03 ? (o.bark ?? 0) : 0,
     end, start:main ? (o.mainStart ?? 'none') : 'none', forks,
-    flare:main ? (o.rootFlare ?? 0) : 0.3, flareAt:exit, pinch:main ? 0 : 0.45 }));
+    flare:main ? (o.rootFlare ?? 0) : 0.3, flareAt:exit, pinch:main ? 0 : 0.45,
+    furrows:r0>0.03 ? 2 : 0, field:o.field, sink:o.sink, uv0:[Math.floor(r2()*16)/16, r2()*3] }));
   o.trace?.push({ curve, rad });
-  for(const k of kids) growLimb(rng, seed, o, geos, k[0], k[1], k[2], k[3], k[4], false, k[5]);
+  for(const k of kids) growLimb(rng, seed, o, geos, k[0], k[1], k[2], k[3], k[4], false, k[5], k[6], k[7]);
   return curve;
 }
 
 /** 母枝在分叉处的鼓起 @param {number} t 分叉位置 @param {number} rc 子枝半径 @param {number} rp 母枝在该处的半径 @returns {Fork} */
-export const forkOf=(t, rc, rp)=>({ t, r:0.08+0.12*rc/rp, w:rc*2.6 });
+export const forkOf=(t, rc, rp)=>({ t, r:0.08+0.12*Math.min(1, rc/rp), w:rc*2.6 });
 /** 子枝穿出母枝表面处距起点的弧长 @param {number} rp 母枝半径 @param {number} ang 子枝与母枝的夹角 */
 export const exitOf=(rp, ang)=>Math.min(rp/Math.max(0.3, Math.sin(ang)), rp*2.5)*0.85;
 
@@ -292,10 +346,12 @@ export const exitOf=(rp, ang)=>Math.min(rp/Math.max(0.3, Math.sin(ang)), rp*2.5)
  */
 export function growDriftwood(rng, seed, o){
   /** @type {THREE.BufferGeometry[]} */ const geos=[];
+  /** @type {Limb[]} */ const trace=[];
   const elev=rrange(rng,o.elev[0],o.elev[1]);
   const start=new THREE.Vector3(-0.42,-0.04,rrange(rng,-0.05,0.05)), dir=new THREE.Vector3(Math.cos(elev),Math.sin(elev),rrange(rng,-0.15,0.15));
-  const curve=growLimb(rng, seed, o, geos, start, dir, rrange(rng,o.len[0],o.len[1]), o.r0, o.depth, true, 0);
+  const curve=growLimb(rng, seed, { ...o, trace }, geos, start, dir, rrange(rng,o.len[0],o.len[1]), o.r0, o.depth, true, 0);
   const obstacles=[0.3,0.65].map(t=>({ c:curve.getPointAt(t), r:o.r0*2.4+0.04 }));
+  fuseLimbs(geos, trace);
   const geometry=mergeGeometries(geos, false);
   if(!geometry) throw new Error('growDriftwood: merge failed');
   for(const g of geos) g.dispose();

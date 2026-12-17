@@ -1,0 +1,28 @@
+classic-0 crownWood {
+  rings: 57,
+  gaps: 0,
+  gapMax: 0,
+  angleMed: 0,
+  bark: 0.1946921433516175
+}
+river-0 fallenWood {
+  rings: 61,
+  gaps: 0,
+  gapMax: 0,
+  angleMed: 0,
+  bark: 0.21914242715192114
+}
+ashy-0 rootWood {
+  rings: 51,
+  gaps: 0,
+  gapMax: 0,
+  angleMed: 0,
+  bark: 0.13159548840973387
+}
+ashy-1 fallenWood {
+  rings: 61,
+  gaps: 0,
+  gapMax: 0,
+  angleMed: 0,
+  bark: 0.33989839719971005
+}

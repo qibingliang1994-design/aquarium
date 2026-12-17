@@ -4,7 +4,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { makeRng, rrange, vnoise } from '../../utils.js';
 import { injectCaustics } from '../../scene/caustics.js';
 import { shared, castAll, injectSurfaceDetail, UP } from './common.js';
-import { injectSurfaceTex, injectUvTex, injectVeins } from './surface-tex.js';
+import { injectSurfaceTex, injectUvTex, injectVeins, injectWetLine } from './surface-tex.js';
 import { makeRockGeo } from './natural-geo.js';
 import { cragGeo } from './stone-geo.js';
 import { reefArchGeo } from './reef-arch-geo.js';
@@ -100,10 +100,11 @@ export function buildReefArch(/** @type {any} */ _rng, /** @type {number} */ see
  *  残留的树皮片按顶点属性 aBark 换成树皮照片；色相走顶点色（红沉木栗红褐、灰沉木灰褐）。
  *  照片：漂木 = w_drift，树皮 = Poly Haven bark_brown_02（b_log） */
 export const woodMat = () => shared('mat:wood', ()=>{
-  const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.84, metalness:0.02});
+  const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.84, metalness:0});
   injectCaustics(m, 0.4, 'wood');
   injectSurfaceDetail(m, { freq:6, k:0.05, ao:0.18, key:'wooddet' });     // 只留低频的明暗斑驳，打散照片的重复
-  injectUvTex(m, { name:'w_drift', k:1.3, gain:2.0, key:'woodUv', bark:{ name:'b_log', scale:2, k:2.2, gain:1.9 } });
+  injectUvTex(m, { name:'w_drift', k:1.3, gain:2.0, key:'woodUv', bark:{ name:'b_log', scale:2, k:2.2, gain:3.0 } });
+  injectWetLine(m);                                                  // 倒木露出水面的一段：沿水线一圈湿痕
   return m;
 });
 

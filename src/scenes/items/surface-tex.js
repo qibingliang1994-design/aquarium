@@ -102,6 +102,7 @@ vec3 planeSlope(vec2 uv, vec3 a, vec3 b){
 /**
  * UV 照片表面（沉木：几何自带顺枝条的 UV，u 绕枝一周、v 沿弧长，木纹顺着枝条走）：albedo+法线按 uv 采样，
  * 屏幕导数重建切线系。bark：第二对贴图按顶点属性 aBark 混合（沉木上残留的树皮片），scale 须为整数（绕一周无接缝）
+ * aBark<0 是断口端面：vTexUv 换成以半径为单位的截面坐标，不采侧面照片，画年轮与径向裂纹
  * @param {any} mat
  * @param {{ name:string, k?:number, gain?:number, key?:string, bark?:{ name:string, scale:number, k:number, gain:number } }} o
  */
@@ -125,10 +126,22 @@ varying vec2 vTexUv; varying float vBark;\n`
       {
         vec3 alb = texture2D( tUvMap, vTexUv ).rgb * uUvGain;
         vec3 tn = texture2D( tUvNor, vTexUv ).xyz * 2.0 - 1.0; tn.xy *= uUvK;
-        float bk = clamp( vBark, 0.0, 1.0 ) * uBkOn;
+        float bk = clamp( vBark, 0.0, 1.0 );
+        vec3 bc = texture2D( tBkMap, vTexUv * uBkS ).rgb * uBkGain;
+        // 过渡带按树皮自己的裂片高低啃出边界，不是一条均匀的渐变线
+        bk = smoothstep( 0.32, 0.68, bk + ( dot( bc, vec3( 0.333 ) ) - 0.5 ) * 2.8 * bk * ( 1.0 - bk ) ) * uBkOn;
         vec3 bn = texture2D( tBkNor, vTexUv * uBkS ).xyz * 2.0 - 1.0; bn.xy *= uBkK;
-        alb = mix( alb, texture2D( tBkMap, vTexUv * uBkS ).rgb * uBkGain, bk );
+        alb = mix( alb, bc, bk );
         tn = mix( tn, bn, bk );
+        float eg = clamp( -vBark, 0.0, 1.0 );
+        if( eg > 0.5 ){
+          float r = length( vTexUv ), th = atan( vTexUv.y, vTexUv.x );
+          float n = dN3( vec3( vTexUv * 2.3, 3.0 ) ), w = fwidth( r ) * 34.0;
+          float ring = sin( ( r + n * 0.22 ) * 34.0 ) * ( 1.0 - smoothstep( 0.8, 2.6, w ) );      // 年轮：被木质不均匀地挤歪，远处淡出
+          float check = smoothstep( 0.93, 1.0, abs( cos( th * 3.5 + n * 5.0 ) ) ) * smoothstep( 0.12, 0.6, r );
+          alb = vec3( 0.86 + 0.12 * ring + 0.2 * dN3( vec3( vTexUv * 19.0, 7.0 ) ) ) * ( 1.0 - 0.55 * check );
+          tn = vec3( 0.0, 0.0, 1.0 );
+        }
         roughnessFactor=clamp(roughnessFactor+uUvOn*(0.04+0.08*bk-0.18*clamp(alb.r,0.,1.)),0.45,1.);
         diffuseColor.rgb *= mix( vec3( 1.0 ), alb, uUvOn );
         tn = mix( vec3( 0.0, 0.0, 1.0 ), tn, uUvOn );
@@ -162,6 +175,24 @@ export function injectVeins(m, { color='vec3(0.56,0.57,0.54)', k=0.72, f=1, w=1,
         vec3 line=(1.-smoothstep(w*0.45,w+fwidth(q.x+q.y+q.z)*0.5,d))*on;
         float v=max(line.x,max(line.y,line.z));
         diffuseColor.rgb=mix(diffuseColor.rgb,${color},v*${k.toFixed(2)});
+      }
+      #include <lights_physical_fragment>`);
+  };
+}
+
+/** 露出水面的木头沿水线一圈湿痕（毛细上升，高低不齐）：压暗、变光滑；再往上是干木头，水下不动——水下的颜色已由水体吸收处理。
+ * 按世界高度与实时水面高算，拖动、缩放、倾斜后自动跟着走。接在 injectCaustics 与 injectSurfaceDetail 之后（用 vWPos / uCauA / dN3） @param {any} m */
+export function injectWetLine(m){
+  const prev=m.onBeforeCompile, key=m.customProgramCacheKey();
+  m.customProgramCacheKey=()=>`${key}_wet`;
+  m.onBeforeCompile=(/** @type {any} */ sh, /** @type {any} */ rd)=>{
+    prev.call(m, sh, rd);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <lights_physical_fragment>', `{
+        float h=vWPos.y-uCauA.z;
+        float top=0.02+0.11*dN3(vWPos*vec3(9.,2.,9.))*dN3(vWPos*3.1+5.)*2.+0.03*dN3(vWPos*31.);
+        float wet=smoothstep(-0.015,0.005,h)*(1.-smoothstep(top*0.6,top,h));
+        diffuseColor.rgb*=mix(vec3(1.),vec3(0.5,0.47,0.45),wet);
+        roughnessFactor=mix(roughnessFactor,0.38,wet*0.8);
       }
       #include <lights_physical_fragment>`);
   };

@@ -16,16 +16,19 @@ const cache = new WeakMap();
 const scaleOf = m => m.getMaxScaleOnAxis();
 const arr = a => { if(a.isInterleavedBufferAttribute || a.itemSize!==3 || a.normalized){ const o = new Float32Array(a.count*3); for(let i=0;i<a.count;i++){ o[i*3] = a.getX(i); o[i*3+1] = a.getY(i); o[i*3+2] = a.getZ(i); } return o; } return a.array; };
 
-let worker = null, seq = 0; const wait = new Map();
+/* 线程池：各几何体互不相干。给主线程和显卡进程留两个核；每次派给手头三角形最少的那个 */
+const POOL = Math.min(8, Math.max(1, (globalThis.navigator?.hardwareConcurrency ?? 4)-2)), pool = /** @type {{ w:Worker, load:number }[]} */ ([]), wait = new Map(); let seq = 0;
+function hire(){
+  const me = { w:new Worker(new URL('./sdf.worker.js', import.meta.url), { type:'module' }), load:0 }, mine = f => { for(const [id, t] of wait) if(t.me===me) f(id, t); };
+  me.w.onmessage = ({ data }) => { const t = wait.get(data.id); wait.delete(data.id); if(t){ me.load -= t.size; t.ok(data.r); } };
+  me.w.onerror = e => { mine((id, t)=>{ wait.delete(id); t.fail(new Error(`距离场线程失败：${e.message}`)); }); me.w.terminate(); pool.splice(pool.indexOf(me), 1); };
+  pool.push(me); return me;
+}
 /** 有 Worker 就放后台（浏览器），否则同步算（Node 单测） */
 function run(mesh){
   if(typeof Worker==='undefined' || typeof window==='undefined') return Promise.resolve(buildSDF(mesh));
-  if(!worker){
-    worker = new Worker(new URL('./sdf.worker.js', import.meta.url), { type:'module' });
-    worker.onmessage = ({ data }) => { wait.get(data.id)?.ok(data.r); wait.delete(data.id); };
-    worker.onerror = e => { for(const w of wait.values()) w.fail(new Error(`距离场线程失败：${e.message}`)); wait.clear(); worker = null; };
-  }
-  return new Promise((ok, fail)=>{ wait.set(++seq, { ok, fail }); worker.postMessage({ id:seq, mesh }); });
+  const idle = pool.find(p=>!p.load), me = idle ?? (pool.length<POOL ? hire() : pool.reduce((a,b)=>b.load<a.load ? b : a)), size = (mesh.idx?.length ?? mesh.pos.length/3)+1; me.load += size;
+  return new Promise((ok, fail)=>{ wait.set(++seq, { ok, fail, me, size }); me.w.postMessage({ id:seq, mesh }); });
 }
 /** 需要新算的几何体清单：Map(geometry → 局部格距) @param {Solid[]} solids */
 export function missing(solids){
@@ -34,7 +37,10 @@ export function missing(solids){
 }
 const meshOf = (g, cell) => ({ pos:arr(g.attributes.position), nor:g.attributes.normal ? arr(g.attributes.normal) : null, idx:g.index?.array ?? null, cell, tol:TOL/CELL*cell });
 /** @param {Solid[]} solids */
-export async function prepare(solids){ await Promise.all([...missing(solids)].map(async ([g, cell])=>{ cache.set(g, { sdf:await run(meshOf(g, cell)), cell }); })); }
+export async function prepare(solids){
+  const todo = [...missing(solids)].map(([g, cell])=>({ g, cell, mesh:meshOf(g, cell) })), size = t => t.mesh.idx?.length ?? t.mesh.pos.length/3;
+  await Promise.all(todo.sort((a,b)=>size(b)-size(a)).map(async ({ g, cell, mesh })=>{ cache.set(g, { sdf:await run(mesh), cell }); }));          // 大的先派，尾巴才短
+}
 export function prepareSync(solids){ for(const [g, cell] of missing(solids)) cache.set(g, { sdf:buildSDF(meshOf(g, cell)), cell }); }
 
 /** @param {{ x:number, y:number, z:number }} half 水体半宽与水面高，决定分桶范围 @param {(x:number,z:number)=>number} ground */

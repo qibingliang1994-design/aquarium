@@ -24,7 +24,7 @@ DESK, OUT, PY = TOOLS.parent, ROOT/'.tmp/check', shutil.which('python')
 SCENES = re.findall(r"^  (\w+):\(\) => import", (DESK/'src/scenes/index.js').read_text(encoding='utf8'), re.M)
 LEAD = ['classic','reef','iwagumi']                       # 公共代码改动时的代表缸：有框淡水、海水珊瑚、无框超白
 VIEWS = ['cam_hero','cam_wood_root','cam_oblique_45','cam_plant_macro']
-TOOL = {'T1.2':'spill','T1.3①':'bounce','T1.3②':'emission','T1.3③':'penumbra','T2.2':'tiling','T3.1':'vein','T5.1':'waves','T5.3':'caustic','T6.1':'clip','T6.2':'flicker','3.4':'fish'}
+TOOL = {'T1.2':'spill','T1.3①':'bounce','T1.3②':'emission','T1.3③':'penumbra','T2.2':'tiling','T3.1':'vein','T4.1':'wetline','T5.1':'waves','T5.3':'caustic','T6.1':'clip','T6.2':'flicker','3.4':'fish'}
 FLICK = ['classic','planted','reef']
 
 
@@ -33,8 +33,13 @@ def has_sand(scene):
     return scene in SAND
 
 
+def has_leaf(scene):
+    from vein import LEAF
+    return scene in LEAF
+
+
 def clauses(scene):
-    return [k for k in TOOL if k!='T6.2' and not (k=='T3.1' and scene!='classic') and not (k=='T2.2' and not has_sand(scene))]
+    return [k for k in TOOL if k!='T6.2' and not (k=='T3.1' and not has_leaf(scene)) and not (k=='T2.2' and not has_sand(scene))]
 
 
 def snapshot():

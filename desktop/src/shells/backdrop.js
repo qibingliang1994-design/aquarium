@@ -1,7 +1,6 @@
 /* 缸背：哑光背膜 / 背光磨砂屏 / 水墨画屏。背光屏是真光源，其余不许自发光 */
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { float, vec2, vec3, positionWorld, mix, smoothstep, texture } from 'three/tsl';
-import { vnoise } from '../../../src/utils.js';
 import { TH, HX } from '../dims.js';
 import { F } from '../frame.js';
 
@@ -25,6 +24,16 @@ export function backdrop(def){
  * backdrop.ink（可选）：peaks 主山 [中心 x, 宽, 高, 浓淡, 远近 0 近..1 远]，x、高都是场景单位；moon [x, y, 半径] 烘云托月 */
 const W = 2048, H = Math.round(W*TH/(HX*2)), cache = new WeakMap();
 const clamp = (v,a=0,b=1) => v<a ? a : v>b ? b : v, step = (a,b,v) => { const t = clamp((v-a)/(b-a)); return t*t*(3-2*t); };
+/** 与 src/utils.js 的 vnoise 逐位相同，只是记住算过的格点：一张画心上亿次取格点，绝大多数是重复的，省掉三千多毫秒里的大半 */
+const SIZE = 1<<16, KX = new Int32Array(SIZE).fill(0x7fffffff), KY = new Int32Array(SIZE), KV = new Float64Array(SIZE);
+const node = (x, y) => {
+  const i = (Math.imul(x,73856093)^Math.imul(y,19349663))&(SIZE-1); if(KX[i]===x && KY[i]===y) return KV[i];
+  const s = Math.sin(x*127.1+y*311.7)*43758.5453; KX[i] = x; KY[i] = y; return KV[i] = s-Math.floor(s);
+};
+export const vnoise = (x, y) => {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x-xi, yf = y-yi, u = xf*xf*(3-2*xf), v = yf*yf*(3-2*yf), a = node(xi,yi), b = node(xi+1,yi), c = node(xi,yi+1), d = node(xi+1,yi+1);
+  return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;
+};
 const fbm = (x, y, n=4) => { let s = 0, a = 0.5, t = 0; for(let i=0;i<n;i++){ s += a*vnoise(x, y); t += a; a *= 0.5; x = x*2.03+17.1; y = y*2.03+9.7; } return s/t; };
 const ridged = (x, y, n=4) => { let s = 0, a = 0.5, t = 0; for(let i=0;i<n;i++){ s += a*(1-Math.abs(vnoise(x, y)*2-1)); t += a; a *= 0.52; x = x*2.1+31.7; y = y*2.1+5.3; } return s/t; };
 const PEAKS = [[1.30,1.2,0.86,0.42,0.9],[0.45,1.0,0.50,0.32,1],[1.75,0.8,0.60,0.80,0.45],[2.20,0.6,0.40,1.25,0.1]];

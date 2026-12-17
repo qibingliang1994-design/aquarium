@@ -2,7 +2,7 @@
  * 全屏 pass 的 WGSL 主体。光照只做一次（延迟着色），叶片重叠再多也不重复算 PCSS
  * ================================================================ */
 import { wgsl, wgslFn } from 'three/tsl';
-import { HW, HD, WY, HX, HZ, TH, FLOOR_Y, WALL_Z } from './dims.js';
+import { HW, HD, WY, HX, HZ, TH, FLOOR_Y, SKIRT, WALL_Z } from './dims.js';
 import { FOV, LAMP_Y } from './lamps.js';
 import { giCodeRead } from './gi.js';
 import { SCENE } from './scenes/index.js';
@@ -175,8 +175,10 @@ fn roomRad0( ro: vec3f, rd: vec3f, rough: f32, room: f32, yaw: f32, sh: ptr<stor
   // 粗糙面的反射瓣有宽度：墙、地、环境之间按粗糙度过渡，不出现一刀切的"地平线"
   let sp = 0.02 + rough * rough * 0.9; var c = envSpec( rd, rough, yaw, T, S ) * room;
   let kf = smoothstep( sp, -sp, rd.y ); let kw = smoothstep( sp, -sp, rd.z );
-  if( kf > 0.0 ){ let t = ( ro.y - ${f(FLOOR_Y)} ) / max( -rd.y, 0.12 ); let H = ro + rd * t; let al = textureSampleLevel( F, S, H.zx / 7.7, 2.0 + rough * 7.0 + log2( 1.0 + t * 0.3 ) ).rgb * 0.62; c = mix( c, al * giE( vec3f( clamp( H.x, -5.0, 5.0 ), ${f(FLOOR_Y)}, min( H.z, 4.4 ) ), vec3f( 0.0, 1.0, 0.0 ), sh ) * 0.3183, kf ); }
-  if( kw > 0.0 ){ let t = ( ro.z - ${f(WALL_Z)} ) / max( -rd.z, 0.12 ); let H = ro + rd * t; c = mix( c, vec3f( 0.56, 0.53, 0.46 ) * giE( vec3f( clamp( H.x, -5.0, 5.0 ), clamp( H.y, ${f(FLOOR_Y)}, 3.5 ), ${f(WALL_Z)} ), vec3f( 0.0, 0.0, 1.0 ), sh ) * 0.3183, kw * select( 0.0, 1.0, H.y > ${f(FLOOR_Y)} ) ); }
+  if( kf > 0.0 ){ let t = ( ro.y - ${f(FLOOR_Y)} ) / max( -rd.y, 0.12 ); let H = ro + rd * t; let al = textureSampleLevel( F, S, H.zx / 7.7, 2.0 + rough * 7.0 + log2( 1.0 + t * 0.3 ) ).rgb * 0.62; c = mix( c, al * giE( vec3f( clamp( H.x, -5.0, 5.0 ), ${f(FLOOR_Y)}, min( H.z, 4.4 ) ), vec3f( 0.0, 1.0, 0.0 ), sh ) * 0.3183 * ( 1.0 - 0.45 * exp( - max( H.z - ${f(WALL_Z)}, 0.0 ) / 0.30 ) ), kf ); }                  // 墙根一线受光少
+  // 墙落到地板为止，下沿有踢脚线（尺寸同 room.js）。交界的宽度随光程放宽：远处的墙根本来就在焦外，又隔着一层波面
+  if( kw > 0.0 ){ let t = ( ro.z - ${f(WALL_Z)} ) / max( -rd.z, 0.02 ); let H = ro + rd * t; let y = H.y - ${f(FLOOR_Y)}; let w = max( min( t, 12.0 ) * sp, 0.01 ); let skirt = 1.0 - smoothstep( ${f(SKIRT)} - w, ${f(SKIRT)} + w, y );
+    c = mix( c, mix( vec3f( 0.56, 0.53, 0.46 ), vec3f( 0.62, 0.60, 0.57 ), skirt ) * ( 1.0 - 0.35 * exp( - max( y, 0.0 ) / 0.22 ) ) * giE( vec3f( clamp( H.x, -5.0, 5.0 ), clamp( H.y, ${f(FLOOR_Y)}, 3.5 ), ${f(WALL_Z)} ), vec3f( 0.0, 0.0, 1.0 ), sh ) * 0.3183, kw * smoothstep( -w, w, y ) ); }
   // 从缸外看过去的反射里要有缸本身：发亮的水体与深色底柜
   let away = ( ro.z > ${f(HD)} && rd.z > 0.0 ) || ( abs( ro.x ) > ${f(HW)} && ro.x * rd.x > 0.0 ) || ( ro.y > ${f(WY)} && rd.y > 0.0 );         // 已在缸外且背离缸体：不可能再碰到它
   if( ! away && ! inTank( ro ) ){
@@ -196,6 +198,12 @@ fn roomRad( ro: vec3f, rd: vec3f, rough: f32, room: f32, yaw: f32, sh: ptr<stora
     let Q = ro + rd * ( ( ${f(-HZ)} - ro.z ) / rd.z ); if( Q.y > ${f(WY-0.04)} && Q.y < ${f(TH)} && abs( Q.x ) < ${f(HX)} ){ b = vec4f( backSeen( Q.x, max( Q.y, ${f(WY+0.03)} ), sh ), 1.0 - smoothstep( ${f(WY+0.10)}, ${f(TH)}, Q.y ) ); }
   }
   if( b.a > 0.999 ){ return b.rgb; } return mix( roomRad0( ro, rd, rough, room, yaw, sh, T, S, F ), b.rgb, b.a );
+}
+/* 从水里穿出玻璃、水面往外看。木地板只铺到缸边一两米，再远换成 HDRI 里真实的地毯、柜脚和家具：一直铺下去的话，水面倒影里就是一整块深棕色，和旁边的浅墙、白柜门接不上 */
+fn roomOut( ro: vec3f, rd: vec3f, rough: f32, room: f32, yaw: f32, sh: ptr<storage, array<vec4f>, read>, T: texture_2d<f32>, S: sampler, F: texture_2d<f32> ) -> vec3f {
+  var c = roomRad( ro, rd, rough, room, yaw, sh, T, S, F ); if( rd.y >= 0.0 ){ return c; }
+  let H = ro + rd * ( ( ro.y - ${f(FLOOR_Y)} ) / max( -rd.y, 0.02 ) ); let k = smoothstep( 4.5, 8.0, abs( H.x ) ) * smoothstep( -0.3, 0.3, H.z - ${f(WALL_Z)} );
+  if( k > 0.0 ){ c = mix( c, envSpec( rd, 0.05, yaw, T, S ) * room, k ); } return c;
 }
 `, [giCodeRead]);
 
@@ -225,7 +233,7 @@ export const lightFn = wgslFn(/* wgsl */`fn lighting( uv: vec2f, px: vec2f, tA: 
       if( x.y > 8.5 || ( i > 0 && H.y < bedAt( H.xz ) ) ){ let B = bedHit( p, d, x.x ); c += T * seenBefore( B, e.w, cam, bedSeen( B.x, B.z, B.y, sh ) / kP, tP, wS, tD, tM, pvp, res, seen, abs( d.y ) ) * kP; T = vec3f( 0.0 ); break; }
       if( x.y > 7.5 && d.z < 0.0 ){ c += T * seenBefore( H, e.w, cam, backSeen( H.x, H.y, sh ) / kP, tP, wS, tD, tM, pvp, res, seen * f32( i ), 0.0 ) * kP; T = vec3f( 0.0 ); break; }
       let Fr = fresnelD( -dot( d, n ), NW ); var ed = edgeSeen( H, x.y, sh ); ed.a *= 1.0 - Fr; c += T * ed.rgb * ed.a; T *= 1.0 - ed.a;       // 立柱在玻璃外侧：全反射时看不见它
-      if( Fr < 0.999 ){ let o = refract( d, n, NW ); c += T * ( 1.0 - Fr ) * mix( seenRoom( roomRad( H - n * 0.02, o, 0.02, room, yaw, sh, eT, eS, fT ) ), lampCol * LAMP_SEEN * ledBeads( H, o ), lampPanel( H, o ) ); }
+      if( Fr < 0.999 ){ let o = refract( d, n, NW ); c += T * ( 1.0 - Fr ) * mix( seenRoom( roomOut( H - n * 0.02, o, 0.02, room, yaw, sh, eT, eS, fT ) ), lampCol * LAMP_SEEN * ledBeads( H, o ), lampPanel( H, o ) ); }
       T *= Fr; if( max( T.x, max( T.y, T.z ) ) < 0.02 ){ break; } d = reflect( d, n ); if( x.y < 1.5 ){ d.y = min( d.y, -0.01 ); d = normalize( d ); } p = H + d * 1e-4;
     }
     return vec4f( c + T * giE( p, d, sh ) * 0.31830989, 0.0 );
@@ -359,7 +367,7 @@ export const compFn = wgslFn(/* wgsl */`fn composite( uv: vec2f, px: vec2f, tA: 
         let ex = exitOf( p, d ); var n = vec3f( 0.0, -1.0, 0.0 ); if( ex.y > 1.5 ){ n = vec3f( -sign( d.x ), 0.0, 0.0 ); } run += ex.x;
         let H = p + d * ex.x; let n0 = n; if( ex.y < 1.5 ){ n = waveN( H, tW, wS ); H1 = H; d1 = reflect( d, n ); } let Fr = fresnelD( -dot( d, n ), NW );
         var ed = edgeSeen( H, ex.y, sh ); ed.a *= 1.0 - Fr; ext += T * exp( - SIG * run ) * ed.rgb * ed.a; T *= 1.0 - ed.a;
-        if( Fr < 0.999 ){ let o = refract( d, n, NW ); ext += T * ( 1.0 - Fr ) * exp( - SIG * run ) * mix( seenRoom( roomRad( H - n * 0.02, o, 0.02, room, yaw, sh, eT, eS, fT ) ), lampCol * LAMP_SEEN * ledBeads( H, o ), lampPanel( H, o ) ); }
+        if( Fr < 0.999 ){ let o = refract( d, n, NW ); ext += T * ( 1.0 - Fr ) * exp( - SIG * run ) * mix( seenRoom( roomOut( H - n * 0.02, o, 0.02, room, yaw, sh, eT, eS, fT ) ), lampCol * LAMP_SEEN * ledBeads( H, o ), lampPanel( H, o ) ); }
         T *= Fr; d = reflect( d, n0 ); p = H + d * 1e-4;
       }
       col = ext + col * 0.97 * T;
@@ -368,7 +376,7 @@ export const compFn = wgslFn(/* wgsl */`fn composite( uv: vec2f, px: vec2f, tA: 
         d1 = normalize( vec3f( d1.x, min( d1.y, -0.01 ), d1.z ) ); let e2 = exitOf( H1 + d1 * 1e-4, d1 );
         if( e2.y > 1.5 && e2.y < 3.5 ){
           let H = H1 + d1 * e2.x; let n = vec3f( -sign( d1.x ), 0.0, 0.0 ); let Fr = fresnelD( -dot( d1, n ), NW ); var ed = edgeSeen( H, e2.y, sh ); ed.a *= 1.0 - Fr; let K = T * exp( - SIG * ( run + e2.x ) );
-          if( Fr < 0.5 && H.y > bedAt( H.xz ) ){ col = ext + K * ( ed.rgb * ed.a + ( 1.0 - ed.a ) * ( 1.0 - Fr ) * seenRoom( roomRad( H - n * 0.02, refract( d1, n, NW ), 0.02, room, yaw, sh, eT, eS, fT ) ) ); tag = 2.0; }
+          if( Fr < 0.5 && H.y > bedAt( H.xz ) ){ col = ext + K * ( ed.rgb * ed.a + ( 1.0 - ed.a ) * ( 1.0 - Fr ) * seenRoom( roomOut( H - n * 0.02, refract( d1, n, NW ), 0.02, room, yaw, sh, eT, eS, fT ) ) ); tag = 2.0; }
         }
       }
     }

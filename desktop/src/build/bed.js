@@ -99,6 +99,7 @@ function grains({ def, terrain, lib, rng, add, stats }, refreshers){
     let R = 0; for(let i=0;i<p.count;i++) R = Math.max(R, Math.hypot(p.getX(i),p.getY(i),p.getZ(i))); s.scale(1/R,1/R,1/R);          // r 就是外接半径，贴玻璃时不会被切开
     s.computeVertexNormals(); return s;
   };
+  const lawn = G.fill===false;                                                                  // 满坡矮草的缸：土粒躺低一点，堆高了会从叶子中间顶出来，沿侧玻璃又被镜像翻倍成一道土沟
   const chip = G.shape==='chip';                                                                // 珊瑚砂是碎贝壳和骨枝：扁、长、大小不一，平躺着
   const pair = Array.from({ length:6 }, (_,k)=>{ const e = chip ? [1, 0.30+0.28*rng(), 0.38+0.50*rng()] : [1, 0.72+0.2*rng(), 0.8+0.25*rng()]; return [0,1,2].map(lv=>shape(k,lv,e)); });   // 180 / 80 / 20 面，按屏幕尺寸选（images.js）
   // 分桶：左右 6 段 × 深度 5 区（前剖面、侧剖面、顶面前 / 中 / 后）× 2 种形状；由近到远画，后面的粒子多半被深度测试挡掉
@@ -110,7 +111,7 @@ function grains({ def, terrain, lib, rng, add, stats }, refreshers){
     const h = hash(z, r), lx = WALL-r*(0.15+0.75*h), x0 = x; x = Math.min(lx, Math.max(-lx, x)); const rim = !depth && Math.abs(x0)>HX-r*1.6;
     const sl = Math.min(SLAB-1, Math.floor((x/HX+1)/2*SLAB)), l = rand();
     const zone = depth ? (z>EZ-0.012 ? 0 : 1) : 2+Math.min(2, Math.floor((1-(z/HZ+1)/2)*3));
-    buckets[(sl*ZONE+zone)*2+Math.floor(rand()*2)].push({ x, z, r, depth, lift:0.15+0.35*rand()+(rim ? 0.9*hash(r, z)-0.35 : 0), e:chip && sand && !depth ? [(rand()-0.5)*0.9,rand()*6.28,(rand()-0.5)*0.9] : [rand()*6.28,rand()*6.28,rand()*6.28], c:new Color(...mixc(sand ? G.sand : G.soil, l)).multiplyScalar(depth ? 1-0.35*Math.min(1,depth/0.2) : 1) });
+    buckets[(sl*ZONE+zone)*2+Math.floor(rand()*2)].push({ x, z, r, depth, lift:lawn && !sand ? 0.35*rand()-(rim ? 0.45 : 0.15) : 0.15+0.35*rand()+(rim ? 0.9*hash(r, z)-0.35 : 0), e:chip && sand && !depth ? [(rand()-0.5)*0.9,rand()*6.28,(rand()-0.5)*0.9] : [rand()*6.28,rand()*6.28,rand()*6.28], c:new Color(...mixc(sand ? G.sand : G.soil, l)).multiplyScalar(depth ? 1-0.35*Math.min(1,depth/0.2) : 1) });
   };
   /** 剖面上砂泥互相渗进去，不是一条竖线 */
   const mixed = (x, z, d) => terrain.path(x+0.16*(vnoise(x*7+3, d*26+z)-0.5)+0.05*(rng()-0.5), z);

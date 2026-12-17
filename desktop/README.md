@@ -24,6 +24,7 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 | `gi.js` `voxelize.js` | 体素场 + 辐照度探针，多次反弹，缸内与室内各一组 |
 | `waves.js` `lamps.js` | 水面波谱与焦散图；缸灯与深度图（静物缓存，动物每帧叠加） |
 | `bc.js` | 加载期在 GPU 上把贴图压成 BC7 / BC5 |
+| `warm.js` | 首帧前把全部管线并行编好，不留黑屏；用了 three 0.180 的内部接口，升级 three 要重新核对 |
 | `dof.js` | 景深：f/8 口径，容差内完全锐利，只柔化极近 / 极远 |
 | `scenes/` `library.js` | 九个缸的布局数据（纯数据，字段说明在 `schema.js`）；资产、水草物种与软体的登记 |
 | `shells/` `room.js` | 六种缸型（缸框、柜、灯、水里的固定件）、缸背、室内 |
@@ -39,11 +40,12 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 - 会动的物件放 `DYN_LAYER`；静物移动后要调 `lamps.invalidate()` 重画静态阴影。
 - 一次绘制最多 8 个顶点缓冲，逐实例数据要并进交错缓冲（见 `fish.js`）。
 - 半分辨率 pass 取全分辨率纹素时，用 `uv * res - 0.5` 取整。直接取整会落在边界上，出现横条。
+- 首帧前会先空走两帧来编译着色器，之后状态全部退回。给 `pipe.render` 里加新的跨帧状态时，也要能退回（`main.js` 里 `warm` 那一行），否则正式第一帧会变。`?nowarm` 可关掉预编译做对照。
 - 跨水线的物件目前会在水线处被拉伸，因为折射按顶点是否在水下判断。
 
 ## 开发与验收流程
 
-流程按一个事实定：显卡出帧很快，时间都花在反复开页、串行等待和把画面搬出显存上。2026-12-16 统计过一次：主对话 12.5 小时里 65% 在等测试，写代码只占 15%。渲染 80 帧只要 0.4 秒，打开一次页面却要 9–13 秒，所以同一口缸的检查都挤在一张页面里跑。
+流程按一个事实定：显卡出帧很快，时间都花在反复开页、串行等待和把画面搬出显存上。2026-12-16 统计过一次：主对话 12.5 小时里 65% 在等测试，写代码只占 15%。渲染 80 帧只要 0.4 秒，打开一次页面却要 9–13 秒（2026-12-17 给加载提速后约 5–8 秒），所以同一口缸的检查都挤在一张页面里跑。
 
 | 什么时候 | 跑什么 | 用时 |
 | --- | --- | --- |
@@ -83,6 +85,7 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 python tools/shoot.py <目录> all --scene reef   # 各缸机位在 tools/cams/<场景>.json；--view albedo|normal|roughness|indirect 出通道图
 python tools/verify.py <目录> [项,项]           # 规格里可量化的条款；--self-check 验证检查本身能抓住反例
 python tools/perf.py <输出目录>                 # 4K 帧耗时
+python -X utf8 tools/load.py                    # 切缸与加载耗时、首次操作的卡顿；九缸两轮约 4 分钟，独占显卡
 python tools/quiet.py                           # 现在的环境能不能测性能
 python -X utf8 -m unittest discover -s tools    # 工具自己的单测，也随 Vitest 跑
 python tools/passes.py cam_hero                # 逐 pass 分项

@@ -1,7 +1,7 @@
 /* 室内空间（缸外）：背墙、木地板、踢脚线 + 当前缸型的外壳。墙和地上的光只来自缸灯直射、水面焦散与 GI 探针，没有加法贴片 */
 import { PlaneGeometry } from 'three/webgpu';
 import { float, vec3, positionWorld, mix } from 'three/tsl';
-import { FLOOR_Y, WALL_Z } from './dims.js';
+import { FLOOR_Y, SKIRT, WALL_Z } from './dims.js';
 import { gMaterial } from './gbuffer.js';
 import { planar } from './surface.js';
 import { shellKit } from './shells/kit.js';
@@ -16,7 +16,7 @@ export function buildRoom(def, surfaces, lampCol, shell){
   const ws = planar(surfaces.painted_plaster_wall, positionWorld.xy, 7.5, 0.8), fs = planar(surfaces.wood_floor, positionWorld.zx, 7.7);
   k.add(new PlaneGeometry(40,14), gMaterial({ interior:false, ...ws, albedo:mix(ws.albedo, vec3(0.60,0.565,0.485), 0.65) }), 0, FLOOR_Y+7, WALL_Z);
   const fl = k.add(new PlaneGeometry(40,30), gMaterial({ interior:false, ...fs, albedo:fs.albedo.mul(0.62) }), 0, FLOOR_Y, WALL_Z+15); fl.rotation.x = -Math.PI/2;
-  k.box(gMaterial({ interior:false, albedo:vec3(0.62,0.6,0.57), rough:float(0.45) }), 40, 0.34, 0.06, 0, FLOOR_Y+0.17, WALL_Z+0.03);
+  k.box(gMaterial({ interior:false, albedo:vec3(0.62,0.6,0.57), rough:float(0.45) }), 40, SKIRT, 0.06, 0, FLOOR_Y+SKIRT/2, WALL_Z+0.03);
   const room = k.g.children.length; shell.build(k); k.g.children.slice(room).forEach(m=>{ m.userData.shell = true; });
   return k.g;
 }

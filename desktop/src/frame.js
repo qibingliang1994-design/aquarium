@@ -31,6 +31,12 @@ export const F = {
   direct:u(1), gi:u(1), ssgi:u(1), caustic:u(1), weather:u(1), wetline:u(0),
 };
 
+/** 记下全部 uniform，返回退回去的函数。逐物件的两个不算 */
+export function keepFrame(){
+  const kept = Object.entries(F).filter(([k])=>k!=='pane' && k!=='mirror').map(([,n])=>[n, n.value?.clone ? n.value.clone() : n.value]);
+  return () => { for(const [n,v] of kept) if(n.value?.copy) n.value.copy(v); else n.value = v; };
+}
+
 const halton = (i, b) => { let f = 1, r = 0; while(i>0){ f /= b; r += f*(i%b); i = Math.floor(i/b); } return r; };
 const view = new Matrix4(), proj = new Matrix4();
 

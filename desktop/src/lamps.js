@@ -25,7 +25,9 @@ export function createLamps(renderer, { size=2560 }={}){
   });
   let dirty = 2, tick = 0;                                           // 静物深度只在布局变动时重画
   return {
-    lamps, invalidate(){ dirty = 1; }, emitter:uniform(cm(2.6)),                        // 灯珠等效直径：半影宽度与它成正比
+    lamps, invalidate(){ dirty = 1; },
+    /** 退回刚建好时：静物深度要重画，侧灯轮换从头数 */
+    reset(){ dirty = 2; tick = 0; }, emitter:uniform(cm(2.6)),                        // 灯珠等效直径：半影宽度与它成正比
     intensity:uniform(19),
     render(scene){
       const bg = scene.background; scene.background = null; scene.overrideMaterial = shadowMat;

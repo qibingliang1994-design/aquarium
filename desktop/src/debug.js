@@ -45,7 +45,7 @@ export function installDebug(ctx){
   const copySets = new Map(), ids = new Map();                                  // 标注用的材质副本跨次复用，不用每次重新编译
   const snap = v => v?.clone ? v.clone() : v, put = (u,v)=>{ if(u.value?.copy) u.value.copy(v); else u.value = v; };
   const api = {
-    ...ctx, F, VIEWS, hasSand:cosmetic, dims:{ HX, HZ },
+    ...ctx, F, VIEWS, hasSand:cosmetic, dims:{ HX, HZ, WY },
     /** 记下开场状态，供 reset() 退回；页面一就绪就调 */
     mark(){
       start = { F:Object.entries(F).filter(([k])=>!['pane','mirror'].includes(k)).map(([k,u])=>[k,snap(u.value)]), t:clock.t, lamp:ctx.lampCol.value.clone(), K:gi.K.value.clone(), dens:pipe.dens.value, dof:pipe.dof.value,

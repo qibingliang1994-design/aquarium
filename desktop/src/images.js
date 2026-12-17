@@ -37,15 +37,18 @@ export function createImages(interior){
     }
     return slot;
   });
-  let rectKey = '', rects = /** @type {any[]} */ ([]); const crop = new Matrix4(), fr = new Frustum(), v = new Vector3(), eye = new Vector3(), sp = new Sphere(), cuts = new Map();
+  let every = false, rectKey = '', rects = /** @type {any[]} */ ([]); const crop = new Matrix4(), fr = new Frustum(), v = new Vector3(), eye = new Vector3(), sp = new Sphere(), cuts = new Map();
   /** 颗粒按半径从大到小排：屏幕半径不到一两个像素的画了也只是噪点，贴图已有同样的颗粒 */
   const thin = (key, r, min) => { let h = cuts.get(key); if(!h) cuts.set(key, h = {}); let lo = 0, hi = r.n; while(lo<hi){ const m = lo+hi>>1; if(r.radii[m]>min) lo = m+1; else hi = m; } return Object.assign(h, r, { n:lo }); };
   return {
     root, slots,
     /** 物件挪动后重算包围球与是否跨水线（代理与原件共享矩阵，不必同步）。only 筛出动过的原件，拖动中只算那几件 */
     refresh(/** @type {((o:any)=>boolean)=} */ only){ for(const r of src) if((!only || only(r.o)) && !['fish','bubble','mote','food'].includes(r.o.name)) Object.assign(r.m, measure(r.o)); },
+    /** 预编译用：不剔除，全部折射像的全部物件都算可见。不然第一次转到侧面才现编，要卡半秒 */
+    showAll(on){ every = on; rectKey = ''; },
     /** @param {[number,number][]} imgs @param {number[]} cam @param {import("three").Matrix4} vp @param {number} pxPerUnit */
     update(imgs, cam, vp, pxPerUnit){
+      if(every){ for(const { items } of slots) for(const { c } of items) c.visible = c.userData.src.visible; return 0; }
       let drawn = 0; const key = vp.elements.join(); if(key!==rectKey){ rectKey = key; rects = imageRects(imgs, cam, vp.elements); }
       slots.forEach((slot,k)=>{
         const im = imgs[k]; if(!im){ for(const { c } of slot.items) c.visible = false; return; }

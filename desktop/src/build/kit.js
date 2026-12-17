@@ -20,13 +20,18 @@ export const noise3 = p => {
  * 水下粗糙度压低：浸水的表面孔隙被填平，又有一层滑腻的生物膜，掠射角能看到柔和的湿光
  */
 // 噪声比扫描网格的顶点间距粗得多，放在顶点上算，像素里只插值
-export function aged(s, { film=0.16, film_c=vec3(0.135,0.15,0.075), grime=0.35 }={}){
+export const aged = (s, o) => { const w = weathered(s, o); return { ...waterline(w), ao:s.ao, cavity:s.third, normal:s.normal }; };
+/** 只做生物膜与积暗，还没分干湿：上面要再盖一层苔的，先盖完再交给 waterline。rough 是材质本身的，sub 是浸在水里的 */
+export function weathered(s, { film=0.16, film_c=vec3(0.135,0.15,0.075), grime=0.35 }={}){
   const up = smoothstep(0.35, 0.95, s.normal.y), exposed = smoothstep(0.35, 0.75, s.third), k = F.weather;
   const patch = smoothstep(0.35, 0.75, varying(noise3(positionWorld.mul(5.5)).mul(0.6).add(noise3(positionWorld.mul(17)).mul(0.4))));
   let a = mix(s.albedo, film_c, up.mul(exposed.oneMinus().mul(0.5).add(0.5)).mul(patch).mul(film).mul(k));
   a = a.mul(mix(float(1), smoothstep(0.1, 0.55, s.third).mul(grime).add(1-grime), k));
+  return { albedo:a, rough:s.rough, sub:s.rough.mul(0.62).add(0.02).sub(exposed.mul(0.10)) };
+}
+/** 干 / 湿 / 浸没：木、石、苔、器物共用这一条水线，最后一步才套上。pale = 干透后的提亮 */
+export function waterline({ albedo, rough, sub }, pale=1.28){
   const wl = positionWorld.y.sub(WY).sub(varying(noise3(positionWorld.mul(9))).sub(0.4).mul(0.11)), dry = smoothstep(0.03, 0.20, wl), band = smoothstep(-0.002, 0.004, positionWorld.y.sub(WY)).mul(dry.oneMinus());
-  a = mix(a.mul(mix(float(1), float(0.56), band)), a.mul(1.28), dry);
-  const sub = s.rough.mul(0.62).add(0.02).sub(exposed.mul(0.10)), rough = mix(mix(sub, s.rough.mul(0.35).add(0.05), band), s.rough.mul(1.05), dry).clamp(0.05,1);
-  return { albedo:mix(a, vec3(0.8,0.02,0.02), band.mul(F.wetline)), rough, ao:s.ao, cavity:s.third, normal:s.normal };
+  const a = mix(albedo.mul(mix(float(1), float(0.56), band)), albedo.mul(pale), dry);
+  return { albedo:mix(a, vec3(0.8,0.02,0.02), band.mul(F.wetline)), rough:mix(mix(sub, rough.mul(0.35).add(0.05), band), rough.mul(1.05), dry).clamp(0.05,1) };
 }

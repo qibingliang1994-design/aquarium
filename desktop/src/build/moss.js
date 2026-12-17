@@ -4,6 +4,7 @@ import { attribute, float, mix, positionGeometry, smoothstep, varying, vec3 } fr
 import { makeRng } from '../../../src/systems/random.js';
 import { batch } from '../batch.js';
 import { gMaterial, scanned } from '../gbuffer.js';
+import { waterline } from './kit.js';
 
 /** 两种撒布点格式统一成 { p, q, s, v }（模型空间，米） */
 function pointsOf(A, variants, rng){
@@ -34,7 +35,7 @@ export function buildMoss(c, hard){
   const { def, lib, rng, add, stats } = c, jobs = []; let total = 0;
   for(const M of def.moss ?? []){
     const T = lib.models[M.a], geos = T.geos, s = scanned(T), seed = varying(attribute('aSeed','vec2')), tip = varying(smoothstep(-0.2, 1, positionGeometry.y.div(0.006)));
-    const tint = M.tint ?? [1.0,1.0,1.0], mat = gMaterial({ albedo:s.albedo.mul(mix(vec3(0.62,0.66,0.60), vec3(1.25,1.22,0.95), tip)).mul(mix(vec3(0.80,0.86,0.90), vec3(1.16,1.10,0.86), seed.x)).mul(vec3(...tint)).clamp(0.02,0.8), alpha:s.alpha, normal:s.normal, rough:float(0.72), ao:s.ao.mul(tip.mul(0.5).add(0.5)), trans:float(0.35) });
+    const tint = M.tint ?? [1.0,1.0,1.0], mat = gMaterial({ ...waterline({ albedo:s.albedo.mul(mix(vec3(0.62,0.66,0.60), vec3(1.25,1.22,0.95), tip)).mul(mix(vec3(0.80,0.86,0.90), vec3(1.16,1.10,0.86), seed.x)).mul(vec3(...tint)).clamp(0.02,0.8), rough:float(0.72), sub:float(0.72) }, float(1.08)), alpha:s.alpha, normal:s.normal, ao:s.ao.mul(tip.mul(0.5).add(0.5)), trans:float(0.35) });
     const by = geos.map(()=>/** @type {any[]} */ ([])), kinds = M.kinds ?? geos.map((_,k)=>k);
     for(const id of M.on){
       const e = hard.get(id); if(!e) throw new Error(`苔藓找不到宿主：${id}`);

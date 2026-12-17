@@ -2,9 +2,23 @@
 import numpy as np
 from driver import lum, unpack
 
-CAM = dict(pos=[.45,.42,.2],tgt=[-.02,.62,-.6],fov=17)                          # 经典混养中后景的皇冠草大叶，背光
-# 768×432 定格图上人工描点（水草落位一变就要重描）。每个截面沿法线两侧同距离取叶肉。
-TRACE = [(137.2,50.8),(153.6,65.6),(169.6,81.6),(185.2,97.2),(256,170)]
+# 每口缸一片叶子。描点在 768×432 定格图上人工标（水草落位一变就要重描），落在主脉亮带（皇冠草是暗红中线）的中心，
+# 每个截面沿主脉法线两侧同距离 off 取叶肉，避开侧脉。
+# 没种阔叶草的缸（石组、苔石山、海水）不测
+LEAF = dict(
+    classic=dict(name='皇冠草',cam=dict(pos=[.45,.42,.2],tgt=[-.02,.62,-.6],fov=17),off=(-6,6),
+                 trace=[(137.2,50.8),(153.6,65.6),(169.6,81.6),(185.2,97.2),(256,170)]),
+    planted=dict(name='皇冠草',cam=dict(pos=[1.0,.429,.716],tgt=[1.259,.609,-.187],fov=15),off=(-14,1),
+                 trace=[(371.4,80),(374.8,125.6),(377.7,168.8),(380.1,190),(382.5,236)]),
+    garden=dict(name='铁皇冠',cam=dict(pos=[-1.42,.338,.78],tgt=[-1.206,.397,.198],fov=15),off=(-8.4,1.6),
+                trace=[(350.4,50.1),(363.7,110.1),(373.9,154.9),(380.6,200.2),(386.4,245)]),
+    pond=dict(name='铁皇冠',cam=dict(pos=[-1.26,.241,.78],tgt=[-.926,.309,.438],fov=19),off=(-8.4,1.2),
+              trace=[(588.6,67.5),(597.7,120),(603.9,159.8),(607.7,192.5),(612,222.4)]),
+    ashy=dict(name='铁皇冠',cam=dict(pos=[-1.68,.561,.376],tgt=[-1.332,.68,-.373],fov=13),off=(-7.2,-4.5),
+              trace=[(149.1,221.7),(139.9,235.3),(129.4,250.1),(117.3,268.6),(103.3,290.6)]),
+    yururi=dict(name='铁皇冠',cam=dict(pos=[.82,.434,.78],tgt=[1.066,.52,.28],fov=15),off=(-7.6,3.7),
+                trace=[(329.3,107.3),(356.5,157),(371.5,188),(387.9,224.8),(398.6,254.2)]),
+)
 
 
 def measure(samples):
@@ -33,16 +47,20 @@ def zoom(base, coords, n=5):
 
 
 def run(r):
-    r.pose(CAM)
+    leaf = LEAF.get(r.args.scene)
+    if not leaf:
+        return dict(skipped='这口缸没有阔叶草',passed=True)
+    r.pose(leaf['cam'])
     r.still(60)
     base = unpack(r.ev("__dt.pixels('g',0)"),'u1')[...,:3]
     r.image('leaf-base',base)
     normal = r.hdr('g',1)
     _, ids = r.labels()
     coords = []
-    if r.args.scene=='classic' and r.w*9==r.h*16:
-        for x,y in TRACE:
-            pts = np.rint(np.array([[x-6,y+6],[x,y],[x+6,y-6]])*r.w/768).astype(int)
+    if r.w*9==r.h*16:
+        dx,dy = leaf['off']
+        for x,y in leaf['trace']:
+            pts = np.rint(np.array([[x+dx,y+dy],[x,y],[x-dx,y-dy]])*r.w/768).astype(int)
             coords.append(pts)
     if coords:
         r.image('leaf-zoom',zoom(base,coords))
@@ -56,5 +74,5 @@ def run(r):
             samples.append(a[y,x].tolist())
     r.image('leaf-markers',base)
     data = measure(samples)
-    data['passed'] &= len(samples)==len(TRACE)
-    return dict(samples=samples,**data)
+    data['passed'] &= len(samples)==len(leaf['trace'])
+    return dict(leaf=leaf['name'],samples=samples,**data)

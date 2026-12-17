@@ -1,14 +1,15 @@
 /* ================================================================
  * 硬景：石、沉木、珊瑚、器物、碎石。每件是一个实体 { id, kind, def, meshes, place() }，改 def 再 place() 就是编辑
  * ================================================================ */
-import { Matrix4, Quaternion, Raycaster, Vector3 } from 'three/webgpu';
+import { Matrix4, Quaternion, Vector3 } from 'three/webgpu';
 import { float, vec3, smoothstep, mix, normalize, positionGeometry, positionWorld, pow, sin, texture, uv, varying } from 'three/tsl';
 import { batch } from '../batch.js';
 import { HX, HZ } from '../dims.js';
 import { gMaterial, scanned } from '../gbuffer.js';
 import { SOFT, assetInfo } from '../library.js';
 import { F } from '../frame.js';
-import { aged, compose, noise3, rooted } from './kit.js';
+import { topAt } from './column.js';
+import { aged, compose, noise3, rooted, waterline, weathered } from './kit.js';
 
 /** 扫描枝件沿 z 轴躺着：把粗端挪到原点、枝梢朝 +z */
 function limb(src, flip=false){
@@ -39,24 +40,26 @@ export function buildHardscape(c){
     if(i.role==='coral'){                                                        // 肉质：thickness 通道薄处透光，荧光只由蓝光通道激发（见 passes 的 fluor）
       return gMaterial({ albedo:s.albedo.clamp(0.02,0.8), normal:s.normal, rough:s.rough.mul(0.6).add(0.12), ao:s.ao, cavity:s.third, trans:mix(float(0.30), float(0.04), smoothstep(0.1,0.8,s.third)), fluor:A.flu, sway:soft(name, A) });
     }
-    const a = aged(s, { film:i.film, grime:i.grime });
+    const age = { film:i.film, grime:i.grime };
+    /** 苔毯盖在风化过的木石上，再一起分干湿：跨出水面的苔也有湿带 */
+    const mossy = (alb, r, k) => { const w = weathered(s, age); return waterline({ albedo:mix(w.albedo, alb, k).clamp(0.02,0.8), rough:mix(w.rough, float(r), k), sub:mix(w.sub, float(r), k) }, mix(float(1.28), float(1.08), k)); };
     if(i.moss && lib.mossBase){                                                  // 石头上长开的苔毯：朝上和凹缝先长满，陡面只零星几块；绒簇再从毯子里冒出来
       const m = scanned(lib.mossBase, { uvNode:uv().mul(i.mossUV ?? 11), tint:vec3(...(i.mossTint ?? [0.80,0.92,0.62])) }), n = varying(noise3(positionWorld.mul(3.1)).mul(0.55).add(noise3(positionWorld.mul(11)).mul(0.45)));
       const grow = smoothstep(-0.25, 0.75, s.normal.y).mul(0.75).add(s.third.oneMinus().mul(0.30)).add(n.sub(0.5).mul(0.75)), k = smoothstep(0.42, 0.66, grow.add(m.third.sub(0.5).mul(0.40)).add(i.moss-0.75));
       const deep = mix(vec3(0.62,0.70,0.62), vec3(1.18,1.14,0.86), smoothstep(0.1,0.9,s.normal.y).mul(0.6).add(n.mul(0.4)));
-      return gMaterial({ albedo:mix(a.albedo, m.albedo.mul(deep), k).clamp(0.02,0.8), rough:mix(a.rough, float(0.82), k), ao:mix(a.ao, m.ao.mul(a.ao), k), cavity:a.cavity, normal:normalize(mix(a.normal, m.normal, k.mul(0.75))) });
+      return gMaterial({ ...mossy(m.albedo.mul(deep), 0.82, k), ao:mix(s.ao, m.ao.mul(s.ao), k), cavity:s.third, normal:normalize(mix(s.normal, m.normal, k.mul(0.75))) });
     }
     if(A.mossMask && lib.mossBase){                                              // 先铺一层贴地苔，再由 moss.js 撒绒簇，簇脚才不露光木头
       const m = scanned(lib.mossBase, { uvNode:uv().mul(16), tint:vec3(0.80,0.88,0.66) }), k = smoothstep(0.30, 0.70, texture(A.mossMask, uv()).r.add(m.third.sub(0.5).mul(0.35)));
-      return gMaterial({ albedo:mix(a.albedo, m.albedo, k).clamp(0.02,0.8), rough:mix(a.rough, float(0.75), k), ao:mix(a.ao, m.ao, k), cavity:a.cavity, normal:normalize(mix(a.normal, m.normal, k)) });
+      return gMaterial({ ...mossy(m.albedo, 0.75, k), ao:mix(s.ao, m.ao, k), cavity:s.third, normal:normalize(mix(s.normal, m.normal, k)) });
     }
+    const a = aged(s, age);
     return gMaterial(A.flu ? { ...a, fluor:A.flu, fluorK:smoothstep(0.50, 0.78, varying(noise3(positionWorld.mul(7)))).mul(0.55) } : a);                         // 活石上的珊瑚藻只在蓝光下零星发光
   });
   const geo = (name, lod, piece, w) => memo(geos, `${name}|${lod}|${piece ?? 0}|${w ? `limb${!!w.flip}` : ''}`, ()=>{ const A = lib.models[name], g = (lod && A.lods.length ? A.lods : A.geos)[piece ?? 0]; return w ? limb(g, w.flip) : rooted(g); });
 
-  const ray = new Raycaster();
   /** 竖直向下落到已摆好的硬景表面（on:true 的物件） */
-  const drop = (x, z, me) => { ray.set(new Vector3(x,3,z), new Vector3(0,-1,0)); const k = list.indexOf(me), h = ray.intersectObjects(list.slice(0, k<0 ? list.length : k).flatMap(e=>e.hi ?? []), false)[0]; return h ? h.point.y : terrain.bedY(x,z); };
+  const drop = (x, z, me) => { const k = list.indexOf(me); return topAt(list.slice(0, k<0 ? list.length : k).flatMap(e=>e.hi ?? []), x, z) ?? terrain.bedY(x,z); };
   const item = (kind, o, i) => {
     const A = lib.models[o.a], isLimb = !!o.base, mat = material(o.a, o.tint), lite = !!o.lite && A.lods.length>0, hasLod = A.lods.length>0 && !lite, I = new Matrix4();
     const shape = lod => { const g = geo(o.a,lod,o.piece,isLimb ? o : null); return o.bend ? bent(g, o.bend) : g; };

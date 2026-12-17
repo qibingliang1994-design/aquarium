@@ -24,9 +24,12 @@ import { installDebug } from './debug.js';
 import { createFeed } from './feed.js';
 import { pickFields, readStore, withSaved } from './store.js';
 import { createUI } from './ui.js';
-import { F } from './frame.js';
+import { F, keepFrame } from './frame.js';
+import { warm } from './warm.js';
 
 const msg = /** @type {HTMLElement} */ (document.getElementById('msg')), q = new URLSearchParams(location.search);
+/** 换加载提示，并让它真的画出来再接着干活 */
+const say = text => { msg.textContent = text; return new Promise(done=>{ setTimeout(done, 100); requestAnimationFrame(()=>setTimeout(done, 0)); }); };
 
 async function boot(){
   if(!navigator.gpu) throw new Error('这台设备不支持 WebGPU，桌面标杆无法运行');
@@ -41,6 +44,7 @@ async function boot(){
   const [models, surfs, hdr, mossBase] = await Promise.all([
     Promise.all(need.models.map(n=>{ const i = assetInfo(n); return loadModel(n, { leaf:i.role==='leaf', lod:i.lod, coral:i.role==='coral' || n.startsWith('coral_rock'), vdown:i.vdown, moss:need.hosts.get(n), passage:n==='prop_bridge' }); })), Promise.all(surfNames.map(loadSurface)), loadHDRI(ROOM_ENV), [...need.hosts.values()].includes('moss') || Object.values(def.styles ?? {}).some(o=>o.moss) ? loadMossBase() : null,
   ]);
+  await say('正在搭缸…');
   const bc = q.has('rgba8') ? null : createCompressor(renderer);
   for(const a of [...models, ...surfs, ...(mossBase ? [mossBase] : [])]) compress(a, bc);
   const lib = { models:Object.fromEntries(models.map(a=>[a.name,a])), surfaces:Object.fromEntries(surfs.map(a=>[a.name,a])), mossBase };
@@ -78,9 +82,16 @@ async function boot(){
   const ui = bare ? null : createUI({ def, preset, camera, controls, dom:renderer.domElement, tank, world, lampCol, feed, fish });
   const clock = { t:20, manual:q.has('manual'), last:performance.now() };
   const frame = dt => { clock.t += dt; if(!clock.manual) controls.update(); ui?.update(dt); feed.update(dt, clock.t); fish.update(dt, clock.t, ui?.env() ?? { pellets:feed.pellets, feeder:feed }); pipe.render(clock.t); };
-  installDebug({ def, ui, feed, world, exposure, renderer, scene, camera, controls, pipe, gi, lamps, water, calibGroup:calib, rig, tank, fish, images, exterior, clock, frame, env:table, yaw, lampCol, load:{ assets:t1-t0, build:t2-t1 } });
+  // 编译时走的两帧不留痕迹：所有状态退回，正式第一帧与没编过时逐像素相同
+  const t3 = performance.now(); await say('正在编译着色器…');
+  if(!q.has('nowarm')){ const back = keepFrame(); images.showAll(feed.mesh.visible = true); await warm(renderer, ()=>pipe.render(clock.t)); images.showAll(feed.mesh.visible = false); back(); lamps.reset(); gi.restart(); water.reset(); pipe.cut(); }
+  const t4 = performance.now();
+  installDebug({ def, ui, feed, world, exposure, renderer, scene, camera, controls, pipe, gi, lamps, water, calibGroup:calib, rig, tank, fish, images, exterior, clock, frame, env:table, yaw, lampCol, load:{ assets:t1-t0, build:t2-t1, setup:t3-t2, compile:t4-t3 } });
+  clock.last = performance.now();
   if(!clock.manual) renderer.setAnimationLoop(()=>{ const n = performance.now(), dt = Math.min((n-clock.last)/1000, 0.05); clock.last = n; frame(dt); });
   else frame(1/60);
-  msg.classList.add('done'); window.__dtReady = true;
+  window.__dtReady = true;
+  // 第一帧真正画完才撤提示，否则先露出一块黑
+  const first = pipe.render; if(clock.manual) msg.classList.add('done'); else pipe.render = (...a) => { pipe.render = first; first(...a); renderer.backend.device.queue.onSubmittedWorkDone().then(()=>msg.classList.add('done')); };
 }
 boot().catch(e=>{ msg.textContent = `启动失败：${e.message}`; window.__dtError = String(e?.stack ?? e); console.error(e); });

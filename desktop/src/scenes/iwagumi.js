@@ -19,7 +19,7 @@ function lawn(step, h, z0=-HZ+0.12, k=0){
 }
 
 /** 贴侧玻璃的一溜小块草皮：一半叶子压在玻璃上，不补就会在镜像里露一道土沟 */
-const rim = () => Array.from({ length:92 }, (_,i)=>/** @type {[string,number,number,number,number,number]} */ (['carpet', (i%2 ? 1 : -1)*(HX-(i%4<2 ? 0.026 : 0.095)), -HZ+0.08+Math.floor(i/4)*0.068+(i%4<2 ? 0 : 0.034), 0.036+0.012*vnoise(i*1.7,3.1), 1, 0.012]));
+const rim = () => Array.from({ length:92 }, (_,i)=>/** @type {[string,number,number,number,number,number]} */ (['carpet', (i%2 ? 1 : -1)*(HX-(i%4<2 ? 0.026 : 0.095)), -HZ+0.08+Math.floor(i/4)*0.068+(i%4<2 ? 0 : 0.034), 0.050+0.014*vnoise(i*1.7,3.1), 1, 0.012]));
 
 /** @type {import('./schema.js').SceneDef} */
 export default {

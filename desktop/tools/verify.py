@@ -6,12 +6,12 @@ import traceback
 from playwright.sync_api import sync_playwright
 from driver import Browser, Run, parser, write, fingerprint
 from slot import hold
-import shoot, spill, bounce, emission, penumbra, tiling, vein, waves, caustic, clip, flicker, fish
+import shoot, spill, bounce, emission, penumbra, tiling, vein, waves, caustic, clip, flicker, fish, wetline
 
 CLAUSES = {'T1.2':spill,'T1.3①':bounce,'T1.3②':emission,'T1.3③':penumbra,
-           'T2.2':tiling,'T3.1':vein,'T5.1':waves,'T5.3':caustic,'T6.1':clip,'T6.2':flicker,'3.4':fish}
-# 同一页接着跑：会推进鱼群的 3.4、会重建避障的 T1.3① 放后面，不影响别的条款取的画面
-LAST = ['T5.1','T1.3③','3.4','T1.3①']
+           'T2.2':tiling,'T3.1':vein,'T4.1':wetline,'T5.1':waves,'T5.3':caustic,'T6.1':clip,'T6.2':flicker,'3.4':fish}
+# 同一页接着跑：会推进鱼群的 3.4、会重建避障的 T1.3①、会挪动硬景的 T4.1 放后面，不影响别的条款取的画面
+LAST = ['T5.1','T1.3③','3.4','T1.3①','T4.1']
 
 
 def self_check(r):

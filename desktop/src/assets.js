@@ -1,7 +1,7 @@
 /* 资产加载：扫描模型（gltf + 三张 4K 通道图）、平铺材质、室内 HDRI */
 import { Texture, SRGBColorSpace, NoColorSpace, RepeatWrapping, ClampToEdgeWrapping, FloatType } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 
 const ROOT = `${import.meta.env.BASE_URL}assets/`, gl = new GLTFLoader();
 
@@ -63,7 +63,7 @@ export async function loadMossBase(){
 }
 /** @param {{ name:string, sat:number, gain:number[] }} o sat 饱和度；gain 三通道增益（白平衡 + 亮度标定） */
 export async function loadHDRI({ name, sat, gain }){
-  const t = await new RGBELoader().setDataType(FloatType).loadAsync(`${ROOT}hdris/${name}.hdr`), d = t.image.data;
+  const t = await new HDRLoader().setDataType(FloatType).loadAsync(`${ROOT}hdris/${name}.hdr`), d = t.image.data;
   for(let o=0;o<d.length;o+=4){ const l = (d[o]*0.2126+d[o+1]*0.7152+d[o+2]*0.0722)*(1-sat); d[o] = (l+d[o]*sat)*gain[0]; d[o+1] = (l+d[o+1]*sat)*gain[1]; d[o+2] = (l+d[o+2]*sat)*gain[2]; }
   t.flipY = false;
   return t;

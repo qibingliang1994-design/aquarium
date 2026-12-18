@@ -180,7 +180,7 @@ export function installDebug(ctx){
       try {
         tank.group.visible = ortho; exterior.visible = ctx.images.root.visible = !ortho;
         scene.traverseVisible(change);
-        renderer.setRenderTarget(g); renderer.setMRT(gMRT()); renderer.setClearColor(0,0);
+        renderer.setRenderTarget(g); renderer.setMRT(gMRT); renderer.setClearColor(0,0);
         renderer.render(scene,camera);
         const entities = ['空',...objects.map(o=>tank.hard.list.find(e=>e.hi===o || e.lo===o)?.id ?? '')];
         return { labels, entities, ...await api.pixels('g',ortho ? 0 : 1) };

@@ -8,7 +8,7 @@ def local(url):
     path = unquote(urlsplit(url).path).lstrip('/')
     if not path:
         html = (ROOT/'index.html').read_text(encoding='utf8')
-        html = html.replace('https://cdn.jsdelivr.net/npm/three@0.180.0/', '/node_modules/three/')
+        html = html.replace('https://cdn.jsdelivr.net/npm/three@0.187.0/', '/node_modules/three/')
         html = html.replace('<script type="module" src="./src/main.js"></script>',
                             '<script type="module">import {seedRandom} from "./src/systems/random.js";'
                             'const id=new URLSearchParams(location.search).get("scene");'

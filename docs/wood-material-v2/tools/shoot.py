@@ -15,7 +15,7 @@ def handler(route):
     if not src.is_file(): src=repo/'public'/f
     if not src.is_file(): return route.fulfill(status=404,body='missing')
     b=src.read_bytes()
-    if f=='index.html': b=b.replace(b'https://cdn.jsdelivr.net/npm/three@0.180.0/',b'/node_modules/three/')
+    if f=='index.html': b=b.replace(b'https://cdn.jsdelivr.net/npm/three@0.187.0/',b'/node_modules/three/')
     if f=='src/scenes/items/surface-tex.js': b=b.replace(b'  if(bark) onTexPair(bp,',b'  globalThis.woodUni=uni; if(bark) onTexPair(bp,')
     route.fulfill(body=b,content_type='text/javascript' if f.endswith('.js') else mimetypes.guess_type(f)[0] or 'application/octet-stream')
 V={'classic':{'front':([0,1.34,4.2437],[0,1.05,0]),'root':([0.5,1.3,2],[-0.7,0.55,0]),'fork':([-0.6,1.04,1.05],[-.98,.85,-.12]),'foot':([-0.75,0.95,1.35],[-1.1,0.55,0])},

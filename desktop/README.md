@@ -24,7 +24,7 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 | `gi.js` `voxelize.js` | 体素场 + 辐照度探针，多次反弹，缸内与室内各一组 |
 | `waves.js` `lamps.js` | 水面波谱与焦散图；缸灯与深度图（静物缓存，动物每帧叠加） |
 | `bc.js` | 加载期在 GPU 上把贴图压成 BC7 / BC5 |
-| `warm.js` | 首帧前把全部管线并行编好，不留黑屏；用了 three 0.180 的内部接口，升级 three 要重新核对 |
+| `warm.js` | 首帧前并行编译渲染管线，预热时跳过绘制与计算。升级 three 时复核 r187 WebGPU 后端的 `createRenderPipeline` 任务数组、管线错误标记和 `draw` 钩子 |
 | `dof.js` | 景深：f/8 口径，容差内完全锐利，只柔化极近 / 极远 |
 | `scenes/` `library.js` | 九个缸的布局数据（纯数据，字段说明在 `schema.js`）；资产、水草物种与软体的登记 |
 | `shells/` `room.js` | 六种缸型（缸框、柜、灯、水里的固定件）、缸背、室内 |

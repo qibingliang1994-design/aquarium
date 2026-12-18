@@ -8,7 +8,7 @@
  * ================================================================ */
 import { NodeMaterial, DoubleSide, FrontSide, Vector2 } from 'three/webgpu';
 import {
-  Fn, float, vec2, vec3, vec4, wgsl, wgslFn, mrt, varying, positionLocal, positionWorld, modelWorldMatrix,
+  Fn, bool, instancedMesh, float, vec2, vec3, vec4, wgsl, wgslFn, mrt, varying, positionLocal, positionWorld, modelWorldMatrix,
   normalWorldGeometry, uv, texture, dFdx, dFdy, cross, dot, normalize, sign, max, min, sqrt, select, uniform,
 } from 'three/tsl';
 import { F } from './frame.js';
@@ -56,6 +56,17 @@ export const normalTex = (t, u, b=bias) => { const n = texture(t, u).bias(b).xy.
 export const glNormal = n => vec3(n.x, n.y.negate(), n.z);
 export const bias = uniform(-0.15);       // 纹理 LOD 偏置：TAA 会把它收回来；再负，慢移时砂粒与木纹会闪（见 verify 的 T6.2）
 
+// 水草和软珊瑚的摆动以模型坐标定义。r187 默认先实例化再变形，
+// 会让小株也按整米的幅度摆动。主画面和灯光深度都沿用 r180 的顺序。
+export class TankMaterial extends NodeMaterial {
+  setupPosition(builder){
+    if(!this.positionNode || !builder.object.isInstancedMesh) return super.setupPosition(builder);
+    positionLocal.assign(this.positionNode);
+    instancedMesh(builder.object);
+    return positionLocal;
+  }
+}
+
 /**
  * @param {object} o
  * @param {boolean} [o.interior]
@@ -69,7 +80,7 @@ export const bias = uniform(-0.15);       // 纹理 LOD 偏置：TAA 会把它�
  */
 export function gMaterial({ interior=true, albedo, alpha=null, shade=alpha, normal=null, rough=float(0.6), ao=float(1), cavity=float(0.5),
   trans=float(0), metal=float(0), albOut=null, sway=null, position=null, prevPosition=null, prevDelta=null, twoSided=interior, mask=null, film=null, emissive=null, fluor=null, fluorK=1 }){
-  const m = new NodeMaterial();
+  const m = new TankMaterial();
   m.lights = false; m.fog = false; m.side = twoSided ? DoubleSide : FrontSide;
   // ---- 顶点 ----
   if(sway) m.positionNode = positionLocal.add(sway(F.time));
@@ -81,8 +92,11 @@ export function gMaterial({ interior=true, albedo, alpha=null, shade=alpha, norm
   m.vertexNode = F.vpj.mul(vec4(warped,1));
   const cNow = varying(F.vp.mul(vec4(warped,1))), cPrev = varying(F.pvp.mul(vec4(warpedPrev,1))), vWarp = varying(warped);
   // ---- 片元 ----
-  if(alpha){ m.alphaTest = 0.5; m.castShadowNode = vec4(0,0,0,shade); }
-  m.colorNode = vec4(albedo, alpha ?? 1);
+  // r187 默认沿用主画面遮罩并翻转投影面。灯下只按稳定轮廓裁切，不套用折射窗口和鱼鳍抖动。
+  m.shadowSide = m.side;
+  m.maskShadowNode = alpha ? shade.greaterThan(0.5) : bool(true);
+  if(alpha){ m.opacityNode = alpha; m.alphaTestNode = float(0.5); }
+  m.colorNode = vec4(albedo, 1);
   let keep = interior ? keepN(vWarp, positionWorld, F.cam, F.pane, F.mirror, F.multi).greaterThan(0.5) : keepOut(positionWorld, F.cam).greaterThan(0.5);
   if(mask) keep = keep.and(mask);
   m.maskNode = keep;
@@ -109,7 +123,8 @@ export function gMaterial({ interior=true, albedo, alpha=null, shade=alpha, norm
   return m;
 }
 const hueOf = c => { const mx = max(max(c.r,c.g),c.b), mn = min(min(c.r,c.g),c.b), d = max(mx.sub(mn), 1e-4); return select(mx.equal(c.r), c.g.sub(c.b).div(d), select(mx.equal(c.g), c.b.sub(c.r).div(d).add(2), c.r.sub(c.g).div(d).add(4))).div(6).add(1).fract(); };
-export const gMRT = () => mrt({ gAlb:vec4(0), gNor:vec4(0), gMat:vec4(0), gVel:vec4(0) });
+// r187 按 MRT 节点 ID 缓存渲染上下文，逐帧创建会让缓存无限增长。
+export const gMRT = mrt({ gAlb:vec4(0), gNor:vec4(0), gMat:vec4(0), gVel:vec4(0) });
 
 /** 扫描资产的标准三件套 → 材质参数 */
 export function scanned(t, { k=1, tint=vec3(1), uvNode=uv() }={}){

@@ -2,8 +2,9 @@
  * 缸灯：一条 LED 灯带按三组灯珠算光（主 / 左 / 右），各有一张深度图，PCSS 求接触硬化的半影
  * 灯在水面上方，水下看它的方向被折射拉高 → 用等效高度（水面 + 实际高度 × 1.333）代替逐点求折射
  * ================================================================ */
-import { PerspectiveCamera, Vector3, Matrix4, RenderTarget, DepthTexture, FloatType, NodeMaterial, WebGPUCoordinateSystem, NearestFilter, RedFormat, UnsignedByteType } from 'three/webgpu';
+import { PerspectiveCamera, Vector3, Matrix4, RenderTarget, DepthTexture, FloatType, NoBlending, WebGPUCoordinateSystem, NearestFilter, RedFormat, UnsignedByteType } from 'three/webgpu';
 import { uniform, vec4, renderGroup } from 'three/tsl';
+import { TankMaterial } from './gbuffer.js';
 import { WY, cm } from './dims.js';
 
 export const LAYER = 1;                                   // 灯壳所在图层：不进灯自己的阴影图
@@ -12,7 +13,8 @@ export const LAMP_Y = 2.62, NEAR = 0.35, FAR = 7.2, FOV = 118;
 const EFF_Y = WY+(LAMP_Y-WY)*1.333;
 
 export function createLamps(renderer, { size=2560 }={}){
-  const shadowMat = new NodeMaterial(); shadowMat.colorNode = vec4(0,0,0,1); shadowMat.isShadowPassMaterial = true; shadowMat.lights = false;
+  const shadowMat = new TankMaterial(); shadowMat.colorNode = vec4(0,0,0,1); shadowMat.isShadowPassMaterial = true; shadowMat.lights = false;
+  shadowMat.blending = NoBlending;  // 只用深度，单通道颜色附件没有可混合的 alpha
   const defs = [ { x:0.15, k:1.22 }, { x:-1.35, k:0.46 }, { x:1.45, k:0.40 } ];
   const lamps = defs.map(({ x, k }, i)=>{
     const cam = new PerspectiveCamera(FOV, 1, NEAR, FAR); cam.coordinateSystem = WebGPUCoordinateSystem; cam.updateProjectionMatrix();

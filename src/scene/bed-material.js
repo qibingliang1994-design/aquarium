@@ -48,7 +48,7 @@ export function injectBedMaterial(mat,kind){
         vec2 q=vWPos.xz;
         float wet=1.-smoothstep(uCauA.z-0.17,uCauA.z+0.08,vWPos.y);
         float noise=vBed.x-0.5;
-        vec3 axis=abs(inverseTransformDirection(normal,viewMatrix));
+        vec3 axis=abs(transformNormalByInverseViewMatrix(normal,viewMatrix));
         float slope=1.-axis.y;
         float ledge=smoothstep(0.018,0.18,slope+0.08*noise);
         float high=smoothstep(0.22,0.75,vWPos.y);

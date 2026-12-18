@@ -6,9 +6,9 @@ AGENTS.md (imported above) is the workflow shared with other agents: handoff, ve
 
 ## Project
 
-A "healing" desktop aquarium toy: Three.js 0.180.0, plain ES modules, Vite — no UI framework, no TypeScript. Code comments and docs are in Chinese; keep that convention. `DESIGN.md` holds the design red lines (no quests, no hard economy, no IAP).
+A "healing" desktop aquarium toy: Three.js 0.187.0, plain ES modules, Vite — no UI framework, no TypeScript. Code comments and docs are in Chinese; keep that convention. `DESIGN.md` holds the design red lines (no quests, no hard economy, no IAP).
 
-Constraints from the 2026-12 migration (`docs/架构迁移与Agent交接.md`): keep Three.js 0.180.0, Vite, native DOM, offline support, species ids/order, scene ids and storage keys, because existing saves and the offline cache depend on them. Don't mix behavior tuning, directory moves and visual upgrades in one change — a regression can then no longer be attributed.
+Current constraints after the r187 upgrade (`docs/架构迁移与Agent交接.md`): keep Three.js 0.187.0, Vite, native DOM, offline support, species ids/order, scene ids and storage keys, because existing saves and the offline cache depend on them. Don't mix behavior tuning, directory moves and visual upgrades in one change — a regression can then no longer be attributed.
 
 `src/main.js` is the composition root. Modules receive dependencies as explicit parameters rather than importing shared mutable state.
 

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls }   from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { installProgramSort } from './render-sort.js';
-import { installShadowOnlyLayer } from './shadow-layer.js';
+import { SHADOW_ONLY_LAYER } from './shadow-layer.js';
 
 export function createWorld(){
 const app = document.getElementById('app'); if(!app) throw new Error('missing #app');
@@ -13,8 +13,7 @@ const coarse = matchMedia?.('(pointer:coarse)').matches ?? false;
 renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-installShadowOnlyLayer(renderer);                  // 鱼的合并影子代理只在阴影 pass 里出现
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;             // 由 quality-effects 的 shadowTick 按当前画质档的 shadowHz 限频置 needsUpdate（post-chain 每帧调用）
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.98;
@@ -47,6 +46,7 @@ scene.add(hemi);
 const hoodSpot = new THREE.SpotLight(0xfff2dc, 16, 8, 1.02, 0.88, 2);   // 吊灯光源
 hoodSpot.position.set(0, 2.06, -0.15);
 hoodSpot.castShadow = true;
+hoodSpot.shadow.camera.layers.enable(SHADOW_ONLY_LAYER);  // 主相机仍只看第 0 层
 hoodSpot.shadow.mapSize.set(1024, 1024);
 hoodSpot.shadow.bias = -0.0004;
 hoodSpot.shadow.normalBias = 0.02;

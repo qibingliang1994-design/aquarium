@@ -118,7 +118,7 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
       const cam = F.cam.value.toArray(), imgs = activeImages(cam); stats.images = imgs.length;
       F.multi.value = new Set(imgs.map(v=>v[0]).filter(Boolean)).size>1 || Math.abs(cam[0])>1.8 || cam[1]>1.6 ? 1 : 0;
       stats.draws = images.update(skip.has('gbuffer') ? [] : imgs, cam, F.vp.value, pxPerUnit.value);
-      renderer.setRenderTarget(g); renderer.setMRT(gMRT()); renderer.setClearColor(0x000000,0);
+      renderer.setRenderTarget(g); renderer.setMRT(gMRT); renderer.setClearColor(0x000000,0);
       interior.visible = false; renderer.render(scene, camera); interior.visible = true;
       renderer.setMRT(null);
       full(lit, qLight, 'light'); full(ss, qSS, 'ssgi'); full(vol, qVol, 'volume'); full(comp, qComp, 'composite'); full(face, qFace, 'interface');

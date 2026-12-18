@@ -39,7 +39,7 @@ export function setCausticsEnabled(/** @type {boolean} */ on){ causticsOn.value 
 
 /** 焦散按表面朝向衰减：光从水面往下打，朝上的面最亮，竖直面只剩一点（此前所有朝向一样亮，
  * 竖直的岩壁、鱼身两侧被 xz 投影拉成竖条纹）。GLSL 表达式，需在 normal 算好之后求值 */
-export const CAUSTIC_FACING = 'mix( 0.22, 1.0, smoothstep( -0.1, 0.85, inverseTransformDirection( normal, viewMatrix ).y ) )';
+export const CAUSTIC_FACING = 'mix( 0.22, 1.0, smoothstep( -0.1, 0.85, transformNormalByInverseViewMatrix( normal, viewMatrix ).y ) )';
 
 /** GLSL：焦散生成图（均值 ≈ 1、峰值数倍）→ 提亮量。只取高于均值附近的那部分：
  * 网纹亮线把表面本色提亮，暗区保持原样（整体亮度与旧 Voronoi 版大致相当，不把场景压暗） */

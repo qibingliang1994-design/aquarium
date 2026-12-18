@@ -44,8 +44,12 @@ def baseline(r, browser):
       // 用桌面版同一帧的鱼体矩阵和步态覆盖旧版实例，旧版独有的鱼隐藏。
       for(const s of d.schools) s.update=()=>{};
       const obj=d.cameraObj.clone();
-      const lacks=window.lacks=new Set();window.replay=([c,fish,t])=>{
-        for(const id of Object.keys(fish)) if(!d.schools.some(s=>s.spec.id===id)) lacks.add(id);              // 桌面版换过的鱼旧版没有模型：旧版画面里就少这几条，动的东西更少、基线更低，只会让比较更严
+      // 鱼类 Phase 4 换下的鱼由旧版同缸原来那种鱼替身（宝莲灯 ← 旧版经典混养的 24 条霓虹灯），按桌面版的位置和步态摆：基线回到换鱼前的口径（T6.2 原来就是两边都有这一群）
+      const STAND={cardinal:'tetra'},has=id=>d.schools.some(s=>s.spec.id===id);
+      const lacks=window.lacks=new Set();window.replay=([c,raw,t])=>{
+        const fish={...raw};
+        for(const [k,v] of Object.entries(STAND)) if(fish[k]&&!has(k)&&has(v)&&!fish[v]) fish[v]=fish[k];
+        for(const id of Object.keys(raw)) if(!has(id)&&!(STAND[id]&&fish[STAND[id]]===raw[id])) lacks.add(id);              // 其余换过的鱼旧版没有模型：旧版画面里就少这几条，动的东西更少、基线更低，只会让比较更严
         for(const s of d.schools){
           const data=fish[s.spec.id],p=s.photo;
           s.group.visible=!!data;

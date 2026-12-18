@@ -35,7 +35,9 @@ def fin_tile(k):
         ok &= ~cut
     good = morph(ok, 3, False); ok = morph(morph(ok, 5, False), 5); lab = keep_big(ok); ok = lab; ok = ~keep_big(~ok) if (~ok).any() else ok; ok &= morph(h0, 1, False) | morph(ok, 2, False); m = int(C.get('mend', 0.010)*ppl); ok = np.pad(ok, m+2); ok = morph(morph(ok, m), m, False)[m+2:-m-2, m+2:-m-2] | ok[m+2:-m-2, m+2:-m-2]     # 鳍缘的豁口补平
     c = fill(c, good & ok); c = despeck(c, 5, 1.9, 0.01); th = fill(K[f'{k}_th'], ok); ray, ang = fin(k, lum(c), ok, J['planes'][k], J['rects'][k], C, K['Ps']); c = grain(c, ang, 3); l = lum(c)          # 湿标本鳍上的麻点是反光，顺着鳍条抹掉
-    s = np.clip((c.max(-1)-c.min(-1))/(c.max(-1)+2e-3), 0, 1); meat = sm(0.006, 0.013, gauss(th, 2)) if k=='caudal' else 0*l; a = np.clip(C.get('film', 0.34)+0.34*ray+0.30*sm(0.25, 0.7, gauss(s, 3))+0.9*sm(0.05, 0.30, gauss(l, 3)), 0, 0.97); a = a+(1-a)*meat     # 膜薄而透，鳍条与色素处更实
+    if C.get('finGlare'):                                                                           # 标本鳍上的大块发白（叶尖干了、反光）：比周围、也比整片鳍的中位亮出一截又不带颜色的地方，亮度压回去，色相不动；不然后面按亮度给的不透明度会把它变成一块白膜
+        of_ = ok.astype(float); lb = np.minimum(gauss(l*of_, 40)/np.maximum(gauss(of_, 40), 1e-3), np.median(l[ok])*C['finGlare']); gw = sm(C['finGlare'], C['finGlare']+0.35, gauss(l, 3)/np.maximum(lb, 1e-3))*(1-sm(0.15, 0.35, (c.max(-1)-c.min(-1))/(c.max(-1)+2e-3)))*ok; c = c*(1+gw*(lb/np.maximum(l, 1e-3)-1))[..., None]; l = lum(c)
+    s = np.clip((c.max(-1)-c.min(-1))/(c.max(-1)+2e-3), 0, 1); meat = sm(0.006, 0.013, gauss(th, 2))*(sm(C['meatFrom'], C['meatFrom']+0.2, np.arange(l.shape[1])/l.shape[1])[None] if 'meatFrom' in C else 1) if k=='caudal' else 0*l; a = np.clip(C.get('film', 0.34)+0.34*ray+0.30*sm(0.25, 0.7, gauss(s, 3))+0.9*sm(0.05, 0.30, gauss(l, 3)), 0, 0.97); a = a+(1-a)*meat     # 膜薄而透，鳍条与色素处更实；尾根的肉才算厚（meatFrom：叶尖在标本里卷起来量着也厚，不算）
     pale = C.get('pale', {}).get(k[:-1], 0)
     c = np.clip(c/np.maximum(a, C.get('unmul', 0.3))[..., None], 0.004, 0.72); c = c*(1-pale)          # 扫描色是“膜色 × 不透明度”，除回膜色；下限越高，薄膜处提得越少（不发白）
     c = c+pale*lum(c)[..., None]*np.array([0.62, 0.64, 0.60]); a = a*(1-0.5*pale); n = ts(gauss(ray, 1.0), C.get('rayBump', 1.9)); edge = gauss(ok.astype(float), 1.0); cov = sm(0.35, 0.75, edge); thick = np.clip(0.12+0.5*ray+meat, 0, 1)
@@ -84,9 +86,13 @@ mx, mn = rgb.max(-1), rgb.min(-1); sat = (mx-mn)/(mx+1e-3); Ls = gauss(L, 10); b
 guan = np.clip(sm(0.06, 0.45, Ls)*0.72+sm(0.02, 0.25, ss)*0.5, 0.05, 0.95)*(1-0.75*sm(0.35, 0.8, gauss(sat, 8))*(1-sm(0.02, 0.25, ss)))      # 银色反光层：亮而不红的地方，加上蓝绿虹彩斑
 if C.get('neon'):                                                                                     # 霓虹线：虹彩细胞里成叠的鸟嘌呤片，底下垫着黑色素。反光层打满，本身的颜色就是反射色
     nm = sm(0.80, 0.94, np.clip((rgb[..., 2]-rgb[..., 0])/(mx+1e-3), 0, 1))*sm(0.04, 0.16, L/np.maximum(Ls, 1e-3)*0.2); nm = gauss(nm, 1.5)*sm(0.25, 0.45, gauss(nm, 10))*(1-sm(0.35, 0.65, N[..., 2])*sm(0.36, 0.40, pos[..., 0]));          # 头顶不长霓虹线
+    sg = C.get('neonSmooth', 0)
+    if sg:                                                                                          # 霓虹线的边按大尺度走：逐像素阈值会被边上的色素点咬出锯齿（反光层边缘一圈起皮）。线内的亮斑按中等尺度压平，留下细的闪点
+        nm = sm(0.3, 0.7, gauss(nm, sg))*(0.8+0.2*np.clip(nm, 0, 1)); fl_ = np.clip(gauss(L, 4*sg)/np.maximum(gauss(L, sg), 1e-3), 0.6, 1.4)**C.get('neonFlat', 0.6); rgb = rgb*(1+nm*(fl_-1))[..., None]
     nm = nm*(1-0.45*sm(0.452, 0.462, pos[..., 0]))*(1-(K['body_lip'] if 'body_lip' in K else 0)); guan = np.minimum(guan, 0.22)*(1-nm)+nm; guan = guan*(1-0.8*(K['body_lip'] if 'body_lip' in K else 0))
 if scaly: guan = guan*np.clip(L/np.maximum(Ls, 1e-3), 0.15, 1.3)**C.get('silverGrain', 1.5)          # 反光片长在鳞片中间，鳞缘与囊袋处被黑色素盖着：银光跟着鳞片的明暗走，否则是一层均匀的亮把鳞纹冲淡
-hp = L/np.maximum(gauss(L, 9), 1e-3)-1; hp = np.clip(gauss(hp, 1.0), -0.6, 0.6); rough = np.clip(0.40-(0.16 if scaly else 0.10)*guan-0.10*hp, 0.2, 0.6)
+# hpCut（照片路线）：色块边（蓝带上下沿）的亮度台阶不当成起伏，只留鳞片、色素点那一级
+hp = L/np.maximum(gauss(L, 9), 1e-3)-1; hp = np.clip(gauss(hp, 1.0), -0.6, 0.6); hp = hp-gauss(hp, C['hpCut']) if C.get('hpCut') else hp; rough = np.clip(C.get('roughBase', 0.40)-(0.16 if scaly else 0.10)*guan-0.10*hp, 0.2, 0.6)
 back = sm(0.45, 0.85, N[..., 2]); guan = guan*(1-0.85*back)*(1-0.8*sm(0.36, 0.39, pos[..., 0])*sm(0.05, 0.35, N[..., 2])); rough = rough+0.12*back; guan = guan*(1-0.8*sm(0.02, 0.2, gauss(gap, 6))); rgb = rgb*(1-0.42*back)[..., None]
 under = sm(-0.25, -0.75, N[..., 2]); rgb = rgb*(1-C.get('under', 0.30)*under)[..., None]; guan = guan*(1-0.55*under)                    # 腹面朝下，真鱼的腹部反照率在 0.5 上下，留出余量才看得见鳞
 gc = np.array(C['gillEdge']); dg = (pos[..., 0]-np.interp(pos[..., 2], gc[:, 1], gc[:, 0]))/0.0035; gz = np.exp(-0.5*dg**2)*sm(gc[0, 1], gc[0, 1]+0.03, pos[..., 2])*sm(gc[-1, 1], gc[-1, 1]-0.03, pos[..., 2])*sm(0.3, 0.7, np.abs(N[..., 1])); rgb = rgb*(1-0.42*gz)[..., None]; guan = guan*(1-0.6*gz)      # 鳃盖后缘：沿弧线的一道细沟
@@ -119,7 +125,8 @@ def join(a, e):
     """躯干末几列渐变到尾基的值，再接上尾基"""
     w = wq[..., None] if a.ndim==3 else wq; a = a.copy(); a[:, a0:] = a[:, a0:]*(1-w)+e[:, :m_]*w; return cat(a, e[:, m_:])
 hold = lambda a: np.repeat(gauss(a[:, a0-60:a0].mean(1)[:, None].repeat(9, 1), 8)[:, 4:5], m_+ext, 1); fade_ = 1-sm(0.0, 0.8, np.concatenate([0*wq, np.broadcast_to(tl, (bh, ext))], 1))
-tiles['body'] = (join(rgb, tail), cat(np.ones((bh, bw)), np.broadcast_to(1-sm(0.40, 0.95, tl), (bh, ext))), unit(join(nrm, tn)), cat(np.ones((bh, bw)), thin_(XX)), join(rough, hold(rough)), join(guan, hold(guan)*fade_))
+Lt_ = lum(tail); hpT = np.clip(gauss(Lt_/np.maximum(gauss(Lt_, 9), 1e-3)-1, 1.0), -0.6, 0.6)          # 尾基的粗糙度也跟着鳞片明暗起伏，不是一圈平的
+tiles['body'] = (join(rgb, tail), cat(np.ones((bh, bw)), np.broadcast_to(1-sm(0.40, 0.95, tl), (bh, ext))), unit(join(nrm, tn)), cat(np.ones((bh, bw)), thin_(XX)), join(rough, np.clip(hold(rough)-0.10*hpT, 0.2, 0.6)), join(guan, hold(guan)*fade_))
 
 # ================ 鳍 ================
 top = np.array([[r[:, 0].mean(), r[:, 2].min(), r[:, 2].max()] for r in P]); top = top[np.argsort(top[:, 0])]; fins = {}

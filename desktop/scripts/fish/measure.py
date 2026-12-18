@@ -5,7 +5,7 @@
 import json, sys
 import numpy as np
 from PIL import Image, ImageDraw
-from common import OUT, RAW, TMP, argv, cfg, cv2, gauss, lin, lum, sample
+from common import HERE, OUT, RAW, TMP, argv, cfg, cv2, gauss, lin, lum, sample
 from rays import comb, roots
 
 KIND = {'SCALAR':1, 'VEC2':2, 'VEC3':3, 'VEC4':4}; RES = 2400                                         # 剪影分辨率：每全长多少像素
@@ -17,7 +17,7 @@ def load(name):
     def get(i):
         a = doc['accessors'][i]; v = doc['bufferViews'][a['bufferView']]; t = {5126:np.float32, 5123:np.uint16, 5125:np.uint32}[a['componentType']]; n = KIND[a['type']]; return np.frombuffer(blob, t, a['count']*n, v.get('byteOffset', 0)).reshape(-1, n)
     p = doc['meshes'][0]['primitives'][0]; at = {k:get(i) for k, i in p['attributes'].items()}; X = at['POSITION']
-    return dict(X=np.stack([X[:, 0], -X[:, 2], X[:, 1]], 1).astype(float), uv=at['TEXCOORD_0'], part=np.rint(at['_FIN'][:, 0]).astype(int), F=get(p['indices']).reshape(-1, 3).astype(int), meta=doc['nodes'][0]['extras'],
+    Nv = at['NORMAL']; return dict(X=np.stack([X[:, 0], -X[:, 2], X[:, 1]], 1).astype(float), N=np.stack([Nv[:, 0], -Nv[:, 2], Nv[:, 1]], 1).astype(float), uv=at['TEXCOORD_0'], part=np.rint(at['_FIN'][:, 0]).astype(int), F=get(p['indices']).reshape(-1, 3).astype(int), meta=doc['nodes'][0]['extras'],
         **{k:np.asarray(Image.open(d/f)).astype(np.float32)/255 for k, f in (('alb', 'alb.webp'), ('nor', 'nor.jpg'), ('orm', 'orm.jpg'))})
 
 
@@ -51,6 +51,31 @@ def photo_ref(C):
 
 def scan_ref(name):
     z = np.load(TMP/name/'shape.npz'); f = z['fin']; return dict(body=mask(z['V'], z['F'][f==0]), all=mask(z['V'], z['F'][(f<=3) & (f>=0)]), V=z['V'], F=z['F'], fin=f)
+
+
+def root_gap(M, k):
+    """F2.2 鳍根与躯干的缝。鳍网格的根部插在躯干表面以内，鳍面与躯干表面相交的那条线就是鳍基。
+    每个面上均匀撒点，算到最近躯干顶点所在切面的有向距离（朝外为正）；按连通块分开（左右偶鳍、背鳍与脂鳍各算各的），
+    贴着表面（|距离| < 0.3% 全长）的点定出鳍基走向和长度，沿它分 8 段（两端各去 5%），每段取最贴身的点：也在体外，这一段就是缝。返回（最大缝，全长单位；段数）"""
+    X, F, part, N = M['X'], M['F'], M['part'], M['N']; f = F[(part[F]==k).all(1)]
+    if not len(f): return None
+    lab = np.arange(len(X))
+    for _ in range(200):                                                                      # 连通块：沿面传播最小编号
+        m = lab[f].min(1); new = lab.copy(); np.minimum.at(new, f.reshape(-1), np.repeat(m, 3))
+        if (new==lab).all(): break
+        lab = new
+    B = np.unique(F[(part[F]==0).all(1)]); Q, NQ = X[B], N[B]; w3 = np.array([(a, b, 1-a-b) for a in np.linspace(0, 1, 7) for b in np.linspace(0, 1, 7) if a+b<=1]); worst, segs = 0.0, 0
+    for g in np.unique(lab[np.unique(f)]):
+        P = np.einsum('sk,fkd->fsd', w3, X[f[lab[f[:, 0]]==g]]).reshape(-1, 3); sd = np.empty(len(P))
+        for s in range(0, len(P), 2000):
+            dd = ((P[s:s+2000, None]-Q[None])**2).sum(-1); jj = dd.argmin(1); sd[s:s+2000] = ((P[s:s+2000]-Q[jj])*NQ[jj]).sum(-1)
+        on = P[np.abs(sd)<0.003]
+        if len(on)<6: worst = max(worst, float(sd.min())); continue
+        c = on.mean(0); ax = np.linalg.svd(on-c, full_matrices=False)[2][0]; t = (P-c)@ax; e = np.linspace(*np.percentile((on-c)@ax, [5, 95]), 9)
+        for a, b in zip(e[:-1], e[1:]):
+            w = (t>=a) & (t<=b)
+            if w.any(): worst = max(worst, float(sd[w].min())); segs += 1
+    return max(worst, 0.0), segs
 
 
 def iou(a, b): return float((a & b).sum()/max((a | b).sum(), 1))
@@ -144,6 +169,10 @@ def measure(name, draw=False):
     read = {}
     for k, n in (('dorsal', '背鳍'), ('anal', '臀鳍'), ('caudal', '尾鳍')):
         if k in facts.get('rays', {}): lo, hi = facts['rays'][k]; c, all_, res = fin_count(M, J, atlas, C, k, K['Ps']); read[k] = res; row(rep, 'F2.2', f'{n}鳍条数', f'{c}（四处 {all_}）', f'{lo}–{hi}', lo<=c<=hi)
+    import re; cm = (lambda m: float(m.group(1)) if m else None)(re.search(rf"id:'{name}'[^\n]*?\bsl:([\d.]+)", (HERE.parents[1]/'src/fish/species.js').read_text('utf8'))); names = {1:'背鳍', 2:'臀鳍', 3:'尾鳍', 4:'胸鳍', 5:'腹鳍'}; gaps = {names.get(k, k):root_gap(M, k) for k in sorted(set(part.tolist())-{0, 6})}; gaps = {k:v for k, v in gaps.items() if v}
+    if gaps:
+        mm = {k:round(v[0]/sl*(cm or 0)*10, 3) for k, v in gaps.items()} if cm else None; worst = max(v[0] for v in gaps.values())/sl
+        row(rep, 'F2.2', '鳍根与躯干的缝（朝外最大距离）', mm if mm else {k:round(v[0]/sl*100, 3) for k, v in gaps.items()}, '≤ 0.1 mm' if cm else '≤ 0.1 mm（缺体长，按体长 % 给出）', (worst*cm*10<=0.1) if cm else None, '鳍根外圈每点到最近躯干顶点切面的有向距离，负值（嵌进身体）记 0；体长取 species.js 的 sl（cm）')
     q = [np.abs(K[f'{k}_th'])[K[f'{k}_hit']] for k in J['planes']]; row(rep, 'F2.2', '鳍膜几何厚度（全长 %）', 0.0, '≤ 0.5', True, '鳍是单层面，厚薄只在贴图里')
     # ---- F3.1 ----
     bx_, by_, bw, bh = atlas['rects']['body']; bw = K['body_pos'].shape[1]; al = lin(M['alb'][by_:by_+bh, bx_:bx_+bw, :3]); L = lum(al); neon = M['orm'][by_:by_+bh, bx_:bx_+bw, 2]>0.5

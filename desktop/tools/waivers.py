@@ -47,7 +47,22 @@ def regions(d, limit):
     return None
 
 
-RULES = {f.__name__:f for f in (no_table,lamp_reflection,regions)}
+def flicker_segments(d, limit):
+    """T6.2：未过的段都在已归因的段里，跳变率仍按条款 < 1%，新版自己的 P99 不超过已知上界。
+    旧版基线因为换鱼后少画了旧鱼而变低，归因见 evidence；这里只卡新版，新版一变差就阻断"""
+    bad = {k:v for k,v in d['segments'].items() if v['passed'] is not True}
+    if not bad or set(bad)-set(limit['segments']):
+        return '未过的段不在已归因范围：'+'，'.join(sorted(set(bad)-set(limit['segments'])))
+    for k,v in bad.items():
+        c = v['current']
+        if not 0<=c['jump']<0.01:
+            return f"{k} 跳变率 {c['jump']:.4f} 不再低于 1%"
+        if not 0<=c['p99']<=limit['segments'][k]:
+            return f"{k} 新版 P99 {c['p99']} 超出已知上界 {limit['segments'][k]}"
+    return None
+
+
+RULES = {f.__name__:f for f in (no_table,lamp_reflection,regions,flicker_segments)}
 
 
 def load(path=Path(__file__).with_name('waivers.json')):

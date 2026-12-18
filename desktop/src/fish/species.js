@@ -15,7 +15,7 @@ const real = o => { const L = cm(o.sl*o.ratio); return { ...o, L, H:L*o.deep, mi
 /** @type {DeskSpec[]} */
 export const REAL = [
   real({ id:'cardinal', name:'宝莲灯', model:'cardinal', sl:2.7, ratio:1.26, deep:0.26, count:24, max:{ v:3.0, of:'SL' }, cv:0.055, temp:[23,27],
-    pace:[0.9,3.6], near:3.6, wSep:2.4, wAli:1.15, wCoh:1.0, wander:0.35, pectSwim:0.35, burst:0.75, band:[0.6,1.45], skin:{ shift:0.35, hue:0.10, deep:0.06, neon:1 } }),
+    pace:[0.9,3.6], near:3.6, wSep:2.4, wAli:1.15, wCoh:1.0, wander:0.35, pectSwim:0.35, burst:0.75, band:[0.6,1.45], skin:{ shift:0.35, hue:0.12, deep:0.075, neon:1 } }),
   real({ id:'bitterling', name:'高体鳑鲏', model:'bitterling', sl:5.5, ratio:1.28, deep:0.36, count:14, max:{ v:9.2, of:'SL' }, cv:0.08, temp:[18,24],
     pace:[0.45,2.1], near:2.6, wSep:2.2, wAli:0.75, wCoh:0.7, wander:0.36, pectSwim:0.6, burst:0.5, band:[0.5,1.35], skin:{ shift:0.4, hue:0.12, deep:0.05, hen:0.45, henFat:-0.07, henKeep:0.12, buck:1.45 } }),
 ];

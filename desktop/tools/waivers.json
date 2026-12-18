@@ -13,5 +13,13 @@
  { "clause":"T5.3", "scenes":["ashy"], "rule":"regions",
   "reason":"主视机位沉木漏光 5.53e-8，是半精度最小单位 2⁻²⁴ 的取整，不是漏光",
   "evidence":["docs/desktop-phase3/README.md#条款","docs/desktop-phase3/review-gemini-5.md"],
-  "limits":{ "regions":["cam_hero/wood"], "difference255":1, "leak":5.9604644775390625e-8 } }
+  "limits":{ "regions":["cam_hero/wood"], "difference255":1, "leak":5.9604644775390625e-8 } },
+ { "clause":"T6.2", "scenes":["classic"], "rule":"flicker_segments",
+  "reason":"鱼类 Phase 4 换鱼后旧版基线少画了斑马、红鼻剪刀等旧鱼，斜 45° 固定段的基线 P99 从 6/7 降到 5；新版把鱼全藏掉仍是 6，主要来自气泡柱与水面",
+  "evidence":["docs/desktop-phase4/t62-flicker.md","docs/desktop-phase4/review-gemini-pilot-3.md"],
+  "limits":{ "segments":{ "cam_oblique_45-fixed-60":7, "cam_oblique_45-fixed-180":7 } } },
+ { "clause":"T6.2", "scenes":["planted"], "rule":"flicker_segments",
+  "reason":"木根机位固定段 Phase 3 起就高 1–2 级（26–27 对 25），缸里没有换过的鱼；跳变率 0.53%",
+  "evidence":["docs/desktop-phase4/t62-flicker.md","docs/desktop-phase3/review-gemini-5.md","docs/desktop-phase4/review-gemini-pilot-3.md"],
+  "limits":{ "segments":{ "cam_wood_root-fixed-60":27, "cam_wood_root-fixed-180":27 } } }
 ]

@@ -164,6 +164,8 @@ class Waivers(unittest.TestCase):
         area = lambda d,leak=0.,ok=True: dict(samples=9000,difference255=d,pixel255=2.,leak=leak,light255=.5,passed=ok)
         self.donha = dict(regions={'cam_wood_root/rockHi':area(.63),'cam_wood_root/p1':area(1.194,ok=False)},passed=False)
         self.ashy = dict(regions={'cam_hero/rockHi':area(.02),'cam_hero/wood':area(.047,5.5301189405554396e-8,False)},passed=False)
+        seg = lambda p,base,j=.0012: dict(current=dict(p99=p,jump=j),baseline=dict(p99=base,jump=.0003),passed=p<=base)
+        self.t62 = dict(segments={'cam_hero-fixed-60':seg(5,5),'cam_oblique_45-fixed-60':seg(6,5),'cam_oblique_45-fixed-180':seg(7,5),'cam_oblique_45-orbit-60':seg(12,25,.0009)},passed=False)          # 2026-12-18 classic
 
     def kind(self, scene, clause, d):
         return waivers.classify(scene,clause,d,self.table)[0]
@@ -178,7 +180,7 @@ class Waivers(unittest.TestCase):
                 self.assertEqual(self.kind(scene,clause,d),'new')
 
     def test_table(self):
-        self.assertEqual(sorted(self.table),sorted([(s,c) for s in ('iwagumi','donha','yururi','ashy') for c in ('T1.2','T5.1')]+[('donha','T5.3'),('ashy','T5.3')]))
+        self.assertEqual(sorted(self.table),sorted([(s,c) for s in ('iwagumi','donha','yururi','ashy') for c in ('T1.2','T5.1')]+[('donha','T5.3'),('ashy','T5.3'),('classic','T6.2'),('planted','T6.2')]))
         for w in self.table.values():
             for f in w['evidence']:
                 self.assertTrue((waivers.ROOT/f.split('#')[0]).is_file(),f)
@@ -198,6 +200,12 @@ class Waivers(unittest.TestCase):
         self.broken('donha','T5.3',self.donha,漏光=at('cam_wood_root/p1',leak=1e-9),亮度超界=at('cam_wood_root/p1',difference255=2.01),别处也未过=at('cam_wood_root/rockHi',passed=False),
             没取到样=at('cam_wood_root/p1',samples=0),没有焦散=at('cam_wood_root/p1',light255=0.),缺漏光数据=lambda d:d['regions']['cam_wood_root/p1'].pop('leak'))
         self.broken('ashy','T5.3',self.ashy,漏光超过一个最小单位=at('cam_hero/wood',leak=1.2e-7),亮度超原门槛=at('cam_hero/wood',difference255=1.),别处漏光=at('cam_hero/rockHi',passed=False))
+
+    def test_flicker_segments(self):
+        at = lambda k,**v: lambda d: d['segments'][k]['current'].update(v)
+        self.broken('classic','T6.2',self.t62,新版变差=at('cam_oblique_45-fixed-180',p99=8),跳变超标=at('cam_oblique_45-fixed-60',jump=.011),
+            别的段未过=lambda d:d['segments']['cam_hero-fixed-60'].update(passed=False),缺数据=lambda d:d['segments']['cam_oblique_45-fixed-60'].pop('current'))
+        self.assertEqual(self.kind('reef','T6.2',self.t62),'new')
 
     def test_only_listed_scenes(self):
         for s,c,d in (('classic','T1.2',self.t12),('reef','T5.1',self.t51),('iwagumi','T5.3',self.donha),('donha','T6.1',dict(passed=False))):

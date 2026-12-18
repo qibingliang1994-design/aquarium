@@ -19,7 +19,7 @@
   "goby-m": {
    "uid": "ae770828009048818f8ec25b5f9614c1",
    "species": "Rhinogobius similis ♂",
-   "use": "子陵吻虾虎",
+   "use": "子陵吻虾虎♂（goby）",
    "title": "CC0 ゴクラクハゼ 🐟 ♂ Barcheek Goby, R. similis",
    "url": "https://sketchfab.com/3d-models/cc0-barcheek-goby-r-similis-ae770828009048818f8ec25b5f9614c1",
    "faces": 534228,
@@ -30,7 +30,7 @@
   "medaka-m": {
    "uid": "0fe227e73fcc43ca943e1439a3522f11",
    "species": "Oryzias latipes ♂",
-   "use": "青鳉雄",
+   "use": "青鳉♂（medaka）",
    "title": "CC0 ミナミメダカ 🐟 ♂ Rice Fish, Oryzias latipes",
    "url": "https://sketchfab.com/3d-models/cc0-rice-fish-oryzias-latipes-0fe227e73fcc43ca943e1439a3522f11",
    "faces": 189296,
@@ -41,7 +41,7 @@
   "medaka-f": {
    "uid": "6f72f0752dd64d8e8f81675860d5c2f2",
    "species": "Oryzias latipes ♀",
-   "use": "青鳉雌",
+   "use": "青鳉♀（medakaF）",
    "title": "CC0 ミナミメダカ 🐟 ♀ Rice Fish, Oryzias latipes",
    "url": "https://sketchfab.com/3d-models/cc0-rice-fish-oryzias-latipes-6f72f0752dd64d8e8f81675860d5c2f2",
    "faces": 204979,
@@ -52,7 +52,7 @@
   "swordtail-m": {
    "uid": "5c2e01b2e43b4b3fa0212dc5b23fd2ea",
    "species": "Xiphophorus hellerii ♂",
-   "use": "剑尾鱼",
+   "use": "剑尾鱼♂（swordtail）；剑尾鱼♀（swordtailF）也由这一件派生：剪掉剑、去掉生殖足，尾鳍下叶翻自上叶，臀鳍借背鳍",
    "title": "CC0 ソードテール 🐟 ♂ Green Swordtail, X. helleri",
    "url": "https://sketchfab.com/3d-models/cc0-green-swordtail-x-helleri-5c2e01b2e43b4b3fa0212dc5b23fd2ea",
    "faces": 214222,
@@ -107,6 +107,19 @@
    "md5": "f27d97dff168d645bc43904286ab2815",
    "bytes": 2973358,
    "changes": "抠出鱼身展开成贴图；补掉挡住身体的草叶；还原白平衡；背、腹改用下面的 AI 补绘图；派生贴图按 CC BY-SA 4.0 发布；霓虹带边缘按大尺度平滑、带内亮斑压平，蓝红过渡处不做白平衡还原（否则描出一道橄榄褐边）；草叶遮挡处补图的过渡加宽"
+  },
+  "angelfish": {
+   "species": "Pterophyllum scalare",
+   "use": "神仙鱼（angelfish）",
+   "title": "Pterophyllum scalare DSC00532 2200.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Pterophyllum_scalare_DSC00532_2200.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/8/81/Pterophyllum_scalare_DSC00532_2200.jpg",
+   "as": "side.jpg",
+   "author": "Alexxx1979",
+   "license": "CC BY-SA 4.0",
+   "md5": "780ef27bbd167bbe7f42cda8b0ba0a80",
+   "bytes": 2523759,
+   "changes": "抠出鱼身展开成贴图；背、腹改用 AI 补绘图；派生贴图按 CC BY-SA 4.0 发布"
   }
  },
  "generated": {
@@ -183,6 +196,42 @@
      "泄殖孔": [
       0.565,
       0.616
+     ]
+    }
+   }
+  },
+  "angelfish": {
+   "model": "Nano Banana 3（Gemini App，经 agy-gemini-app）",
+   "date": "2026-12-18",
+   "license": "CC BY-SA 4.0（参照图之一为 BY-SA，按同样许可发布）",
+   "references": [
+    {
+     "title": "Pterophyllum scalare DSC00532 2200.jpg（左右翻转后裁出鱼身）",
+     "author": "Alexxx1979",
+     "license": "CC BY-SA 4.0",
+     "url": "https://commons.wikimedia.org/wiki/File:Pterophyllum_scalare_DSC00532_2200.jpg"
+    },
+    {
+     "title": "Pterophyllum scalare2.JPG",
+     "author": "Szabi237",
+     "license": "CC BY 3.0",
+     "url": "https://commons.wikimedia.org/wiki/File:Pterophyllum_scalare2.JPG"
+    }
+   ],
+   "note": "只用来给背、腹两面取色（photo.views），不作为体宽或形体的参照",
+   "images": {
+    "ventral": {
+     "file": "refs/angelfish-ventral.jpg",
+     "md5": "d59df2cca7ac7827b63e05ebbc080d44",
+     "prompts": [
+      "The two attached photographs show the species: an adult freshwater angelfish (Pterophyllum scalare), standard wild-type silver form with four black vertical bars, about 9 cm long, healthy. Keep its exact anatomy, proportions and markings. Show this fish strictly from directly below (exact ventral view, belly facing the camera), head pointing left, tail pointing right, the body filling 85 percent of the image width, the ventral midline exactly horizontal and centred. The body is extremely compressed, so from below it is a narrow keel: clearly visible are the lower jaw tip and mouth edge, the two gill covers meeting at the narrow isthmus under the throat, the silvery white breast and belly keel, the black vertical bars reaching down to the belly edge, the small vent just in front of the anal fin base. Remove all fins completely (pectoral, pelvic fins and their long filaments, anal fin, dorsal fin, tail fin) and show the natural scaled skin where their bases were; keep only a thin line where the pelvic and anal fin bases attach. Scientific macro photograph of one live-looking fish specimen, perfectly straight body, orthographic telephoto view with no perspective distortion. Flat, perfectly even diffuse light like an albedo scan: no highlights, no shadows, no gradient shading from the body curvature, no colour cast. Plain uniform mid-grey background, everything in sharp focus from snout to tail, fine real skin texture: individual scales, melanophore dots. No text, no labels, no ruler, no plants, no other objects."
+     ]
+    },
+    "dorsal": {
+     "file": "refs/angelfish-dorsal.jpg",
+     "md5": "398008bc26a7fb9387ef3a85d8cc58a8",
+     "prompts": [
+      "The two attached photographs show the species: an adult freshwater angelfish (Pterophyllum scalare), standard wild-type silver form with four black vertical bars, about 9 cm long, healthy. Keep its exact anatomy, proportions and markings. Show this fish strictly from directly above (exact dorsal view, back facing the camera), head pointing left, tail pointing right, the body filling 85 percent of the image width, the dorsal midline exactly horizontal and centred. The body is extremely compressed, so from above it is a narrow ridge: clearly visible are the snout and nostrils, the crown, both eyes bulging at the sides, the olive-grey back with fine scale rows, the black vertical bars crossing the back. Remove all fins completely (dorsal fin with its spines, pectoral fins, pelvic fins, anal fin, tail fin) and show the natural scaled skin where their bases were; keep only a thin line where the dorsal fin base attaches. Scientific macro photograph of one live-looking fish specimen, perfectly straight body, orthographic telephoto view with no perspective distortion. Flat, perfectly even diffuse light like an albedo scan: no highlights, no shadows, no gradient shading from the body curvature, no colour cast. Plain uniform mid-grey background, everything in sharp focus from snout to tail, fine real skin texture: individual scales, melanophore dots. No text, no labels, no ruler, no plants, no other objects."
      ]
     }
    }

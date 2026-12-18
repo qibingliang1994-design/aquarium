@@ -40,7 +40,7 @@ def shape_of(m, sl):
 
 def photo_ref(C):
     """照片里的鱼。躯干轮廓由 GrabCut 在手描线内外各 1% 体长的带子里自己判，不照抄手描线"""
-    F = C['photo']; im = Image.open(RAW/F['file']).convert('RGB'); ox, oy = F['origin']; im = im.crop((ox, oy, im.width, im.height)); S = F['tip'][0]-F['snout'][0]; k = RES/S; A = (k, 0, 0.05*RES-F['snout'][0]*k, 0, k, 0.5*RES-F['snout'][1]*k); size = (int(RES*1.1), RES)
+    F = C['photo']; im = Image.open(RAW/F['file']).convert('RGB'); im = im.transpose(Image.FLIP_LEFT_RIGHT) if F.get('mirror') else im; ox, oy = F['origin']; im = im.crop((ox, oy, im.width, im.height)); S = F['tip'][0]-F['snout'][0]; k = RES/S; A = (k, 0, 0.05*RES-F['snout'][0]*k, 0, k, 0.5*RES-F['snout'][1]*k); size = (int(RES*1.1), RES)
     a = np.asarray(im)[..., ::-1]; a = cv2.warpAffine(a, np.array(A, float).reshape(2, 3), size, flags=cv2.INTER_AREA, borderMode=cv2.BORDER_REPLICATE); P = lambda poly: np.rint(np.array(poly, float)*k+[A[2], A[5]]).astype(np.int32)
     body = np.zeros(size[::-1], np.uint8); cv2.fillPoly(body, [P(F['top']+F['bottom'][::-1])], 1); r = int(0.01*RES); el = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2*r+1, 2*r+1)); fins = np.zeros_like(body)
     for n, q in F['fins'].items():
@@ -50,7 +50,8 @@ def photo_ref(C):
 
 
 def scan_ref(name):
-    z = np.load(TMP/name/'shape.npz'); f = z['fin']; return dict(body=mask(z['V'], z['F'][f==0]), all=mask(z['V'], z['F'][(f<=3) & (f>=0)]), V=z['V'], F=z['F'], fin=f)
+    # 参照剪影：躯干 + 奇鳍（1–3 背臀尾，8 = 第二背鳍；原来漏了 8，虾虎的第二背鳍在成品里有、在参照里没有，侧面重合度被白扣）
+    z = np.load(TMP/name/'shape.npz'); f = z['fin']; return dict(body=mask(z['V'], z['F'][f==0]), all=mask(z['V'], z['F'][((f<=3) & (f>=0)) | (f==8)]), V=z['V'], F=z['F'], fin=f)
 
 
 def root_gap(M, k):
@@ -151,10 +152,16 @@ def measure(name, draw=False):
         R = photo_ref(C); keep = trunk & ~R['skip']; i0 = iou(body[:, keep], R['body'][:, keep]); i1 = iou(body | fins, (R['body'] & trunk) | R['hand'] | R['fins']); ref = shape_of(np.where(R['skip'], R['hand'], R['body']), sl); floor = 0.92
         row(rep, 'F2.1', '躯干侧面重合度（照片轮廓自动判）', round(i0, 4), f'≥ {floor}', i0>=floor); row(rep, 'F2.1', '连奇鳍的侧面重合度（鳍按手描轮廓）', round(i1, 4), f'≥ {floor}', i1>=floor)
     else:
-        R = scan_ref(name); i1 = iou((body | fins), R['all']); floor = 0.95; row(rep, 'F2.1', '侧面重合度（躯干 + 奇鳍，对扫描原件）', round(i1, 4), f'≥ {floor}', i1>=floor); ref = shape_of(R['body'], sl)
+        R = scan_ref(name); floor = 0.95; gz = 0.5-(np.arange(RES)+0.5)/RES; use = np.ones_like(body); note = ''
+        if 'mirrorTail' in C or 'borrowOdd' in C:                                  # 派生模型（雌剑尾从雄鱼扫描改出来）：改过的部分扫描里本来就不是这样，只比没动过的地方；改的部分交审片
+            if 'mirrorTail' in C: use[np.ix_(gz<C['mirrorTail'], x<C['base']+C.get('root', 0.03))] = False
+            for k_ in C.get('borrowOdd', {}): lo_, hi_ = J['planes'][k_]['lo'], J['planes'][k_]['hi']; use[np.ix_((gz>lo_[1]-0.01) & (gz<hi_[1]), (x>lo_[0]-0.01) & (x<hi_[0]+0.01))] = False
+            note = f'派生模型：尾鳍下叶（z < {C.get("mirrorTail")}，翻自上叶）与借来的 {list(C.get("borrowOdd", {}))} 所在的框不比，占剪影 {100*(1-((body | fins | R["all"]) & use).sum()/max((body | fins | R["all"]).sum(), 1)):.0f}%'
+        i1 = iou((body | fins) & use, R['all'] & use); row(rep, 'F2.1', '侧面重合度（躯干 + 奇鳍，对扫描原件）', round(i1, 4), f'≥ {floor}', i1>=floor, note); ref = shape_of(R['body'], sl)
         b2 = mask(X, F[part==0], (0, 1)); r2 = mask(R['V'], R['F'][R['fin']==0], (0, 1)); keep = trunk & (x<0.47); i2 = iou(b2[:, keep], r2[:, keep]); row(rep, 'F2.1', '俯视重合度（躯干）', round(i2, 4), f'≥ {floor}', i2>=floor)
-        f2 = mask(X, F[part==0], (1, 2)); g2 = mask(R['V'], R['F'][R['fin']==0], (1, 2)); i3 = iou(f2, g2); row(rep, 'F2.1', '正面重合度（躯干）', round(i3, 4), f'≥ {floor}', i3>=floor); wide = lambda V_, I: float(np.ptp(V_[np.unique(I)][np.abs(V_[np.unique(I)][:, 0]-0.25)<0.02, 1])/sl); ref['width'] = wide(R['V'], R['F'][R['fin']==0])
-    got = shape_of(body, sl); bx = X[np.unique(F[part==0])]; got['width'] = float(np.ptp(bx[np.abs(bx[:, 0]-0.25)<0.02, 1])/sl) if 'width' in ref else float(np.ptp(bx[:, 1])/sl); ey = X[np.unique(F[part==6])]; ey = ey[ey[:, 1]>0]; got['eye'] = float(np.ptp(ey[:, 0])/1.06/sl); got['head'] = float((0.5-min(q[0] for q in C['gillEdge']))/sl); ref['eye'] = float(2*C['eye'].get('L', {}).get('r', C['eye']['r'])/sl)
+        # widthAt：量体宽的位置，默认 0.25；正好压在胸鳍基上的鱼（青鳉）挪开，不然量到的是鳍根的肉垫和没分干净的鳍根面
+        f2 = mask(X, F[part==0], (1, 2)); g2 = mask(R['V'], R['F'][R['fin']==0], (1, 2)); i3 = iou(f2, g2); row(rep, 'F2.1', '正面重合度（躯干）', round(i3, 4), f'≥ {floor}', i3>=floor); wa = C.get('widthAt', 0.25); wide = lambda V_, I: float(np.ptp(V_[np.unique(I)][np.abs(V_[np.unique(I)][:, 0]-wa)<0.02, 1])/sl); ref['width'] = wide(R['V'], R['F'][R['fin']==0])
+    got = shape_of(body, sl); bx = X[np.unique(F[part==0])]; got['width'] = float(np.ptp(bx[np.abs(bx[:, 0]-C.get('widthAt', 0.25))<0.02, 1])/sl) if 'width' in ref else float(np.ptp(bx[:, 1])/sl); ey = X[np.unique(F[part==6])]; ey = ey[ey[:, 1]>0]; got['eye'] = float(np.ptp(ey[:, 0])/1.06/sl); got['head'] = float((0.5-min(q[0] for q in C['gillEdge']))/sl); ref['eye'] = float(2*C['eye'].get('L', {}).get('r', C['eye']['r'])/sl)
     for k, n in (('depth', '体高'), ('peduncle', '尾柄高'), ('width', '体宽'), ('eye', '眼径')):
         if k in ref: e = got[k]/ref[k]-1; row(rep, 'F2.1', f'{n} / 体长', f'{got[k]:.3f}（参照 {ref[k]:.3f}，差 {e*100:+.1f}%）', '误差 ≤ 5%', abs(e)<=0.05)
     for k, n in (('depth', '体高'), ('peduncle', '尾柄高'), ('head', '头长'), ('eye', '眼径')):

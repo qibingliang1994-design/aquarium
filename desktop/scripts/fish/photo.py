@@ -12,7 +12,7 @@ from rays import fin
 
 name = argv()[0]; C = cfg(name); F = C['photo']; work = TMP/name; work.mkdir(parents=True, exist_ok=True); ppl = C['ppl']; NS, NT = 420, 288
 sm = lambda a, b, x: (lambda t: t*t*(3-2*t))(np.clip((x-a)/(b-a+1e-12), 0, 1)); unit = lambda v: v/(np.linalg.norm(v, axis=-1, keepdims=True)+1e-12)
-im = np.asarray(Image.open(RAW/F['file']).convert('RGB')).astype(np.float64)/255; ox, oy = F['origin']; im = im[oy:, ox:]; H, W = im.shape[:2]
+im = Image.open(RAW/F['file']).convert('RGB'); im = np.asarray(im.transpose(Image.FLIP_LEFT_RIGHT) if F.get('mirror') else im).astype(np.float64)/255; ox, oy = F['origin']; im = im[oy:, ox:]; H, W = im.shape[:2]          # mirror：照片里鱼头朝右（神仙鱼），先左右翻过来，坐标都按翻过的图量
 snout, tip, z0y = F['snout'][0], F['tip'][0], F['snout'][1]; S = tip-snout                           # 每体长多少照片像素
 X = lambda px: 0.5-(px-snout)/S; Z = lambda py: (z0y-py)/S; U = lambda x: snout+(0.5-x)*S; V = lambda z: z0y-z*S
 photo = lin(im)
@@ -60,10 +60,12 @@ if occ.any():                                                                   
     g3 = lambda q, r: np.stack([gauss(q[..., i], r) for i in range(3)], -1); ok = ~morph(occ, 3); lo = np.swapaxes(fill(np.swapaxes(g3(np.where(ok[..., None], rgb, 0), 8)/np.maximum(gauss(ok.astype(float), 8), 1e-3)[..., None], 0, 1), ok.T, wrap=True), 0, 1); g = g*np.clip(g3(lo, 10)/np.maximum(g3(g, 10), 4e-3), 0.5, 2); m = np.clip(gauss(morph(occ, 4).astype(float), F.get('graftSoft', 2)), 0, 1)[..., None]; rgb = rgb*(1-m)+g*m
 gr = F.get('grade', {}); mx = rgb.max(-1); red = sm(1.25, 2.2, rgb[..., 0]/np.maximum(rgb[..., 1], 1e-3))*sm(0.02, 0.06, mx); rgb = rgb*(1+red[..., None]*(np.array(gr.get('red', [1, 1, 1]))-1)); bl = (rgb[..., 2]-rgb[..., 0])/(mx+1e-3); cool = sm(0.12, 0.4, bl)*(1-sm(0.70, 0.90, bl))*(1-np.clip(gauss(sm(0.70, 0.90, bl), 4)*3, 0, 1)); cool = np.maximum(cool, sm(0.80, 0.88, tz)*(1-red)*(1-sm(0.70, 0.90, bl))*sm(0.36, 0.30, xx)); rgb = rgb*(1-cool[..., None])+cool[..., None]*lum(rgb)[..., None]*np.array(gr.get('back', [1, 1, 1])); rgb = rgb*gr.get('sat', 1)+lum(rgb)[..., None]*(1-gr.get('sat', 1))      # 白平衡偏蓝：背部还原成本来的橄榄灰，霓虹线不动；霓虹线边上那几个像素是蓝红过渡色，不算偏蓝的背（否则沿边描出一道橄榄褐线）
 # 头部：照片的偏蓝环境光把头顶和吻部罩成了浅蓝，真鱼是深橄榄灰，只有眼前那条上颌骨是青的 → 按区域还原，明暗细节保留
-g1 = lambda q, r: gauss(q, r); Lr = lum(rgb); fine_ = np.clip(Lr/np.maximum(g1(Lr, 14), 4e-3), 0.45, 1.5)[..., None]; dm, km = mouth(pos); crown = sample(region(F['crown'], 7), px, py); cy = sm(0.80, 0.93, (rgb[..., 2]-rgb[..., 0])/(rgb.max(-1)+1e-3))*sm(0.500, 0.480, xx)*sm(0.020, 0.010, pos[..., 2])*sm(-0.001, 0.002, dm)
-ex_, ez_ = (xx-e['x'])/e['r'], (pos[..., 2]-e['z'])/e['r']; crown = np.maximum(crown, sm(1.26, 1.12, np.hypot(ex_, ez_))*sm(-0.15, 0.35, ex_*0.6+ez_*0.8)*(1-cy))                  # 眼睑也是深色的，浅蓝只是环境光
-crown = np.maximum(crown, sm(0.472, 0.490, xx)*sm(-0.002, 0.004, dm)*(1-cy))[..., None]; jaw = (sm(0.452, 0.474, xx)*sm(0.004, -0.002, dm)*(1-cy))[..., None]; tone = np.array(gr['crown'])*(1-sm(0.455, 0.49, xx)[..., None])+np.array(gr['snout'])*sm(0.455, 0.49, xx)[..., None]
-rgb = rgb*(1-crown)+crown*tone*fine_; rgb = rgb*(1-jaw)+jaw*np.array(gr['jaw'])*fine_*(0.55+0.45*np.clip(g1(Lr, 14)/0.25, 0, 1.3))[..., None]
+dm, km = mouth(pos); g1 = lambda q, r: gauss(q, r)
+if 'crown' in F:                                                                                       # 宝莲灯：环境光把头顶、吻部罩成浅蓝，按区域还原；照片色偏不大的鱼（神仙鱼）不写 crown，整段跳过
+    g1 = lambda q, r: gauss(q, r); Lr = lum(rgb); fine_ = np.clip(Lr/np.maximum(g1(Lr, 14), 4e-3), 0.45, 1.5)[..., None]; dm, km = mouth(pos); crown = sample(region(F['crown'], 7), px, py); cy = sm(0.80, 0.93, (rgb[..., 2]-rgb[..., 0])/(rgb.max(-1)+1e-3))*sm(0.500, 0.480, xx)*sm(0.020, 0.010, pos[..., 2])*sm(-0.001, 0.002, dm)
+    ex_, ez_ = (xx-e['x'])/e['r'], (pos[..., 2]-e['z'])/e['r']; crown = np.maximum(crown, sm(1.26, 1.12, np.hypot(ex_, ez_))*sm(-0.15, 0.35, ex_*0.6+ez_*0.8)*(1-cy))                  # 眼睑也是深色的，浅蓝只是环境光
+    crown = np.maximum(crown, sm(0.472, 0.490, xx)*sm(-0.002, 0.004, dm)*(1-cy))[..., None]; jaw = (sm(0.452, 0.474, xx)*sm(0.004, -0.002, dm)*(1-cy))[..., None]; tone = np.array(gr['crown'])*(1-sm(0.455, 0.49, xx)[..., None])+np.array(gr['snout'])*sm(0.455, 0.49, xx)[..., None]
+    rgb = rgb*(1-crown)+crown*tone*fine_; rgb = rgb*(1-jaw)+jaw*np.array(gr['jaw'])*fine_*(0.55+0.45*np.clip(g1(Lr, 14)/0.25, 0, 1.3))[..., None]
 lu = lum(rgb); rgb = rgb*np.where(sm(0.72, 0.80, tz)>0, np.minimum(1, (g1(lu, 22)*1.18+0.004)/np.maximum(lu, 1e-4)), 1)[..., None]                                    # 背脊上每片鳞的反光点被拉长成白道，压回去
 # 背面与腹面：侧面照片在这里是擦着看的，改用正俯视 / 正仰视图投影（沿体轴按关键点对齐，横向按该处体宽对齐），转角处过渡，颜色跟侧面照片逐段对齐
 def view(k, sgn):
@@ -88,7 +90,10 @@ def loop(poly, n=14):
 def membrane(k, pl, u, v, mask, root=0):
     """半透明的鳍后面是虚掉的水草：鳍条是细亮线，只在高频里，逐根描出来（rays.py）。带色素的根部偏红，直接取照片颜色，也顺着鳍条散开"""
     c = sample(photo, u, v); ray, ang = fin(k, lum(c), mask, pl, mask.shape[::-1], C, P)
-    r = sm(1.10, 1.9, gauss(c[..., 0], 2)/np.maximum(gauss(c[..., 1], 2), 1e-3)); r = grain(gauss(r, 1.5), ang, 26); r = np.clip(r*(0.75+0.5*ray), 0, 1)*sm(0.04, 0.30, r); r = np.maximum(r, root); c = grain(c, ang, 4); red_ = np.array(gr.get('red', [1, 1, 1]), float); c = c*(1+r[..., None]*(np.array(gr.get('root', red_))*(1-np.asarray(root)[..., None])+red_*np.asarray(root)[..., None]-1)); c = c*gr.get('sat', 1)+lum(c)[..., None]*(1-gr.get('sat', 1)); grey = (0.10+0.26*ray)[..., None]*np.array([1.0, 1.0, 0.94])
+    r = sm(1.10, 1.9, gauss(c[..., 0], 2)/np.maximum(gauss(c[..., 1], 2), 1e-3)); r = grain(gauss(r, 1.5), ang, 26); r = np.clip(r*(0.75+0.5*ray), 0, 1)*sm(0.04, 0.30, r); r = np.maximum(r, root)
+    if k.rstrip('LR') in F.get('finDark', {}):                                                       # 神仙鱼：竖带一直通到背鳍、臀鳍上，色素是黑的不是红的 → 比本片鳍的中位亮度暗的地方按色素取照片颜色
+        L_ = gauss(lum(c), 2); md = np.median(L_[mask>0.5]) if (mask>0.5).any() else 1; r = np.maximum(r, sm(0.15, 0.6, 1-L_/max(md, 1e-4))*F['finDark'][k.rstrip('LR')])
+    c = grain(c, ang, 4); red_ = np.array(gr.get('red', [1, 1, 1]), float); c = c*(1+r[..., None]*(np.array(gr.get('root', red_))*(1-np.asarray(root)[..., None])+red_*np.asarray(root)[..., None]-1)); c = c*gr.get('sat', 1)+lum(c)[..., None]*(1-gr.get('sat', 1)); grey = (0.10+0.26*ray)[..., None]*np.array([1.0, 1.0, 0.94])
     return (grey*(1-r[..., None])+np.clip(c, 0, 1)*r[..., None]).astype(np.float32), ray, r
 def plane(k, lo, hi, o, a, b, n, poly):
     fw, fh = (np.ceil((np.array(hi)-lo)*ppl/4)*4).astype(int); A, B = np.meshgrid(lo[0]+(np.arange(fw)+0.5)/fw*(hi[0]-lo[0]), hi[1]-(np.arange(fh)+0.5)/fh*(hi[1]-lo[1])); a, b = np.array(a, float), np.array(b, float); base = np.array(o, float)+A[..., None]*a+B[..., None]*b; m = region(loop(poly), 1.0); return int(fw), int(fh), A, B, base, m

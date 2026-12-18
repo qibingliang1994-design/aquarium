@@ -50,14 +50,37 @@ for k in C['fins']:
     c = V[F[m]].reshape(-1, 3); sunk = C.get('root', 0.03)
     if k in ('dorsal', 'dorsal2', 'anal', 'caudal'):
         o = np.zeros(3); a, b, n = np.array([1., 0, 0]), np.array([0, 0, 1.]), np.array([0, -1., 0]); lo, hi = c.min(0)[[0, 2]], c.max(0)[[0, 2]]; lo = lo-0.006; hi = hi+0.006
-        if k=='caudal': hi[0] = min(hi[0]+sunk, C['base']+sunk)
+        if k=='caudal': hi[0] = min(hi[0]+sunk, C['base']+sunk); lo[1] = min(lo[1], 2*C['mirrorTail']-hi[1]) if 'mirrorTail' in C else lo[1]
         elif k=='anal': hi[1] += 0.004
         else: lo[1] -= 0.004
     else:
         g = c.mean(0); q = c-g; w, e = np.linalg.eigh(q.T@q); n = e[:, 0]; n = n if n[1]*g[1]>0 else -n; near = c[np.abs(c[:, 1])<np.percentile(np.abs(c[:, 1]), 6)].mean(0); a = g-near; a -= n*(a@n); a /= np.linalg.norm(a); b = np.cross(n, a); o = near; r = c-o; lo = np.array([(r@a).min()-0.004, (r@b).min()-0.006]); hi = np.array([(r@a).max()+0.006, (r@b).max()+0.006])
     fw, fh = (np.ceil((hi-lo)*ppl/4)*4).astype(int); A, B = np.meshgrid(lo[0]+(np.arange(fw)+0.5)/fw*(hi[0]-lo[0]), hi[1]-(np.arange(fh)+0.5)/fh*(hi[1]-lo[1])); base = o+A[..., None]*a+B[..., None]*b
-    part = Skin(m if k!='caudal' else (m | (V[F].mean(1)[:, 0]<C['base']+sunk*1.5))); r = [part.cast(base+n*0.3*s, np.broadcast_to(-n*s, base.shape), 0.6) for s in (1, -1)]; h = r[0][0] & r[1][0]; d = [(x[1]-o)@n for x in r]
+    part = Skin(m if k!='caudal' else (m | (V[F].mean(1)[:, 0]<C['base']+sunk*1.5))); r = [part.cast(base+n*0.3*s, np.broadcast_to(-n*s, base.shape), 0.6) for s in (1, -1)]; h = r[0][0] & r[1][0]; h &= (A>-C['rootClip']) if 'rootClip' in C and k not in ('dorsal', 'dorsal2', 'anal', 'caudal') else True; d = [(x[1]-o)@n for x in r]          # rootClip：偶鳍根以内（A < 0）的那截不要，compose 会把它摆到鳍根前面，贴着体侧成一片翘起的皮（青鳉胸鳍）
     out |= {f'{k}_hit':h, f'{k}_rgb0':r[0][2], f'{k}_rgb1':r[1][2], f'{k}_nrm0':r[0][3], f'{k}_nrm1':r[1][3], f'{k}_th':np.where(h, d[0]-d[1], 0), f'{k}_mid':np.where(h, (d[0]+d[1])/2, 0), f'{k}_base':base}; rects[k] = [int(fw), int(fh)]; planes[k] = dict(o=o.tolist(), a=a.tolist(), b=b.tolist(), n=n.tolist(), lo=lo.tolist(), hi=hi.tolist()); print(k, fw, fh, '覆盖 %.2f' % h.mean(), '厚度中位 %.4f' % np.median(out[f'{k}_th'][h]))
+    if k=='caudal' and 'mirrorTail' in C:                                       # 雌剑尾：下叶是雄鱼的剑根，换成上叶按 z = mirrorTail 翻下来的样子（两叶对称的圆尾）
+        zc = C['mirrorTail']; zr = B[:, 0]; src = np.clip(np.round((hi[1]-(2*zc-zr))/(hi[1]-lo[1])*fh-0.5).astype(int), 0, fh-1); low = zr<zc
+        for q in ('hit', 'rgb0', 'rgb1', 'nrm0', 'nrm1', 'th', 'mid'): z_ = out[f'{k}_{q}']; z_[low] = z_[src[low]]; out[f'{k}_{q}'] = z_
+        for q in ('nrm0', 'nrm1'): out[f'{k}_{q}'][low, 2] *= -1
+        print('尾鳍下叶按上叶翻下来，翻转线 z =', zc)
+# ---- 借奇鳍：扫描里没有这片鳍（雌剑尾的臀鳍：雄鱼扫描上那里是生殖足）：拿另一片奇鳍的整张图按 scale 缩小、上下翻转，鳍基前端对到 at ----
+for k, g in C.get('borrowOdd', {}).items():
+    src = g['from']; sp = planes[src]; sx, sc = (g['scale'], g['scale']) if np.isscalar(g['scale']) else g['scale']; (ax, az), (dx, dz) = g['at'], g['src']; lo = np.array([ax+(sp['lo'][0]-dx)*sx, az-(sp['hi'][1]-dz)*sc]); hi = np.array([ax+(sp['hi'][0]-dx)*sx, az-(sp['lo'][1]-dz)*sc])          # scale 可写 [横, 竖]：臀鳍比背鳍短得多、高得没那么少
+    fw, fh = (np.ceil((hi-lo)*ppl/4)*4).astype(int); A, B = np.meshgrid(lo[0]+(np.arange(fw)+0.5)/fw*(hi[0]-lo[0]), hi[1]-(np.arange(fh)+0.5)/fh*(hi[1]-lo[1])); xd, zd = dx+(A-ax)/sx, dz-(B-az)/sc; sw, sh_ = rects[src]
+    u = np.clip(np.round((xd-sp['lo'][0])/(sp['hi'][0]-sp['lo'][0])*sw-0.5).astype(int), 0, sw-1); v = np.clip(np.round((sp['hi'][1]-zd)/(sp['hi'][1]-sp['lo'][1])*sh_-0.5).astype(int), 0, sh_-1); pick = lambda q: out[f'{src}_{q}'][v, u]
+    fl = lambda q: pick(q)*np.array([1, 1, -1.])
+    out |= {f'{k}_hit':pick('hit'), f'{k}_rgb0':pick('rgb0'), f'{k}_rgb1':pick('rgb1'), f'{k}_nrm0':fl('nrm0'), f'{k}_nrm1':fl('nrm1'), f'{k}_th':pick('th')*sc, f'{k}_mid':pick('mid')*sc, f'{k}_base':np.stack([A, 0*A, B], -1)}
+    rects[k] = [int(fw), int(fh)]; planes[k] = dict(o=[0, 0, 0], a=[1, 0, 0], b=[0, 0, 1], n=[0, -1, 0], lo=lo.tolist(), hi=hi.tolist(), borrow=src); print(k, '借', src, '缩', (sx, sc), fw, fh, '覆盖 %.2f' % out[f'{k}_hit'].mean())
+# ---- 借鳍：标本的鳍贴死在身上、扫不出来（剑尾鱼的胸鳍）：借另一片鳍的膜，按给定的长宽重排成圆扇形；位置姿态由 compose 按 droop 摆 ----
+for k, g in C.get('borrow', {}).items():
+    src = g['from']; s = 1 if k.endswith('L') else -1; ln, wd = g['len'], g['wid']; n = np.array([0, s, 0.]); a = np.array([-1., 0, 0]); b = np.cross(n, a); lo = np.array([-0.004, -wd/2-0.006]); hi = np.array([ln+0.006, wd/2+0.006])
+    fw, fh = (np.ceil((hi-lo)*ppl/4)*4).astype(int); A, B = np.meshgrid(lo[0]+(np.arange(fw)+0.5)/fw*(hi[0]-lo[0]), hi[1]-(np.arange(fh)+0.5)/fh*(hi[1]-lo[1])); t = A/ln; pk = g.get('peak', 0.6)
+    hw = wd/2*np.where(t<pk, 0.42+0.58*np.sin(np.pi/2*np.clip(t/pk, 0, 1)), np.sqrt(np.clip(1-((t-pk)/(1-pk))**2, 0, 1))); hit = (t>=0) & (t<=1) & (np.abs(B)<=hw)
+    sh = out[f'{src}_hit']; cols = np.flatnonzero(sh.any(0)); c0, c1 = cols.min(), cols.max(); ci = np.clip(np.round(c0+np.clip(t, 0, 1)*(c1-c0)).astype(int), c0, c1)
+    rows = np.arange(sh.shape[0])[:, None]; top = np.where(sh, rows, 1e9).min(0); bot = np.where(sh, rows, -1e9).max(0); v = np.clip(B/np.maximum(hw, 1e-6), -1, 1); ri = np.clip(np.round((top[ci]+bot[ci])/2-v*(bot[ci]-top[ci])/2).astype(int), 0, sh.shape[0]-1)
+    pick = lambda q: out[f'{src}_{q}'][ri, ci]; th = float(np.median(out[f'{src}_th'][sh])); nn = np.broadcast_to(n, (fh, fw, 3)).astype(np.float32)
+    out |= {f'{k}_hit':hit, f'{k}_rgb0':pick('rgb0'), f'{k}_rgb1':pick('rgb1'), f'{k}_nrm0':nn, f'{k}_nrm1':-nn, f'{k}_th':np.where(hit, th, 0), f'{k}_mid':np.zeros((fh, fw)), f'{k}_base':np.array(g['o'])*[1, s, 1]+A[..., None]*a+B[..., None]*b}
+    rects[k] = [int(fw), int(fh)]; planes[k] = dict(o=(np.array(g['o'])*[1, s, 1]).tolist(), a=a.tolist(), b=b.tolist(), n=n.tolist(), lo=lo.tolist(), hi=hi.tolist(), borrow=src); print(k, '借', src, fw, fh, '覆盖 %.2f' % hit.mean())
 # ---- 眼：正侧面两张 ----
 e = C['eye']; n = C.get('eyePx', 256); r = e['r']*1.5; A, B = np.meshgrid((np.arange(n)+0.5)/n*2-1, 1-(np.arange(n)+0.5)/n*2)
 for s, k in ((1, 'eyeL'), (-1, 'eyeR')): q = np.stack([e['x']+A*r, np.full_like(A, 0.3*s), e['z']+B*r], 2); h = sk.cast(q, np.broadcast_to(np.array([0, -1.*s, 0]), q.shape), 0.3); out |= {f'{k}_rgb':h[2], f'{k}_y':h[1][..., 1]}

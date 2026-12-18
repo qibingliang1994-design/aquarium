@@ -18,6 +18,18 @@ export const REAL = [
     pace:[0.9,3.6], near:3.6, wSep:2.4, wAli:1.15, wCoh:1.0, wander:0.35, pectSwim:0.35, burst:0.75, band:[0.6,1.45], skin:{ shift:0.35, hue:0.12, deep:0.075, neon:1 } }),
   real({ id:'bitterling', name:'高体鳑鲏', model:'bitterling', sl:5.5, ratio:1.28, deep:0.36, count:14, max:{ v:9.2, of:'SL' }, cv:0.08, temp:[18,24],
     pace:[0.45,2.1], near:2.6, wSep:2.2, wAli:0.75, wCoh:0.7, wander:0.36, pectSwim:0.6, burst:0.5, band:[0.5,1.35], skin:{ shift:0.4, hue:0.12, deep:0.05, hen:0.45, henFat:-0.07, henKeep:0.12, buck:1.45 } }),
+  real({ id:'swordtail', name:'剑尾鱼', model:'swordtail', sl:6.5, ratio:1.85, deep:0.14, count:3, max:{ v:14, of:'TL' }, cv:0.07, temp:[22,28],
+    pace:[0.5,2.4], near:3.4, wSep:2.4, wAli:0.5, wCoh:0.45, wander:0.45, pectSwim:0.5, burst:0.6, band:[0.7,1.5], skin:{ shift:0.4, hue:0.10, deep:0.05, iris:0.14, irisRough:0.12 } }),   // 雄鱼：ratio 含剑；max 按含剑的全长从严算
+  real({ id:'swordtailF', name:'剑尾鱼（雌）', model:'swordtailF', sl:7.5, ratio:1.38, deep:0.22, count:2, max:{ v:16, of:'TL' }, cv:0.07, temp:[22,28],
+    pace:[0.45,2.2], near:3.4, wSep:2.4, wAli:0.5, wCoh:0.45, wander:0.4, pectSwim:0.5, burst:0.55, band:[0.6,1.4], skin:{ shift:0.4, hue:0.10, deep:0.05, iris:0.14, irisRough:0.12, hen:1, henKeep:0.45, henFat:0.06 } }),   // 雌鱼：同一件雄鱼扫描去掉剑、换掉生殖足（scripts/fish/species/swordtailF.json）
+  real({ id:'medaka', name:'青鳉', model:'medaka', sl:3.2, ratio:1.2, deep:0.22, count:16, max:{ v:4.0, of:'SL' }, cv:0.07, temp:[18,24],
+    pace:[0.7,3.2], near:3.4, wSep:2.3, wAli:0.9, wCoh:0.8, wander:0.4, pectSwim:0.5, burst:0.7, band:[1.05,1.5], skin:{ shift:0.35, hue:0.10, deep:0.05, iris:0.14, irisRough:0.12 } }),   // 贴水面游
+  real({ id:'medakaF', name:'青鳉（雌）', model:'medakaF', sl:3.3, ratio:1.2, deep:0.26, count:12, max:{ v:4.0, of:'SL' }, cv:0.07, temp:[18,24],
+    pace:[0.65,3.0], near:3.4, wSep:2.3, wAli:0.9, wCoh:0.8, wander:0.4, pectSwim:0.5, burst:0.65, band:[1.05,1.5], skin:{ shift:0.35, hue:0.10, deep:0.05, iris:0.14, irisRough:0.12 } }),   // 雌鱼：另一件扫描（medaka-f），背鳍小、无缺刻，腹部饱满
+  real({ id:'goby', name:'子陵吻虾虎', model:'goby', sl:5.3, ratio:1.23, deep:0.18, count:3, max:{ v:10, of:'TL' }, cv:0.08, temp:[15,25],
+    pace:[0.25,2.0], near:4.0, wSep:2.6, wAli:0.1, wCoh:0.2, wander:0.3, pectSwim:0.8, burst:0.7, band:[0.3,0.8], hug:0.02, bottomRest:true, skin:{ shift:0.4, hue:0.10, deep:0.05, iris:0.14, irisRough:0.12 } }),   // 雄鱼（goby-m 扫描）；底栖：贴沙、趴停，不成群
+  real({ id:'angelfish', name:'神仙鱼', model:'angelfish', sl:6.6, ratio:1.36, deep:0.68, count:5, max:{ v:10.5, of:'TL' }, cv:0.06, temp:[24,28],
+    pace:[0.15,0.8], near:3.2, wSep:2.0, wAli:0.3, wCoh:0.45, wander:0.1, turn:1.8, pectSwim:0.9, burst:0.4, band:[0.7,1.3], skin:{ shift:0.35, hue:0.08, deep:0.05, iris:0.14, irisRough:0.12 } }),   // 照片路线（野生型，左右翻转的侧面照）；缓缓巡游
 ];
 const LEGACY = WEB.map(s=>({ ...s, legacy:true }));
 /** 全部能放进缸里的鱼，顺序固定（模拟按这个顺序算，换序会改轨迹） @type {any[]} */

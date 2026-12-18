@@ -21,7 +21,7 @@ const along = (f, N) => { const p1 = dFdx(positionWorld), p2 = dFdy(positionWorl
 
 /** @param {any} spec @param {any} m realFish 的结果 @param {import('./world.js').FishState} state */
 export function realMesh(spec, m, state){
-  const K = { shift:0.5, hue:0.1, deep:0.05, silver:1, hen:0, henFat:0, henKeep:0.3, neon:0, buck:1, ...spec.skin }, w = m.swim, inst = store(state.inst, state.cap*STRIDE/4), size = m.alb.image;
+  const K = { shift:0.5, hue:0.1, deep:0.05, silver:1, hen:0, henFat:0, henKeep:0.3, neon:0, buck:1, iris:0.30, irisRough:0.30, ...spec.skin }, w = m.swim, inst = store(state.inst, state.cap*STRIDE/4), size = m.alb.image;
   const A = uniform(new Vector4(w.snout, w.length, w.lambda, w.amp)), E = uniform(new Vector4(...w.env, w.pect_rest)), id = float(instanceIndex);
   // ---- 体形：每条鱼的体高、体宽各有差别（F4.1），枢轴跟着缩放 ----
   const hen = select(draw(id, 0.6180340, 0.05).lessThan(K.hen), float(1), float(0));                              // 雌鱼：没有婚姻色，体形略不同（同一件扫描，只收掉红与蓝绿）
@@ -48,7 +48,7 @@ export function realMesh(spec, m, state){
     D0 = mix(D0, base.mul(0.10), nm); S0 = mix(S0, mix(hue, tex.rgb.mul(1.2), 0.40).mul(lum0).mul(smoothstep(-0.55, 0.05, V.y).mul(0.82).add(0.18)).mul(K.neon*0.28), nm); Nn = normalize(N.add(vec3(0, 0.60, 0).mul(nm).mul(smoothstep(-0.35, 0.15, V.y)))); R0 = mix(R0, float(0.60), nm);
   }
   const skin = split(D0, S0);
-  const iris = orm.r, orbit = smoothstep(0.02, 0.45, el.z), ball = split(base.mul(mix(float(0.3), float(0.85), orbit)), mix(vec3(0.020), tint.mul(0.30), iris).mul(orbit));
+  const iris = orm.r, orbit = smoothstep(0.02, 0.45, el.z), ball = split(base.mul(mix(float(0.3), float(0.85), orbit)), mix(vec3(0.020), tint.mul(K.iris), iris).mul(orbit));
   const film1 = orm.r, dither = ign(screenCoordinate.xy.add(F.frame.mul(5.5968)));
   const film0 = select(isFin.greaterThan(0.5), select(tex.a.lessThan(0.06), float(0), max(tex.a, 0.16)), tex.a);          // 太稀的膜在 3×3 邻域里常常一个点都没有，TAA 会把历史裁掉留下网点 → 要么没有，要么不低于 0.16
   const shell = select(part.lessThan(0.5).and(tex.a.lessThan(0.98)).and(dot(N0, V).lessThan(0)), float(0), float(1));       // 尾基淡出的那一小段，不透出对侧的内壁
@@ -57,7 +57,7 @@ export function realMesh(spec, m, state){
     position:placed(now), prevPosition:run(4, F.ptime, F.pcam).element(0), normal:normalize(mix(Nn, N0.mul(side), gray)),
     film:isFin.greaterThan(0.5).and(tex.a.lessThan(0.98)), alpha:mix(film0.mul(shell).sub(dither).add(0.5), float(1), eye).mul(bare).sub(bare.oneMinus()), shade:mix(film0.sub(ign(screenCoordinate.xy)).add(0.5), float(1), eye).mul(bare).sub(bare.oneMinus()), ao:mix(slit.mul(0.35).oneMinus().mul(mix(float(1), orbit.mul(0.5).add(0.5), eye)), float(1), gray),
     albedo:mix(mix(mix(skin.albedo, clamp(base, 0.004, 0.85), isFin), ball.albedo, eye), vec3(0.18), gray), metal:mix(skin.metal.mul(body), ball.metal, eye).mul(K0),
-    rough:mix(mix(R0, mix(float(0.07), float(0.30), iris), eye), float(1), gray), trans:eye.oneMinus().mul(film1.oneMinus().mul(0.75)).mul(K0),                // 躯干的厚度是 1，不透；只有尾柄末端那一小段渐渐变薄，和鳍根的亮度接得上
+    rough:mix(mix(R0, mix(float(0.07), float(K.irisRough), iris), eye), float(1), gray), trans:eye.oneMinus().mul(film1.oneMinus().mul(0.75)).mul(K0),                // 躯干的厚度是 1，不透；只有尾柄末端那一小段渐渐变薄，和鳍根的亮度接得上
   });
   return { mesh:meshOf(m.geometry, ['position','normal','uv','_fin','_piv','_detail','_eye'], mat, spec.count), inst };
 }

@@ -74,22 +74,26 @@ class Gate:
         print('可用位置', len(seen), {k:(seen[i],round(float(m[i]),4),f'随水波 ±{var[i]*100:.0f}%') for k,i in zip(score,used)}, flush=True); return {k:seen[i] for k,i in zip(score,used)}
     def light(self):
         spots = self.spots(); pts = list(spots.values())
+        dep = self.ev("id=>{ const s=__dt.fish.schools.find(s=>s.spec.id===id), a=__dt.fishes.find(f=>f.name==='fish_'+s.spec.model), p=a.geometry.attributes.position, f=a.geometry.attributes._fin; let lo=1e9, hi=-1e9, x0=1e9, x1=-1e9; for(let i=0;i<p.count;i++){ x0=Math.min(x0,p.getX(i)); x1=Math.max(x1,p.getX(i)); if(Math.round(f.getX(i))===0){ lo=Math.min(lo,p.getY(i)); hi=Math.max(hi,p.getY(i)); } } return (hi-lo)/(x1-x0); }", self.id)
+        rb = 0.5*dep                                                  # 灰球半径 = 半个体高（体长单位）：原来按全长的 0.15，长尾、带剑的细长鱼球比鱼身粗一倍多，体素 GI 里球自己挡住自己的间接光而偏暗，比值虚高（雄剑尾 −X 1.30 → 球缩到 0.07L 只剩 1.14）
         for k,(name,p) in enumerate(spots.items()):
             num, den, px = ({ax:0.0 for ax in AX} for _ in range(3)); n = 40; gy,gx = np.mgrid[0:n,0:n]; v = np.stack([(gx+.5)/n*2-1,(gy+.5)/n*2-1],-1).reshape(-1,2); V = np.column_stack([v,np.sqrt(np.clip(1-(v**2).sum(1),0,1))])
             for turn in (0, 0.7, -0.7, np.pi):                                                        # 鱼转几个方向各量一次：正侧面时鱼身几乎没有朝 ±X 的面，斜过来体侧才朝向左右
               self.ev("()=>{ __dt.gauge(null); __dt.set({plain:2}); }"); s = self.shot('side', at=p, amp=0, yaw=float(turn)); self.r.still(3); N,gm,_ = self.gbuf(); m = self.fish()&~self.film(gm); F = lum(self.comp()); m = cv2.erode(m.astype('u1'),np.ones((5,5),'u1'))>0; NF = N[...,:3].copy()
               if not turn: pic = self.r.screen()
               self.hide(); L = s['L']; X = np.arange(m.shape[1])[None]
-              for d in (-0.3,0,0.3):                                                                    # 鱼身分三段，每段跟放在那一段位置上的灰球比：光柱里亮度沿体长变化很大，一颗球代表不了整条鱼
-                  c = [p[0]+d*L, p[1], p[2]]; q = c; x0,x1 = sorted(self.r.project([c[0]+e*L, c[1], c[2]],1)[0] for e in (-0.15,0.15)); seg = m&(X>=x0)&(X<x1)
-                  self.ev("([p,r])=>__dt.gauge('ball',{p,r})", [q, L*0.15]); self.r.still(3); N,_,_ = self.gbuf(); bm = cv2.erode((self.r.labels()[1]=='gauge').astype('u1'),np.ones((5,5),'u1'))>0; B = lum(self.comp()); f,c0 = faces(NF,F*(1.25 if self.bad else 1),seg); g,c1 = faces(N,B,bm); ok = (c0>3)&(c1>3)
+              hx, hz = np.cos(turn), np.sin(turn)                                                       # 头的朝向（yaw = 0 头朝 +X，正值转向镜头 +Z）
+              for d in (-0.3,0,0.3):                                                                    # 鱼身分三段，每段跟放在那一段位置上的灰球比：光柱里亮度沿体长变化很大，一颗球代表不了整条鱼。球放在这一段真正所在处（鱼斜着时也跟着进深走，长鱼差得多）
+                  c = [p[0]+d*L*hx, p[1], p[2]+d*L*hz]; q = c; x0,x1 = sorted(self.r.project([c[0]+e*L*hx, c[1], c[2]+e*L*hz],1)[0] for e in (-0.15,0.15)); seg = m&(X>=x0)&(X<x1)
+                  self.ev("([p,r])=>__dt.gauge('ball',{p,r})", [q, L*rb]); self.r.still(3); N,_,_ = self.gbuf(); bm = cv2.erode((self.r.labels()[1]=='gauge').astype('u1'),np.ones((5,5),'u1'))>0; B = lum(self.comp()); f,c0 = faces(NF,F*(1.25 if self.bad else 1),seg); g,c1 = faces(N,B,bm); ok = (c0>3)&(c1>3)
                   for ax,(i,sg) in AX.items(): w = ok&(V[:,i]*sg>0.55); num[ax] += float(np.sum(f[w]*c0[w])); den[ax] += float(np.sum(g[w]*c0[w])); px[ax] += float(np.sum(c0[w]))
             out = {ax:(round(num[ax]/den[ax],3) if den[ax]>0 and num[ax]>0 and px[ax]>=150 else None) for ax in AX}          # 样本够不够按像素数算，不按亮度：阴影区本来就暗; cnt = {ax:0 for ax in AX}
             self.save(f'light-{k}', np.concatenate([pic, self.r.screen()],1)[::2,::2]); vals = [x for x in out.values() if x is not None]; self.row('F5.1', f'灰鱼 / 灰球亮度比，{name} {[round(x,2) for x in p]}', out, '0.90–1.10', len(vals)>=4 and min(vals)>=0.90 and max(vals)<=1.10, '−Z 背对镜头，看不到')
         self.ev("()=>{ __dt.gauge(null); __dt.set({plain:0}); }")
     def lamps(self):
-        self.shot('mouth', amp=0); self.r.still(3); m = self.fish(); keep = self.ev("()=>{ const d=__dt; return { c:d.lampCol.value.toArray(), room:d.F.room.value, blue:d.F.blue.value, t:d.clock.t }; }")
-        def at(k, room=None): self.ev("async ([o,k,r])=>{ const d=__dt; d.lampCol.value.setRGB(...o.c.map(v=>v*k)); d.F.room.value=o.room*r; d.F.blue.value=o.blue*k; d.clearGI(); await d.step(150); d.clock.t=o.t+2.5; }", [keep,k,k if room is None else room]); return self.comp(8)
+        self.shot('mouth', amp=0); self.r.still(3); m = self.fish(); keep = self.ev("()=>{ const d=__dt; return { lamp:d.F.lamp.value, room:d.F.room.value, blue:d.F.blue.value, t:d.clock.t }; }")
+        # 调的是缸灯总开关 F.lamp（灯光 = lampCol × F.lamp）：岩组的背光屏也挂在它上面，原来只调 lampCol，关灯后背光屏还亮着照鱼（青鳉 4.6 倍）
+        def at(k, room=None): self.ev("async ([o,k,r])=>{ const d=__dt; d.F.lamp.value=o.lamp*k; d.F.room.value=o.room*r; d.F.blue.value=o.blue*k; d.clearGI(); await d.step(150); d.clock.t=o.t+2.5; }", [keep,k,k if room is None else room]); return self.comp(8)
         full = at(1); self.save('lamps', self.r.screen()); half = at(0.5, 1 if self.bad else None); off = at(0); at(1); Lf, Lh = lum(full), lum(half)
         if self.bad: off = off+0.02*np.median(Lf[m])*m[...,None]                                     # 反例：鱼身带一点自发光
         use = m&(Lf>np.percentile(Lf[m],10)); q = Lh[use]/np.maximum(Lf[use],EPS); worst = float(np.percentile(np.abs(q/0.5-1),95)*100)

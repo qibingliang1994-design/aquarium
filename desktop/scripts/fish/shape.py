@@ -40,8 +40,10 @@ V, F, UV = load(); keep, comps = solid(F, len(V)); print(f'扫描 {len(V)} 点 {
 used = np.unique(F); re = np.full(len(V), -1); re[used] = np.arange(len(used)); V = V[used]; F = re[F]
 # ---- 摆正：主轴 → 前后 / 上下 / 左右；flip 把头转到 +x、背转到 +z ----
 Q = V-V.mean(0); w, ax = np.linalg.eigh(Q.T@Q); ax = ax[:, ::-1]; ax = ax if np.linalg.det(ax)>0 else ax*[1, 1, -1]; Q = Q@ax; Q = np.stack([Q[:, 0], -Q[:, 2], Q[:, 1]], 1)
-fx, fz = C.get('flip', [1, 1]); Q *= [fx, fx*fz, fz]; a = np.radians(C.get('pitch', 0)); Q = Q@np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
+fx, fz = C.get('flip', [1, 1]); Q *= [fx, fx*fz, fz]; a = np.radians(C.get('pitch', 0)); Q = Q@np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]]); r_ = np.radians(C.get('roll', 0)); Q = Q@np.array([[1, 0, 0], [0, np.cos(r_), np.sin(r_)], [0, -np.sin(r_), np.cos(r_)]])          # roll：标本侧躺歪了（虾虎），绕体轴转正
 L = np.ptp(Q[:, 0]); V = Q/L; V[:, 0] -= V[:, 0].max()-0.5
+if C.get('crop') is not None:                                                # 只用扫描的前一截（雌剑尾：同一件雄鱼扫描去掉剑）：剪掉 x < crop 的面，按剩下的重新归一；参数里的坐标都按剪过的算
+    k_ = (V[F][..., 0]>C['crop']).all(1); F = F[k_]; UV = UV[k_]; used = np.unique(F); re = np.full(len(V), -1); re[used] = np.arange(len(used)); V = V[used]; F = re[F]; s_ = np.ptp(V[:, 0]); V = V/s_; V[:, 0] -= V[:, 0].max()-0.5; print('剪掉剑以后长度比', round(float(s_), 4))
 tree = lambda V, F: BVHTree.FromPolygons([Vector(v) for v in V], F.tolist(), epsilon=0)
 T = tree(V, F)
 
@@ -88,12 +90,31 @@ for it in range(5):
 R0 = np.where(bad, 1, q)
 for part in C.get('roots', []):                                              # 鳍根范围手工给：[x0, x1, 角度0, 角度1]（度，0 = 左侧平、90 = 背、−90 = 腹）
     X = O[:, 0][:, None]+0*E; A = np.degrees(ang)[None, :]+0*E; bad |= (X>part[0]) & (X<part[1]) & (A>part[2]) & (A<part[3])
+for part in C.get('keep', []):                                               # 反过来：这一片的“尖刺”是真的肉（青鳉胸鳍基的肉垫），不补平
+    X = O[:, 0][:, None]+0*E; A = np.degrees(ang)[None, :]+0*E; bad &= ~((X>part[0]) & (X<part[1]) & (A>part[2]) & (A<part[3])) | miss
 bad = morph(np.pad(bad, ((0, 0), (12, 12)), mode='wrap'), 4)[:, 12:-12]; R1 = fill(np.pad(R0, ((0, 0), (64, 64)), mode='wrap'), ~np.pad(bad, ((0, 0), (64, 64)), mode='wrap'))[:, 64:-64]
 soft = blur(blur(R1, 5, 0), 5, 1, True); k = blur(blur(bad.astype(float), 3, 0), 3, 1, True)[..., None][..., 0]; k = np.clip(k*1.6, 0, 1); R2 = (R1*(1-k)+soft*k)*E
 # 眼窝：扫描的眼睛是塌的，整块挖掉按周围补平，眼球另做
 E2 = O[:, None]+D*R2[..., None]; eye = C['eye']; hole = np.zeros(R2.shape, bool)
 for k, sg in (('L', 1), ('R', -1)): q = {**eye, **eye.get(k, {})}; hole |= (np.hypot(E2[..., 0]-q['x'], E2[..., 2]-q['z'])<q['r']*eye.get('dig', 1.2)) & (E2[..., 1]*sg>0.012)
 R2 = fill(np.pad(R2, ((0, 0), (64, 64)), mode='wrap'), ~np.pad(hole, ((0, 0), (64, 64)), mode='wrap'))[:, 64:-64]; P = O[:, None]+D*R2[..., None]
+if C.get('tip'):                                                             # 标本张着嘴：朝前的射线穿进口腔打空，补出来的点冲出吻端成“鸟嘴”。按扫描的正面轮廓（每个 y、z 小格里最靠前的 x）截齐
+    g_ = C['tip']; lo_ = V[:, 1:].min(0); idx = lambda q: tuple(np.clip(np.round((q-lo_)/g_).astype(int), 0, None).T); Xf = np.full(tuple(np.round(np.ptp(V[:, 1:], 0)/g_).astype(int)+2), -9.0); np.maximum.at(Xf, idx(V[:, 1:]), V[:, 0])
+    for ax_ in (0, 1): Xf = np.maximum(Xf, np.maximum(np.roll(Xf, 1, ax_), np.roll(Xf, -1, ax_)))
+    for k_ in range(C.get('tipClose', 0)): Xf = np.maximum(Xf, np.maximum(np.roll(Xf, 1, 1), np.roll(Xf, -1, 1)))          # 闭运算（竖向）：嘴缝填平，截出来是合上的嘴，不是一道凹槽
+    for k_ in range(C.get('tipClose', 0)): Xf = np.minimum(Xf, np.minimum(np.roll(Xf, 1, 1), np.roll(Xf, -1, 1)))
+    i_ = idx(np.clip(P[..., 1:].reshape(-1, 2), lo_, V[:, 1:].max(0))); cut = np.minimum(P[..., 0].reshape(-1), Xf[i_]).reshape(P.shape[:2]); print('吻端截齐的格子', int((cut<P[..., 0]-1e-4).sum()), '最多截掉', round(float((P[..., 0]-cut).max()), 4)); P[..., 0] = np.where(P[..., 0]>hx1, cut, P[..., 0])
+if C.get('lip'):                                                             # 标本上颌前伸（固定时吻部外突），盖过下颌成“鸟嘴”：嘴缝以上、x0 以前的一截按离吻端的远近往后收 dx
+    x0_, z0_, dx_ = C['lip']; w_ = np.clip((P[..., 0]-x0_)/(0.5-x0_), 0, 1)**1.5*np.clip((P[..., 2]-z0_)/0.008, 0, 1); P[..., 0] -= dx_*w_; print('上颌后收的格子', int((w_>0.05).sum()))
+if C.get('symTail'):                                                         # 雌剑尾：雄鱼尾柄下缘连着剑根，又厚又低；x 从 x0 往后到 x1，下半截按上半截的高度收拢成对称的尾柄
+    x0_, x1_ = C['symTail']
+    for i in range(len(P)):
+        w_ = np.clip((x0_-O[i, 0])/(x0_-x1_), 0, 1)
+        if w_<=0: continue
+        zc_ = O[i, 2]; up_ = P[i, :, 2].max()-zc_; dn_ = zc_-P[i, :, 2].min(); lo_ = P[i, :, 2]<zc_
+        if dn_>up_: P[i, lo_, 2] = zc_-(zc_-P[i, lo_, 2])*(1-w_*(1-up_/dn_))
+    w_ = np.clip((x0_-sx)/(x0_-x1_), 0, 1); c_ = axis(sx); e[:, 0] = np.where(e[:, 1]-c_<c_-e[:, 0], c_-(c_-e[:, 0])*(1-w_*(1-(e[:, 1]-c_)/np.maximum(c_-e[:, 0], 1e-6))), e[:, 0])          # 轮廓线（compose 拿它裁尾鳍根）跟着收
+    print('尾柄下缘收拢', x0_, x1_)
 print('补平的格子占比 %.3f' % bad.mean(), '半径范围', np.round([R2.min(), R2.max()], 4))
 # ---- 分鳍：离躯干曲面外侧超过阈值的面 ----
 def surf_tree(P):
@@ -103,5 +124,26 @@ ctr = np.stack([np.clip(cen[:, 0], hx0, hx1), 0*cen[:, 0], axis(np.clip(cen[:, 0
 fin = np.zeros(len(F), np.int8)
 for k, b in C['fins'].items():                                              # 每片鳍给一个盒子 [x0, x1, y0, y1, z0, z1]
     m = away & (cen[:, 0]>=b[0]) & (cen[:, 0]<=b[1]) & (cen[:, 1]>=b[2]) & (cen[:, 1]<=b[3]) & (cen[:, 2]>=b[4]) & (cen[:, 2]<=b[5]); fin[m & (fin==0)] = IDS[k]; print(k, int(m.sum()), '面')
+if C.get('vote'):                                                          # 鳍挨得近、盒子分不开时（剑尾鱼的生殖足夹在两片腹鳍中间）：离体的面按连通块整块归类，归给盒子里装得下最多的那片鳍；左右按块的重心
+    lab = np.arange(len(V)); A_ = F[away]
+    for _ in range(400):
+        m = np.minimum(np.minimum(lab[A_[:, 0]], lab[A_[:, 1]]), lab[A_[:, 2]]); new = lab.copy()
+        for k in range(3): np.minimum.at(new, A_[:, k], m)
+        new = new[new]
+        if (new==lab).all(): break
+        lab = new
+    root = np.full(len(F), -1); root[away] = lab[F[away, 0]]; fin[:] = 0
+    for r in np.unique(root[away]):
+        m = root==r; c = cen[m]; best, frac = 0, 0.0
+        for k, b in C['fins'].items():
+            f = ((c[:, 0]>=b[0]) & (c[:, 0]<=b[1]) & (c[:, 1]>=b[2]) & (c[:, 1]<=b[3]) & (c[:, 2]>=b[4]) & (c[:, 2]<=b[5])).mean()
+            if f>frac+1e-9: best, frac = IDS[k], f
+        if best in (4, 5, 6, 7) and frac>0.5 and min((c[:, 1]>=0).mean(), (c[:, 1]<0).mean())>0.25: fin[m] = (4 if best<6 else 6)+(c[:, 1]<0); continue          # 左右两片贴在一起成了一块（青鳉合拢的腹鳍）：按每个面在中线哪一侧分
+        if best in (4, 5, 6, 7): best = (4 if best<6 else 6)+(c[:, 1].mean()<0)
+        fin[m] = best if frac>0.5 else 0
+    for k in C['fins']: print('按块归类', k, int((fin==IDS[k]).sum()), '面')
+for k in C.get('drop', []): print('丢掉', k, int((fin==IDS[k]).sum()), '面'); fin[fin==IDS[k]] = -1          # 雌剑尾：雄鱼扫描上的生殖足先按臀鳍分出来再整块丢掉，臀鳍另借
 fin[away & (fin==0)] = -1; print('离体但没归到任何鳍', int((fin==-1).sum()))
+for bx_, bz_, br_ in C.get('bodyAt', []): m = (fin==-1) & (np.hypot(cen[:, 0]-bx_, cen[:, 2]-bz_)<br_); fin[m] = 0; print('离体但归回躯干（鼓出的眼、鼻孔）', int(m.sum()))          # 不然烘焙时那里取不到皮，眼窝上缘成了黑洞
+if C.get('lipsBody'): m = (fin==-1) & (cen[:, 0]>hx1); fin[m] = 0; print('吻端离体的面（张开的唇）归回躯干', int(m.sum()))          # 不然正面看嘴的位置是个洞，躯干取色也取不到唇
 np.savez_compressed(work/'shape.npz', V=V, F=F, UV=UV, fin=fin, P=P, bad=bad, hole=hole, O=O, D=D, R=R2, hx=[hx0, hx1], edges=np.column_stack([sx, e]))

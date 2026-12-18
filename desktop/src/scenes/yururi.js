@@ -66,6 +66,6 @@ export default {
     { x:-2.238, z:-0.36, rx:0.030, rz:0.50, n:800, h:0.10 }, { x:-2.235, z:0.26, rx:0.022, rz:0.30, n:260, h:0.065 }, { x:2.238, z:-0.30, rx:0.030, rz:0.50, n:600, h:0.10 },
   ],
   air:null,
-  fish:{ ember:30, oto:2 },
+  fish:{ harlequin:20, stiphodon:3 },
   cam:{ pos:[0,1.15,12.0], tgt:[0,1.02,0], fov:14 },
 };

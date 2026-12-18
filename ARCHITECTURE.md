@@ -29,16 +29,16 @@
 
 ### 最近 10 条关键变更（新 → 旧）
 
-1. **桌面标杆收尾与切缸提速**：苔藓补上水线湿带，新增动态水线（T4.1）与六缸叶脉（T3.1）检查；首帧前并行编译着色器，换缸从 7–12 秒降到 5–8 秒，不再黑屏。→ [08](docs/architecture/08-工程化与发布.md) · [报告](docs/desktop-phase3/README.md#与鱼无关的收尾)
-2. **桌面标杆（Phase 0–3）**：新增独立子工程 `desktop/`（WebGPU + TSL），九个室内缸全部换成扫描资产、分面折射成像与多反弹 GI。环境光用住家客厅实拍。2026-12-17 第三轮复审九缸全部签收；4K 全机位达标（中位 ≤ 11.3 ms）。现有 WebGL 版不受影响。→ [08](docs/architecture/08-工程化与发布.md) · 验收 [Phase 0](docs/desktop-poc-phase0/README.md) · [Phase 3](docs/desktop-phase3/README.md) · 进度 [规格 5.1](docs/desktop-tank-realism-spec.md#51-实际进度2026-12-17)
-3. **沉木材质优化**：纵缝闭合，板根贴干壁下行再拱出，交汇处颜色与树皮连续，断口、水线湿痕、成簇苔藓与枝梢疙瘩一并处理。→ [04](docs/architecture/04-造景物件.md) · 验收 [报告](docs/wood-material-v2/README.md)
-4. **造景第二轮（4 景）**：经典混养换上伸枝主木 `crownWood`，溪流露石有随流向的绕流水纹，太湖石洞眼贯穿并去橙，荷兰草缸补齐右前角。→ [02](docs/architecture/02-缸体与外壳与自然水域.md) · [04](docs/architecture/04-造景物件.md) · 验收 [报告](docs/aquascape-review-v3/README.md)
-5. **13 景造景优化 v2**：自然水域重做岸线、远林和水色，新增倒木与青龙卧石，石材断面、礁脚、桥头接地和默认机位重调，13 个预设重排；钻洞按鱼体高核净空。→ [02](docs/architecture/02-缸体与外壳与自然水域.md) · [04](docs/architecture/04-造景物件.md) · 验收 [报告](docs/aquascape-review-v2/README.md)
-6. **v2.4.0 发版**：离线缓存上限提到 64 MB，资源体积与版本号一致性有测试守着。→ [工程化与发布](docs/architecture/08-工程化与发布.md)
-7. **画质效果优先**：最高档改为 4K 原生 / 超采样 + MSAA + 2K 阴影，草丛加密，降档冷却逐次翻倍。→ [渲染与后期](docs/architecture/01-渲染与后期.md)
-8. **钻洞习性**：缸里有礁拱或石桥时，鱼隔一两分钟穿一次洞；没有洞的缸轨迹不变。→ [鱼与鱼群](docs/architecture/03-鱼与鱼群.md)
-9. **礁拱与多分枝沉木**：新增带拱洞的 `reefArch`，老根沉木加大枝与分杈，珊瑚礁与经典混养换上。→ [造景物件](docs/architecture/04-造景物件.md)
-10. **背光屏跟昼夜**：磨砂屏与水墨远山夜里暗成月光蓝，不再整面发亮。→ [缸体与外壳与自然水域](docs/architecture/02-缸体与外壳与自然水域.md)
+1. **桌面版鱼类重构（Phase 4，进行中）**：九缸按造景重选鱼种，扫描 / 照片两条素材管线配静态与渲染两套量具；样板鱼与第一批共 7 个模型已签收，神仙鱼与第二批六种已上缸待签收。→ [03](docs/architecture/03-鱼与鱼群.md) · 规格 [5.4](docs/desktop-fish-realism-spec.md)
+2. **桌面壳 F11 全屏**：改尺寸后同一帧先读后写的渲染目标绑到已销毁的纹理，导致闪退；默认菜单也绑 F11，按一次切两次。两处都已修。→ [08](docs/architecture/08-工程化与发布.md)
+3. **桌面标杆收尾与切缸提速**：苔藓补上水线湿带，新增动态水线（T4.1）与六缸叶脉（T3.1）检查；首帧前并行编译着色器，换缸从 7–12 秒降到 5–8 秒，不再黑屏。→ [08](docs/architecture/08-工程化与发布.md) · [报告](docs/desktop-phase3/README.md#与鱼无关的收尾)
+4. **桌面标杆（Phase 0–3）**：新增独立子工程 `desktop/`（WebGPU + TSL），九个室内缸全部换成扫描资产、分面折射成像与多反弹 GI。环境光用住家客厅实拍。2026-12-17 第三轮复审九缸全部签收；4K 全机位达标（中位 ≤ 11.3 ms）。现有 WebGL 版不受影响。→ [08](docs/architecture/08-工程化与发布.md) · 验收 [Phase 0](docs/desktop-poc-phase0/README.md) · [Phase 3](docs/desktop-phase3/README.md) · 进度 [规格 5.1](docs/desktop-tank-realism-spec.md#51-实际进度2026-12-17)
+5. **沉木材质优化**：纵缝闭合，板根贴干壁下行再拱出，交汇处颜色与树皮连续，断口、水线湿痕、成簇苔藓与枝梢疙瘩一并处理。→ [04](docs/architecture/04-造景物件.md) · 验收 [报告](docs/wood-material-v2/README.md)
+6. **造景第二轮（4 景）**：经典混养换上伸枝主木 `crownWood`，溪流露石有随流向的绕流水纹，太湖石洞眼贯穿并去橙，荷兰草缸补齐右前角。→ [02](docs/architecture/02-缸体与外壳与自然水域.md) · [04](docs/architecture/04-造景物件.md) · 验收 [报告](docs/aquascape-review-v3/README.md)
+7. **13 景造景优化 v2**：自然水域重做岸线、远林和水色，新增倒木与青龙卧石，石材断面、礁脚、桥头接地和默认机位重调，13 个预设重排；钻洞按鱼体高核净空。→ [02](docs/architecture/02-缸体与外壳与自然水域.md) · [04](docs/architecture/04-造景物件.md) · 验收 [报告](docs/aquascape-review-v2/README.md)
+8. **v2.4.0 发版**：离线缓存上限提到 64 MB，资源体积与版本号一致性有测试守着。→ [工程化与发布](docs/architecture/08-工程化与发布.md)
+9. **画质效果优先**：最高档改为 4K 原生 / 超采样 + MSAA + 2K 阴影，草丛加密，降档冷却逐次翻倍。→ [渲染与后期](docs/architecture/01-渲染与后期.md)
+10. **钻洞习性**：缸里有礁拱或石桥时，鱼隔一两分钟穿一次洞；没有洞的缸轨迹不变。→ [鱼与鱼群](docs/architecture/03-鱼与鱼群.md)
 
 ## 后续拆分顺序
 

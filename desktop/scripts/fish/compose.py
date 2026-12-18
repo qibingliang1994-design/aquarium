@@ -28,7 +28,7 @@ def despeck(c, sig, k, floor):
 def fin_tile(k):
     h0 = K[f'{k}_hit']
     if f'{k}_ray' in K:                                                                               # 照片路线：鳍条与色素已经分好
-        c, ray, pig, th = K[f'{k}_rgb0'].astype(float), K[f'{k}_ray'], K[f'{k}_pig'], K[f'{k}_th']; a = np.clip(C.get('film', 0.16)+C.get('rayAlpha', 0.5)*ray+0.75*pig, 0, 0.97)*(1-0.5*C.get('pale', {}).get(k.rstrip('LR'), 0)); return c, a, sm(0.35, 0.75, gauss(h0.astype(float), 1.0)), ts(gauss(ray, 1.0), C.get('rayBump', 1.9)), np.clip(0.10+0.5*ray+0.95*pig, 0, 1), 0.46-0.12*ray, h0, th
+        c, ray, pig, th = K[f'{k}_rgb0'].astype(float), K[f'{k}_ray'], K[f'{k}_pig'], K[f'{k}_th']; a = np.clip(C.get('film', 0.16)+C.get('rayAlpha', 0.5)*ray+0.75*pig, 0, 0.97)*(1-0.5*C.get('pale', {}).get(k.rstrip('LR'), 0)); return c, a, sm(0.35, 0.75, gauss(h0.astype(float), 1.0)), ts(gauss(ray, 1.0), C.get('rayBump', 1.9)), np.clip(0.10+0.5*ray+C.get('pigThick', 0.95)*pig, 0, 1), 0.46-0.12*ray, h0, th          # pigThick：色素记进鳍厚度的比重（默认 0.95 不变）；整片鳍都带红色素的鱼（唐鱼背鳍）厚度通道被色素压满，鳍条的峰看不出来
     best = C.get('finSide', {}).get(k); c = [lin(np.clip(K[f'{k}_rgb{i}'], 0, 1)) for i in (0, 1)]; c = c[best] if best is not None else c[int(lum(c[1])[h0].mean()>lum(c[0])[h0].mean()*1.15)]; l = lum(c); ok = morph(h0, 2, False)
     for _ in range(60):                                                                             # 边缘一圈是扫描背景的纯黑：从外往里剥，剥到有颜色为止
         rim = ok & ~morph(ok, 1, False); cut = rim & (l<C.get('void', 0.0055));
@@ -80,6 +80,7 @@ if clone.any():                                                                 
 if gm.any():                                                                                        # 补出来的皮没有细节：鳞片与色素点从旁边借（往离中线远的一侧取），背脊中线比两侧深
     _c = np.arange(bh)[:, None]+0.5; mid_ = bh/2; sh = np.where(_c<mid_, -1, 1)*np.where(N[..., 2]>0, 1, -1)*0.030*ppl; hf = rgb/np.maximum(np.stack([gauss(rgb[..., i], C.get('borrowSig', 14)) for i in range(3)], -1), 1e-3); hf = np.clip(sample(hf, np.broadcast_to(np.arange(bw)[None]+0.5, (bh, bw)), np.broadcast_to(_c+sh, (bh, bw))), 0.4, 2); up_ = sm(0.2, 0.5, N[..., 2]); rgb = rgb*(1+gapS[..., None]*(hf*(1-0.30*up_[..., None])-1))
 rgb = despeck(rgb, 7, C.get('spark', 1.55), 0.012)
+if C.get('recolor'): from recolor import apply as _recolor; rgb = _recolor(C, rgb, pos, N, ok)          # S′ 路线：花色换成目标种的照片（recolor.py），没写就不动
 # 左右打光不均：低频亮度取两侧的几何平均（贴图纵向就是左右镜像）
 low = np.stack([gauss(np.log(np.maximum(lum(rgb), 1e-3)), 90)]*1)[0]; flip = np.interp(ct[-1]-(np.arange(bh)+0.5)/bh*ct[-1], (np.arange(bh)+0.5)/bh*ct[-1], np.arange(bh)); f0 = np.clip(flip.round().astype(int), 0, bh-1); rgb = rgb*np.exp((low[f0]-low)*0.5)[..., None]
 rgb *= C.get('gain', 1.0); L = lum(rgb); kn = C.get('knee', 0.42); cap_ = lambda v: np.where(v>kn, kn+0.20*np.tanh((v-kn)/0.20), v)          # 亮部收进 0.6 以内：银鳞的亮来自反光，不来自白底色
@@ -88,7 +89,7 @@ if scaly: lo_ = np.maximum(gauss(L, 18), 1e-3); fl_ = sm(0.16, 0.40, lo_); rgb =
 else: rgb = rgb*(cap_(L)/np.maximum(L, 1e-6))[..., None]
 L = lum(rgb)
 mx, mn = rgb.max(-1), rgb.min(-1); sat = (mx-mn)/(mx+1e-3); Ls = gauss(L, 10); blue = np.clip((rgb[..., 2]-rgb[..., 0])/(mx+1e-3), 0, 1); ss = gauss(blue, 8)
-guan = np.clip(sm(0.06, 0.45, Ls)*0.72+sm(0.02, 0.25, ss)*0.5, 0.05, 0.95)*(1-0.75*sm(0.35, 0.8, gauss(sat, 8))*(1-sm(0.02, 0.25, ss)))      # 银色反光层：亮而不红的地方，加上蓝绿虹彩斑
+guan = np.clip(sm(0.06, 0.45, Ls)*0.72+sm(0.02, 0.25, ss)*C.get('blueGuan', 0.5), 0.05, 0.95)*(1-0.75*sm(0.35, 0.8, gauss(sat, 8))*(1-sm(0.02, 0.25, ss)))      # 银色反光层：亮而不红的地方，加上蓝绿虹彩斑（blueGuan：蓝斑记进反光层的比重，默认 0.5 不变；三角灯的黑三角斑边上泛蓝，整块按反光层算会渲成青灰色，实为丝绒黑）
 if C.get('neon'):                                                                                     # 霓虹线：虹彩细胞里成叠的鸟嘌呤片，底下垫着黑色素。反光层打满，本身的颜色就是反射色
     nm = sm(0.80, 0.94, np.clip((rgb[..., 2]-rgb[..., 0])/(mx+1e-3), 0, 1))*sm(0.04, 0.16, L/np.maximum(Ls, 1e-3)*0.2); nm = gauss(nm, 1.5)*sm(0.25, 0.45, gauss(nm, 10))*(1-sm(0.35, 0.65, N[..., 2])*sm(0.36, 0.40, pos[..., 0]));          # 头顶不长霓虹线
     sg = C.get('neonSmooth', 0)
@@ -181,6 +182,9 @@ for s, im in iris.items():
         l0 = lum(im)[..., None]*tn.get('gain', 1.0); im = im*(1-tn['grey'])+l0*np.array(tn.get('base', [1, 1, 1]))*tn['grey']; w_ = tn.get('red', 0)*sm(tn.get('redLo', 0.2), tn.get('redHi', 0.65), B_-0.25*A**2)*sm(1.0, 0.9, d); im = im*(1-w_[..., None])+l0*np.array(tn.get('redRGB', [1.9, 0.45, 0.3]))*w_[..., None]
     rim = sm(1.0, 0.93, d); c = im*g[..., None]*(0.25+0.75*rim[..., None])+0.010*(1-g[..., None]); l = lum(im)
     tiles[f'eye{s}'] = (c, np.ones((n, n)), ts(gauss(l/np.maximum(gauss(l, 8), 1e-3), 0.8), 0.8), g, np.where(g>0.5, 0.34, 0.08), g*rim*0.75)          # 厚度通道在眼睛上存“是不是虹膜”（0 = 瞳孔）
+if C.get('barbels'):                                                                                # barbels（默认没有）：鼠鱼口角的触须，照片里只是几根细线，做成细圆管。这里给它一小块贴图：颜色 rgb（线性），沿长度一节一节地微微明暗
+    bb_ = C['barbels']; bt_ = np.linspace(0, 1, 64)[:, None]*np.ones((1, 16)); bc_ = np.array(bb_[0].get('rgb', [0.35, 0.30, 0.27]), float)*(0.9+0.1*np.cos(bt_*40))[..., None]*(1-0.25*bt_)[..., None]
+    tiles['barbel'] = (bc_, np.ones(bt_.shape), np.broadcast_to([0, 0, 1.], bt_.shape+(3,)), np.full(bt_.shape, 0.3), np.full(bt_.shape, 0.6), 0*bt_)          # 肉质、不反光：粗糙度 0.6，没有银色反光层
 
 # ================ 排图集 ================
 rects, x, y, row = {}, G, G, 0
@@ -217,6 +221,13 @@ for i in range(1, er+1):
     q = i/er; e = p[-1].copy(); e[:, 0] = x0-q*ext/ppl; e[:, 1] *= np.cos(q*np.pi/2)**0.8*(1-0.10)+0.02; e[:, 2] = flap(e[:, 2], np.interp(ci, np.arange(nt+1), np.append(slope, slope[0])), q); ep.append(e); m = n[-1].copy(); m[:, 2] *= 1-0.5*q; m[:, 0] -= 0.25*q; en.append(unit(m)); eu.append(np.full(mc+1, bw+q*(ext-2)))
 p = np.concatenate([p, ep]); n = np.concatenate([n, en]); U = np.concatenate([U, eu]); W = np.concatenate([W, np.repeat(W[-1:], er, 0)]); g0, g1 = C['gill']; gx = p[..., 0]; lat = sm(0.35, 0.8, np.abs(n[..., 1])); flap = sm(g0, g1+0.02, gx)*sm(-0.004, 0.006, gx-np.interp(p[..., 2], [q[1] for q in C['gillEdge']], [q[0] for q in C['gillEdge']]))*lat; slit = np.exp(-((gx-g1)/0.006)**2)*lat
 add(p.reshape(-1, 3), n.reshape(-1, 3), np.stack([(U+bx)/AW, (W+by)/AH], -1).reshape(-1, 2), [0, 0, 0], [0, 0, 0], np.stack([flap, slit, np.ones_like(flap), 0*flap], -1).reshape(-1, 4), [0, 0, 0], quads(len(p), mc+1)); body_tris = len(IX[-1])
+for b_ in C.get('barbels', []):                                                                      # 触须：{at:[x, z] 口角（侧面投影，左侧，右侧镜像）, dir:[dx, 向外, dz], len, r:[根, 梢], droop 往下垂多少（占长）}，全长单位。归躯干（部位 0），随头走；根埋进皮里一点
+    for s_ in (1, -1):
+        i_ = np.argmin(np.abs(P[:, :, 0].mean(1)-b_['at'][0])); ring_ = P[i_]; j_ = np.argmin(np.abs(ring_[:, 2]-b_['at'][1])+(np.sign(ring_[:, 1])!=s_)*9); o_ = P[i_, j_]-Ng[i_, j_]*b_['r'][0]*1.5
+        d_ = unit(np.array(b_['dir'], float)*[1, s_, 1]); tb_ = np.linspace(0, 1, 13)[:, None]; c_ = o_+d_*b_['len']*tb_+np.array([0, 0, -1.])*b_.get('droop', 0.2)*b_['len']*tb_**2; tg_ = unit(np.gradient(c_, axis=0)); n1_ = unit(np.cross(tg_, [0, 0, 1.])+1e-6); n2_ = np.cross(tg_, n1_)
+        ph_ = np.linspace(0, 2*np.pi, 9)[None]; rr_ = (b_['r'][0]+(b_['r'][1]-b_['r'][0])*tb_)*np.sqrt(np.clip(1.06-tb_, 0, 1)/1.06+0.15); nrm_ = np.cos(ph_)[..., None]*n1_[:, None]+np.sin(ph_)[..., None]*n2_[:, None]; pp_ = c_[:, None]+nrm_*rr_[..., None]
+        x_, y_, w_, h_ = rects['barbel']; uv_ = np.stack([np.broadcast_to((x_+(ph_/(2*np.pi))*w_)/AW, pp_.shape[:2]), np.broadcast_to((y_+tb_*h_)/AH, pp_.shape[:2])], -1)
+        add(pp_.reshape(-1, 3), nrm_.reshape(-1, 3), uv_.reshape(-1, 2), [0, 0, 0], [0, 0, 0], [0, 0, 0, 0], [0, 0, 0], quads(13, 9))
 def rays(k, a, b):
     """奇鳍每个点属于哪根鳍条：沿鳍基取候选，选鳍条方向最吻合的。返回鳍基点与鳍条方位角"""
     f = C['rays'][k]; t = np.linspace(0, 1, 60); bx_ = f['x'][0]+(f['x'][1]-f['x'][0])*t; bz = np.interp(bx_, top[:, 0], top[:, 2 if k!='anal' else 1]) if k!='caudal' else cz+(t-0.5)*2*hz*0.8; bx_ = bx_ if k!='caudal' else np.full(60, x0+0.004); an = np.radians(f['a'][0]+(f['a'][1]-f['a'][0])*t); dx, dz = a[:, None]-bx_, b[:, None]-bz; off = np.abs(-np.sin(an)*dx+np.cos(an)*dz)+np.where(np.cos(an)*dx+np.sin(an)*dz<0, 0.02, 0); i = off.argmin(1); return bx_[i], bz[i], an[i]
@@ -232,6 +243,7 @@ for k, pl in J['planes'].items():
         s = 1 if k.endswith('L') else -1; f = C[k[:-1]]; o = np.array(pl['o']); o[1] = s*abs(o[1]); al = np.radians(f['droop']); i = np.argmin(np.abs(P[:, :, 0].mean(1)-o[0])); ring = P[i]; j = np.argmin(np.abs(ring[:, 2]-o[2])+(np.sign(ring[:, 1])!=s)*9); skin, nb = P[i, j], Ng[i, j]
         if k.startswith('pectoral'): a_ = np.array([-np.cos(al), 0, -np.sin(al)]); n_ = unit(nb*np.array([1, 1, 0.6])); a_ = unit(a_-n_*(a_@n_)); tw_ = np.radians(f.get('twist', 20)); up_ = np.cross(n_, a_); up_ = up_*np.sign(up_[2]); n_ = unit(n_*np.cos(tw_)+up_*np.sin(tw_)); o = skin-nb*0.004          # 鳍基是斜的：上缘外张，从正上方和正侧面看都不会只剩一条线
         else: a_ = np.array([-np.cos(al), 0.02*s, -np.sin(al)]); a_ = unit(a_); n_ = np.array([0, float(s), 0]); n_ = unit(n_-a_*(a_@n_)); o = skin-nb*f.get('sink', 0.005)          # sink：腹鳍根往身体里埋多深（全长单位）；腹部圆的鱼鳍基两端会翘出体外
+        if 'splay' in f and not k.startswith('pectoral'): t_ = -s*np.radians(f['splay']); n_ = unit(n_*np.cos(t_)+np.cross(a_, n_)*np.sin(t_))          # splay（度，默认没有）：鳍面绕鳍轴转，下缘往外张。吸盘虾虎的左右腹鳍愈合成吸盘，两片转到接近水平，在腹面拼成一个浅杯
         b_ = np.cross(n_, a_); R0 = np.array(pl['n']); flipb = 1 if R0[1]*s>0 else -1; R_ = pl['hi'][0]; Bm = (pl['lo'][1]+pl['hi'][1])/2; fan = f.get('fan', 0.36 if k.startswith('pect') else 0.7); B_ = Bm+(B_-Bm)*(fan+(1-fan)*sm(-0.02*R_, 0.62*R_, A)); cup = f.get('cup', 0.16 if k.startswith('pect') else 0.08); bend_ = cup*(A**2/R_*0.7+(B_-(pl['lo'][1]+pl['hi'][1])/2)**2/R_*2.2)*sm(0, 0.25*R_, A); pp = o-n_*bend_[..., None]+A[..., None]*a_+(B_*flipb)[..., None]*b_+n_*(Z*f.get('ruffle', 0.6)*sm(0, 0.04, A))[..., None]; q = np.clip(A/pl['hi'][0], 0, 1).reshape(-1); nn = n_-sx_[..., None]*a_*0.6-sy_[..., None]*b_*flipb*0.6
         add(pp.reshape(-1, 3), nn.reshape(-1, 3), uv, np.stack([np.full(len(q), 4 if k.startswith('pect') else 5), 0.6+0.4*q, 0*q], -1), o, [0, 0, 0, 0], [0, 0, 0], quads(ny+1, nx+1, keep))
 # 眼球：扁椭球盖，轴向取该处头侧的法线；局部坐标写进 _EYE，着色器用它算虹膜视差

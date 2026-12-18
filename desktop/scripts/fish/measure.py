@@ -172,9 +172,13 @@ def measure(name, draw=False):
         for k, n, a_, b_ in (('top', '俯视', top_, facts['views']['top']['width']), ('front', '正面', front, facts['views']['front']['half'])): a_, b_ = np.array(a_), np.array(b_); v = float(np.minimum(a_, b_).sum()/np.maximum(a_, b_).sum()); row(rep, 'F2.1', f'{n}轮廓重合度（对另一条鱼的真实照片）', round(v, 3), f'≥ {floor}', v>=floor, facts['views'][k]['src'])
         row(rep, 'F2.1', '体宽 / 体长', f"{got['width']:.3f}（照片 {max(facts['views']['top']['width']):.3f}）", '误差 ≤ 5%', abs(got['width']/max(facts['views']['top']['width'])-1)<=0.05)
     elif 'width' not in ref and 'width' in facts:                          # 没有真实背面、正面照时，体宽按文献比例判（规格 F2.1，2026-12-18）：facts.width = {ratio:[lo, hi], of:'SL'|'TL', src}，比值 = 体宽 / 体长
-        w_ = facts['width']; k_ = 1.0
-        if w_.get('of', 'TL')=='SL': import re; m_ = re.search(rf"id:'{name}'[^\n]*?\bratio:([\d.]+)", (HERE.parents[1]/'src/fish/species.js').read_text('utf8')); k_ = float(m_.group(1)) if m_ else 1.0          # 网格按全长归一，换算到标准体长：× TL/SL
-        v = got['width']*k_; lo, hi = w_['ratio']; row(rep, 'F2.1', f"体宽 / {w_.get('of', 'TL')}（文献比例）", round(v, 3), f'{lo}–{hi}（±5%）', lo*0.95<=v<=hi*1.05, w_.get('src', ''))
+        w_ = facts['width']; import re; m_ = re.search(rf"id:'{name}'[^\n]*?\bratio:([\d.]+)", (HERE.parents[1]/'src/fish/species.js').read_text('utf8')); tl_sl = float(m_.group(1)) if m_ else 1.0          # 全长 / 标准体长
+        # got['width'] 和体高一样是“÷ 标准体长”（sl = meta.sl）。原来按“÷ 全长”去换算：文献比例写 SL 的又乘了一次 TL/SL，补绘图（量的是全长）直接拿来比，两处都错了一个 TL/SL（2026-12-18 子任务 B 用三角灯查出）
+        if 'painted' in w_:                                                # 最后一档：补绘的背面图（规格 5.1 AI 补绘第 3 条）。facts.width = {painted:'refs/<种>-dorsal.jpg', span:[a, b]}：背景取左上角的纯色，图中鱼的首尾当全长；
+            P_ = np.asarray(Image.open(HERE/w_['painted']).convert('RGB')).astype(float); m_ = np.abs(P_-P_[4, 4]).sum(-1)>30; c_ = np.where(m_.any(0))[0]; L_ = c_.max()-c_.min()      # 体宽取 span（离吻端的全长比例）这一段里最宽处，避开外凸的眼睛
+            a_, b_ = w_.get('span', [0.25, 0.6]); ref_w = float(m_.sum(0)[c_.min()+int(a_*L_):c_.min()+int(b_*L_)].max()/L_)*tl_sl; v = got['width']
+            row(rep, 'F2.1', '体宽 / 标准体长（补绘参照）', f'{v:.3f}（补绘 {ref_w:.3f}，差 {(v/ref_w-1)*100:+.1f}%）', '误差 ≤ 5%', abs(v/ref_w-1)<=0.05, f"补绘参照，不是真鱼证据：{w_['painted']}")
+        else: v = got['width']*(1.0 if w_.get('of', 'TL')=='SL' else 1/tl_sl); lo, hi = w_['ratio']; row(rep, 'F2.1', f"体宽 / {w_.get('of', 'TL')}（文献比例）", round(v, 3), f'{lo}–{hi}（±5%）', lo*0.95<=v<=hi*1.05, w_.get('src', ''))
     elif 'width' not in ref: row(rep, 'F2.1', '体宽与正面、背面', f"体宽 {got['width']:.3f} 体长", '至少各一张真实参照，或文献比例（facts.width），或补绘背面图', False, '缺真实的背面照与正面照，也还没写文献比例')
     # ---- F2.2 ----
     read = {}

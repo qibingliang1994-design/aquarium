@@ -63,12 +63,17 @@ class Gate:
     # ---------------- 光照 ----------------
     def spots(self):
         """四处互不重复、镜头正对看得见的位置：最亮、最暗、亮度随水波变得最厉害、最靠缸角。用灰球自己去量"""
+        rv = max(0.03, 0.3*self.ev("id=>__dt.fish.schools.find(s=>s.spec.id===id).spec.L", self.id))          # 查遮挡用的球：全长的 0.3（鱼转 40° 时身子在画面上大约占这么宽）
         pts = self.ev("()=>{ const f=__dt.fish.space, P=[]; for(const z of [-0.4,0,0.45]) for(const x of [-1.75,-1.2,-0.6,0,0.6,1.2,1.75]) for(const y of [0.45,0.8,1.2]) if(f.field.dist(x,y,z)>0.16 && y-f.ground(x,z)>0.12) P.push([x,y,z]); return P; }"); self.hide(); seen = []; v = []
         for p in pts:
             self.ev("p=>{ const d=__dt; d.look([p[0],p[1],2.62],p,8); d.gauge('ball',{p,r:0.03}); }", p); s = []; t0 = self.ev('__dt.clock.t')
             for k in (0,0.35,0.8): self.ev('t=>{ __dt.clock.t=t; for(let i=0;i<3;i++) __dt.still(60+i); }', t0+k); L = lum(self.r.hdr('comp')[...,:3]); x,y = (int(round(c)) for c in self.r.project(p,1)); s.append(float(L[y-30:y+30,x-30:x+30].mean()))
             self.ev('t=>{ __dt.clock.t=t; }', t0); n = self.r.labels()[1]=='gauge'; R = max(n.sum(0).max(),1)/2
-            if n.sum()>0.97*np.pi*R*R and R>20: seen.append(p); v.append(s)
+            if not (n.sum()>0.97*np.pi*R*R and R>20): continue
+            if rv>0.03:                                                   # 大鱼：这一处要放得下整条鱼且不被前面的草挡住。原来只用 0.03 的小球查，神仙鱼（全长 0.35）被摆进草丛里，鱼身一半在叶子后面，亮度比读成 0.5 / 2.2
+                self.ev("([p,r])=>{ __dt.gauge('ball',{p,r}); }", [p, rv]); self.r.still(3); n = self.r.labels()[1]=='gauge'; R = max(n.sum(0).max(),1)/2
+                if not (n.sum()>0.97*np.pi*R*R): continue
+            seen.append(p); v.append(s)
         v = np.array(v); m = v.mean(1); var = v.std(1)/np.maximum(m,1e-6); score = {'强光区':m, '阴影区':-m, '光柱里':np.where(m>np.median(m),var,-1), '缸角':np.array([abs(p[0])-p[2] for p in seen])}; used = []
         for k,s in score.items(): used.append(next(int(i) for i in np.argsort(-s) if i not in used))
         print('可用位置', len(seen), {k:(seen[i],round(float(m[i]),4),f'随水波 ±{var[i]*100:.0f}%') for k,i in zip(score,used)}, flush=True); return {k:seen[i] for k,i in zip(score,used)}
@@ -85,6 +90,7 @@ class Gate:
               hx, hz = np.cos(turn), np.sin(turn)                                                       # 头的朝向（yaw = 0 头朝 +X，正值转向镜头 +Z）
               for d in (-0.3,0,0.3):                                                                    # 鱼身分三段，每段跟放在那一段位置上的灰球比：光柱里亮度沿体长变化很大，一颗球代表不了整条鱼。球放在这一段真正所在处（鱼斜着时也跟着进深走，长鱼差得多）
                   c = [p[0]+d*L*hx, p[1], p[2]+d*L*hz]; q = c; x0,x1 = sorted(self.r.project([c[0]+e*L*hx, c[1], c[2]+e*L*hz],1)[0] for e in (-0.15,0.15)); seg = m&(X>=x0)&(X<x1)
+                  # 灰球大小对读数有影响（雄剑尾强光区 −X：球 0.3 / 0.5 / 0.8 个体高 → 1.08 / 1.13 / 1.24，只在直射光里），但方向随鱼和位置变：两种半径线性外推到 0 能让雄剑尾过线，虾虎强光区 +X 反而从过变成 1.10–1.17。外推不成立，没有采用，仍按 0.5 个体高（2026-12-18）
                   self.ev("([p,r])=>__dt.gauge('ball',{p,r})", [q, L*rb]); self.r.still(3); N,_,_ = self.gbuf(); bm = cv2.erode((self.r.labels()[1]=='gauge').astype('u1'),np.ones((5,5),'u1'))>0; B = lum(self.comp()); f,c0 = faces(NF,F*(1.25 if self.bad else 1),seg); g,c1 = faces(N,B,bm); ok = (c0>3)&(c1>3)
                   for ax,(i,sg) in AX.items(): w = ok&(V[:,i]*sg>0.55); num[ax] += float(np.sum(f[w]*c0[w])); den[ax] += float(np.sum(g[w]*c0[w])); px[ax] += float(np.sum(c0[w]))
             out = {ax:(round(num[ax]/den[ax],3) if den[ax]>0 and num[ax]>0 and px[ax]>=150 else None) for ax in AX}          # 样本够不够按像素数算，不按亮度：阴影区本来就暗; cnt = {ax:0 for ax in AX}

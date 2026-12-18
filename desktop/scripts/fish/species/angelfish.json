@@ -742,6 +742,17 @@
     ],
     "match": 0.8
    }
+  },
+  "finPhoto": {
+   "dorsal": 0.5,
+   "anal": 0.5,
+   "caudal": 0.2
+  },
+  "finNoBlue": {
+   "caudal": 1
+  },
+  "finNoRed": {
+   "caudal": 1
   }
  },
  "section": {
@@ -759,17 +770,17 @@
    -0.235
   ],
   "half": [
-   0.008,
-   0.02,
-   0.03,
-   0.037,
-   0.042,
-   0.043,
-   0.04,
-   0.033,
-   0.024,
-   0.016,
-   0.012
+   0.0107,
+   0.0269,
+   0.0403,
+   0.0494,
+   0.0564,
+   0.058,
+   0.0543,
+   0.0468,
+   0.0355,
+   0.0242,
+   0.0172
   ],
   "up": [
    2,
@@ -786,13 +797,13 @@
   ],
   "down": [
    2,
-   1.9,
+   2,
+   2,
+   1.95,
+   1.85,
    1.7,
+   1.55,
    1.5,
-   1.4,
-   1.4,
-   1.4,
-   1.45,
    1.5,
    1.7,
    2
@@ -874,7 +885,7 @@
     -150,
     -100
    ],
-   "n": 26,
+   "n": 30,
    "width": 0.15
   },
   "caudal": {
@@ -932,7 +943,7 @@
   "pect_rest": 0.25
  },
  "credit": "CC BY-SA 4.0 · Alexxx1979 · Wikimedia Commons: Pterophyllum scalare DSC00532 2200.jpg（左右翻转）",
- "rayAlpha": 0.34,
+ "rayAlpha": 0.6,
  "facts": {
   "source": "GBIF 物种页（德文条目）：背鳍 XI–XIV/21–28，臀鳍 V–VII/22–30：https://www.gbif.org/species/100408782/verbatim ；FishBase：侧列鳞 30–39，体高为标准体长的 1/1.29–1/1.07：https://www.fishbase.se/summary/Pterophyllum-scalare.html ；Burgess 1979 引 Schultz 的各产地平均鳍条数：https://www.finarama.com/chronicles/burgess1979.htm",
   "rays": {
@@ -951,6 +962,15 @@
     30,
     39
    ]
+  },
+  "width": {
+   "painted": "refs/angelfish-dorsal.jpg",
+   "span": [
+    0.25,
+    0.6
+   ]
   }
- }
+ },
+ "pigThick": 0.1,
+ "film": 0.3
 }

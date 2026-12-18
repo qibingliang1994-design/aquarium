@@ -48,6 +48,6 @@ export default {
     { x:1.96, z:-0.06, rx:0.26, rz:0.24, n:1400, h:0.13 },
   ],
   air:null,
-  fish:{ koi:4, gold:6, cory:4 },
+  fish:{ koi:5 },                            // 规格 2.2：枯山水留白，只留锦鲤（新模型在 4.1 第四批）
   cam:{ pos:[0,1.15,9.0], tgt:[0,0.80,0], fov:30 },
 };

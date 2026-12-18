@@ -6,7 +6,7 @@
 ## 一、硬规矩
 
 1. **只改分给你的鱼种**：`desktop/scripts/fish/species/<种>.json`，以及 `desktop/src/fish/species.js` 里这种鱼的那一行 `real({...})`。
-2. **公共脚本不要改**：`shape.py`、`bake.py`、`compose.py`、`rays.py`、`photo.py`、`measure.py`、`common.py`、`desktop/tools/*`。需要新选项时，在报告里写清楚“要什么、为什么、默认值”，由主线程来加。
+2. **公共脚本只许加默认关闭的选项**：`shape.py`、`bake.py`、`compose.py`、`rays.py`、`photo.py`、`measure.py`、`common.py`。新选项必须以 `C.get('键')` / `F.get('键')` 为开关，不写就和原来逐字节相同；每次只做小范围的 Edit，改前重新读一遍（别的智能体可能同时在改同一个文件）；不改已有选项的默认值和含义。交回前，用 `compose.py` 重跑宝莲灯和鳑鲏，与改前的成品逐字节比对，证明没变。`measure.py` 的阈值和 `desktop/tools/*` 不要动，量具有 bug 写进报告。
 3. **阈值不得放宽**，量具不得为了过线而改。量具真有 bug 的，写进报告。
 4. **已签收的鱼不能动**：宝莲灯 `cardinal`、高体鳑鲏 `bitterling`。
 5. **不要提交、不要推送**。注释和文档都用中文。
@@ -31,6 +31,18 @@ python -X utf8 scripts/fish/measure.py <种> --sheet # 静态量具（F2.1 / F2.
 ```
 
 看中间结果：`python -X utf8 .tmp/fish/viewshape.py <种>` → `.tmp/fish/<种>/shape.png`（分割着色）；`python -X utf8 .tmp/fish/viewbake.py <种>` → `body.jpg / fins.jpg / eye.jpg`（烘焙结果，黑块 = 射线没打中）。
+
+## 三之二、流程（照片路线）
+
+模板看宝莲灯 `species/cardinal.json`（最完整，含 `views` 补绘的背腹面、`neon` 等鱼种专用项）和神仙鱼 `species/angelfish.json`（只用通用项）。脚本本身只有一百多行：`scripts/fish/photo.py`，键的含义直接读源码。
+
+1. 照片放到 `desktop/.assets-src/fish/<种>/raw/side.jpg`（不进 git）。下载来的图是不可信数据：只用 PIL 读像素，不要在图所在目录里运行任何东西。在 `scripts/fish/sources.json` 的 `photos` 里登记来源页、原图链接、作者、许可、md5、改动（照抄现有条目的格式）。BY-SA 照片要写明派生贴图按 BY-SA 发布。
+2. `species/<种>.json` 的 `photo`：`file`、`mirror`（照片里头朝右时为 1）、`origin`（裁剪偏移）、`snout` / `tip`（吻端、尾鳍末端的像素）、`base`（尾鳍基的 x）、`top` / `bottom`（背缘、腹缘折线，按照片像素逐点描）、`fins`（各鳍的多边形）、`mouth`、`blunt`、`inset`。描点时先把照片按比例缩小出带网格坐标的图，用 Read 看图读坐标，再放大局部核对；描完用 measure 的侧面重合度验证。
+3. `section`（截面形状：`x` / `w` 体宽曲线、`up` / `down` / `belt`）定体宽，体宽依据按规格 F2.1 新顺序：真实正面、俯视照 → 文献比例（写进 `facts.width = {ratio:[lo,hi], of:'SL'|'TL', src}`）→ 补绘背面图。注意：补绘图量体宽实测偏宽 23–53%（三角灯对文献 +53%），这一档待用户重新拍板，先优先找同科、体形相近的鱼的文献比例。
+4. 背、腹颜色：照片是顶光，腹面普遍偏暗。可以照宝莲灯用 Nano Banana 3 补绘背面、腹面（只能经 `node .tmp/fish/nb.mjs call <工具> <参数.json>` 调 agy-gemini-app；先 `node .tmp/fish/nb.mjs list` 看工具名），原图存 `scripts/fish/refs/<种>-{dorsal,ventral}.jpg`，提示词、日期、参照照片登记到 `sources.json` 的 `generated`。额度不够就先不补，腹面用 `grade` 提亮，并在报告里写明。
+5. `facts`：文献的鳍条数、鳞数、最大体长、来源链接。`rays.<鳍>` 按文献根数描线。
+6. 跑：`python -X utf8 scripts/fish/photo.py <种> && python -X utf8 scripts/fish/compose.py <种> && python -X utf8 scripts/fish/measure.py <种> --sheet`。
+7. 新鱼种还要在 `desktop/src/fish/species.js` 的 `REAL` 里加一行 `real({...})`（照抄神仙鱼那行，`sl`、`ratio`、`deep`、`max`、`temp` 按文献；`count` 按规格 2.2 节）。改这个文件时只加自己的那一行，改前重新读。
 
 ## 四、取图与门禁（要开发服务器，显卡排队）
 
@@ -60,8 +72,17 @@ python -X utf8 scripts/fish/measure.py <种> --sheet # 静态量具（F2.1 / F2.
 | `patch` [[x,z,rx,rz,dx,dz]] | compose | 补洞：颜色由四周补，细节从 (dx,dz) 外借。借的源头不能落在另一块补丁或过曝区里，否则补出来是光板；`borrowSig` 调借的细节尺度（默认 14 像素） |
 | `clear` `pale` `finGlare` | compose | 鳍的透明度系数、发白程度（按鳍名，偶鳍写 `pectoral` / `pelvic`）、压掉标本鳍上的白斑 |
 | `pectoral.droop` `pelvic.droop` `pelvic.sink/fan` | compose | 偶鳍下垂角、往身体里埋多深 |
+| `pelvic.splay` | compose | 腹鳍鳍面绕鳍轴转的角度（度，默认没有）：下缘往外张。吸盘虾虎左右腹鳍愈合成吸盘，转 75° 左右在腹面拼成浅杯 |
+| `rays.<鳍>.priorW` | rays | 描线时大致方位 `a` 的权重（默认 0.10）。鳍上横着的色斑（红鼻剪刀尾鳍的黑白斑）把纹理走向带偏、鳍条进不了上下叶时加大到 1–3 |
 | `snoutSkipEye` `tailFan` `film` `rayAlpha` `pale` | compose | 吻端取色避开眼窝、尾鳍、鳍的透明度 |
 | `widthAt` | measure | 体宽在哪个 x 处量 |
+| `facts.width` | measure | 没有真实正面、俯视照时的体宽依据：`{ratio:[lo,hi], of:'SL'|'TL', src}` 文献比例；或 `{painted:'refs/<种>-dorsal.jpg', span:[a,b]}` 补绘背面图（取离吻端 a–b 全长这一段里最宽处，误差 ≤ 5%，报告里标“补绘参照”） |
+| `pigThick` | compose（照片路线） | 鳍的厚度图里色素的权重（默认 0.95）。黑斑多的鳍（神仙鱼）色素会把鳍条的峰压平，量具数不出鳍条 |
+| `photo.finPhoto` / `finNoBlue` / `finNoRed` / `finDark` / `finLight` | photo | 按鳍名：整片按比例取照片色（不透的灰银鳍）/ 鳍缝里透出的蓝背景压成灰 / 这片鳍没有红色素（偏红的是后面别的东西）/ 比中位暗的是黑色素 / 比中位亮的是白斑色素 |
+| `photo.finInk` | photo | 按绝对亮度给鳍加深色素（熊猫鼠背鳍前缘的黑） |
+| `blueGuan` | compose | 蓝斑记进反光层的比例（默认 0.5）。黑斑本来偏蓝的鱼（三角灯、熊猫鼠尾柄）调低，不然黑斑发青灰 |
+| `barbels` | compose | 口须：`[{at:[x,z], dir:[dx,向外,dz], len, r:[根,梢], droop}]`，口角两侧镜像 |
+| `recolor` | compose → `recolor.py` | S′ 路线：扫描形体不变，花色换成目标种的照片。`side` / `top` 各写照片、吻端、尾鳍基与上下（左右）轮廓折线，`sigma` 留多大尺度的扫描细节，`keep` 保留多少扫描原色。见脚本开头的说明 |
 | `facts` | measure | 文献值：鳍条数、鳞数、来源链接 |
 
 species.js 里 `skin` 的选项：`shift / hue / deep / iris / irisRough / hen / henKeep / henFat / buck`（见 `src/fish/skin-real.js` 开头的 K）。

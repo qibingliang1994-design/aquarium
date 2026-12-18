@@ -13,13 +13,14 @@ S, T = 420, 160                                                                 
 def terms(u, v): return np.stack([np.ones_like(u), u, v, u*u, u*v, v*v, u**3, u*u*v, u*v*v, v**3], -1)
 
 
-def flow(l, mask, base, a0):
-    """走向场：返回函数 (u, v) → 单位向量，指向鳍缘。a0 = 各鳍基点的大致方位（像素坐标系），只在原件看不清的地方起作用"""
+def flow(l, mask, base, a0, priorW=0.10):
+    """走向场：返回函数 (u, v) → 单位向量，指向鳍缘。a0 = 各鳍基点的大致方位（像素坐标系），只在原件看不清的地方起作用
+    priorW：大致方位的权重（species 的 rays.<鳍>.priorW，默认 0.10）。红鼻剪刀尾鳍上横着的黑白斑块把纹理走向带成水平，鳍条画不进上下叶，加大它让鳍条按 a 张开"""
     h, w = l.shape; hp = np.clip(l/np.maximum(gauss(l, 10), 4e-3)-1, -0.8, 0.8)*mask; gy, gx = np.gradient(gauss(hp, 1.6)); xx, yy, xy = (gauss(q, 9) for q in (gx*gx, gy*gy, gx*gy)); t = xx+yy+1e-7; c2, s2 = -(xx-yy)/t, -2*xy/t; co = np.hypot(c2, s2)
     pu, pv, pa = [], [], []
     for f in np.linspace(0, 0.4*max(h, w), 12): pu.append(base[:, 0]+np.cos(a0)*f); pv.append(base[:, 1]+np.sin(a0)*f); pa.append(a0)
     pu, pv, pa = map(np.concatenate, (pu, pv, pa)); on = mask[::4, ::4] & (gauss(mask.astype(float), 8)[::4, ::4]>0.9); j, i = np.meshgrid(np.arange(w)[::4], np.arange(h)[::4]); near = np.cos(2*(np.arctan2(s2[::4, ::4], c2[::4, ::4])/2-prior(pu, pv, pa, j, i))); on &= near>0.2          # 与大致方位差太多的是横纹、破口
-    U = lambda u: (u-w/2)/w*2; V = lambda v: (v-h/2)/h*2; A = np.concatenate([terms(U(j[on]), V(i[on])), terms(U(pu), V(pv))]); W = np.concatenate([co[::4, ::4][on]**2, np.full(len(pu), 0.10*max(on.sum(), 50)/len(pu))]); y = np.concatenate([np.stack([c2[::4, ::4][on], s2[::4, ::4][on]], -1), np.stack([np.cos(2*pa), np.sin(2*pa)], -1)])
+    U = lambda u: (u-w/2)/w*2; V = lambda v: (v-h/2)/h*2; A = np.concatenate([terms(U(j[on]), V(i[on])), terms(U(pu), V(pv))]); W = np.concatenate([co[::4, ::4][on]**2, np.full(len(pu), priorW*max(on.sum(), 50)/len(pu))]); y = np.concatenate([np.stack([c2[::4, ::4][on], s2[::4, ::4][on]], -1), np.stack([np.cos(2*pa), np.sin(2*pa)], -1)])
     K = np.linalg.solve((A*W[:, None]).T@A+1e-4*W.sum()*np.eye(10), (A*W[:, None]).T@y); mean = np.array([np.cos(a0).mean(), np.sin(a0).mean()])
     def at(u, v):
         q = terms(U(np.clip(u, 0, w)), V(np.clip(v, 0, h)))@K; a = np.arctan2(q[..., 1], q[..., 0])/2; d = np.stack([np.cos(a), np.sin(a)], -1); return d*np.where((d@mean)<0, -1, 1)[..., None]
@@ -52,19 +53,19 @@ def follow(Q, s0, lim, stiff=1.6):
     return gauss(o[np.array(out[::-1])][None].astype(float).repeat(3, 0), 9)[1]
 
 
-def comb(l, mask, base, a0):
+def comb(l, mask, base, a0, priorW=0.10):
     """顺着走向从鳍基走到鳍缘。返回 pos(s, t) → 像素位置（s = 第几处鳍基 0..1，t = 走到多远 0..1）与走向场"""
-    h, w = l.shape; at = flow(l, mask, base, a0); s = np.linspace(0, 1, S); t0 = np.linspace(0, 1, len(base)); p = np.stack([np.interp(s, t0, base[:, i]) for i in (0, 1)], -1); step = max(h, w)/400; path = [p]
+    h, w = l.shape; at = flow(l, mask, base, a0, priorW); s = np.linspace(0, 1, S); t0 = np.linspace(0, 1, len(base)); p = np.stack([np.interp(s, t0, base[:, i]) for i in (0, 1)], -1); step = max(h, w)/400; path = [p]
     for _ in range(600): d = at(p[:, 0], p[:, 1]); q = p+d*step/2; p = p+at(q[:, 0], q[:, 1])*step; path.append(p)
     path = np.array(path); ins = (path[..., 0]>0) & (path[..., 0]<w-1) & (path[..., 1]>0) & (path[..., 1]<h-1); on = ins & (sample(mask.astype(float), path[..., 0]+0.5, path[..., 1]+0.5)>0.5); idx = np.arange(len(path))[:, None]; D = np.where(on, idx, 0).max(0).astype(float)
     D = np.maximum(gauss(np.sort(np.stack([np.roll(D, k) for k in range(-6, 7)]), 0)[6][None].repeat(3, 0), 6)[1], 4)          # 每处鳍基的鳍条长（步数），去掉破口造成的突变
     return (lambda s_, t_: (lambda a, b: np.stack([sample(path[..., i], a, b) for i in (0, 1)], -1))(np.clip(s_, 0, 1)*(S-1)+0.5, np.clip(t_*np.interp(np.clip(s_, 0, 1), s, D), 0, len(path)-1)+0.5)), at
 
 
-def trace(l, mask, base, a0, n, fork=(0.38, 0.62), plain=(2, 0), width=0.15, twice=True, info=None):
+def trace(l, mask, base, a0, n, fork=(0.38, 0.62), plain=(2, 0), width=0.15, twice=True, info=None, priorW=0.10):
     """l 亮度，mask 鳍的范围，base 鳍基曲线（像素，首尾 = 第一根、最后一根），a0 各点方位，n 根数，fork 分叉点的范围（占鳍条长），plain 头尾各几根不分叉，width 根部粗细 / 间距
     返回（鳍条图 0..1，走向图，每根线的像素折线）"""
-    h, w = l.shape; s = np.linspace(0, 1, S); tt = np.linspace(0, 1, T); pos, at = comb(l, mask, base, a0)
+    h, w = l.shape; s = np.linspace(0, 1, S); tt = np.linspace(0, 1, T); pos, at = comb(l, mask, base, a0, priorW)
     G = pos(np.broadcast_to(s, (T, S)), np.broadcast_to(tt[:, None], (T, S))); gap = np.linalg.norm(G[int(T*0.25), 1:]-G[int(T*0.25), :-1], axis=-1).sum()/n          # 四分之一高处的平均间距（像素）
     hp = np.clip(l/np.maximum(gauss(l, gap*0.75), 4e-3)-1, -0.7, 0.7)*mask; hp = gauss(hp, max(0.8, gap*0.07)); Q = sample(hp, G[..., 0]+0.5, G[..., 1]+0.5); Q = Q/np.maximum(np.sqrt(gauss(Q*Q, 14)), 0.3*Q.std()+1e-6); Q = gauss(Q, 1.0); Q = Q-gauss(Q, S/n*0.8)
     band = Q[int(T*0.10):int(T*0.46)].mean(0); band = band/(band.std()+1e-6); s0 = pick(band, n); lim = max(2, int(S/n*0.34)); lines = []; sp = np.gradient(s0.astype(float)) if n>2 else np.full(n, S/n)
@@ -106,6 +107,6 @@ def fin(k, l, mask, pl, size, C, body):
     """一片鳍的鳍条图与走向：描出来的鳍条为主，原件自己的明暗做细节；膜上的细丝压到一半以下。没写根数的鳍（脂鳍）只用原件纹理"""
     fine, ang = fin_rays(l, mask); n = k.rstrip('LR') if k[:2]=='pe' else k; R = C['rays'].get(k) or C['rays'].get(n, {})
     if 'n' not in R: return (fine*0.5 if n=='dorsal2' else fine), ang
-    base, a0 = roots(k, pl, size, R, body, mask); r, ang, _ = trace(l, mask, base, a0, R['n'], **{q:R[q] for q in ('fork', 'plain', 'width', 'twice') if q in R})
+    base, a0 = roots(k, pl, size, R, body, mask); r, ang, _ = trace(l, mask, base, a0, R['n'], **{q:R[q] for q in ('fork', 'plain', 'width', 'twice', 'priorW') if q in R})
     if k not in ('dorsal', 'anal'): u, v = np.meshgrid(np.arange(size[0])+0.5, np.arange(size[1])+0.5); m = base.mean(0); e = np.array([np.cos(a0).mean(), np.sin(a0).mean()]); L = 0.10*max(size); i = np.abs(np.stack([u, v], -1).reshape(-1, 1, 2)[::1]-base[::6][None]).sum(-1).argmin(1).reshape(u.shape); q = ((u-base[::6][i, 0])*np.cos(a0[::6][i])+(v-base[::6][i, 1])*np.sin(a0[::6][i])); r = r*np.clip(q/L, 0, 1)          # 起线处渐显，不露一道齐头
     return np.clip((1-r)*0.38*fine+r*(0.70+0.6*(fine-0.3)), 0, 1), ang

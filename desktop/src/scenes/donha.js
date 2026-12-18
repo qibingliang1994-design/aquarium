@@ -88,6 +88,6 @@ export default {
     { x:1.75, z:-0.12, rx:0.45, rz:0.18, n:700, h:0.11 }, { x:-1.75, z:-0.06, rx:0.40, rz:0.18, n:700, h:0.12 },
   ],
   air:null,
-  fish:{ tetra:34, oto:3 },
+  fish:{ tanichthys:32, oto:3 },   // 唐鱼替换旧霓虹灯替身 tetra（规格 2.2）
   cam:{ pos:[0,1.02,12.2], tgt:[0,1.02,0], fov:13.4 },
 };

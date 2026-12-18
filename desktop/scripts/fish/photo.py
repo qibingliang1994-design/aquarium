@@ -91,9 +91,16 @@ def membrane(k, pl, u, v, mask, root=0):
     """半透明的鳍后面是虚掉的水草：鳍条是细亮线，只在高频里，逐根描出来（rays.py）。带色素的根部偏红，直接取照片颜色，也顺着鳍条散开"""
     c = sample(photo, u, v); ray, ang = fin(k, lum(c), mask, pl, mask.shape[::-1], C, P)
     r = sm(1.10, 1.9, gauss(c[..., 0], 2)/np.maximum(gauss(c[..., 1], 2), 1e-3)); r = grain(gauss(r, 1.5), ang, 26); r = np.clip(r*(0.75+0.5*ray), 0, 1)*sm(0.04, 0.30, r); r = np.maximum(r, root)
+    if k.rstrip('LR') in F.get('finNoRed', {}): r = r*(1-F['finNoRed'][k.rstrip('LR')])                                  # finNoRed：这片鳍本来没有红色素，偏红的是照片里鳍后面的别的东西（神仙鱼尾鳍后面那条黄神仙）
     if k.rstrip('LR') in F.get('finDark', {}):                                                       # 神仙鱼：竖带一直通到背鳍、臀鳍上，色素是黑的不是红的 → 比本片鳍的中位亮度暗的地方按色素取照片颜色
         L_ = gauss(lum(c), 2); md = np.median(L_[mask>0.5]) if (mask>0.5).any() else 1; r = np.maximum(r, sm(0.15, 0.6, 1-L_/max(md, 1e-4))*F['finDark'][k.rstrip('LR')])
+    if k.rstrip('LR') in F.get('finInk', {}):                                                        # finInk {鳍: [lo, hi]}（默认没有）：大半片鳍都是黑色素的（熊猫鼠背鳍），按中位比就比不出来 → 按绝对亮度（线性）取：暗于 lo 的算满色素，亮于 hi 的不算
+        lo_, hi_ = F['finInk'][k.rstrip('LR')]; r = np.maximum(r, sm(hi_, lo_, gauss(lum(c), 3)))
+    if k.rstrip('LR') in F.get('finLight', {}):                                                      # finLight（红鼻剪刀尾鳍的白斑）：比本片鳍的中位亮出一倍以上的色块也是色素，按色素取照片颜色；膜上的鳍条反光只亮几成，不算
+        L_ = gauss(lum(c), 3); md = np.median(L_[mask>0.5]) if (mask>0.5).any() else 1; r = np.maximum(r, sm(0.8, 2.0, L_/max(md, 1e-4)-1)*F['finLight'][k.rstrip('LR')])
+    if k.rstrip('LR') in F.get('finPhoto', {}): r = np.maximum(r, F['finPhoto'][k.rstrip('LR')]*mask)                      # finPhoto（神仙鱼）：鳍膜本身不透、带灰银色和黑带，照片里的鳍色就是鳍自己的颜色，按这个比例整片取照片色
     c = grain(c, ang, 4); red_ = np.array(gr.get('red', [1, 1, 1]), float); c = c*(1+r[..., None]*(np.array(gr.get('root', red_))*(1-np.asarray(root)[..., None])+red_*np.asarray(root)[..., None]-1)); c = c*gr.get('sat', 1)+lum(c)[..., None]*(1-gr.get('sat', 1)); grey = (0.10+0.26*ray)[..., None]*np.array([1.0, 1.0, 0.94])
+    if k.rstrip('LR') in F.get('finNoBlue', {}): bx = sm(0.01, 0.05, c[..., 2]-np.maximum(c[..., 0], c[..., 1]))[..., None]*F['finNoBlue'][k.rstrip('LR')]; c = c*(1-bx)+lum(c)[..., None]*bx      # finNoBlue：鳍缝里透出来的蓝色背景（神仙鱼尾柄上缘）压成灰
     return (grey*(1-r[..., None])+np.clip(c, 0, 1)*r[..., None]).astype(np.float32), ray, r
 def plane(k, lo, hi, o, a, b, n, poly):
     fw, fh = (np.ceil((np.array(hi)-lo)*ppl/4)*4).astype(int); A, B = np.meshgrid(lo[0]+(np.arange(fw)+0.5)/fw*(hi[0]-lo[0]), hi[1]-(np.arange(fh)+0.5)/fh*(hi[1]-lo[1])); a, b = np.array(a, float), np.array(b, float); base = np.array(o, float)+A[..., None]*a+B[..., None]*b; m = region(loop(poly), 1.0); return int(fw), int(fh), A, B, base, m
@@ -102,7 +109,7 @@ for k, poly in F['fins'].items():
     q = np.array([(X(a), Z(b)) for a, b in poly]); lo, hi = q.min(0)-0.006, q.max(0)+0.006
     if k=='caudal': hi[0] = x0+0.03
     fw, fh, A, B, base, m = plane(k, lo, hi, [0, 0, 0], [1, 0, 0], [0, 0, 1], None, poly); u, v = U(A), V(B); hit = sample(m, u, v)>0.5; c, ray, r = membrane(k, dict(lo=lo, hi=hi), u, v, hit, sm(0.036, 0.004, x0-A) if k=='caudal' else 0)
-    if k=='caudal': c_ = np.interp(A, xs[::-1], mid[::-1]); h_ = np.interp(A, xs[::-1], half[::-1]); hit = np.where(A<x0+0.004, hit, np.abs(B-c_)<h_*0.92); raw = np.clip(sample(photo, u, v)*(np.array(gr.get('red', [1, 1, 1]))), 0, 1); out |= {f'caudal_src{i}':enc(raw).astype(np.float32) for i in (0, 1)}          # 伸进尾柄里的一截比尾柄窄，不露边
+    if k=='caudal': c_ = np.interp(A, xs[::-1], mid[::-1]); h_ = np.interp(A, xs[::-1], half[::-1]); hit = np.where(A<x0+0.004, hit, np.abs(B-c_)<h_*0.92); raw = np.clip(sample(photo, u, v)*(np.array(gr.get('red', [1, 1, 1]))), 0, 1); raw = (lambda bx: raw*(1-bx)+lum(raw)[..., None]*bx)(sm(0.01, 0.05, raw[..., 2]-np.maximum(raw[..., 0], raw[..., 1]))[..., None]*F.get('finNoBlue', {}).get('caudal', 0)); out |= {f'caudal_src{i}':enc(raw).astype(np.float32) for i in (0, 1)}          # 伸进尾柄里的一截比尾柄窄，不露边
     out |= {f'{k}_hit':hit, f'{k}_rgb0':c, f'{k}_rgb1':c, f'{k}_ray':ray, f'{k}_pig':r, f'{k}_th':np.where(hit, 1e-4, 0), f'{k}_mid':0*A, f'{k}_base':base}; rects[k] = [fw, fh]; planes[k] = dict(o=[0, 0, 0], a=[1, 0, 0], b=[0, 0, 1], n=[0, -1, 0], lo=lo.tolist(), hi=hi.tolist())
 for k in ('pelvic', 'pectoral'):                                                                       # 偶鳍：照片里只看得见一侧，左右共用；胸鳍贴着身子看不清，用腹鳍的鳍条
     G = F['fins'][k]; poly = F['fins']['pelvic']['poly'] if 'poly' not in G else G['poly']; R0 = F['fins']['pelvic'] if 'poly' not in G else G; r0, r1 = np.array(R0['root'], float), np.array(R0['tip'], float); ax = (r1-r0)/np.linalg.norm(r1-r0); by = np.array([-ax[1], ax[0]]); by = by if by[1]<0 else -by; kx, ky = G.get('scale', [1, 1]); q = (np.array(poly)-r0); la, lb = q@ax/S*kx, q@by/S*ky; lo, hi = np.array([la.min()-0.004, lb.min()-0.006]), np.array([la.max()+0.006, lb.max()+0.006])

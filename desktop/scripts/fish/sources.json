@@ -124,6 +124,85 @@
    "md5": "780ef27bbd167bbe7f42cda8b0ba0a80",
    "bytes": 2523759,
    "changes": "抠出鱼身展开成贴图；背、腹改用 AI 补绘图；派生贴图按 CC BY-SA 4.0 发布"
+  },
+  "pearl": {
+   "species": "Trichopodus leerii",
+   "use": "珍珠马甲（pearl）",
+   "title": "Trichopodus leerii Natural History Museum University of Pisa.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Trichopodus_leerii_Natural_History_Museum_University_of_Pisa.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/6/69/Trichopodus_leerii_Natural_History_Museum_University_of_Pisa.jpg",
+   "as": "side.jpg",
+   "author": "Mattia Nocciola",
+   "license": "CC BY-SA 4.0",
+   "md5": "c2c16b05c8d6c2279689bc7a3a5e5eea",
+   "bytes": 9270994,
+   "changes": "左右翻转；抠出鱼身展开成贴图；鳍上的白色珠点按色素取色（finLight）；背、腹改用下面的 AI 补绘图取色；体宽按补绘背面图（无真实俯视、正面照，文献比例未取得全文）；派生贴图按 CC BY-SA 4.0 发布"
+  },
+  "harlequin": {
+   "species": "Trigonostigma heteromorpha",
+   "use": "三角灯（harlequin）",
+   "title": "Trigonostigma heteromorpha Natural History Museum University of Pisa.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Trigonostigma_heteromorpha_Natural_History_Museum_University_of_Pisa.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/2/20/Trigonostigma_heteromorpha_Natural_History_Museum_University_of_Pisa.jpg",
+   "as": "side.png",
+   "author": "Mattia Nocciola",
+   "license": "CC BY-SA 4.0",
+   "md5": "f82fe73837c24414848aea73d4368117",
+   "bytes": 7862393,
+   "changes": "绕 (1800, 1300) 顺时针转 18°（PIL rotate −18，双三次，存 PNG），把抬头的鱼转平；左右翻转；抠出鱼身展开成贴图；背、腹改用下面的 AI 补绘图取色；吻端取色避开背景（snout）；派生贴图按 CC BY-SA 4.0 发布"
+  },
+  "panda": {
+   "species": "Corydoras panda",
+   "use": "熊猫鼠（panda）",
+   "title": "Corydoras panda Dornenwolf.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Corydoras_panda_Dornenwolf.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/8/89/Corydoras_panda_Dornenwolf.jpg",
+   "as": "side.jpg",
+   "author": "PRODornenwolf",
+   "license": "CC BY 2.0",
+   "md5": "a73713dd7c2b02f885af1a42cf848ac8",
+   "bytes": 4227537,
+   "changes": "抠出鱼身展开成贴图；背、腹改用 AI 补绘图；吻端颜色取吻后一圈头皮色（照片里吻端压着背景的绿叶）；尾柄黑斑上的蓝色反光不记进反光层；口须是程序生成的细圆管（照片只作位置与长度参照）"
+  },
+  "tanichthys": {
+   "species": "Tanichthys albonubes",
+   "use": "唐鱼（tanichthys）",
+   "title": "Tanichthys albonubes-kardinalka cinska.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Tanichthys_albonubes-kardinalka_cinska.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/9/9b/Tanichthys_albonubes-kardinalka_cinska.jpg",
+   "as": "side.jpg",
+   "author": "Petrtyl",
+   "license": "CC BY 4.0",
+   "md5": "56a3262f03446dee79414ac499c7ad23",
+   "bytes": 506785,
+   "changes": "抠出鱼身展开成贴图；背、腹改用 AI 补绘图；整体饱和度降到 0.88（橙红处蓝通道经 WebP 压缩后低于反照率下限）；照片原图 1920 像素，没有再锐化"
+  },
+  "rummy": {
+   "species": "Petitella bleheri（旧名 Hemigrammus bleheri）",
+   "use": "红鼻剪刀（rummy）",
+   "title": "Petitellab.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Petitellab.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/8/88/Petitellab.jpg",
+   "as": "side.jpg",
+   "author": "-serwacy01-",
+   "license": "CC BY-SA 4.0",
+   "md5": "2c72ee0a34a599e1bc2063c7672e509b",
+   "bytes": 6480049,
+   "changes": "左右翻转；抠出鱼身展开成贴图；尾鳍黑白斑按色素取照片颜色；红色压深；背、腹没有补绘（照片腹面不比背暗）；派生贴图按 CC BY-SA 4.0 发布"
+  },
+  "stiphodon": {
+   "species": "Stiphodon ornatus ♂",
+   "use": "苏门答腊吸盘虾虎（stiphodon）",
+   "title": "Stiphodon ornatus.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Stiphodon_ornatus.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/3/3d/Stiphodon_ornatus.jpg",
+   "as": "orig.jpg → side.jpg",
+   "author": "Laurent Pasteur",
+   "license": "CC BY 3.0",
+   "md5": "d39e1e7773525ff9e4a2307335362f22",
+   "bytes": 1209080,
+   "changes": "原图鱼身弯成弧（头平、体后段斜下约 34°、尾鳍约 20°），沿手描脊线摊直成 side.jpg（md5 见 sideMd5；脊线点与做法在 .tmp/fish/stiphodon/straight.py 的 SP：[(3790,735),(3500,742),(3200,772),(2900,802),(2600,838),(2300,895),(2050,975),(1800,1095),(1550,1245),(1300,1410),(1080,1565),(850,1690),(550,1800),(150,1945),(-150,2050)]，高斯 170 像素抹平，逐列沿法线取样）；抠出鱼身展开成贴图；石头挡住的腹缘与臀鳍前段按相邻轮廓连起来；尾鳍虚焦，鳍条按文献根数描线；背、腹改用下面的 AI 补绘图取色",
+   "sideMd5": "6663a50e6f6fa16c69d7ee985d6b0269"
   }
  },
  "generated": {
@@ -236,6 +315,189 @@
      "md5": "398008bc26a7fb9387ef3a85d8cc58a8",
      "prompts": [
       "The two attached photographs show the species: an adult freshwater angelfish (Pterophyllum scalare), standard wild-type silver form with four black vertical bars, about 9 cm long, healthy. Keep its exact anatomy, proportions and markings. Show this fish strictly from directly above (exact dorsal view, back facing the camera), head pointing left, tail pointing right, the body filling 85 percent of the image width, the dorsal midline exactly horizontal and centred. The body is extremely compressed, so from above it is a narrow ridge: clearly visible are the snout and nostrils, the crown, both eyes bulging at the sides, the olive-grey back with fine scale rows, the black vertical bars crossing the back. Remove all fins completely (dorsal fin with its spines, pectoral fins, pelvic fins, anal fin, tail fin) and show the natural scaled skin where their bases were; keep only a thin line where the dorsal fin base attaches. Scientific macro photograph of one live-looking fish specimen, perfectly straight body, orthographic telephoto view with no perspective distortion. Flat, perfectly even diffuse light like an albedo scan: no highlights, no shadows, no gradient shading from the body curvature, no colour cast. Plain uniform mid-grey background, everything in sharp focus from snout to tail, fine real skin texture: individual scales, melanophore dots. No text, no labels, no ruler, no plants, no other objects."
+     ]
+    }
+   }
+  },
+  "pearl": {
+   "model": "Nano Banana 3（Gemini App，经 agy-gemini-app；要求 2K，实得 1344×756）",
+   "date": "2026-12-18",
+   "license": "CC BY-SA 4.0（参照图为 BY-SA，按同样许可发布）",
+   "references": [
+    {
+     "title": "Trichopodus leerii Natural History Museum University of Pisa.jpg（左右翻转后裁出鱼身）",
+     "author": "Mattia Nocciola",
+     "license": "CC BY-SA 4.0",
+     "url": "https://commons.wikimedia.org/wiki/File:Trichopodus_leerii_Natural_History_Museum_University_of_Pisa.jpg"
+    },
+    {
+     "title": "Trichopodus leerii h080.jpg",
+     "author": "h080",
+     "license": "CC BY-SA 2.0",
+     "url": "https://commons.wikimedia.org/wiki/File:Trichopodus_leerii_h080.jpg"
+    }
+   ],
+   "images": {
+    "dorsal": {
+     "file": "refs/pearl-dorsal.jpg",
+     "md5": "8856c8b19b026aed24283bcfd6a0e97e",
+     "prompts": [
+      "The two attached photographs show the species: an adult male pearl gourami (Trichopodus leerii), about 10 cm long, healthy. Keep its exact anatomy, proportions and markings. Show this fish strictly from directly above (exact dorsal view, back facing the camera), head pointing left, tail pointing right, the body filling 85 percent of the image width, the dorsal midline exactly horizontal and centred. The body is laterally compressed, so from above it is a narrow spindle: clearly visible are the pointed snout and small upturned mouth, the nostrils, the dark olive-brown crown, both eyes bulging slightly at the sides, the olive-brown back densely covered with small white pearl spots on every scale, the dark zigzag lateral stripe just visible along both sides. Remove all fins completely (dorsal fin, pectoral fins, the thread-like pelvic fins, anal fin, tail fin) and show the natural scaled skin where their bases were; keep only a thin line where the dorsal fin base attaches. Scientific macro photograph of one live-looking fish specimen, perfectly straight body, orthographic telephoto view with no perspective distortion. Flat, perfectly even diffuse light like an albedo scan: no highlights, no shadows, no gradient shading from the body curvature, no colour cast. Plain uniform mid-grey background, everything in sharp focus from snout to tail, fine real skin texture: individual scales, melanophore dots. No text, no labels, no ruler, no plants, no other objects."
+     ]
+    },
+    "ventral": {
+     "file": "refs/pearl-ventral.jpg",
+     "md5": "8aeff5bcde678ef35a8173c6465be2b9",
+     "prompts": [
+      "The two attached photographs show the species: an adult male pearl gourami (Trichopodus leerii), about 10 cm long, healthy. Keep its exact anatomy, proportions and markings. Show this fish strictly from directly below (exact ventral view, belly facing the camera), head pointing left, tail pointing right, the body filling 85 percent of the image width, the ventral midline exactly horizontal and centred. The body is laterally compressed, so from below it is a narrow keel: clearly visible are the lower jaw tip and the small mouth, the two gill covers meeting at the narrow isthmus under the throat, the orange-red throat and breast of the male, the silvery belly with small white pearl spots, the small vent just in front of the long anal fin base. Remove all fins completely (pectoral fins, the thread-like pelvic fins, anal fin, dorsal fin, tail fin) and show the natural scaled skin where their bases were; keep only a thin line where the pelvic and anal fin bases attach. Scientific macro photograph of one live-looking fish specimen, perfectly straight body, orthographic telephoto view with no perspective distortion. Flat, perfectly even diffuse light like an albedo scan: no highlights, no shadows, no gradient shading from the body curvature, no colour cast. Plain uniform mid-grey background, everything in sharp focus from snout to tail, fine real skin texture: individual scales, melanophore dots. No text, no labels, no ruler, no plants, no other objects."
+     ]
+    }
+   },
+   "note": "只用来给背、腹两面取色（photo.views）；另按规格 5.1 第 3 条作体宽的“补绘参照”（没有真实背面、正面照，文献比例 Nur 等 2023 的表未能取得全文）。拉伸前的原始偏差：以吻端、眼、鳃盖后缘、尾柄末端四个控制点对齐，背鳍基长度补绘图比照片描的短约 40%（725–905 对 736–1075 像素），未用作控制点；同一做法用于三角灯时补绘背面比文献头宽宽 53%（0.218 对 0.142 SL），说明补绘图偏胖，已在报告里注明"
+  },
+  "harlequin": {
+   "model": "Nano Banana 3（Gemini App，经 agy-gemini-app；要求 2K，实得 1344×756）",
+   "date": "2026-12-18",
+   "license": "CC BY-SA 4.0（参照图为 BY-SA，按同样许可发布）",
+   "references": [
+    {
+     "title": "Trigonostigma heteromorpha Natural History Museum University of Pisa.jpg（转正 18°、左右翻转后裁出鱼身）",
+     "author": "Mattia Nocciola",
+     "license": "CC BY-SA 4.0",
+     "url": "https://commons.wikimedia.org/wiki/File:Trigonostigma_heteromorpha_Natural_History_Museum_University_of_Pisa.jpg"
+    },
+    {
+     "title": "Trigonostigma heteromorpha2.jpg",
+     "author": "Stefan Maurer",
+     "license": "CC BY-SA 2.0",
+     "url": "https://commons.wikimedia.org/wiki/File:Trigonostigma_heteromorpha2.jpg"
+    }
+   ],
+   "images": {
+    "dorsal": {
+     "file": "refs/harlequin-dorsal.jpg",
+     "md5": "1e0cb998357f605ac8bd6cf0199956cf",
+     "prompts": [
+      "The two attached photographs show the species: an adult harlequin rasbora (Trigonostigma heteromorpha), about 3.5 cm long, healthy. Keep its exact anatomy, proportions and markings. Show this fish strictly from directly above (exact dorsal view, back facing the camera), head pointing left, tail pointing right, the body filling 85 percent of the image width, the dorsal midline exactly horizontal and centred. Clearly visible: the snout and nostrils, the dark crown, both large eyes bulging at the sides, the pinkish-copper back with fine scale rows and a thin dark line along the dorsal midline, the black triangular patch just visible on both flanks behind mid-body, the narrow caudal peduncle. Remove all fins completely (dorsal fin, pectoral fins, pelvic fins, anal fin, tail fin) and show the natural scaled skin where their bases were; keep only a thin line where the dorsal fin base attaches. Scientific macro photograph of one live-looking fish specimen, perfectly straight body, orthographic telephoto view with no perspective distortion. Flat, perfectly even diffuse light like an albedo scan: no highlights, no shadows, no gradient shading from the body curvature, no colour cast. Plain uniform mid-grey background, everything in sharp focus from snout to tail, fine real skin texture: individual scales, melanophore dots. No text, no labels, no ruler, no plants, no other objects."
+     ]
+    },
+    "ventral": {
+     "file": "refs/harlequin-ventral.jpg",
+     "md5": "51d72c938b92c3b95cb8bc0b0293cb92",
+     "prompts": [
+      "The two attached photographs show the species: an adult harlequin rasbora (Trigonostigma heteromorpha), about 3.5 cm long, healthy. Keep its exact anatomy, proportions and markings. Show this fish strictly from directly below (exact ventral view, belly facing the camera), head pointing left, tail pointing right, the body filling 85 percent of the image width, the ventral midline exactly horizontal and centred. Clearly visible: the lower jaw tip and the mouth edge, the two gill covers meeting at the narrow isthmus under the throat, the silvery-white translucent breast and belly, the small vent just in front of the anal fin base, the copper-pink lower edge of the caudal peduncle. Remove all fins completely (pectoral fins, pelvic fins, anal fin, dorsal fin, tail fin) and show the natural scaled skin where their bases were; keep only a thin line where the pelvic and anal fin bases attach. Scientific macro photograph of one live-looking fish specimen, perfectly straight body, orthographic telephoto view with no perspective distortion. Flat, perfectly even diffuse light like an albedo scan: no highlights, no shadows, no gradient shading from the body curvature, no colour cast. Plain uniform mid-grey background, everything in sharp focus from snout to tail, fine real skin texture: individual scales, melanophore dots. No text, no labels, no ruler, no plants, no other objects."
+     ]
+    }
+   },
+   "note": "只用来给背、腹两面取色（photo.views），不作为体宽或形体的参照（体宽用 Tan 2020 文献比例）。控制点：吻端、眼、黑三角斑前缘、泄殖孔（仅腹面）、尾柄末端；补绘背面的眼比照片靠后约 30 像素（200 对 168），按控制点逐段拉伸后使用"
+  },
+  "tanichthys": {
+   "model": "Nano Banana 3（Gemini App，经 agy-gemini-app）",
+   "date": "2026-12-18",
+   "license": "CC BY 4.0（两张参照图都是 CC BY）",
+   "references": [
+    {
+     "title": "Tanichthys albonubes-kardinalka cinska.jpg",
+     "author": "Petrtyl",
+     "license": "CC BY 4.0",
+     "url": "https://commons.wikimedia.org/wiki/File:Tanichthys_albonubes-kardinalka_cinska.jpg"
+    },
+    {
+     "title": "White cloud - male (4057199382).jpg",
+     "author": "Elma from Reykjavík",
+     "license": "CC BY 2.0",
+     "url": "https://commons.wikimedia.org/wiki/File:White_cloud_-_male_(4057199382).jpg"
+    }
+   ],
+   "note": "给背、腹两面取色（photo.views）；体宽没有真实俯视照、正面照，也没取到文献比例，按规格 5.1 第 3 条用背面补绘图量（facts.width 标为“补绘参照”）",
+   "images": {
+    "dorsal": {
+     "file": "refs/tanichthys-dorsal.jpg",
+     "md5": "974ac9667b2fc137084d9f9880a269fd",
+     "prompts": [
+      "The two attached photographs show the species: an adult White Cloud Mountain minnow (Tanichthys albonubes), 3.5 cm, wild-type male. Keep its exact anatomy, proportions and markings. Show this fish strictly from directly above (exact dorsal view, back facing the camera), head pointing left, tail pointing right, body filling 85 percent of the image width, midline exactly horizontal and centred. Clearly visible: slender, laterally compressed body (narrow seen from above, widest just behind the head), olive-bronze back with fine dark melanophore dots and faint scale rows, flat broad head top with the small upturned mouth at the snout tip, paired nostrils, both large silver eyes at the sides, thin dorsal fin base as a line with the red-edged dorsal fin folded flat, narrow tail stalk, red tail fin seen edge-on. The thin iridescent stripe is just visible along both upper flanks. Pectoral and pelvic fins are not shown. Scientific macro photograph of one live-looking fish specimen, perfectly straight body, orthographic telephoto view with no perspective distortion, soft even shadowless light with no specular glare and no colour cast, plain uniform mid-grey background, everything in sharp focus from snout to tail, natural muted skin colours, fine real skin texture. No text, no labels, no ruler, no water plants, no gravel, no other objects.",
+      "Edit the attached photograph: remove the folded dorsal fin lying on the back, and remove both pectoral fins and both pelvic fins sticking out at the sides, completely, and reconstruct the natural back skin that was under them: olive-bronze back with fine dark melanophore dots and faint scale rows continuing evenly along the midline. Keep the head, eyes, mouth, nostrils, tail stalk and tail fin. Keep the fish at exactly the same position, size, outline, orientation and pattern as in the attached image. Same soft even shadowless light, same plain mid-grey background. Very sharp, rich fine skin texture."
+     ]
+    },
+    "ventral": {
+     "file": "refs/tanichthys-ventral.jpg",
+     "md5": "167c9c4e59b187a245aa1719f3a9ed95",
+     "prompts": [
+      "The two attached photographs show the species: an adult White Cloud Mountain minnow (Tanichthys albonubes), 3.5 cm, wild-type male. Keep its exact anatomy, proportions and markings. Show this fish strictly from directly below (exact ventral view, belly facing the camera), head pointing left, tail pointing right, body filling 85 percent of the image width, midline exactly horizontal and centred. Clearly visible: lower jaw tip and the mouth edge, the two gill covers meeting at the narrow isthmus under the throat, white silvery belly with faint scale edges, the small vent just in front of the anal fin, the anal fin base as a thin line, the tail stalk with orange-red underside. Pectoral fins, pelvic fins and the anal fin are removed and the natural belly skin behind them is visible. Scientific macro photograph of one live-looking fish specimen, perfectly straight body, orthographic telephoto view with no perspective distortion, soft even shadowless light with no specular glare and no colour cast, plain uniform mid-grey background, everything in sharp focus from snout to tail, natural muted skin colours, fine real skin texture. No text, no labels, no ruler, no water plants, no gravel, no other objects."
+     ]
+    }
+   }
+  },
+  "panda": {
+   "model": "Nano Banana 3（Gemini App，经 agy-gemini-app）",
+   "date": "2026-12-18",
+   "license": "CC BY 4.0（三张参照图都是 CC BY，补绘图按 CC BY 发布）",
+   "references": [
+    {
+     "title": "Corydoras panda Dornenwolf.jpg",
+     "author": "PRODornenwolf",
+     "license": "CC BY 2.0",
+     "url": "https://commons.wikimedia.org/wiki/File:Corydoras_panda_Dornenwolf.jpg"
+    },
+    {
+     "title": "Corydoras panda.JPG",
+     "author": "Giniro",
+     "license": "CC BY 3.0",
+     "url": "https://commons.wikimedia.org/wiki/File:Corydoras_panda.JPG"
+    },
+    {
+     "title": "iNaturalist 观察 183287004（照片 319702762）",
+     "author": "igor117",
+     "license": "CC BY",
+     "url": "https://www.inaturalist.org/observations/183287004"
+    }
+   ],
+   "note": "只给背、腹两面取色（photo.views），不作为体宽或形体的参照；体宽用原始描述的比例",
+   "images": {
+    "dorsal": {
+     "file": "refs/panda-dorsal.jpg",
+     "md5": "efc3145ebdac78cf38a4f505077dfe27",
+     "prompts": [
+      "The three attached photographs show the species: an adult panda catfish (Corydoras panda), 4 cm, healthy. Keep its exact anatomy, proportions and markings. Show this fish strictly from directly above (exact dorsal view, back facing the camera), head pointing left, tail pointing right, body filling 85 percent of the image width, midline exactly horizontal and centred. Clearly visible: the broad, rounded, bony head shield seen from above, short rounded snout, the black band across the head that covers both eyes, the eyes high on the head sides, paired nostrils, the pale pinkish-cream bony body plates meeting along the back midline in two rows, the dark dorsal fin folded flat as a dark streak with its thick spine, the small adipose fin with its spine, the large black saddle blotch on the tail stalk wrapping over the back, the pale tail fin seen edge-on. The body is widest at the pectoral spines and tapers to the tail. Pectoral and pelvic fins are not shown; barbels not shown. Scientific macro photograph of one live-looking fish specimen, perfectly straight body, orthographic telephoto view with no perspective distortion, soft even shadowless light with no specular glare and no colour cast, plain uniform mid-grey background, everything in sharp focus from snout to tail, natural muted skin colours, fine real skin texture. No text, no labels, no ruler, no water plants, no gravel, no other objects.",
+      "Edit the attached photograph: remove the folded dark dorsal fin lying on the back, the small adipose fin and its spine, and both pectoral fins and pelvic fins sticking out at the sides, completely, and reconstruct the natural skin and bony body plates that were under them: the pale pinkish-cream plates meet along the back midline in two even rows, continuing evenly from the head shield to the black tail-stalk blotch. Keep the head shield, black eye band, eyes, nostrils, the black blotch on the tail stalk and the tail fin. Keep the fish at exactly the same position, size, outline, orientation and pattern as in the attached image. Same soft even shadowless light, same plain mid-grey background. Very sharp, rich fine skin texture."
+     ]
+    },
+    "ventral": {
+     "file": "refs/panda-ventral.jpg",
+     "md5": "67e853c5fa4052448c7211c18ad6d3d8",
+     "prompts": [
+      "The three attached photographs show the species: an adult panda catfish (Corydoras panda), 4 cm, healthy. Keep its exact anatomy, proportions and markings. Show this fish strictly from directly below (exact ventral view, belly facing the camera), head pointing left, tail pointing right, body filling 85 percent of the image width, midline exactly horizontal and centred. Clearly visible: the small downward-facing mouth under the snout with fleshy lips, the gill covers meeting at the throat, the flat whitish-cream belly with the paired ventral bony plates (cleithra and coracoids) shining faintly under the skin at the chest, small scattered pale skin, the vent just in front of the anal fin, the two rows of lower body plates meeting along the midline behind the vent, the black blotch of the tail stalk wrapping underneath. Pectoral fins, pelvic fins, anal fin and barbels are removed and the natural skin behind them is visible. Scientific macro photograph of one live-looking fish specimen, perfectly straight body, orthographic telephoto view with no perspective distortion, soft even shadowless light with no specular glare and no colour cast, plain uniform mid-grey background, everything in sharp focus from snout to tail, natural muted skin colours, fine real skin texture. No text, no labels, no ruler, no water plants, no gravel, no other objects."
+     ]
+    }
+   }
+  },
+  "stiphodon": {
+   "model": "Nano Banana 3（Gemini App，经 agy-gemini-app）",
+   "date": "2026-12-18",
+   "license": "CC BY 3.0 参照图的派生；补绘图本身按 CC BY 3.0 署名原作者",
+   "references": [
+    {
+     "title": "Stiphodon ornatus.jpg（沿脊线摊直后缩小）",
+     "author": "Laurent Pasteur",
+     "license": "CC BY 3.0",
+     "url": "https://commons.wikimedia.org/wiki/File:Stiphodon_ornatus.jpg"
+    }
+   ],
+   "note": "只用来给背、腹两面取色（photo.views），并按规格 5.1 第 3 条作体宽的补绘参照（measure 里标“补绘参照”）。腹面的吸盘形状只是看样子，几何按文献（Maeda & Tan 2013：cup-like disk）做",
+   "align": "控制点逐段拉伸（photo.views.x）：吻端、眼（只背面）、鳃盖后缘、臀鳍起点（只腹面）、尾鳍基。拉伸前的原始偏差（离吻端的全长比例，补绘 / 照片）：背面 眼 0.078 / 0.044，鳃盖后缘 0.190 / 0.136，第一背鳍起点 0.282 / 0.255，尾鳍基 0.762 / 0.746；腹面 鳃盖后缘 0.160 / 0.136，臀鳍起点 0.483 / 0.397，尾鳍基 0.765 / 0.746。补绘的头偏长、臀鳍起点偏后",
+   "images": {
+    "ventral": {
+     "file": "refs/stiphodon-ventral.jpg",
+     "md5": "a191dc51bffb49d1925895e6534b6599",
+     "prompts": [
+      "The attached photograph shows the species: an adult male Sumatran stiphodon goby (Stiphodon ornatus, family Oxudercidae/Gobiidae), 5 cm, healthy, the image has been straightened. Keep its exact anatomy, proportions and colours. Show this fish strictly from directly below (exact ventral view, belly facing the camera), head pointing left, tail pointing right, body filling 85 percent of the image width, belly midline exactly horizontal and centred. Clearly visible: the broad rounded snout seen from below with the wide inferior mouth (thick upper lip, crescent-shaped mouth opening on the underside of the head), the gill membranes joined to the isthmus under the throat, the two large rounded pectoral fins spread to the sides, and right behind them the fused pelvic fins forming one round cup-shaped sucking disc on the belly (oval disc with a thin frenum at the front, fine radiating fin rays), the pale greyish-brown belly behind the disc, the small genital papilla just in front of the anal fin, the anal fin base as a thin line, the tail stalk and the rounded tail fin. Scientific macro photograph of one live-looking fish specimen, perfectly straight body, orthographic telephoto view with no perspective distortion, soft even shadowless light with no specular glare and no colour cast, plain uniform mid-grey background, everything in sharp focus from snout to tail, natural muted skin colours, fine real skin texture: individual scales, melanophore dots, translucent fin membranes. No text, no labels, no ruler, no rocks, no water plants, no other objects."
+     ]
+    },
+    "dorsal": {
+     "file": "refs/stiphodon-dorsal.jpg",
+     "md5": "edcaec0b57bf50ab014167f1f94dc3ac",
+     "prompts": [
+      "The attached photograph shows the species: an adult male Sumatran stiphodon goby (Stiphodon ornatus, family Oxudercidae/Gobiidae), 5 cm, healthy, the image has been straightened. Keep its exact anatomy, proportions and colours. Show this fish strictly from directly above (exact dorsal view, back facing the camera), head pointing left, tail pointing right, body filling 85 percent of the image width, back midline exactly horizontal and centred. Clearly visible: broad flattened rounded head from above, both eyes set high on the top of the head, the snout, dark brown back with rows of golden scales, the first dorsal fin and second dorsal fin bases as thin lines along the midline, the large rounded pectoral fins spreading at both sides just behind the head, the tail stalk and the rounded tail fin with orange-red margin. Scientific macro photograph of one live-looking fish specimen, perfectly straight body, orthographic telephoto view with no perspective distortion, soft even shadowless light with no specular glare and no colour cast, plain uniform mid-grey background, everything in sharp focus from snout to tail, natural muted skin colours, fine real skin texture: individual scales, melanophore dots, translucent fin membranes. No text, no labels, no ruler, no rocks, no water plants, no other objects."
      ]
     }
    }

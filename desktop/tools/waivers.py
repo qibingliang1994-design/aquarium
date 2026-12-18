@@ -59,6 +59,8 @@ def flicker_segments(d, limit):
             return f"{k} 跳变率 {c['jump']:.4f} 不再低于 1%"
         if not 0<=c['p99']<=limit['segments'][k]:
             return f"{k} 新版 P99 {c['p99']} 超出已知上界 {limit['segments'][k]}"
+    if limit.get('requireMatchedFish') and (d.get('lacks')!=[] or d.get('standins')!={}):
+        return '旧豁免以未换鱼为前提，基线缺鱼、用了替身或缺少回放记录，须重审'
     return None
 
 

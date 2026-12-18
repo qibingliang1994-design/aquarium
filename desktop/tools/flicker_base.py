@@ -46,10 +46,10 @@ def baseline(r, browser):
       const obj=d.cameraObj.clone();
       // 鱼类 Phase 4 换下的鱼由旧版同缸原来那种鱼替身（宝莲灯 ← 旧版经典混养的 24 条霓虹灯），按桌面版的位置和步态摆：基线回到换鱼前的口径（T6.2 原来就是两边都有这一群）
       const STAND={cardinal:'tetra'},has=id=>d.schools.some(s=>s.spec.id===id);
-      const lacks=window.lacks=new Set();window.replay=([c,raw,t])=>{
+      const standins=window.standins={},lacks=window.lacks=new Set();window.replay=([c,raw,t])=>{
         const fish={...raw};
-        for(const [k,v] of Object.entries(STAND)) if(fish[k]&&!has(k)&&has(v)&&!fish[v]) fish[v]=fish[k];
-        for(const id of Object.keys(raw)) if(!has(id)&&!(STAND[id]&&fish[STAND[id]]===raw[id])) lacks.add(id);              // 其余换过的鱼旧版没有模型：旧版画面里就少这几条，动的东西更少、基线更低，只会让比较更严
+        for(const [k,v] of Object.entries(STAND)) if(fish[k]&&!has(k)&&has(v)&&!fish[v]){ fish[v]=fish[k];standins[k]=v; }
+        for(const id of Object.keys(raw)) if(!has(id)&&!(STAND[id]&&fish[STAND[id]]===raw[id])) lacks.add(id);              // 其余换过的鱼旧版没有模型：记录内容差异，不能用跨渲染器的分数单独判断回归
         for(const s of d.schools){
           const data=fish[s.spec.id],p=s.photo;
           s.group.visible=!!data;

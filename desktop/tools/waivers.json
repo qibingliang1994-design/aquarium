@@ -21,5 +21,5 @@
  { "clause":"T6.2", "scenes":["planted"], "rule":"flicker_segments",
   "reason":"木根机位固定段 Phase 3 起就高 1–2 级（26–27 对 25），缸里没有换过的鱼；跳变率 0.53%",
   "evidence":["docs/desktop-phase4/t62-flicker.md","docs/desktop-phase3/review-gemini-5.md","docs/desktop-phase4/review-gemini-pilot-3.md"],
-  "limits":{ "segments":{ "cam_wood_root-fixed-60":27, "cam_wood_root-fixed-180":27 } } }
+  "limits":{ "requireMatchedFish":true, "segments":{ "cam_wood_root-fixed-60":27, "cam_wood_root-fixed-180":27 } } }
 ]

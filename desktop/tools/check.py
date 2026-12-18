@@ -143,7 +143,12 @@ def main():
     if (a.top or a.allow_dirty_env) and a.mode!='perf': ap.error('--top 和 --allow-dirty-env 只用于 perf')
     t0 = time.time(); home = OUT/a.tag; home.mkdir(parents=True, exist_ok=True); snap = snapshot(); need, wide = asset_needs(SCENES); keys = {s:scene_key(snap, s, need[s]) for s in SCENES}; table = waivers.load(); book = OUT/'cache.json'; cache = json.loads(book.read_text(encoding='utf8')) if book.exists() else {}; lock = threading.Lock()
     src = lambda *n: [(TOOLS/f'{x}.py').read_bytes() for x in n]; cams = {s:json.dumps(cameras(s), sort_keys=True) for s in SCENES}
-    key = lambda s,k: sha(s, k, keys[s], cams[s], *(src('driver','perf') if k=='perf' else [a.tag,*src('driver','shoot')] if k=='shots' else src('driver',TOOL[k],*(['flicker_base'] if k=='T6.2' else []))+([(TOOLS/'capsule.js').read_bytes()] if k=='3.4' else [])))
+    temporal = ''
+    if a.mode=='flicker' or 'T6.2' in (a.only or '').split(','):
+        from flicker import legacy_code, STRIDE
+        temporal = legacy_code()
+        if STRIDE!=1: print(f'光流抽样间隔 {STRIDE}，仅供诊断，不写正式验收缓存')
+    key = lambda s,k: sha(s, k, keys[s], cams[s], *([temporal] if k=='T6.2' else []), *(src('driver','perf') if k=='perf' else [a.tag,*src('driver','shoot')] if k=='shots' else src('driver',TOOL[k],*(['flicker_base'] if k=='T6.2' else []))+([(TOOLS/'capsule.js').read_bytes()] if k=='3.4' else [])))
     fresh = lambda s,k: not a.force and cache.get(f'{s}/{k}',{}).get('key')==key(s,k)
     todo_scenes = a.scenes or (FLICK if a.mode=='flicker' else SCENES); held = []
     if a.mode=='quick':
@@ -170,7 +175,9 @@ def main():
         with lock:
             if ok is None: broken[s,k] = note or '没有输出'
             elif miss := undeclared({*loaded.get(s,()), *loaded.get('?',())}, need[s]): print(f"资产名单漏了 {'、'.join(miss)}：{s} {k} 这次不记缓存，请查 scene-assets.mjs", flush=True); cache[f'{s}/{k}'] = dict(passed=ok, path=str(path))
-            elif not a.top: cache[f'{s}/{k}'] = dict(key=stamp, passed=ok, note=note, path=str(path)); remember({f'{s}/{k}':cache[f'{s}/{k}']})
+            elif not a.top:
+                cache[f'{s}/{k}'] = dict(key=stamp, passed=ok, note=note, path=str(path))
+                if k!='T6.2' or STRIDE==1: remember({f'{s}/{k}':cache[f'{s}/{k}']})
             word = '出错' if ok is None else '过' if ok else '未过' if a.top else sort_out([(s,k)], cache, {}, table)[s,k][0]
             print(f"{word}　{s} {k}　{sec:.0f}s　{note}", flush=True)
         return ok

@@ -1,8 +1,8 @@
 """T6.2：固定 60 / 180 段，独立 30°/60 与 30°/180 环绕段。
 固定段量原始二阶差分。环绕段另做运动补偿：对新旧两版用同一种稠密光流（OpenCV DIS，只看画面，不用本项目的速度缓冲）
-把前两帧对齐到当前帧再求二阶差分；镜头带来的正常平移被消掉，剩下的才是闪烁。遮挡处（前后向光流不一致）不计。
+把前两帧对齐到当前帧再求二阶差分；前后向光流不一致的区域单列。补偿残差仍会混入遮挡和配准误差。
 环绕段的原始值照旧记录在 raw，不参与判定。
-两个页面同时成批渲染，成片灰度从显存直读；光流在显卡上算，每 STRIDE 组连续三帧抽一组（一组就有两百万像素）。"""
+终验逐组三帧分析；固定段也提供运动补偿诊断。局部峰值、无效区和共同有效区不替代原判定。"""
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
@@ -10,6 +10,7 @@ import os
 import sys
 import threading
 import time
+import zlib
 import numpy as np
 from PIL import Image
 from driver import write, ROOT, TOOLS, Sink
@@ -23,7 +24,10 @@ except ImportError:
 CAMERAS = ('cam_hero','cam_wood_root','cam_oblique_45')
 WARM = 60
 BATCH = 20
-STRIDE = int(os.environ.get('AQ_FLOW_STRIDE',5))          # 环绕段光流的抽样间隔，1 = 每组都算。取 5：侧灯阴影 3 帧一轮、GI 2 帧一轮，互质才不会总抽到同一相位
+STRIDE = int(os.environ.get('AQ_FLOW_STRIDE',1))
+if STRIDE < 1: raise ValueError('AQ_FLOW_STRIDE 必须为正整数')
+TILE = 64
+INVALID = 511        # 实际二阶差分只有 0–510
 
 
 def pose(c, angle):
@@ -34,6 +38,7 @@ def pose(c, angle):
 
 
 def stats(hist):
+    if not hist.sum(): raise ValueError('没有可统计的有效像素')
     return dict(p99=int(np.searchsorted(hist.cumsum(),hist.sum()*.99)),
                 jump=float(hist[41:].sum()/hist.sum()), pixels=int(hist.sum()))
 
@@ -52,14 +57,15 @@ def warp(img, flow, size):
 def compensated(a, b, c):
     """a、b、c 为相邻三帧。返回对齐到 c 的二阶差分与有效像素。"""
     size = c.shape[::-1]
-    a,b,c = (cv2.UMat(v.astype('u1')) for v in (a,b,c))
+    frames = (a,b,c)
+    a,b,c = (cv2.UMat(v.astype('u1',copy=False)) for v in frames)
     if not hasattr(_own,'dis'):
         _own.dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
     cb, bc, ca, ac = (_own.dis.calc(*v,None) for v in ((c,b),(b,c),(c,a),(a,c)))
     good = np.ones(size[::-1],bool)
     for f,g in ((cb,bc),(ca,ac)):
         good &= cv2.magnitude(*cv2.split(cv2.add(f,warp(g,f,size)))).get()<1.0
-    fa,fb,fc = (cv2.UMat(v.get().astype('f4')) for v in (a,b,c))
+    fa,fb,fc = (cv2.UMat(v.astype('f4')) for v in frames)
     return np.abs(cv2.addWeighted(cv2.add(warp(fa,ca,size),fc),1,warp(fb,cb,size),-2,0).get()), good
 
 
@@ -91,15 +97,78 @@ def take(name):
     raise TimeoutError(f'等不到画面 {name}')
 
 
-def raw_diff(a, b, c):
-    """|a−2b+c| 的直方图。a+c 与 2b 都是 0–510 的整数，用 16 位算不会溢出"""
-    d = cv2.absdiff(cv2.add(a,c,dtype=cv2.CV_16U),cv2.add(b,b,dtype=cv2.CV_16U))
+def difference(a,b,c):
+    """0–510，用 16 位避免溢出。"""
+    return cv2.absdiff(cv2.add(a,c,dtype=cv2.CV_16U),cv2.add(b,b,dtype=cv2.CV_16U))
+
+
+def histogram(d):
     return cv2.calcHist([d],[0],None,[511],[0,511]).ravel().astype('i8')
 
 
-def residual(a, b, c):
-    d,good = compensated(a,b,c)
-    return np.bincount(np.minimum(d[good],510).astype(int),minlength=511)
+def raw_diff(a,b,c):
+    return histogram(difference(a,b,c))
+
+
+def tiles(jump):
+    """各屏幕块的跳变占比，边缘按实际面积。"""
+    h,w = jump.shape
+    y,x = np.arange(0,h,TILE),np.arange(0,w,TILE)
+    counts = np.add.reduceat(np.add.reduceat(jump,y,axis=0,dtype='i4'),x,axis=1)
+    return counts / np.outer(np.minimum(h-y,TILE),np.minimum(w-x,TILE))
+
+
+def local_peak(rates):
+    """全段最强和持续最久的局部跳变。复用全局 1% 作定位提示，不作为新门槛。"""
+    peak = longest = None
+    streak = np.zeros_like(rates[0],dtype=int)
+    for i,rate in enumerate(rates,2):
+        streak = (streak+1)*(rate>=.01)
+        if peak is None or rate.max()>peak['jump']:
+            y,x = np.unravel_index(rate.argmax(),rate.shape)
+            peak = dict(frame=i,x=x*TILE,y=y*TILE,jump=rate[y,x])
+        if longest is None or streak.max()>longest['triples']:
+            y,x = np.unravel_index(streak.argmax(),rate.shape)
+            longest = dict(end=i,x=x*TILE,y=y*TILE,triples=streak[y,x])
+    return dict(tileSize=TILE,peak=peak,longest=longest)
+
+
+def measure_frame(i,a,b,c):
+    raw = difference(a,b,c)
+    jump = raw>40
+    row = dict(hist=histogram(raw),tiles=tiles(jump))
+    if (i-2)%STRIDE==0:
+        d,good = compensated(a,b,c)
+        v = np.minimum(d,510).astype('u2')
+        v[~good] = INVALID
+        # 保留逐像素残差才能在两版同一位置取交集。每帧独立压缩，限制缓存及内存开销。
+        row.update(flow=np.frombuffer(zlib.compress(v,1),'u1'), excluded=int(np.count_nonzero(jump & ~good)))
+    return row
+
+
+def flow_pair(rows):
+    """两侧各自的补偿直方图、共同有效区直方图，以及无效区中原始跳变的数量。"""
+    a,b = [np.frombuffer(zlib.decompress(r['flow']),'u2') for r in rows]
+    common = (a!=INVALID)&(b!=INVALID)
+    result = []
+    for v,r in zip((a,b),rows):
+        h = histogram(v)
+        result.append((h,histogram(v[common]) if common.any() else np.zeros_like(h),
+                       dict(valid=int(h.sum()),excludedJumps=int(r['excluded']))))
+    return result
+
+
+def flow_summary(records,raw):
+    hist,common,series = zip(*records)
+    samples = len(series)*int(raw[0].sum())
+    invalid = samples-sum(s['valid'] for s in series)
+    lost = sum(s['excludedJumps'] for s in series)
+    jumps = sum(int(h[41:].sum()) for h in raw)
+    shared = sum(common)
+    return dict(triples=len(series),coverage=1-invalid/samples,invalidPixels=invalid,invalidJumps=lost,
+                invalidJumpRate=lost/invalid if invalid else None,shareOfJumpsExcluded=lost/jumps if jumps else None,
+                compensated=stats(sum(hist)),commonCoverage=float(shared.sum()/samples),
+                common=stats(shared) if shared.sum() else None)
 
 
 NEW = """async ([frames,tag])=>{
@@ -123,7 +192,7 @@ NEW = """async ([frames,tag])=>{
 
 def legacy_code():
     """旧版画面由哪些文件决定：源码、页面、回放脚本、本工具。资产只记大小与时间"""
-    h = hashlib.sha256((ROOT/'package-lock.json').read_bytes()+f'{STRIDE} {WARM}'.encode())
+    h = hashlib.sha256((ROOT/'package-lock.json').read_bytes()+f'{STRIDE} {WARM} {cv2.__version__}'.encode())
     for p in [ROOT/'index.html',*sorted((ROOT/'src').rglob('*')),TOOLS/'flicker_base.py',TOOLS/'flicker.py']:
         if p.is_file():
             h.update(p.relative_to(ROOT).as_posix().encode()+p.read_bytes())
@@ -133,79 +202,130 @@ def legacy_code():
     return h.hexdigest()
 
 
+def cache_rows(saved, rows, info):
+    arrays = {'info':json.dumps(info)}
+    for tag,seq in rows.items():
+        for i,row in seq.items():
+            for k,v in row.items():
+                arrays[f'{tag}/{i}/{k}'] = v
+    tmp = saved.with_suffix(f'.{os.getpid()}.npz')
+    np.savez(tmp,**arrays)
+    os.replace(tmp,saved)
+
+
+def load_rows(saved,key):
+    rows = {}
+    with np.load(saved) as z:
+        info = json.loads(str(z['info']))
+        if info['key']!=key: return None
+        for key in z.files:
+            if key=='info': continue
+            tag,i,k = key.split('/')
+            rows.setdefault(tag,{}).setdefault(int(i),{})[k] = z[key]
+    return rows,info
+
+
+def conclude(out,tag,n,sides,end):
+    indices = range(2,n)
+    pairs = {i:flow_pair([s[i] for s in sides]) for i in indices if 'flow' in sides[0][i]}
+    series,raw,diag = [],[],[]
+    for side,seq in enumerate(sides):
+        raw.append(sum(seq[i]['hist'] for i in indices))
+        series.append([dict(frame=i,**stats(seq[i]['hist']),**(pairs[i][side][2] if i in pairs else {})) for i in indices])
+        diag.append(dict(local=local_peak([seq[i]['tiles'] for i in indices]),
+                         **flow_summary([p[side] for p in pairs.values()],[seq[i]['hist'] for i in pairs])))
+    new,ref = map(stats,raw)
+    result = dict(current=new,baseline=ref,passed=judge(new,ref))
+    if '-orbit-' in tag:
+        new,ref = [d['compensated'] for d in diag]
+        result = dict(current=new,baseline=ref,passed=judge(new,ref),raw=result)
+    name = tag.rsplit('-',1)[0]+f'-{n}'
+    write(out/(name+'.json'),dict(current=series[0],baseline=series[1],hist=[h.tolist() for h in raw],timeEnd=end))
+    result['diagnostics'] = dict(current=diag[0],baseline=diag[1])
+    if all(d['common'] for d in diag):
+        result['diagnostics']['commonPassed'] = judge(diag[0]['common'],diag[1]['common'])
+    print(name,new,ref,flush=True)
+    return name,result
+
+
+def asset_digest():
+    """跨桌面构建对拍时核对素材内容，文件名和顺序一并计入。"""
+    root = TOOLS.parent/'public/assets'
+    h = hashlib.sha256()
+    for path in sorted(root.rglob('*')):
+        if path.is_file():
+            h.update(path.relative_to(root).as_posix().encode()+b'\0'+hashlib.sha256(path.read_bytes()).digest())
+    return h.hexdigest()
+
+
 def run(r, browser):
-    """先画新版并记下每帧的鱼与机位。旧版代码没动、回放内容也相同，画出来必然相同，直接用存下的统计；否则开旧版页面照着回放一遍"""
     code, store = legacy_code(), ROOT/'.tmp/check/legacy'
     store.mkdir(parents=True,exist_ok=True)
-    summary, finish = {}, []
-    cpu, gpu, lane = ThreadPoolExecutor(4), ThreadPoolExecutor(2), ThreadPoolExecutor(2)
-    r.meta['temporal'] = dict(step=1/60, warmup=WARM, start=20+1/60, fish='WebGPU 同帧实例回放', flowStride=STRIDE)
-
-    def measure(src, tag, length, moving, side):
-        """收齐一段画面并统计 → ([帧号, 直方图]…, 运动补偿直方图)"""
-        seq, jobs = {}, []
-        for i in range(length):
-            img = seq[i] = take(f'{src}/{tag}-{i}').reshape(r.h,r.w)
-            if i in (0,length-1):
-                Image.fromarray(img).save(r.out/f'{tag}-{i}-{side}.png',compress_level=1)
-            if i>=2:
-                t = seq.pop(i-2),seq[i-1],img
-                jobs.append((i,cpu.submit(raw_diff,*t),gpu.submit(residual,*t) if moving and (i-2)%STRIDE==0 else None))
-        return {i:h.result() for i,h,_ in jobs}, sum((f.result() for _,_,f in jobs if f),np.zeros(511,'i8'))
-
-    def conclude(key, names, moving, sides, end):
-        hist, flow = zip(*sides)
-        for n in names:
-            name = f'{key}-{n}'
-            raw = [sum((h for i,h in q.items() if i<n),np.zeros(511,'i8')) for q in hist]
-            new, ref = map(stats,raw)
-            summary[name] = dict(current=new,baseline=ref,passed=judge(new,ref))
-            if moving:
-                cn, cr = map(stats,flow)
-                summary[name] = dict(current=cn,baseline=cr,passed=judge(cn,cr),raw=summary[name])
-            print(name,summary[name],flush=True)
-            series = [[dict(frame=i,**stats(h)) for i,h in sorted(q.items()) if i<n] for q in hist]
-            write(r.out/(name+'.json'),dict(current=series[0],baseline=series[1],hist=[h.tolist() for h in raw],timeEnd=end))
-
+    summary = {}
+    temporal = r.meta['temporal'] = dict(step=1/60,warmup=WARM,start=20+1/60,fish='WebGPU 同帧实例回放',
+                                        flowStride=STRIDE,legacy={},trajectory={},opencv=cv2.__version__)
     segments = [('fixed',180,[60,180]),('orbit',60,[60]),('orbit',180,[180])]
-    for n,cam in enumerate(CAMERAS):
-        if n:                                                    # 每个机位都从头加载：鱼群、气泡从开场算起。加载的空当正好让后台算光流
-            r.open(browser)
-        page, record, new = r.ev('window.__page'), [], []
-        for kind,length,_ in segments:
-            moving, tag = kind=='orbit', f'{cam}-{kind}-{length}'
-            angles = np.linspace(-15,15,length) if moving else np.zeros(length)
-            frames = [dict(c=pose(r.cams[cam],angles[max(i,0)]),cut=i==-WARM,i=i) for i in range(-WARM,length)]
-            new.append(lane.submit(measure,page,tag,length,moving,0))
-            record.append((tag,[r.ev(NEW,[frames[k:k+BATCH],tag]) for k in range(0,len(frames),BATCH)]))
-        saved = store/(hashlib.sha256((code+f'{r.args.scene} {r.w}x{r.h}'+json.dumps(record)).encode()).hexdigest()[:24]+'.npz')
-        if saved.exists():
-            z = np.load(saved)
-            ref = [({i+2:h for i,h in enumerate(z[f'h{k}'])},z[f'f{k}']) for k in range(len(segments))]
-        else:
-            old = baseline(r,browser)
-            old.evaluate('u=>{window.__sink=u}',Sink.open()+'/old')
-            ref = []
-            for (tag,batches),(kind,length,_) in zip(record,segments):
-                job = lane.submit(measure,'old',tag,length,kind=='orbit',1)
-                for data in batches:
-                    old.evaluate('([a,t])=>replayAll(a,t)',[data,tag])
-                ref.append(job)
-            r.meta['temporal']['lacks'] = old.evaluate('[...lacks]')      # 旧版没有的鱼种，基线画面里没画它们
-            old.close()
-        r.meta['temporal'].setdefault('legacy',{})[cam] = dict(reused=saved.exists(),key=saved.stem)
 
-        def done(cam=cam, new=new, ref=ref, record=record, saved=saved):
-            got = [x if isinstance(x,tuple) else x.result() for x in ref]
-            if not saved.exists():
-                tmp = saved.with_suffix(f'.{os.getpid()}.npz')
-                np.savez_compressed(tmp,**{f'h{k}':np.stack([h for _,h in sorted(q.items())]).astype('i4') for k,(q,_) in enumerate(got)},**{f'f{k}':f for k,(_,f) in enumerate(got)})
-                os.replace(tmp,saved)
-            for (kind,length,names),a,b,(_,batches) in zip(segments,new,got,record):
-                conclude(f'{cam}-{kind}',names,kind=='orbit',[a.result(),b],batches[-1][-1][2])
-        finish.append(done)
-    for f in finish:
-        f()
-    for x in (cpu,gpu,lane):
-        x.shutdown()
-    return dict(segments=summary,passed=all(v['passed'] for v in summary.values()))
+    def measure(src,tag,batches,render,side):
+        # 按批回读，渲染下一批时并行算光流。每个机位结束就释放画面和压缩残差。
+        jobs,record,seq = {},[],[]
+        length = int(tag.rsplit('-',1)[1])
+        for batch in batches:
+            data = render(batch,tag)
+            if side==0: record.append(data)
+            for *_,i in (data if side==0 else batch):
+                if i<0: continue
+                img = take(f'{src}/{tag}-{i}').reshape(r.h,r.w)
+                if i in (0,length-1):
+                    Image.fromarray(img).save(r.out/f'{tag}-{i}-{side}.png',compress_level=1)
+                seq.append(img)
+                if i>=2:
+                    jobs[i] = pool.submit(measure_frame,i,*seq)
+                    seq.pop(0)
+        return jobs,record
+
+    temporal['assets'] = asset_digest()
+    with ThreadPoolExecutor(2) as pool:
+        for n,cam in enumerate(CAMERAS):
+            if n: r.open(browser)
+            page,record,new = r.ev('window.__page'),{},{}
+            for kind,length,_ in segments:
+                tag = f'{cam}-{kind}-{length}'
+                angles = np.linspace(-15,15,length) if kind=='orbit' else np.zeros(length)
+                frames = [dict(c=pose(r.cams[cam],angles[max(i,0)]),cut=i==-WARM,i=i) for i in range(-WARM,length)]
+                new[tag],record[tag] = measure(page,tag,[frames[k:k+BATCH] for k in range(0,len(frames),BATCH)],
+                                                lambda batch,t:r.ev(NEW,[batch,t]),0)
+            track = temporal['trajectory'][cam] = hashlib.sha256(json.dumps(record).encode()).hexdigest()
+            # 逐像素数据较大，每缸每个机位只保留一份终验和一份抽样，先核验键再读。
+            key = hashlib.sha256((code+f'{r.args.scene} {r.w}x{r.h}'+track+browser.version).encode()).hexdigest()
+            saved = store/f"{r.args.scene}-{cam}-{'full' if STRIDE==1 else 'sample'}.npz"
+            cached = load_rows(saved,key) if saved.exists() else None
+            reuse = cached is not None
+            if reuse:
+                ref,info = cached
+                del cached
+            else:
+                old = baseline(r,browser)
+                old.evaluate('u=>{window.__sink=u}',Sink.open()+'/old')
+                ref = {}
+                for tag,batches in record.items():
+                    ref[tag],_ = measure('old',tag,batches,lambda batch,t:old.evaluate('([a,t])=>replayAll(a,t)',[batch,t]),1)
+                info = old.evaluate('({lacks:[...lacks],standins:window.standins})')
+                info.update(key=key,baseline=r.meta['baseline'])
+                old.close()
+            temporal['legacy'][cam] = dict(reused=reuse,**info)
+            temporal.update(lacks=info['lacks'],standins=info['standins'])
+            r.meta['baseline'] = info['baseline']
+            for kind,length,names in segments:
+                tag = f'{cam}-{kind}-{length}'
+                for side in ([new] if reuse else [new,ref]):
+                    side[tag] = {i:f.result() for i,f in side[tag].items()}
+                for size in names:
+                    batch,last = divmod(WARM+size-1,BATCH)
+                    name,result = conclude(r.out,tag,size,[new[tag],ref[tag]],record[tag][batch][last][2])
+                    summary[name] = result
+                del new[tag]
+            if not reuse and not r.errors: cache_rows(saved,ref,info)
+            del ref
+            r.save()
+    return dict(segments=summary,lacks=temporal['lacks'],standins=temporal['standins'],passed=all(v['passed'] for v in summary.values()))

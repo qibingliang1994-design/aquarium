@@ -207,6 +207,13 @@ class Waivers(unittest.TestCase):
             别的段未过=lambda d:d['segments']['cam_hero-fixed-60'].update(passed=False),缺数据=lambda d:d['segments']['cam_oblique_45-fixed-60'].pop('current'))
         self.assertEqual(self.kind('reef','T6.2',self.t62),'new')
 
+    def test_planted_requires_matching_fish(self):
+        data = dict(passed=False,lacks=[],standins={},segments={
+            'cam_wood_root-fixed-180':dict(passed=False,current=dict(p99=27,jump=.0053))})
+        self.broken('planted','T6.2',data,缺鱼=lambda d:d.update(lacks=['panda']),
+                    使用替身=lambda d:d.update(standins={'cardinal':'tetra'}),
+                    缺少记录=lambda d:d.pop('lacks'))
+
     def test_only_listed_scenes(self):
         for s,c,d in (('classic','T1.2',self.t12),('reef','T5.1',self.t51),('iwagumi','T5.3',self.donha),('donha','T6.1',dict(passed=False))):
             self.assertEqual(self.kind(s,c,d),'new')

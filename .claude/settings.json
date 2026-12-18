@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(git clean *)",
+      "Bash(git * --hard*)",
+      "Bash(git checkout -- *)",
+      "Bash(git restore *)",
+      "Bash(git stash drop *)",
+      "Edit(/tests/fixtures/school-trajectory.json)",
+      "Bash(*UPDATE_FIXTURE*)"
+    ],
+    "ask": [
+      "Edit(/desktop/tools/waivers.json)"
+    ]
+  }
+}

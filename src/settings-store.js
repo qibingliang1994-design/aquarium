@@ -9,7 +9,7 @@ import { canWrite } from './systems/write-lock.js';
 
 export const SETTINGS_KEY='aquarium.settings';
 
-/** 存档默认值（字段含义见 CLAUDE.md 的 Settings 一节） @type {Record<string, any>} */
+/** 存档默认值（字段含义见 docs/reference/main-loop.md） @type {Record<string, any>} */
 const DEFAULTS={ sound:true, cycle:false, clock:false, night:0, lamp:1, absorb:0.4, shafts:0.1, bubbles:true, snow:true, caustics:true, dof:true, haze:true,
   weatherMode:'sunny', weatherI:0.7, weatherAuto:false, weatherWet:0, clarity:0.88, qualityMode:'auto' };
 

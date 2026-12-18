@@ -13,7 +13,7 @@ Three.js 0.180.0、原生 ES 模块、Vite，支持离线运行。注释和交�
 ## 按需查阅
 
 - [设计与验收](DESIGN.md) · [架构与分卷索引](ARCHITECTURE.md) · [工程约束与命令](CLAUDE.md)
-- [渲染](docs/reference/modules.md) · [鱼群](docs/reference/fish-pipeline.md) · [造景编辑](docs/reference/scenes-editor.md) · [主循环](docs/reference/main-loop.md) · [调试接口](docs/reference/debug-hooks.md)
+- [渲染](docs/reference/modules.md) · [鱼群](docs/reference/fish-pipeline.md) · [造景编辑](docs/reference/scenes-editor.md) · [主循环](docs/reference/main-loop.md) · [调试接口](docs/reference/debug-hooks.md) · [AI 生图 Nano Banana 3](docs/reference/nano-banana.md)
 
 ## 验证与交付
 

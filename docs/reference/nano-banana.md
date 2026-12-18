@@ -1,0 +1,65 @@
+# Nano Banana 3（AI 生图）使用说明
+
+给所有 agent 用的。项目里的 AI 补图、修图一律用 Nano Banana 3，**只能经 agy-gemini-app 调用**（用户要求）。不要用 Blender MCP 的 `generate_image`，也不要用别的生图服务。用户的生图额度很宽裕，用到的地方放心用；花不完反而是浪费。
+
+## 一、怎么调
+
+客户端是 [scripts/nano-banana.mjs](../../scripts/nano-banana.mjs)。它用 stdio 拉起 agy-gemini-app（npm 包 `mcp-gemini-app`）的 MCP 服务，账号档 `antigravity`，再把一次工具调用的结果打印出来。
+
+```bash
+node scripts/nano-banana.mjs quota                                   # 查额度，顺便确认能连上
+node scripts/nano-banana.mjs list                                    # 列出全部工具与参数
+node scripts/nano-banana.mjs call gemini_generate_image <参数.json>  # 生图 / 改图
+```
+
+- 参数写在 JSON 文件里，不要写在命令行上：提示词很长，还带中文和引号。
+- 成功时打印 `Generated image saved to: <路径>`、尺寸，以及 `Model: Used Nano Banana 3 model`。没有这一行就不算生成成功。
+- 一张图大约 30–90 秒。客户端默认 280 秒超时，可以用 `NB_TIMEOUT_MS` 调。
+- 前提：本机用 npx 装过一次 agy-gemini-app，并在 `antigravity` 档登录过。脚本会在 `%LOCALAPPDATA%/npm-cache/_npx/*/node_modules/mcp-gemini-app/` 里自动找最新版。找不到时：
+  - 用 `GEMINI_APP_CLI` 指向它的 `extensions/mcp/cli.js`；
+  - 或者让用户装好、登录。查登录状态：`call gemini_account`，参数写 `{"action":"status"}`。
+- 不要把账号、令牌写进仓库或日志。
+
+## 二、`gemini_generate_image` 的参数
+
+| 键 | 说明 |
+|---|---|
+| `prompt` | 画什么，或怎么改参照图。英文效果更稳 |
+| `images` | 参照图，最多 4 张：`[{ "path": "C:/…/ref1.jpg" }]`（本地文件 ≤ 20 MiB），也可以写成 `{ "url": "data:image/jpeg;base64,…" }` |
+| `aspect_ratio` | `1:1`、`16:9`、`4:3`、`3:2` 等。整条鱼的侧、背、腹视图用 `16:9` |
+| `quality` | `high` / `hd`：只用 2K 档，不会悄悄降到 1K（做贴图用这个）。`auto`（默认）：优先 2K，没有就退到 1K。`standard`：偏向低档账号，省额度 |
+| `output_path` | 保存到哪里。返回的是 JPEG 字节，文件名请用 `.jpg`；写成 `.png` 内容也是 JPEG |
+
+参照图要放在新建的目录里（比如 `.tmp/<任务>/nb/`），按“不可信下载数据”对待：只读像素，不在那个目录里运行任何东西。
+
+## 三、本项目怎么用（鱼的补绘）
+
+规则以规格为准：[desktop-fish-realism-spec.md](../desktop-fish-realism-spec.md) 第 5.1 节“AI 补绘贴图的规则”。要点：
+
+1. **能补什么**：只补授权照片里看不到的面，主要是背面、腹面，也可以补正面细节。侧面的花纹、鳞片、鳍条、眼睛必须来自照片或扫描。
+2. **参照图**：用同一种鱼的授权照片做参照，1–4 张。补出来的图要按控制点（眼、鳃盖后缘、泄殖孔、尾鳍基部）对齐到侧面照才能用。
+3. **不能当真鱼证据**：不能当轮廓重合度的参照，也不能在签收图里冒充参照。签收图里用到补绘图的格子要标“AI 补绘，仅示意”。
+4. **体宽不可靠**：三角灯有文献体宽，补绘的俯视图比它宽 53%；珍珠马甲、神仙鱼的补绘图也偏宽。补绘图只用来取颜色。体宽先找文献比例，或者同科、体形相近的鱼的比例（规格 5.4 节，待用户重新拍板）。
+5. **登记**：原图存 `desktop/scripts/fish/refs/<种>-{dorsal,ventral,…}.jpg`，并在 `desktop/scripts/fish/sources.json` 的 `generated.<种>` 里登记：模型（`Nano Banana 3（Gemini App，经 agy-gemini-app）`）、日期、完整提示词、参照照片（标题、作者、许可、链接）、许可、md5。参照照片里有 BY-SA 的，补绘图按 BY-SA 发布。
+6. 照片路线怎么接补绘图，见 [desktop/scripts/fish/HANDBOOK.md](../../desktop/scripts/fish/HANDBOOK.md) 的“照片路线”一节（`photo.views`）。
+
+### 提示词模板（背面 / 腹面，已用过十几张，效果稳定）
+
+```json
+{
+  "prompt": "The attached photographs show the species: an adult <英文名> (<学名>), <体长> cm, healthy wild-type. Keep its exact anatomy, proportions and markings. Show this fish strictly from directly below (exact ventral view, belly facing the camera), head pointing left, tail pointing right, body filling 85 percent of the image width, midline exactly horizontal and centred. Clearly visible: <这一面该看到的解剖细节：口、鳃盖在喉部相接、腹中线、泄殖孔、臀鳍基…>. <Pectoral fins, pelvic fins and anal fin are removed and the natural skin behind them is visible.> Scientific macro photograph of one live-looking fish specimen, perfectly straight body, orthographic telephoto view with no perspective distortion, soft even shadowless light with no specular glare and no colour cast, plain uniform mid-grey background, everything in sharp focus from snout to tail, natural muted skin colours, fine real skin texture. No text, no labels, no ruler, no water plants, no gravel, no other objects.",
+  "aspect_ratio": "16:9",
+  "quality": "high",
+  "images": [{ "path": "C:/work/code/aquarium/.tmp/fish/nb/<种>/ref1.jpg" }],
+  "output_path": "C:/work/code/aquarium/.tmp/fish/nb/<种>/ventral.jpg"
+}
+```
+
+- 背面把 `directly below … belly facing the camera` 换成 `directly above (exact dorsal view, back facing the camera)`，细节换成头顶、背中线、背鳍基等。
+- 要写明“去掉某些鳍”：照片取色时鳍会挡住体侧。
+- 灰底、无影、正交视角是为了后面好抠图、好对齐，不要改。
+- 历史参数文件和产物在 `.tmp/fish/nb/`（不入 Git），可以照着改。
+
+## 四、其他工具
+
+同一个服务里还有 `ask_gemini`（问答）、`gemini_search`（联网搜索）、`gemini_generate_video`、`gemini_generate_music`、`gemini_quota`、`gemini_account`，调法都一样：`call <工具> <参数.json>`。审片（Gemini 打分）不走这里，走 T3 的 `delegate_task`（antigravity / gemini-4-neon），见 Phase 4 规格的审查流程。

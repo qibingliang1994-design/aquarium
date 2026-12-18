@@ -89,4 +89,5 @@ Reference (moved out of this file in migration phase 9; keep them current when t
 - [docs/reference/scenes-editor.md](docs/reference/scenes-editor.md) — scene documents, store, item builders and placement limits, runtime diffing, scene switching, edit session.
 - [docs/reference/main-loop.md](docs/reference/main-loop.md) — frame timing, per-frame `ctx`, milestones, settings keys, write lock, shadows, auto quality, camera tilt, photo mode.
 - [docs/reference/debug-hooks.md](docs/reference/debug-hooks.md) — `window.__aqReady` and every `window.__aqDebug` hook.
+- [docs/reference/nano-banana.md](docs/reference/nano-banana.md) — AI image generation/editing: Nano Banana 3 only, only through agy-gemini-app via `node scripts/nano-banana.mjs` (user requirement; quota is plentiful), parameters, the fish back/belly prompt template, and how to register outputs.
 - [docs/回放与固定步长.md](docs/回放与固定步长.md) — seeded replay, fixed step (evaluated, not implemented); [docs/源素材清单.md](docs/源素材清单.md) — where the source assets for every shipped model live, panda scripts, Blender version.

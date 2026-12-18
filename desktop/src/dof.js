@@ -59,7 +59,7 @@ export function createDof({ hist, tD, reset, post, pxPerUnit }){
   const qM = tO.map(t=>post(mapFn({ px, tD, tT:texture(tile.texture), tO:t, res:F.res, nf, k, scale }))), qD = tH.map(t=>post(dofFn({ px, tC:t, tM:texture(map.texture), res:F.res })));
   return {
     /** 0 = 关（关景深对照帧），1 = 标定光圈 */ amount, /** 对焦视距，0 = 自动 */ aim, rt, focus:foc,
-    resize(w, h){ rt.setSize(w,h); map.setSize(w,h); tile.setSize(Math.ceil(w/TILE), Math.ceil(h/TILE)); },
+    resize(w, h){ rt.setSize(w,h); map.setSize(w,h); tile.setSize(Math.ceil(w/TILE), Math.ceil(h/TILE)); return [rt, map, tile]; },
     /** on = false：通道诊断图，原样通过 */
     render(full, flip, camera, on){ live.value = on ? 1 : 0; nf.value.set(camera.near, camera.far); full(foc[flip], qF[flip], 'dof'); full(tile, qT[flip], 'dof'); full(map, qM[flip], 'dof'); full(rt, qD[flip], 'dof'); },
   };

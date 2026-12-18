@@ -89,7 +89,12 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
   function resize(nw, nh){
     w = nw; h = nh; const a = Math.floor(w/2), b = Math.floor(h/2);
     for(const t of [g,lit,comp,face,...hist]) t.setSize(w,h);
-    ss.setSize(a,b); vol.setSize(a,b); bloomRT.setSize(a,b); dof.resize(w,h); reset.value = 1;
+    ss.setSize(a,b); vol.setSize(a,b); bloomRT.setSize(a,b); reset.value = 1;
+    // setSize 当场销毁旧显存，新纹理要等第一次写入才分配；而本帧有的图在写之前就被读（bloomRT 给光照当上一帧、hist 给 TAA 当历史），
+    // 读到的是“已销毁 / 尚未分配”的纹理 → 绑定组抛 mipLevelCount、提交报 Destroyed texture，F11 全屏时显卡驱动可能直接设备丢失。这里逐张清一次，让新纹理当场建好
+    const prev = renderer.getRenderTarget();
+    for(const t of [g,lit,ss,vol,comp,face,...hist,bloomRT,...dof.resize(w,h)]){ renderer.setRenderTarget(t); renderer.clear(); }
+    renderer.setRenderTarget(prev);
   }
   /** 分项计时用：置入 pass 名即跳过那个 pass（只在测量脚本里用） */
   const skip = new Set();

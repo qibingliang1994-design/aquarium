@@ -28,7 +28,8 @@ app.whenReady().then(() => {
   win.once('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(() => ({ action:'deny' }));
   for(const event of ['will-navigate','will-redirect']) win.webContents.on(event, (e, url) => { if(!local(e.url ?? url)) e.preventDefault(); });
-  win.webContents.on('before-input-event', (_, i) => { if(i.type==='keyDown' && i.key==='F11') win.setFullScreen(!win.isFullScreen()); });
+  // 默认菜单（autoHideMenuBar 只是藏起来）的“切换全屏”也绑在 F11 上：不拦下菜单快捷键就会切两次，闪一下又回原样
+  win.webContents.on('before-input-event', (e, i) => { if(i.key!=='F11') return; e.preventDefault(); if(i.type==='keyDown' && !i.isAutoRepeat) win.setFullScreen(!win.isFullScreen()); });
   // --selftest：加载完跑 180 帧，打印结果后退出（验收脚本用）
   if(process.argv.includes('--selftest')) win.webContents.on('did-finish-load', async () => {
     const r = await win.webContents.executeJavaScript(`(async()=>{const t0=performance.now();while(!window.__dtReady&&!window.__dtError&&performance.now()-t0<60000)await new Promise(r=>setTimeout(r,200));if(window.__dtError||window.__dtReady!==true||performance.now()-t0>=60000)return {ready:false,error:window.__dtError||'启动超时'};const t=[];let l=performance.now();for(let i=0;i<180;i++){await new Promise(requestAnimationFrame);const n=performance.now();t.push(n-l);l=n}t.sort((a,b)=>a-b);return {ready:true,frameMs:t[90],p95:t[171],size:[innerWidth*devicePixelRatio,innerHeight*devicePixelRatio],ua:navigator.userAgent.match(/Electron\\/[\\d.]+/)[0]}})()`);

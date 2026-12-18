@@ -171,7 +171,11 @@ def measure(name, draw=False):
         top_ = [np.ptp(Q[np.abs(Q[:, 0]-(0.5-s*sl))<0.012][:, 1])/sl for s in facts['views']['top']['at']]; front = [np.abs(head[np.abs(head[:, 2]-(up_-s*D_))<0.006][:, 1]).max()/D_ for s in facts['views']['front']['at']]
         for k, n, a_, b_ in (('top', '俯视', top_, facts['views']['top']['width']), ('front', '正面', front, facts['views']['front']['half'])): a_, b_ = np.array(a_), np.array(b_); v = float(np.minimum(a_, b_).sum()/np.maximum(a_, b_).sum()); row(rep, 'F2.1', f'{n}轮廓重合度（对另一条鱼的真实照片）', round(v, 3), f'≥ {floor}', v>=floor, facts['views'][k]['src'])
         row(rep, 'F2.1', '体宽 / 体长', f"{got['width']:.3f}（照片 {max(facts['views']['top']['width']):.3f}）", '误差 ≤ 5%', abs(got['width']/max(facts['views']['top']['width'])-1)<=0.05)
-    elif 'width' not in ref: row(rep, 'F2.1', '体宽与正面、背面', f"体宽 {got['width']:.3f} 体长", '至少各一张真实参照', False, '缺真实的背面照与正面照；AI 补绘图按规格不能当参照')
+    elif 'width' not in ref and 'width' in facts:                          # 没有真实背面、正面照时，体宽按文献比例判（规格 F2.1，2026-12-18）：facts.width = {ratio:[lo, hi], of:'SL'|'TL', src}，比值 = 体宽 / 体长
+        w_ = facts['width']; k_ = 1.0
+        if w_.get('of', 'TL')=='SL': import re; m_ = re.search(rf"id:'{name}'[^\n]*?\bratio:([\d.]+)", (HERE.parents[1]/'src/fish/species.js').read_text('utf8')); k_ = float(m_.group(1)) if m_ else 1.0          # 网格按全长归一，换算到标准体长：× TL/SL
+        v = got['width']*k_; lo, hi = w_['ratio']; row(rep, 'F2.1', f"体宽 / {w_.get('of', 'TL')}（文献比例）", round(v, 3), f'{lo}–{hi}（±5%）', lo*0.95<=v<=hi*1.05, w_.get('src', ''))
+    elif 'width' not in ref: row(rep, 'F2.1', '体宽与正面、背面', f"体宽 {got['width']:.3f} 体长", '至少各一张真实参照，或文献比例（facts.width），或补绘背面图', False, '缺真实的背面照与正面照，也还没写文献比例')
     # ---- F2.2 ----
     read = {}
     for k, n in (('dorsal', '背鳍'), ('anal', '臀鳍'), ('caudal', '尾鳍')):

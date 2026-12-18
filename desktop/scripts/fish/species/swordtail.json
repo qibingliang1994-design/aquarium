@@ -6,7 +6,7 @@
  ],
  "pitch": 0,
  "base": -0.022,
- "nose": 0.065,
+ "nose": 0.0525,
  "thin": 0.012,
  "roots": [],
  "eye": {
@@ -115,7 +115,7 @@
   "anal": {
    "x": [
     0.21,
-    0.14
+    0.18
    ],
    "a": [
     -150,
@@ -126,6 +126,10 @@
    "fork": [
     0.75,
     0.92
+   ],
+   "root": [
+    0.21,
+    0.14
    ]
   },
   "caudal": {
@@ -238,7 +242,7 @@
   "droop": 22
  },
  "pelvic": {
-  "droop": 52
+  "droop": 35
  },
  "swim": {
   "env": [
@@ -287,7 +291,9 @@
     -0.015
    ],
    "len": 0.1,
-   "wid": 0.05
+   "wid": 0.05,
+   "flat": 10,
+   "fillVoid": 0.5
   },
   "pectoralR": {
    "from": "pelvicR",
@@ -297,23 +303,13 @@
     -0.015
    ],
    "len": 0.1,
-   "wid": 0.05
+   "wid": 0.05,
+   "flat": 10,
+   "fillVoid": 0.5
   }
  },
  "tip": 0.002,
- "snout": [
-  0.44,
-  0.468,
-  0.85,
-  0.8,
-  0.35
- ],
- "tipClose": 5,
- "lip": [
-  0.45,
-  -0.03,
-  0.009
- ],
+ "tipClose": 2,
  "facts": {
   "source": "FishBase 剑尾鱼总览页（背鳍 11–14、臀鳍 8–10、雄 14 / 雌 16 cm TL）：https://www.fishbase.se/summary/Xiphophorus-hellerii.html ；鳞数取 Fishes of Australia（纵列 26–27）与 viviparos.com（26–28）：https://fishesofaustralia.net.au/home/species/3638",
   "rays": {
@@ -340,5 +336,48 @@
  "lipsBody": 1,
  "void": 0.0015,
  "rootHigh": 0.005,
- "snoutSkipEye": 1
+ "clear": {
+  "pectoral": 0.5
+ },
+ "pale": {
+  "pectoral": 0.5
+ },
+ "rod": {
+  "anal": {
+   "wid": 0.009,
+   "tone": 1.0,
+   "alpha": [
+    0.92,
+    0.6
+   ]
+  }
+ },
+ "snoutLift": [
+  0.445,
+  0.006,
+  1.5
+ ],
+ "mouthSlit": {
+  "pts": [
+   [
+    0.51,
+    0.0215
+   ],
+   [
+    0.499,
+    0.021
+   ],
+   [
+    0.492,
+    0.018
+   ],
+   [
+    0.486,
+    0.0145
+   ]
+  ],
+  "w": 0.0013,
+  "dark": 0.8,
+  "depth": 4.0
+ }
 }

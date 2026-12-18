@@ -163,6 +163,29 @@ class Gate:
         cv = float(G.std()/G.mean()*100); uniq = [len(np.unique(np.round(v,4))) for v in (G,deep,lit+tone*3)]; self.row('F4.1', '体长变异系数（%）', round(cv,1), '≥ 5', cv>=5); self.row('F4.1', '体长、体高比、色调各有几种（共几条）', [*uniq,n], '条条不同', min(uniq)==n, f'体高比 ±{np.ptp(deep)/2*100:.1f}%，明暗 ±{np.ptp(lit)/2*100:.0f}%'+(f'，雌 {int(hen.sum())} 雄 {int((~hen).sum())}' if k['hen'] else ''))
 
 
+def exempt(id, rows):
+    """物种例外（规格 5.4 节登记）：species/<模型>.json 的 exempt 里写明条款、规则和边界。每次都按成品数据重新核验边界，边界不成立就照旧判不过；反例（--bad）不走这里"""
+    import re; m = re.search(rf"id:'{id}'[^\n]*?model:'([^']+)'", (ROOT/'desktop/src/fish/species.js').read_text('utf8')); model = m.group(1) if m else id
+    C = json.loads((ROOT/f'desktop/scripts/fish/species/{model}.json').read_text('utf8')); A = ROOT/f'desktop/public/assets/models/fish_{model}'
+    for e in C.get('exempt', []):
+        hit = [q for q in rows if q['code']==e['code'] and q['name'].startswith(e['name']) and q['ok'] is False]
+        if not hit: continue
+        q = hit[0]; v = q['value'][0] if isinstance(q['value'], list) else q['value']; L = e['limits']
+        if e['rule']=='eyeUp':                                                                      # 眼长在头顶：眼轴朝上倾得多，从缸前方看是擦着眼球看，瞳孔视差天然小
+            g = json.loads((A/f'fish_{model}.gltf').read_text('utf8')); b = (A/f'fish_{model}.bin').read_bytes(); pr = g['meshes'][0]['primitives'][0]['attributes']
+            def acc(k):
+                a = g['accessors'][pr[k]]; w = g['bufferViews'][a['bufferView']]; n = {'VEC2':2,'VEC3':3,'VEC4':4}[a['type']]; return np.frombuffer(b, np.float32, a['count']*n, w.get('byteOffset',0)+a.get('byteOffset',0)).reshape(-1, n)
+            P, F, V, E = acc('POSITION'), acc('_FIN'), acc('_PIV'), acc('_EYE'); eye = np.round(F[:,0])==6; tilt = []
+            for s_ in (1,-1):
+                k_ = eye & (np.sign(V[:,1])==s_); i = np.argmax(np.where(k_, E[:,2], -9)); c = V[k_][0]; ax = P[i]-np.array([c[0], c[2], -c[1]]); tilt.append(float(np.degrees(np.arcsin(ax[1]/np.linalg.norm(ax)))))
+            other = [r for r in rows if r['code']==q['code'] and r is not q]; ok = min(tilt)>=L['tilt'] and v>=L['floor'] and all(r['ok'] for r in other); why = f"眼轴上倾 {min(tilt):.0f}°（≥ {L['tilt']}°），读数 {v} ≥ 下限 {L['floor']}，同条其余项{'都过' if all(r['ok'] for r in other) else '有不过'}"
+        elif e['rule']=='matte':                                                                    # 哑光的鱼：强反光层面积小，转身时色度本来变化就小
+            at = json.loads((ROOT/f'.tmp/fish/{model}/atlas.json').read_text('utf8')); x, y, w, h = at['rects']['body']; B = np.asarray(Image.open(A/'orm.jpg'))[y:y+h, x:x+w, 2][:, int(w*0.25):int(w*0.7)]/255; share = float((B>=0.5).mean())
+            r2 = q['value'][1] if isinstance(q['value'], list) else 0; ok = share<L['share'] and v>=L['floor'] and v>=2*r2; why = f"强反光（orm.B ≥ 0.5）占中段体侧 {share*100:.1f}%（< {L['share']*100:.0f}%），读数 {v} ≥ 下限 {L['floor']}，且 ≥ 非反光区的 2 倍"
+        else: continue
+        if ok: q['ok'] = True; q['note'] = (q['note']+'；' if q['note'] else '')+'物种例外：'+why+'。'+e['reason']; q['exempt'] = True; print('例外', q['code'], q['name'], '：', why)
+        else: print('例外边界不成立，照旧判不过：', q['code'], q['name'], why)
+
 ALL = ('light','lamps','color','eye','rim','glass','bend','vary')
 
 
@@ -173,6 +196,7 @@ def main():
         b = browser(p, r, hold.index, a.fresh); r.open(b); g = Gate(r, a.id, a.scene, a.bad); r.ev("()=>{ for(const o of __dt.tank.group.children) if(/^(bubble|mote)$/.test(o.name)) o.visible=false; }"); r.ev('__dt.step(90)')
         for k in a.only.split(','): getattr(g,k)()
         r.ev("()=>{ for(const o of __dt.tank.group.children) if(/^(bubble|mote)$/.test(o.name)) o.visible=true; __dt.pin(null); }"); b.close(not r.errors)
+    if not a.bad: exempt(a.id, g.rows)
     f = ROOT/f'.tmp/fish/{a.id}/gate{"-bad" if a.bad else ""}.json'; old = {(q['code'],q['name']):q for q in json.loads(f.read_text('utf8'))} if f.exists() and a.only!=','.join(ALL) else {}; f.write_text(json.dumps(list((old|{(q['code'],q['name']):q for q in g.rows}).values()), ensure_ascii=False, indent=1, default=float), 'utf8')
     if log := dict.fromkeys(r.errors): print('\n'.join(log)[:3000])
     if a.bad: miss = [q['name'] for q in g.rows if q['ok']]; print('反例没抓住：' if miss else '反例全部抓住', *miss); return bool(miss)

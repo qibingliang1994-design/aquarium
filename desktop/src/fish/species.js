@@ -21,7 +21,7 @@ export const REAL = [
   real({ id:'swordtail', name:'剑尾鱼', model:'swordtail', sl:6.5, ratio:1.85, deep:0.14, count:3, max:{ v:14, of:'TL' }, cv:0.07, temp:[22,28],
     pace:[0.5,2.4], near:3.4, wSep:2.4, wAli:0.5, wCoh:0.45, wander:0.45, pectSwim:0.5, burst:0.6, band:[0.7,1.5], skin:{ shift:0.4, hue:0.10, deep:0.05, iris:0.14, irisRough:0.12 } }),   // 雄鱼：ratio 含剑；max 按含剑的全长从严算
   real({ id:'swordtailF', name:'剑尾鱼（雌）', model:'swordtailF', sl:7.5, ratio:1.38, deep:0.22, count:2, max:{ v:16, of:'TL' }, cv:0.07, temp:[22,28],
-    pace:[0.45,2.2], near:3.4, wSep:2.4, wAli:0.5, wCoh:0.45, wander:0.4, pectSwim:0.5, burst:0.55, band:[0.6,1.4], skin:{ shift:0.4, hue:0.10, deep:0.05, iris:0.14, irisRough:0.12, hen:1, henKeep:0.45, henFat:0.06 } }),   // 雌鱼：同一件雄鱼扫描去掉剑、换掉生殖足（scripts/fish/species/swordtailF.json）
+    pace:[0.45,2.2], near:3.4, wSep:2.4, wAli:0.5, wCoh:0.45, wander:0.4, pectSwim:0.5, burst:0.55, band:[0.6,1.4], skin:{ shift:0.4, hue:0.10, deep:0.05, iris:0.14, irisRough:0.12, hen:1, henKeep:0.75, henFat:0.06 } }),   // 雌鱼：同一件雄鱼扫描去掉剑、换掉生殖足（scripts/fish/species/swordtailF.json）
   real({ id:'medaka', name:'青鳉', model:'medaka', sl:3.2, ratio:1.2, deep:0.22, count:16, max:{ v:4.0, of:'SL' }, cv:0.07, temp:[18,24],
     pace:[0.7,3.2], near:3.4, wSep:2.3, wAli:0.9, wCoh:0.8, wander:0.4, pectSwim:0.5, burst:0.7, band:[1.05,1.5], skin:{ shift:0.35, hue:0.10, deep:0.05, iris:0.14, irisRough:0.12 } }),   // 贴水面游
   real({ id:'medakaF', name:'青鳉（雌）', model:'medakaF', sl:3.3, ratio:1.2, deep:0.26, count:12, max:{ v:4.0, of:'SL' }, cv:0.07, temp:[18,24],

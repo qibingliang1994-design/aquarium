@@ -146,4 +146,4 @@ for k in C.get('drop', []): print('丢掉', k, int((fin==IDS[k]).sum()), '面');
 fin[away & (fin==0)] = -1; print('离体但没归到任何鳍', int((fin==-1).sum()))
 for bx_, bz_, br_ in C.get('bodyAt', []): m = (fin==-1) & (np.hypot(cen[:, 0]-bx_, cen[:, 2]-bz_)<br_); fin[m] = 0; print('离体但归回躯干（鼓出的眼、鼻孔）', int(m.sum()))          # 不然烘焙时那里取不到皮，眼窝上缘成了黑洞
 if C.get('lipsBody'): m = (fin==-1) & (cen[:, 0]>hx1); fin[m] = 0; print('吻端离体的面（张开的唇）归回躯干', int(m.sum()))          # 不然正面看嘴的位置是个洞，躯干取色也取不到唇
-np.savez_compressed(work/'shape.npz', V=V, F=F, UV=UV, fin=fin, P=P, bad=bad, hole=hole, O=O, D=D, R=R2, hx=[hx0, hx1], edges=np.column_stack([sx, e]))
+np.savez_compressed(work/'shape.npz', V=V, F=F, UV=UV, fin=fin, P=P, bad=bad, hole=hole, O=O, D=D, R=R2, hx=[hx0, hx1], edges=np.column_stack([sx, e]), **({'sc': 1/s_} if C.get('crop') is not None else {}))          # sc：剪过以后坐标放大了几倍（compose 按它放大按全长写死的长度阈值；没写 crop 的鱼不存，按 1）

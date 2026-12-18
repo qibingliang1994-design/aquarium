@@ -22,12 +22,14 @@ export const F = {
   time:  u(0),
   ptime: u(0),
   frame: u(0),
+  par:   u(0),                      // 镜头这一帧平移造成的远近视差上限（像素）：TAA 用它分清“鱼在动”和“镜头在动”
   lamp:  u(1),                      // 缸灯亮度 0..1
   room:  u(1),                      // 室内环境光亮度 0..1
   blue:  u(0),                      // 蓝光通道强度：珊瑚荧光只由它激发
   flow:  u(1),                      // 水流强度（草的摆幅）
   // 诊断开关（验收协议用）
   sandTint:u(new Vector3(1,1,1)),   // 化妆砂反照率倍率：验收用白砂 / 黑砂对照量反弹（改后要 __dt.world.relight()）
+  plain: u(0),                      // 1 = 重做过的鱼换成 18% 灰素模：量光照与石头是否一致、查有没有公式画的花纹；2 = 素模且不要鳍
   direct:u(1), gi:u(1), ssgi:u(1), caustic:u(1), weather:u(1), wetline:u(0),
 };
 
@@ -55,5 +57,6 @@ export function advanceFrame(camera, w, h, time, { jitter=true }={}){
   camera.getWorldDirection(F.fwd.value);
   F.res.value.set(w,h); F.time.value = time;
   if(F.frame.value===0){ F.pvp.value.copy(F.vp.value); F.pcam.value.copy(F.cam.value); F.ptime.value = time; }
+  F.par.value = F.cam.value.distanceTo(F.pcam.value)*camera.projectionMatrix.elements[5]*h/2*0.35;      // 缸内最近与最远处的 1/距离 之差不超过 0.35
   F.frame.value++;
 }

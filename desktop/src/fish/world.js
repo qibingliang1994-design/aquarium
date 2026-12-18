@@ -16,6 +16,7 @@ import { makeRng, seedRandom } from '../../../src/systems/random.js';
 import { PhotoGait } from '../../../src/fish/photo-gait.js';
 import { createField, missing, prepare, prepareSync } from './field.js';
 import { clearance, poseShape, resolve } from './body.js';
+import { sizes } from './species.js';
 /** 底床颗粒高出高度场的厚度：鱼落在颗粒上，不是陷进去 */
 const GRAIN = 0.010;
 
@@ -146,7 +147,7 @@ export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS,
   const homes = list => { for(const s of schools) if(HOME_FISH.has(s.spec.id)) s.view.hosts = list; };
   const schools = /** @type {any[]} */ ([]); for(const raw of kinds){
     const home = HOME_FISH.has(raw.spec.id) && hosts.length>0, kd = home ? { ...raw, spec:{ ...raw.spec, wCoh:0, wAli:0.1, band:[Math.max(0.15, Math.min(...hosts.map(h=>h.c.y))-0.15), Math.min(b.waterY-0.1, Math.max(...hosts.map(h=>h.c.y))+0.5)] } } : raw;
-    const state = new FishState(kd.spec, kd.shape, kd), sim = new FishSim(kd.spec, field.spheres, { swim:b.swim, yCeil:b.yCeil, waterY:b.waterY, glass:b.glassInner }); sim.thrust = state.gait?.thrust ?? null; state.space = space; if(home) state.hosts = hosts;
+    const state = new FishState(kd.spec, kd.shape, kd), sim = new FishSim(kd.spec, field.spheres, { growth:kd.spec.cv ? sizes(kd.spec) : undefined, swim:b.swim, yCeil:b.yCeil, waterY:b.waterY, glass:b.glassInner }); sim.thrust = state.gait?.thrust ?? null; state.space = space; if(home) state.hosts = hosts;
     for(let i=0;i<kd.spec.count;i++) state.settle(sim, i, rng);
     schools.push({ spec:kd.spec, sim, view:state, get pos(){ return sim.pos; }, get vel(){ return sim.vel; } });
   }

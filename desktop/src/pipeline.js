@@ -60,7 +60,7 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
   const qFace = post(faceFn({ uv:suv, px, tC, cS:sampler(tC), tM, tD, tW, tN, ivp:F.ivpj, cam:F.cam, res:F.res, sh:gi.sh, eT, eS, fT, room:F.room, yaw, lampCol, lampK:F.lamp.mul(14), view, vpj:F.vpj }));
   void wS;
   const tF = texture(face.texture), tH = hist.map(h=>texture(h.texture));
-  const qTAA = [0,1].map(i=>post(taaFn({ uv:suv, px, tC:tF, tH:tH[1-i], hS:sampler(tH[1-i]), tVel, tD, res:F.res, reset })));
+  const qTAA = [0,1].map(i=>post(taaFn({ uv:suv, px, tC:tF, tH:tH[1-i], hS:sampler(tH[1-i]), tVel, tM, tD, res:F.res, reset, par:F.par })));
 
   // ---- 输出：曝光 → 泛光 → AgX → sRGB ----
   const bloomK = uniform(0.04), toneOn = uniform(1), sat = uniform(1.14), con = uniform(1.14);
@@ -96,7 +96,7 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
   // 全屏通道每个像素都会写到，一律不清屏。先清再画时，部分显卡在某些窗口尺寸下会把最后一个 1024 块里的零星 8×4 小块仍当成清屏色，画面上就是逐帧闪的黑斑
   const full = (rt, q, name)=>{ if(skip.has(name)) return; renderer.autoClear = false; try { renderer.setRenderTarget(rt); q.render(renderer); } finally { renderer.autoClear = true; } };
   return {
-    skip, dof:dof.amount, view, exposure, bloomK, toneOn, sat, con, dens, reset, stats, targets:{ g, lit, ss, vol, comp, face, hist, dof:dof.rt },
+    skip, dof:dof.amount, aim:dof.aim, view, exposure, bloomK, toneOn, sat, con, dens, reset, stats, targets:{ g, lit, ss, vol, comp, face, hist, dof:dof.rt },
     cut(){ reset.value = 1; },
     /** 把最近一帧的成片再输出一次到指定目标（验收回读用，与画布逐像素相同） */
     present(rt){ full(rt, out, 'output'); renderer.setRenderTarget(null); },

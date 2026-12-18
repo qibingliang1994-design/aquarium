@@ -6,7 +6,7 @@
   "description": "高规格桌面端标杆（WebGPU + TSL）。three / vite 用仓库根目录的依赖，这里只装桌面壳",
   "main": "shell/main.cjs",
   "scripts": {
-    "assets": "npm run assets:fetch && npm run assets:build && npm run assets:lod && npm run assets:stones && npm run assets:wood && npm run assets:plants && npm run assets:corals && npm run assets:audit",
+    "assets": "npm run assets:fetch && npm run assets:build && npm run assets:lod && npm run assets:stones && npm run assets:wood && npm run assets:plants && npm run assets:corals && npm run assets:fish && npm run assets:audit",
     "assets:fetch": "node scripts/fetch-assets.mjs",
     "assets:build": "python scripts/build-assets.py",
     "assets:lod": "node scripts/simplify.mjs",
@@ -14,6 +14,7 @@
     "assets:wood": "python -X utf8 scripts/wood/build.py --no-shots",
     "assets:plants": "python -X utf8 scripts/plants/build.py",
     "assets:corals": "node scripts/corals/build.mjs --no-review",
+    "assets:fish": "python -X utf8 scripts/fish/build.py",
     "assets:audit": "python -X utf8 scripts/audit-assets.py",
     "dev": "node ../node_modules/vite/bin/vite.js --config vite.config.mjs",
     "build": "node ../node_modules/vite/bin/vite.js build --config vite.config.mjs",

@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlparse
 import numpy as np
 from PIL import Image
 sys.dont_write_bytecode = True
-import waivers
+import live, waivers
 from assetkey import asset_needs, scene_key, sha, undeclared
 from driver import TOOLS, ROOT, cameras
 from quiet import DIRTY
@@ -155,6 +155,7 @@ def main():
     print(f'快照 {snap.name}　要跑 {len(jobs)} 项，沿用 {len(every)-len(jobs)} 项'+(f'　公共代码有改动，其余 {len(held)} 缸留到 full 再测' if held else ''), flush=True)
     for why in dict.fromkeys(wide.values()): print(f"资产名单用不了，按全部资产算缓存（{'、'.join(s for s in wide if wide[s]==why)}）：{why}", flush=True)
     if a.plan: print('\n'.join(f'  {s} {k}' for s,k in jobs)); print('沿用的结论：\n'+summary(sort_out([j for j in every if j not in jobs], cache, {}, table))); return 0
+    if jobs: live.stop()                                  # 调试用的常驻页面占着几 GB 显存，也不参与验收
     port, loaded = serve(snap); broken, noisy = {}, threading.Event()
 
     def heavy(s):
@@ -192,7 +193,7 @@ def main():
             if noisy.is_set(): return [settle(s, 'perf', None, None, '环境不安静，没有开测', None, 0)]
             ok, note, path = perf(s, OUT/'runs'/s/'perf'); return [settle(s, 'perf', stamps['perf'], ok, note, path, time.time()-t)]
         rest = [k for k in ks if k!='shots']; new, cams = stage(s, home) if 'shots' in ks else (None, [])
-        if not rest: r, path, d = tool('tools/shoot.py', new, ','.join(cams), '--scene', s, '--port', port, '--fmt', 'png'), None, None
+        if not rest: r, path, d = tool('tools/shoot.py', new, ','.join(cams), '--scene', s, '--port', port, '--fmt', 'png', '--fresh'), None, None
         else:
             root = OUT/'runs'/s/'verify'; r = tool('tools/verify.py', root, ','.join(rest), '--scene', s, '--port', port, *(['--shots', new, '--shot-cams', ','.join(cams)] if new else []))
             path = newest(root, 'verify.json'); d = json.loads(path.read_text(encoding='utf8')) if path and path.stat().st_mtime>=t else None

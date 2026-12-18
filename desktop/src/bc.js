@@ -76,9 +76,9 @@ export function createCompressor(renderer){
   const pipe = code => dev.createComputePipeline({ layout:'auto', compute:{ module:dev.createShaderModule({ code }), entryPoint:'main' } });
   const P = { mip:pipe(MIP), bc7:pipe(BC7), bc5:pipe(BC5) };
   const ubo = data => { const b = dev.createBuffer({ size:16, usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST }); dev.queue.writeBuffer(b,0,data); return b; };
-  /** @param {import('three').Texture} tex 已加载图片的纹理 @param {'color'|'normal'} kind */
-  return (tex, kind) => {
-    const img = /** @type {any} */ (tex.image), w = img.width, h = img.height, srgb = tex.colorSpace===SRGBColorSpace, levels = Math.log2(Math.min(w,h))-1;
+  /** @param {import('three').Texture} tex 已加载图片的纹理 @param {'color'|'normal'} kind @param {any} [into] 给了就写进这张已有的压缩纹理（尺寸、种类须相同），引用它的材质不用动 */
+  return (tex, kind, into) => {
+    const img = /** @type {any} */ (tex.image), w = img.width, h = img.height, srgb = tex.colorSpace===SRGBColorSpace, levels = Math.floor(Math.log2(Math.min(w,h)))-1, blocks = v => Math.ceil(v/4);        // 边长只要求是 4 的倍数；小级 mip 不足一块的按整块算
     const src = dev.createTexture({ size:[w,h], format:'rgba8unorm', mipLevelCount:levels, usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST|GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.STORAGE_BINDING });
     dev.queue.copyExternalImageToTexture({ source:img, flipY:tex.flipY }, { texture:src, premultipliedAlpha:false, colorSpace:'srgb' }, [w,h]);
     const view = l => src.createView({ baseMipLevel:l, mipLevelCount:1 }), trash = [], cmd = dev.createCommandEncoder(), su = ubo(new Float32Array([srgb ? 1 : 0,0,0,0])); trash.push(su);
@@ -86,15 +86,15 @@ export function createCompressor(renderer){
       const p = cmd.beginComputePass(); p.setPipeline(P.mip); p.setBindGroup(0, dev.createBindGroup({ layout:P.mip.getBindGroupLayout(0), entries:[{ binding:0, resource:view(l-1) },{ binding:1, resource:view(l) },{ binding:2, resource:{ buffer:su } }] }));
       p.dispatchWorkgroups(Math.ceil((w>>l)/8), Math.ceil((h>>l)/8)); p.end();
     }
-    const mips = Array.from({ length:levels }, (_,l)=>({ data:new Uint8Array((w>>l)*(h>>l)), width:w>>l, height:h>>l }));
-    const out = new CompressedTexture(/** @type {any} */ (mips), w, h, kind==='normal' ? RED_GREEN_RGTC2_Format : RGBA_BPTC_Format, UnsignedByteType);
-    out.colorSpace = tex.colorSpace; out.wrapS = tex.wrapS; out.wrapT = tex.wrapT; out.anisotropy = tex.anisotropy; out.magFilter = LinearFilter; out.minFilter = LinearMipmapLinearFilter; out.generateMipmaps = false; out.needsUpdate = true;
-    renderer.initTexture(out); const dst = renderer.backend.get(out).texture, pipeE = kind==='normal' ? P.bc5 : P.bc7;
+    const mips = Array.from({ length:levels }, (_,l)=>({ data:new Uint8Array(blocks(w>>l)*blocks(h>>l)*16), width:w>>l, height:h>>l }));
+    const out = into ?? new CompressedTexture(/** @type {any} */ (mips), w, h, kind==='normal' ? RED_GREEN_RGTC2_Format : RGBA_BPTC_Format, UnsignedByteType);
+    if(!into){ out.colorSpace = tex.colorSpace; out.wrapS = tex.wrapS; out.wrapT = tex.wrapT; out.anisotropy = tex.anisotropy; out.magFilter = LinearFilter; out.minFilter = LinearMipmapLinearFilter; out.generateMipmaps = false; out.needsUpdate = true; renderer.initTexture(out); }
+    const dst = renderer.backend.get(out).texture, pipeE = kind==='normal' ? P.bc5 : P.bc7;
     for(let l=0;l<levels;l++){
-      const bw = (w>>l)/4, bh = (h>>l)/4, row = Math.ceil(bw/16)*16, buf = dev.createBuffer({ size:row*bh*16, usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC }), u = ubo(new Uint32Array([row,0,0,0])); trash.push(buf,u);
+      const bw = blocks(w>>l), bh = blocks(h>>l), row = Math.ceil(bw/16)*16, buf = dev.createBuffer({ size:row*bh*16, usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC }), u = ubo(new Uint32Array([row,0,0,0])); trash.push(buf,u);
       const p = cmd.beginComputePass(); p.setPipeline(pipeE); p.setBindGroup(0, dev.createBindGroup({ layout:pipeE.getBindGroupLayout(0), entries:[{ binding:0, resource:view(l) },{ binding:1, resource:{ buffer:buf } },{ binding:2, resource:{ buffer:u } }] }));
       p.dispatchWorkgroups(Math.ceil(bw/4), Math.ceil(bh/4)); p.end();
-      cmd.copyBufferToTexture({ buffer:buf, bytesPerRow:row*16, rowsPerImage:bh }, { texture:dst, mipLevel:l }, [w>>l, h>>l]);
+      cmd.copyBufferToTexture({ buffer:buf, bytesPerRow:row*16, rowsPerImage:bh }, { texture:dst, mipLevel:l }, [bw*4, bh*4]);
     }
     dev.queue.submit([cmd.finish()]); dev.queue.onSubmittedWorkDone().then(()=>{ for(const b of trash) b.destroy(); src.destroy(); });
     for(const m of mips) /** @type {any} */ (m).data = null;                    // 占位数据只为建纹理，释放内存

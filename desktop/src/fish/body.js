@@ -34,13 +34,23 @@ export function specShape(spec){
   return fitShape(pts, (a,y)=>[a,y,0], { snout:spec.L/2, len:spec.L, lam:0.95, amp:0.7, env:[0.015,-0.07,0.16] });
 }
 
+const GX = [0.0469101,0.2307653,0.5,0.7692347,0.9530899], GW = [0.1184634,0.2393143,0.2844444,0.2393143,0.1184634], line = { x:0, z:0, c:1, s:0 };
+/** 体轴弯成的弧线在体轴位置 a 处的点与朝向。波形与弯曲给的是斜率，沿弧长积分 → 中线不伸长，截面只转不剪。与 swim.wgsl.js 的 fSpine 同一算法
+ *  @param {{ snout:number, len:number, lam:number, amp:number, env:number[] }} G @returns {{ x:number, z:number, c:number, s:number }} 模块级复用；c、s = 转角的余弦、正弦 */
+export function spineAt(G, a, cyc, amp, bend){
+  const k = amp*G.amp, w = 6.2831853, [e0,e1,e2] = G.env, a0 = G.snout-0.35*G.len, h = a-a0;
+  const slope = x => { const u = (G.snout-x)/G.len, f = w*(u/G.lam-cyc); return -k*((e1+2*e2*u)*Math.sin(f)+(e0+e1*u+e2*u*u)*w/G.lam*Math.cos(f))-bend*(u-0.35)*G.len; };
+  let cx = 0, cz = 0; for(let i=0;i<5;i++){ const m = slope(a0+h*GX[i]), r = GW[i]/Math.sqrt(1+m*m); cx += r; cz += r*m; }
+  const m = slope(a), r = 1/Math.sqrt(1+m*m); line.x = a0+h*cx; line.z = G.len*k*(e0+e1*0.35+e2*0.1225)*Math.sin(w*(0.35/G.lam-cyc))+h*cz; line.c = r; line.s = r*m; return line;
+}
+
 const off = new Float32Array(256*4), g = new Vector3();
 /** 把各球摆到当前姿态（相对鱼心，已旋转缩放）。q 四元数，st = 步态 [相位, 幅度, 弯曲] @returns {Float32Array} 模块级复用 */
 export function poseShape(sh, q, k, cyc, amp, bend, out=off){
   const { s, n, gait:G } = sh, x = q.x, y = q.y, z = q.z, w = q.w;
   for(let i=0;i<n;i++){
-    const o = i*4, a = s[o], b = s[o+1]; let c = s[o+2];
-    if(G){ const u = (G.snout-a)/G.len, bx = (u-0.35)*G.len; c += G.len*amp*G.amp*(G.env[0]+G.env[1]*u+G.env[2]*u*u)*Math.sin(6.2831853*(u/G.lam-cyc))+0.5*bend*bx*bx; }
+    const o = i*4, b = s[o+1]; let a = s[o], c = s[o+2];
+    if(G){ const l = spineAt(G, a, cyc, amp, bend); a = l.x-l.s*c; c = l.z+l.c*c; }
     const tx = 2*(y*c-z*b), ty = 2*(z*a-x*c), tz = 2*(x*b-y*a);
     out[o] = (a+w*tx+y*tz-z*ty)*k; out[o+1] = (b+w*ty+z*tx-x*tz)*k; out[o+2] = (c+w*tz+x*ty-y*tx)*k; out[o+3] = s[o+3]*k;
   }

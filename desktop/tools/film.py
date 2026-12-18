@@ -25,10 +25,11 @@ def main():
     ap.add_argument('--sec',type=float,default=10)
     ap.add_argument('--amp',type=float,default=28)
     ap.add_argument('--port',type=int,default=5195)
+    ap.add_argument('--fish',default='',help='换掉鱼单，如 bitterling:14')
     a = ap.parse_args()
     hold()
     w,h,n = 1920,1080,int(a.sec*60)
-    r = Run(SimpleNamespace(out=str(ROOT/'.tmp/check/film'),scene=a.scene,port=a.port,size=f'{w}x{h}'),['film'])
+    r = Run(SimpleNamespace(out=str(ROOT/'.tmp/check/film'),scene=a.scene,port=a.port,size=f'{w}x{h}',query={'fish':a.fish} if a.fish else {}),['film'])
     ff = subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgba','-s',f'{w}x{h}','-framerate','60','-i','-',
                            '-c:v','libx264','-crf','21','-preset','medium','-pix_fmt','yuv420p','-movflags','+faststart',a.out],stdin=subprocess.PIPE)
     room = threading.Semaphore(40)                               # 编码跟不上时让渲染等一等，别把内存堆满

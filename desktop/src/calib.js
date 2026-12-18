@@ -1,7 +1,7 @@
 /* 标准校准球组（规格 3.2①）：Chrome / 18% 灰 / 粗糙度阶梯。默认隐藏，验收时由 __dt.calib(true) 打开 */
-import { BoxGeometry, Group, Mesh, SphereGeometry } from 'three/webgpu';
+import { BoxGeometry, Group, Mesh, PlaneGeometry, SphereGeometry } from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { float, vec3 } from 'three/tsl';
+import { float, uniform, vec3 } from 'three/tsl';
 import { gMaterial } from './gbuffer.js';
 import { cm } from './dims.js';
 
@@ -23,4 +23,11 @@ export function buildPenumbraRig(){
   box(3, 0.02, 1.2, 0.1, PENUMBRA.y, 0, 0.6);
   PENUMBRA.gaps.forEach((g,i)=>box(0.16, 0.02, 0.9, PENUMBRA.x[i], PENUMBRA.y+0.02+cm(g), 0, 0.05));
   return out;
+}
+
+/** 鱼的量具（鱼类规格 F2.2、F5.1）：18% 灰球，以及鱼身后自己发光的底板（白底 / 黑底）。默认隐藏，debug.js 的 gauge() 摆放 */
+export function buildGauge(){
+  const glow = uniform(1), mk = (geo, mat) => { const m = new Mesh(geo, mat); m.matrixAutoUpdate = false; m.visible = false; m.name = 'gauge'; return m; };
+  const ball = mk(new SphereGeometry(1,96,64), gMaterial({ albedo:vec3(0.18), rough:float(1) })), card = mk(new PlaneGeometry(1,1), gMaterial({ albedo:vec3(1), emissive:glow })); card.userData.glow = glow;
+  return [ball, card];
 }

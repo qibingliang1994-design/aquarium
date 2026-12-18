@@ -17,6 +17,7 @@ def hold(every=False):
     if every:
         for f in files:
             while not _lock(f): time.sleep(0.5)
+        import live; live.stop()                                       # 独占：常驻页面也占着几 GB 显存
     else:
         while (k := next((i for i,f in enumerate(files) if _lock(f)),None)) is None: time.sleep(0.1)
         hold.index = k

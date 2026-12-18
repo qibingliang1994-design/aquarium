@@ -9,12 +9,13 @@
  * 调试：地址加 ?fish=koi:2,clown:4 可换掉鱼种与数量
  * ================================================================ */
 import { IcosahedronGeometry, Matrix4, Vector3 } from 'three/webgpu';
-import { SPECIES } from '../../src/entities/fish/species.js';
 import { DEFAULT_BOUNDS } from '../../src/scenes/tank-bounds.js';
 import { createWorld } from './fish/world.js';
 import { prepare } from './fish/field.js';
 import { loadFish } from './fish/load.js';
 import { koiMesh, photoMesh } from './fish/skin.js';
+import { realMesh } from './fish/skin-real.js';
+import { SPECIES, speciesOf } from './fish/species.js';
 import { ROCKS, WOOD, rockY } from './layout.js';
 
 /** 旧签名的替身：石头一颗球，沉木沿枝四颗 */
@@ -23,15 +24,17 @@ function roughSolids(){
   return [ ...ROCKS.map(r=>at(new Vector3(r.x, rockY(r)+r.r*0.55, r.z), r.r*0.95)),
     ...WOOD.flatMap(w=>{ const L = [0.78,1.04,1.30][w.piece]*w.s, d = new Vector3(...w.dir).normalize(); return [0.15,0.4,0.65,0.9].map(t=>at(new Vector3(...w.base).addScaledVector(d, L*t), 0.07)); }) ];
 }
-const override = () => { const v = new URLSearchParams(globalThis.location?.search ?? '').get('fish'); return v ? Object.fromEntries(v.split(',').map(s=>{ const [k,n] = s.split(':'); return [k, Math.max(0, Math.floor(Number(n ?? 1)) || 0)]; })) : null; };
+/** 地址里的 ?fish= 换鱼单（调试与验收用） */
+export const fishOverride = () => { const v = new URLSearchParams(globalThis.location?.search ?? '').get('fish'); return v ? Object.fromEntries(v.split(',').map(s=>{ const [k,n] = s.split(':'); return [k, Math.max(0, Math.floor(Number(n ?? 1)) || 0)]; })) : null; };
 
-/** @param {Record<string,number>} counts @param {any} scene { ground, solids, passages, bounds } 或旧签名的 ground 函数 */
-export async function createFish(counts, scene, { rngSeed=40 }={}){
-  const { ground, solids=[], passages=[], hosts=[], bounds=DEFAULT_BOUNDS } = typeof scene==='function' && !scene.solids ? { ground:scene, solids:roughSolids() } : scene, want = override() ?? counts;
+/** @param {Record<string,number>} counts @param {any} scene { ground, solids, passages, bounds } 或旧签名的 ground 函数 @param {{ rngSeed?:number, assets?:Record<string,any> }} [o] assets 重做过的鱼的模型与贴图（assets.js 的 loadFishAsset） */
+export async function createFish(counts, scene, { rngSeed=40, assets={} }={}){
+  const { ground, solids=[], passages=[], hosts=[], bounds=DEFAULT_BOUNDS } = typeof scene==='function' && !scene.solids ? { ground:scene, solids:roughSolids() } : scene, want = fishOverride() ?? counts;
+  for(const id of Object.keys(want)) speciesOf(id);                       // 名字写错要当场报错
   const list = SPECIES.filter(s=>want[s.id]>0).map(s=>({ ...s, count:want[s.id] }));
-  const [models] = await Promise.all([ Promise.all(list.map(loadFish)), prepare(solids) ]);
+  const [models] = await Promise.all([ Promise.all(list.map(spec=>loadFish(spec, assets))), prepare(solids) ]);
   const world = createWorld(list.map((spec,i)=>({ spec, ...models[i] })), { ground, solids, bounds, passages, hosts, rngSeed });
-  const views = world.schools.map((s,i)=>(models[i].kind==='koi' ? koiMesh : photoMesh)(s.spec, models[i], s.view));
+  const views = world.schools.map((s,i)=>({ koi:koiMesh, photo:photoMesh, real:realMesh })[models[i].kind](s.spec, models[i], s.view));
   return {
     schools:world.schools, OBST:world.obstacles, space:world.space, meshes:views.map(v=>v.mesh),
     /** env 可选：{ fear, sleep, excite, appetite, current, pellets, feeder, lure } */

@@ -32,7 +32,7 @@ class Browser:
             pg.set_viewport_size(viewport)
         return pg
 
-    def close(self):
+    def close(self, ok=True):
         self.ctx.close()
 
 
@@ -149,19 +149,28 @@ class Run:
         write(self.out/'metadata.json', self.meta)
 
     def open(self, browser, mode='manual'):
-        if self.pg:
+        live = hasattr(browser,'take')                         # 常驻页面（live.py），只有调试工具用
+        if self.pg and not live:
             self.pg.close()
-        pg = self.pg = browser.new_page(viewport=dict(width=self.w,height=self.h))
-        pg.route_web_socket('**/*', lambda ws: None)  # 取证期间不接收 Vite 热重载
-        self.ev = pg.evaluate
-        pg.on('pageerror', lambda e: self.errors.append(str(e)[:800]))
-        pg.on('console', lambda m: self.errors.append(m.text[:800]) if m.type=='error' and '404' not in m.text else self.warnings.append(m.text[:800]) if m.type=='warning' else None)
-        query = dict(scene=self.args.scene, w=self.w, h=self.h)
+        query = dict(scene=self.args.scene, w=self.w, h=self.h, **getattr(self.args,'query',{}))
         if mode != 'official':
             query['manual'] = 1
         if mode == 'gpu':
             query['perf'] = 1
-        pg.goto(f'http://127.0.0.1:{self.args.port}/?'+urlencode(query))
+        url = f'http://127.0.0.1:{self.args.port}/?'+urlencode(query)
+
+        def hook(pg):
+            pg.on('pageerror', lambda e: self.errors.append(str(e)[:800]))
+            pg.on('console', lambda m: self.errors.append(m.text[:800]) if m.type=='error' and '404' not in m.text else self.warnings.append(m.text[:800]) if m.type=='warning' else None)
+        if live:
+            pg, load, how = browser.take(url,self.w,self.h,hook)
+        else:
+            pg, load, how = browser.new_page(viewport=dict(width=self.w,height=self.h)), True, '新开'
+            hook(pg)
+            pg.route_web_socket('**/*', lambda ws: None)      # 取证期间不接收 Vite 热重载
+        self.pg, self.ev = pg, pg.evaluate
+        if load:
+            pg.goto(url)
         try:
             pg.wait_for_function('window.__dtReady===true||window.__dtError', timeout=120000)
         except Exception:
@@ -180,10 +189,14 @@ class Run:
         self.meta['actualSize'] = self.ev('[__dt.renderer.domElement.width,__dt.renderer.domElement.height]')
         if self.meta['actualSize'] != [self.w,self.h]:
             raise ValueError('实际渲染尺寸与请求不符')
-        self.meta['pages'].append(dict(mode=mode, url=pg.url, scene=actual))
+        self.meta['pages'].append(dict(mode=mode, url=pg.url, scene=actual, page=how))
         self.opened += 1
         if mode=='manual':
-            self.ev('([u,p])=>{window.__sink=u+"/"+p;window.__page=p;__dt.mark()}', [Sink.open(),f'{id(self)}-{self.opened}'])
+            self.ev('([u,p])=>{window.__sink=u+"/"+p;window.__page=p}', [Sink.open(),f'{id(self)}-{self.opened}'])
+            if load:
+                self.ev('__dt.mark()')
+        if live and load:
+            browser.keep(pg)
         self.save()
 
     def again(self, browser):

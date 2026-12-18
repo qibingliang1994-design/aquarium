@@ -47,6 +47,11 @@ export async function loadModel(name, { leaf=false, lod=false, coral=false, moss
   const hole = passage ? await (await fetch(`${ROOT}${d}${name}_passage.json`)).json() : null;   // 桥洞：模型坐标、米
   return { name, vdown, passage:hole, geos:geosOf(g), lods:geosOf(l), alb, nor, orm, flu, moss:spots, mossMask, mean:meanAlbedo(alb), fluMean:flu && meanAlbedo(flu).rgb };
 }
+/** 重做过的鱼：单个网格 + 三张图。v 朝下，图集不平铺 @param {string} name fish_<鱼种> */
+export async function loadFishAsset(name){
+  const d = `models/${name}/`, [g, alb, nor, orm] = await Promise.all([ gl.loadAsync(`${ROOT}${d}${name}.gltf`), tex(`${d}alb.webp`, { srgb:true }), tex(`${d}nor.jpg`), tex(`${d}orm.jpg`) ]);
+  let mesh = /** @type {any} */ (null); g.scene.traverse(o=>{ if(/** @type {any} */ (o).isMesh) mesh = o; }); return { name, geometry:mesh?.geometry, meta:mesh?.userData, alb, nor, orm };
+}
 export async function loadSurface(name){
   const d = `textures/${name}/`;
   const [alb, nor, orm, hgt] = await Promise.all([ tex(`${d}alb.jpg`, { srgb:true, repeat:true }), tex(`${d}nor.jpg`, { repeat:true }), tex(`${d}orm.jpg`, { repeat:true }), tex(`${d}hgt.jpg`, { repeat:true }) ]);

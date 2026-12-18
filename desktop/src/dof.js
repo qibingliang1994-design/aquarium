@@ -12,7 +12,8 @@ const TILE = 16, MAX_R = 9, TOL = 1.2;                                  // 半�
 /** 口径（场景单位，1 = 0.26 m）：35 mm 镜头 f/8 约 4.4 mm */
 export const APERTURE = 0.017;
 
-const focusFn = wgslFn(/* wgsl */`fn focusAt( tD: texture_depth_2d, res: vec2f, nf: vec2f, tP: texture_2d<f32>, reset: f32 ) -> vec4f {
+const focusFn = wgslFn(/* wgsl */`fn focusAt( tD: texture_depth_2d, res: vec2f, nf: vec2f, tP: texture_2d<f32>, reset: f32, aim: f32 ) -> vec4f {
+  if( aim > 0.0 ){ return vec4f( 1.0 / aim, 0.0, 0.0, 1.0 ); }                    // 指定对焦距离（鱼的特写）
   var s = 0.0; for( var y = 0; y < 5; y++ ){ for( var x = 0; x < 7; x++ ){
     let uv = vec2f( 0.5 ) + ( vec2f( f32( x ) - 3.0, f32( y ) - 2.0 ) ) * vec2f( 0.065, 0.085 ); s += ( nf.y - textureLoad( tD, vec2i( uv * res ), 0 ) * ( nf.y - nf.x ) ) / ( nf.x * nf.y );
   } }
@@ -53,11 +54,11 @@ const dofFn = wgslFn(/* wgsl */`fn dof( px: vec2f, tC: texture_2d<f32>, tM: text
 export function createDof({ hist, tD, reset, post, pxPerUnit }){
   const opt = { type:HalfFloatType, format:RGBAFormat, depthBuffer:false, generateMipmaps:false }, near = { ...opt, minFilter:NearestFilter, magFilter:NearestFilter };
   const rt = new RenderTarget(1, 1, { ...opt, minFilter:LinearFilter, magFilter:LinearFilter }), tile = new RenderTarget(1, 1, near), map = new RenderTarget(1, 1, { ...near, format:RGFormat }), foc = [new RenderTarget(1, 1, near), new RenderTarget(1, 1, near)];
-  const px = screenCoordinate.xy, nf = uniform(new Vector2(0.05, 40)), amount = uniform(1), live = uniform(1), k = pxPerUnit.mul(APERTURE*0.5).mul(amount).mul(live), scale = F.res.y.div(2160), tO = foc.map(t=>texture(t.texture)), tH = hist.map(t=>texture(t.texture));
-  const qF = [0,1].map(i=>post(focusFn({ tD, res:F.res, nf, tP:tO[1-i], reset }))), qT = tO.map(t=>post(tileFn({ px, tD, res:F.res, nf, tO:t, k, scale })));
+  const px = screenCoordinate.xy, nf = uniform(new Vector2(0.05, 40)), amount = uniform(1), live = uniform(1), aim = uniform(0), k = pxPerUnit.mul(APERTURE*0.5).mul(amount).mul(live), scale = F.res.y.div(2160), tO = foc.map(t=>texture(t.texture)), tH = hist.map(t=>texture(t.texture));
+  const qF = [0,1].map(i=>post(focusFn({ tD, res:F.res, nf, tP:tO[1-i], reset, aim }))), qT = tO.map(t=>post(tileFn({ px, tD, res:F.res, nf, tO:t, k, scale })));
   const qM = tO.map(t=>post(mapFn({ px, tD, tT:texture(tile.texture), tO:t, res:F.res, nf, k, scale }))), qD = tH.map(t=>post(dofFn({ px, tC:t, tM:texture(map.texture), res:F.res })));
   return {
-    /** 0 = 关（关景深对照帧），1 = 标定光圈 */ amount, rt, focus:foc,
+    /** 0 = 关（关景深对照帧），1 = 标定光圈 */ amount, /** 对焦视距，0 = 自动 */ aim, rt, focus:foc,
     resize(w, h){ rt.setSize(w,h); map.setSize(w,h); tile.setSize(Math.ceil(w/TILE), Math.ceil(h/TILE)); },
     /** on = false：通道诊断图，原样通过 */
     render(full, flip, camera, on){ live.value = on ? 1 : 0; nf.value.set(camera.near, camera.far); full(foc[flip], qF[flip], 'dof'); full(tile, qT[flip], 'dof'); full(map, qM[flip], 'dof'); full(rt, qD[flip], 'dof'); },

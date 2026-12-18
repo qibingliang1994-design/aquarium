@@ -457,7 +457,7 @@ export const faceFn = wgslFn(/* wgsl */`fn interface_( uv: vec2f, px: vec2f, tC:
   return vec4f( col, 1.0 );
 }`, [common]);
 
-export const taaFn = wgslFn(/* wgsl */`fn taa( uv: vec2f, px: vec2f, tC: texture_2d<f32>, tH: texture_2d<f32>, hS: sampler, tVel: texture_2d<f32>, tD: texture_depth_2d, res: vec2f, reset: f32 ) -> vec4f {
+export const taaFn = wgslFn(/* wgsl */`fn taa( uv: vec2f, px: vec2f, tC: texture_2d<f32>, tH: texture_2d<f32>, hS: sampler, tVel: texture_2d<f32>, tM: texture_2d<f32>, tD: texture_depth_2d, res: vec2f, reset: f32, par: f32 ) -> vec4f {
   let ip = vec2i( px ); let mx = vec2i( res ) - 1; var bz = 2.0; var bo = vec2i( 0 ); var m1 = vec3f( 0.0 ); var m2 = vec3f( 0.0 ); var cur = vec3f( 0.0 );
   var mn = vec3f( 1e9 ); var mxc = vec3f( -1e9 );
   for( var y = -1; y <= 1; y++ ){ for( var x = -1; x <= 1; x++ ){
@@ -472,6 +472,8 @@ export const taaFn = wgslFn(/* wgsl */`fn taa( uv: vec2f, px: vec2f, tC: texture
   // 历史在那一点比现在快得多 → 那是刚游开的鱼，不是同一个表面。密草里邻域色域很宽，只靠色域裁切拦不住它。只查这一个方向、只认大块的：鱼身自己和一串小气泡若也每帧重新积累，边缘会闪（T6.2）
   let ga = textureGather( 3, tH, hS, p ); let gw = fract( p * res - 0.5 ); let ha = select( select( ga.w, ga.z, gw.x > 0.5 ), select( ga.x, ga.y, gw.x > 0.5 ), gw.y > 0.5 ); let ht0 = floor( ha ) * 0.25; let ct0 = tag * 0.25; var gone = ht0 - ct0 > 0.40 + 0.30 * ht0;
   if( gone ){ var c4 = 0; for( var i = 0; i < 4; i++ ){ let o = select( vec2i( 0, i * 10 - 25 ), vec2i( i * 10 - 5, 0 ), i < 2 ); if( floor( textureLoad( tH, clamp( vec2i( p * res ) + o, vec2i( 0 ), mx ), 0 ).a ) * 0.25 > ht0 * 0.6 ){ c4 += 1; } } gone = c4 > 1; }
+  // 反过来：现在是游鱼，历史那四个点里却有静的 → 上一帧那里是挡在前面的枝条或叶子，鱼刚从后面出来。不作废的话，遮挡物的颜色会按鱼速一格一格抄到鱼身上，像梳齿
+  let hm = floor( min( min( ga.x, ga.y ), min( ga.z, ga.w ) ) ) * 0.25; let fresh = ct0 - hm > 0.40 + 0.30 * ct0 + par;      // 镜头平移时静物之间也有速度差，par 把这部分扣掉，否则环绕镜头里每条遮挡边都会反复清空历史
   // Catmull-Rom 五抽头取历史，避免双线性越积越糊
   let sp = p * res; let t1 = floor( sp - 0.5 ) + 0.5; let f = sp - t1; let w0 = f * ( -0.5 + f * ( 1.0 - 0.5 * f ) ); let w1 = 1.0 + f * f * ( -2.5 + 1.5 * f ); let w2 = f * ( 0.5 + f * ( 2.0 - 1.5 * f ) ); let w3 = f * f * ( -0.5 + 0.5 * f );
   let w12 = w1 + w2; let a0 = ( t1 - 1.0 ) / res; let a3 = ( t1 + 2.0 ) / res; let a12 = ( t1 + w2 / w12 ) / res;
@@ -482,7 +484,9 @@ export const taaFn = wgslFn(/* wgsl */`fn taa( uv: vec2f, px: vec2f, tC: texture
   var hk = vec3f( dot( ht, vec3f( 0.25, 0.5, 0.25 ) ), dot( ht, vec3f( 0.5, 0.0, -0.5 ) ), dot( ht, vec3f( -0.25, 0.5, -0.25 ) ) );
   let g = mix( 2.2, 1.35, clamp( spd * 0.5, 0.0, 1.0 ) );
   let lo = max( mu - sd * g, mn - sd * 0.6 ); let hi = min( mu + sd * g, mxc + sd * 0.6 ); let cl = clamp( hk, lo, hi );
-  let hit = length( cl - hk ) < 1e-4; let gn = fract( ga ) * 32.0; let hn = mix( mix( gn.w, gn.z, gw.x ), mix( gn.x, gn.y, gw.x ), gw.y ); var n = min( select( hn * 0.6, hn, hit ) + 1.0, 24.0 ); hk = cl;
+  let hit = length( cl - hk ) < 1e-4; let gn = fract( ga ) * 32.0; let hn = mix( mix( gn.w, gn.z, gw.x ), mix( gn.x, gn.y, gw.x ), gw.y ); var n = min( select( hn * 0.6, hn, hit ) + 1.0, 24.0 ); hk = cl; if( fresh ){ n = 1.0; cur = mix( cur, mu, 0.6 ); }
+  // 鱼鳍是逐帧镂空的膜：抖动图案在任意 3×3 内近似均匀分层，邻域均值就是正确的半透明色。刚从枝条或同伴后面露出来时历史最短，几乎全靠它，否则露出一片纱窗
+  let fm = textureLoad( tM, bo, 0 ).w * 255.0; if( fm - round( fm * ${f(64/255)} ) * ${f(255/64)} > 0.507 ){ cur = mix( cur, mu, mix( 0.92, 0.5, clamp( ( n - 2.0 ) / 10.0, 0.0, 1.0 ) ) ); }
   if( gone ){ n = min( n, 2.0 ); cur = mix( cur, mu, 0.5 ); }                     // 重新积累；头一帧掺邻域均值，免得露出单帧锯齿
   let o = mix( hk, cur, max( 1.0 / n, 0.045 ) );
   let rgb = vec3f( o.x + o.y - o.z, o.x + o.z, o.x - o.y - o.z ); let c = max( rgb, vec3f( 0.0 ) );

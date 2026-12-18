@@ -1,15 +1,18 @@
-/* 鱼模型加载：GLB 直接用主应用 public/ 的同一份。照片鱼拆图集，锦鲤烘骨骼位姿 */
+/* 鱼模型加载。重做过的鱼（real）由 assets.js 按场景名单载入，这里只核对通道、量体形；还没重做的沿用主应用 public/ 的 GLB：照片鱼拆图集，锦鲤烘骨骼位姿 */
 import { Box3, BufferAttribute, CanvasTexture, ClampToEdgeWrapping, DataTexture, Group, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, SRGBColorSpace, Vector3 } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MODEL_FILES } from '../../../src/entities/fish/catalog.js';
 import { enhancePhotoGeometry } from '../../../src/fish/fish-parts.js';
 import { bakeFishPose } from '../../../src/fish/fish-pose.js';
 import { fitShape, photoShape } from './body.js';
+import { checkReal } from './check.js';
 
 const GLB = /** @type {Record<string,string>} */ (import.meta.glob('../../../public/fish-models/species/*.glb', { query:'?url', import:'default', eager:true })), gl = new GLTFLoader();
 
-/** @param {any} spec 物种 @returns {Promise<any>} photo：{ geometry, part, bodyMap, finMap, splitV, swim, shape, k }；koi：{ geometry, map, nor, orm, pose, slots, nb, shape, k, clips } */
-export async function loadFish(spec){
+const realFish = (spec, a) => { checkReal(spec, a); const swim = a.meta.swim; return { kind:'real', ...a, swim, shape:photoShape(a.geometry, swim), k:spec.L/swim.length }; };
+/** @param {any} spec 物种 @param {Record<string,any>} [assets] @returns {Promise<any>} photo：{ geometry, part, bodyMap, finMap, splitV, swim, shape, k }；koi：{ geometry, map, nor, orm, pose, slots, nb, shape, k, clips } */
+export async function loadFish(spec, assets={}){
+  if(!spec.legacy) return realFish(spec, assets[`fish_${spec.model}`]);
   const url = GLB[`../../../public/${MODEL_FILES[spec.id]}`]; if(!url) throw new Error(`没有鱼模型：${spec.id}`);
   const g = await gl.loadAsync(url); let mesh = null; g.scene.traverse(o=>{ if(!mesh && o.isMesh && o.userData?.swim && o.geometry.attributes._fin) mesh = o; });
   return mesh ? photo(spec, mesh) : skinned(spec, g);

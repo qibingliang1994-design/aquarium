@@ -1,0 +1,45 @@
+"""游动清晰度（鱼类规格 F5.3）：python -X utf8 tools/fishmove.py <输出目录> --scene classic --id cardinal [--at 0.4,1.25,0.45] [--speeds 0.25,0.5,1] [--size 3840x2160]
+让一条鱼沿直线匀速游过全景机位，抓行进中的一帧；再把时间冻住，原地多次采样得到参照帧，另拍一张没有鱼的底图。三张相减：
+  网点  鱼身范围内（行进中 − 参照）去掉缓变部分后的均方根，8 位灰阶
+  残影  鱼身轮廓之外、行进中与底图不同的地方，离轮廓最远几个像素（只算 ≥ 6 像素的连片）
+速度按这种鱼最高速的比例给。抖动图案和某些速度会共振，所以要扫一串速度看最差的，不能只测一个"""
+import argparse, json, pathlib, sys
+from types import SimpleNamespace
+import numpy as np
+from PIL import Image
+from playwright.sync_api import sync_playwright
+from driver import ROOT, Run
+from live import browser
+from slot import hold
+try: import cv2
+except ImportError: sys.path.append(str(ROOT/'.tmp/stones/lib')); import cv2
+
+MOVE = """async ([id,at,v,warm,blind,dir])=>{ const d=__dt; for(const o of d.tank.group.children) if(/^(bubble|mote)$/.test(o.name)) o.visible=false; const dt=1/60, s=d.fish.schools.find(s=>s.spec.id===id), u=s.spec.maxSpeed*v, go=[dir*u,0,0], end=at.map((c,k)=>c-go[k]*dt*warm);
+  d.pin({ id, i:0, p:end, yaw:dir>0?0:Math.PI, go, blind, beat:Math.max(1.5,u/s.spec.L*1.5), amp:Math.min(1,0.35+0.5*v), bend:0 }); d.pipe.cut(); await d.step(warm, dt);
+  const a=d.project(at.map((c,k)=>k?c:c-dir*s.spec.L*0.5),1), b=d.project(at.map((c,k)=>k?c:c+dir*s.spec.L*0.5),1); window.__freeze=()=>{ for(const q of d.fish.schools){ const B=q.view.inst; for(let o=0;o<B.length;o+=32) B.copyWithin(o+16,o,o+16); } d.fish.touch(); d.pipe.cut(); };
+  return { px:u*dt*Math.abs(a[0]-b[0])/s.spec.L, a, b, L:s.spec.L, H:s.spec.H }; }"""
+HOLD = """async n=>{ __freeze(); for(let i=0;i<n;i++){ __dt.pipe.render(__dt.clock.t); if(i%8===7) await __dt.renderer.backend.device.queue.onSubmittedWorkDone(); } }"""
+HIDE = """()=>{ for(const q of __dt.fish.schools){ const B=q.view.inst; for(let o=0;o<B.length;o+=32) B[o+3]=B[o+19]=0; } __dt.fish.touch(); }"""
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument('out'); ap.add_argument('--scene', default='classic'); ap.add_argument('--id', default='cardinal'); ap.add_argument('--fish', default='')
+    ap.add_argument('--at', default='0.4,1.25,0.45'); ap.add_argument('--speeds', default='0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1'); ap.add_argument('--size', default='3840x2160'); ap.add_argument('--port', type=int, default=5195); ap.add_argument('--warm', type=int, default=40); ap.add_argument('--still', type=int, default=96); ap.add_argument('--dir', type=int, default=1); ap.add_argument('--bad', action='store_true', help='反例：不写速度向量'); ap.add_argument('--fresh', action='store_true', help='不用常驻页面，新开一张干净的'); a = ap.parse_args()
+    out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True); hold(); at = [float(v) for v in a.at.split(',')]; rows = []
+    r = Run(SimpleNamespace(out=str(ROOT/'.tmp/check/fishmove'), scene=a.scene, port=a.port, size=a.size, query={'fish':a.fish or f'{a.id}:2'}), ['fishmove'])
+    with sync_playwright() as p:
+        b = browser(p, r, hold.index, a.fresh); r.open(b); r.pose('cam_hero'); r.ev('__dt.step(90)')
+        for v in map(float, a.speeds.split(',')):
+            m = r.ev(MOVE, [a.id,at,v,a.warm,a.bad,a.dir]); live = r.screen(); r.ev(HOLD, a.still); ref = r.screen(); r.ev(HIDE); r.ev(HOLD, a.still); bg = r.screen()
+            (xa,ya),(xb,yb) = m['a'],m['b']; L = abs(xb-xa); x0,x1 = int(max(0,min(xa,xb)-L*1.1)),int(max(xa,xb)+L*0.6); y0,y1 = int((ya+yb)/2-L*0.5),int((ya+yb)/2+L*0.5)
+            A,B,C = (np.asarray(im)[y0:y1,x0:x1,:3].astype('f4') for im in (live,ref,bg)); sil = (np.abs(B-C).max(-1)>6).astype('u1'); sil = cv2.morphologyEx(sil, cv2.MORPH_CLOSE, np.ones((5,5),'u1')); n,lab,st,_ = cv2.connectedComponentsWithStats(sil); k = 1+int(st[1:,4].argmax()); sil = (lab==k).astype('u1')
+            d = (A-B)@np.array([.299,.587,.114],'f4'); hi = d-cv2.GaussianBlur(d,(0,0),3); inside = cv2.erode(sil,np.ones((3,3),'u1'))>0; noise = float(np.sqrt((hi[inside]**2).mean())); top = float(np.percentile(np.abs(hi[inside]),99))
+            far = cv2.distanceTransform(1-sil, cv2.DIST_L2, 5); ghost = ((np.abs(A-C).max(-1)>6)&(sil==0)).astype('u1'); n,lab,st,_ = cv2.connectedComponentsWithStats(ghost); keep = np.isin(lab, [i for i in range(1,n) if st[i,4]>=6 and far[lab==i].min()<2.5]); trail = float(far[keep].max()) if keep.any() else 0.0
+            rows.append(dict(speed=v, px=round(m['px'],2), noise=round(noise,2), p99=round(top,1), ghost=round(trail,1))); print(rows[-1], flush=True)
+            strip = np.concatenate([A,B,np.clip(128+(A-B)*3,0,255)],0).astype('u1'); Image.fromarray(strip).save(out/f'{a.id}-{v:g}.png')
+        r.ev("()=>{ for(const o of __dt.tank.group.children) if(/^(bubble|mote)$/.test(o.name)) o.visible=true; }"); b.close(not r.errors)
+    (out/f'{a.id}.json').write_text(json.dumps(rows, indent=1), 'utf8'); print('最差：网点', max(r['noise'] for r in rows), 'p99', max(r['p99'] for r in rows), '残影', max(r['ghost'] for r in rows), '像素')
+    if log := dict.fromkeys(r.errors): print('\n'.join(log)[:3000])
+
+
+if __name__=='__main__': sys.exit(main())

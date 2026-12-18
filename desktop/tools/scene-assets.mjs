@@ -14,7 +14,7 @@ export const SHARED = ['hdris', 'models/moss_base', ...tex(ROOM_SURFACES)];
 
 /** @param {any} def @param {{ surfaces:string[] }} shell */
 export function dirsOf(def, shell){
-  const need = sceneAssets(def), dirs = [...SHARED, ...need.models.map(n=>`models/${n}`), ...tex([...need.surfaces, ...shell.surfaces])];
+  const need = sceneAssets(def), dirs = [...SHARED, ...[...need.models, ...need.fish].map(n=>`models/${n}`), ...tex([...need.surfaces, ...shell.surfaces])];
   if(dirs.some(d=>!/^(hdris|(models|textures)\/[\w-]+)$/.test(d))) throw new Error(`认不出的资产名：${dirs.join(' ')}`);
   return [...new Set(dirs)].sort();
 }

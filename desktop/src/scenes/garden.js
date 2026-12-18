@@ -48,6 +48,6 @@ export default {
   ],
   grass:[{ x:-0.58, z:-0.18, rx:0.20, rz:0.22, n:1000, h:0.11 }, { x:1.22, z:-0.10, rx:0.18, rz:0.26, n:900, h:0.10 }],
   air:null,
-  fish:{ koi:4, gold:6, cory:3 },
+  fish:{ gold:6, bitterling:8 },              // 金鱼还是旧模型
   cam:{ pos:[0,1.15,9.0], tgt:[0,0.80,0], fov:30 },
 };

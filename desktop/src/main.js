@@ -2,7 +2,7 @@
 import { WebGPURenderer, Scene, PerspectiveCamera, WebGPUCoordinateSystem, NoToneMapping, LinearSRGBColorSpace, Color } from 'three/webgpu';
 import { uniform, renderGroup } from 'three/tsl';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { loadModel, loadSurface, loadHDRI, loadMossBase, compress } from './assets.js';
+import { loadModel, loadFishAsset, loadSurface, loadHDRI, loadMossBase, compress } from './assets.js';
 import { createCompressor } from './bc.js';
 import { createLamps, LAYER } from './lamps.js';
 import { createImages, IMAGE_LAYER } from './images.js';
@@ -18,8 +18,9 @@ import { createWorld } from './world.js';
 import { installBatch } from './batch.js';
 import { buildAquascape } from './aquascape.js';
 import { buildEnv, createPipeline } from './pipeline.js';
-import { buildCalib, buildPenumbraRig } from './calib.js';
-import { createFish } from './fish.js';
+import { buildCalib, buildGauge, buildPenumbraRig } from './calib.js';
+import { createFish, fishOverride } from './fish.js';
+import { fishModels } from './fish/species.js';
 import { installDebug } from './debug.js';
 import { createFeed } from './feed.js';
 import { pickFields, readStore, withSaved } from './store.js';
@@ -41,12 +42,13 @@ async function boot(){
   document.getElementById('app')?.append(renderer.domElement);
 
   const t0 = performance.now(), bare = q.has('manual') || q.has('perf'), def = bare ? SCENE : withSaved(SCENE, readStore().scenes[SCENE.id]), shell = await loadShell(def.shell), need = sceneAssets(def), surfNames = [...new Set([...need.surfaces, ...ROOM_SURFACES, ...shell.surfaces])];
-  const [models, surfs, hdr, mossBase] = await Promise.all([
+  const [models, surfs, hdr, mossBase, fishes] = await Promise.all([
     Promise.all(need.models.map(n=>{ const i = assetInfo(n); return loadModel(n, { leaf:i.role==='leaf', lod:i.lod, coral:i.role==='coral' || n.startsWith('coral_rock'), vdown:i.vdown, moss:need.hosts.get(n), passage:n==='prop_bridge' }); })), Promise.all(surfNames.map(loadSurface)), loadHDRI(ROOM_ENV), [...need.hosts.values()].includes('moss') || Object.values(def.styles ?? {}).some(o=>o.moss) ? loadMossBase() : null,
+    Promise.all((fishOverride() ? fishModels(fishOverride()) : need.fish).map(loadFishAsset))
   ]);
   await say('正在搭缸…');
   const bc = q.has('rgba8') ? null : createCompressor(renderer);
-  for(const a of [...models, ...surfs, ...(mossBase ? [mossBase] : [])]) compress(a, bc);
+  for(const a of [...models, ...surfs, ...fishes, ...(mossBase ? [mossBase] : [])]) compress(a, bc);
   const lib = { models:Object.fromEntries(models.map(a=>[a.name,a])), surfaces:Object.fromEntries(surfs.map(a=>[a.name,a])), mossBase };
   const t1 = performance.now();
   const scene = new Scene(), camera = new PerspectiveCamera(30, 1, 0.05, 40);
@@ -62,8 +64,8 @@ async function boot(){
   const tank = buildAquascape(def, lib, shell);
   const calib = buildCalib(); exterior.add(calib);
   scene.add(exterior, tank.group);
-  const fish = await createFish(def.fish, { ground:tank.bedY, solids:tank.solids(), passages:tank.passages(), hosts:tank.hosts() });
-  const rig = buildPenumbraRig(); tank.group.add(...rig);
+  const fish = await createFish(def.fish, { ground:tank.bedY, solids:tank.solids(), passages:tank.passages(), hosts:tank.hosts() }, { assets:Object.fromEntries(fishes.map(a=>[a.name,a])) });
+  const rig = buildPenumbraRig(), gauge = bare ? buildGauge() : []; tank.group.add(...rig, ...gauge);
   for(const m of [...fish.meshes, ...createParticles({ air:def.air, bedY:tank.bedY, seed:def.seed })]) tank.group.add(m);
   const feed = createFeed({ bedY:tank.bedY, ripple:water.ripple }); tank.group.add(feed.mesh);
   const images = createImages(tank.group); scene.add(images.root);
@@ -86,7 +88,7 @@ async function boot(){
   const t3 = performance.now(); await say('正在编译着色器…');
   if(!q.has('nowarm')){ const back = keepFrame(); images.showAll(feed.mesh.visible = true); await warm(renderer, ()=>pipe.render(clock.t)); images.showAll(feed.mesh.visible = false); back(); lamps.reset(); gi.restart(); water.reset(); pipe.cut(); }
   const t4 = performance.now();
-  installDebug({ def, ui, feed, world, exposure, renderer, scene, camera, controls, pipe, gi, lamps, water, calibGroup:calib, rig, tank, fish, images, exterior, clock, frame, env:table, yaw, lampCol, load:{ assets:t1-t0, build:t2-t1, setup:t3-t2, compile:t4-t3 } });
+  installDebug({ def, ui, feed, world, exposure, renderer, scene, camera, controls, pipe, gi, lamps, water, calibGroup:calib, rig, gauge, tank, fish, fishes, bc, images, exterior, clock, frame, env:table, yaw, lampCol, load:{ assets:t1-t0, build:t2-t1, setup:t3-t2, compile:t4-t3 } });
   clock.last = performance.now();
   if(!clock.manual) renderer.setAnimationLoop(()=>{ const n = performance.now(), dt = Math.min((n-clock.last)/1000, 0.05); clock.last = n; frame(dt); });
   else frame(1/60);

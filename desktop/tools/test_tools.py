@@ -246,5 +246,43 @@ class Flow(unittest.TestCase):
                 perf.main()
 
 
+@unittest.skipUnless(sys.platform=='win32','显卡排队与常驻页面只在 Windows 上用')
+class Live(unittest.TestCase):
+    """常驻页面：什么能复用、什么只换鱼、什么必须整页刷新"""
+    def setUp(self):
+        import live
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.live, self.desk = live, Path(t.name)/'desktop'
+        for f in ('src/main.js','index.html','public/assets/models/stone/a.bin','public/assets/models/fish_a/alb.webp','public/assets/models/fish_b/alb.webp'):
+            self.put(f)
+        self.old = dict(key='k',busy=False,**live.state(self.desk))
+
+    def put(self, f, text='x'):
+        p = self.desk/f
+        p.parent.mkdir(parents=True,exist_ok=True)
+        p.write_text(text,encoding='utf8')
+
+    def plan(self, key='k', **old):
+        return self.live.plan({**self.old,**old},key,self.live.state(self.desk))
+
+    def test_reuse(self):
+        self.assertEqual(self.plan(),[])
+
+    def test_only_fish(self):
+        self.put('public/assets/models/fish_a/alb.webp','改过')
+        self.assertEqual(self.plan(),['fish_a'])
+
+    def test_reload(self):
+        self.assertEqual(self.plan(key='别的地址'),'reload')
+        self.assertEqual(self.plan(busy=True),'reload')                       # 上次没正常收尾
+        self.assertEqual(self.live.plan(None,'k',self.live.state(self.desk)),'reload')
+        for f in ('src/main.js','public/assets/models/stone/a.bin','public/assets/models/fish_c/alb.webp'):
+            with self.subTest(f):
+                self.setUp()
+                self.put(f,'改过')
+                self.assertEqual(self.plan(),'reload')
+
+
 if __name__=='__main__':
     unittest.main()

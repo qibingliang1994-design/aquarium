@@ -1,0 +1,210 @@
+{
+ "note": "鱼类实物扫描，九州大学鹿野雄一团队的公开标本库，全部 CC0；要登录 Sketchfab 才给下载。md5 由 fetch.py 首次下载时写入",
+ "author": "ffishAsia and floraZia (Yuichi Kano et al.)",
+ "license": "CC0-1.0",
+ "scans": {
+  "bitterling-m": {
+   "uid": "a02350b4960248f78f712c9f7b8edac2",
+   "species": "Rhodeus ocellatus ♂",
+   "use": "高体鳑鲏",
+   "title": "CC0 タイリクバラタナゴ 🐟 ♂ Chinese Rosy Bitterling",
+   "url": "https://sketchfab.com/3d-models/cc0-chinese-rosy-bitterling-a02350b4960248f78f712c9f7b8edac2",
+   "faces": 376168,
+   "format": "source",
+   "md5": "455f6cedb8e920f3e9b8ec22dcecdb71",
+   "bytes": 63359965,
+   "changes": "摆正拉直，去掉碎面，补洞；去掉影棚高光；鳞片凹凸由颜色图推出法线；鳍按扫描轮廓重做成半透明薄膜（扫描是不透光的厚壳），鳍条另画；眼睛重做为独立眼球（扫描里塌陷、反光烤死）；修正张口、胸鳍上翘等标本姿态",
+   "female": "缸里的雌鱼没有单独的扫描或照片：用同一件雄鱼扫描，在着色器里收掉婚姻色（红与蓝绿）并略收体高（species.js 的 hen / henFat / henKeep）。依据是高体鳑鲏雌鱼无婚姻色、体色银灰，这是常见的分类描述；只作外观推断，不当作雌鱼的形体证据"
+  },
+  "goby-m": {
+   "uid": "ae770828009048818f8ec25b5f9614c1",
+   "species": "Rhinogobius similis ♂",
+   "use": "子陵吻虾虎",
+   "title": "CC0 ゴクラクハゼ 🐟 ♂ Barcheek Goby, R. similis",
+   "url": "https://sketchfab.com/3d-models/cc0-barcheek-goby-r-similis-ae770828009048818f8ec25b5f9614c1",
+   "faces": 534228,
+   "format": "source",
+   "md5": "552fc86a8442ac74649ee9ed074cc8c0",
+   "bytes": 82994148
+  },
+  "medaka-m": {
+   "uid": "0fe227e73fcc43ca943e1439a3522f11",
+   "species": "Oryzias latipes ♂",
+   "use": "青鳉雄",
+   "title": "CC0 ミナミメダカ 🐟 ♂ Rice Fish, Oryzias latipes",
+   "url": "https://sketchfab.com/3d-models/cc0-rice-fish-oryzias-latipes-0fe227e73fcc43ca943e1439a3522f11",
+   "faces": 189296,
+   "format": "source",
+   "md5": "e356ba1fc13737861aa9dc9ec737fba7",
+   "bytes": 34360253
+  },
+  "medaka-f": {
+   "uid": "6f72f0752dd64d8e8f81675860d5c2f2",
+   "species": "Oryzias latipes ♀",
+   "use": "青鳉雌",
+   "title": "CC0 ミナミメダカ 🐟 ♀ Rice Fish, Oryzias latipes",
+   "url": "https://sketchfab.com/3d-models/cc0-rice-fish-oryzias-latipes-6f72f0752dd64d8e8f81675860d5c2f2",
+   "faces": 204979,
+   "format": "source",
+   "md5": "af119f765bbd2be4a5fe3acc531b47cb",
+   "bytes": 38665189
+  },
+  "swordtail-m": {
+   "uid": "5c2e01b2e43b4b3fa0212dc5b23fd2ea",
+   "species": "Xiphophorus hellerii ♂",
+   "use": "剑尾鱼",
+   "title": "CC0 ソードテール 🐟 ♂ Green Swordtail, X. helleri",
+   "url": "https://sketchfab.com/3d-models/cc0-green-swordtail-x-helleri-5c2e01b2e43b4b3fa0212dc5b23fd2ea",
+   "faces": 214222,
+   "format": "source",
+   "md5": "285ba9111b48f954b265afc36be1c326",
+   "bytes": 35182249
+  },
+  "bannerfish": {
+   "uid": "27f435f82a0443ef8980b42e4bd9105e",
+   "species": "Heniochus acuminatus",
+   "use": "马夫鱼体形参照",
+   "title": "CC0 ハタタテダイ 🐠 Pennant Coralfish, H. acuminatus",
+   "url": "https://sketchfab.com/3d-models/cc0-pennant-coralfish-h-acuminatus-27f435f82a0443ef8980b42e4bd9105e",
+   "faces": 815931,
+   "format": "source",
+   "md5": "f6ccefb1828f0e19b656233c3d359815",
+   "bytes": 100629431
+  },
+  "carp": {
+   "uid": "6b404d20bab34fa99fba848060c42ca7",
+   "species": "Cyprinus carpio",
+   "use": "锦鲤体形参照",
+   "title": "CC0 コイ 🐟 Carp, Cyprinus carpio",
+   "url": "https://sketchfab.com/3d-models/cc0-carp-cyprinus-carpio-6b404d20bab34fa99fba848060c42ca7",
+   "faces": 964176,
+   "format": "source",
+   "md5": "e81a98ca5850292c453947ca8401fa9c",
+   "bytes": 123974925
+  },
+  "crucian": {
+   "uid": "0f6de63d38c1410983b5a6a5c43fb8ea",
+   "species": "Carassius sp.",
+   "use": "金鱼头部与鳞片参照",
+   "title": "CC0 フナ類 🐟 Common Goldfish, Carassius auratus",
+   "url": "https://sketchfab.com/3d-models/cc0-common-goldfish-carassius-auratus-0f6de63d38c1410983b5a6a5c43fb8ea",
+   "faces": 337248,
+   "format": "source",
+   "md5": "1fd41efb95cc42e00ba89e2f92bf02eb",
+   "bytes": 64220243
+  }
+ },
+ "photos": {
+  "cardinal": {
+   "species": "Paracheirodon axelrodi",
+   "use": "宝莲灯",
+   "title": "Cardinal tetra Thai.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Cardinal_tetra_Thai.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/8/8f/Cardinal_tetra_Thai.jpg",
+   "as": "side.jpg",
+   "author": "R.workoran",
+   "license": "CC BY-SA 4.0",
+   "md5": "f27d97dff168d645bc43904286ab2815",
+   "bytes": 2973358,
+   "changes": "抠出鱼身展开成贴图；补掉挡住身体的草叶；还原白平衡；背、腹改用下面的 AI 补绘图；派生贴图按 CC BY-SA 4.0 发布"
+  }
+ },
+ "generated": {
+  "note": "AI 补绘：只用来补侧面照片里没有的面，不作为真鱼参照或验收证据。生成结果不可复现，原图随仓库保存在 refs/",
+  "cardinal": {
+   "model": "Nano Banana 3（Gemini App，经 agy-gemini-app）",
+   "date": "2026-12-17",
+   "license": "CC BY-SA 4.0（参照图之一为 BY-SA，按同样许可发布）",
+   "references": [
+    {
+     "title": "Cardinal tetra Thai.jpg",
+     "author": "R.workoran",
+     "license": "CC BY-SA 4.0",
+     "url": "https://commons.wikimedia.org/wiki/File:Cardinal_tetra_Thai.jpg"
+    },
+    {
+     "title": "Cardinal Paracheirodon axelrodi (1).jpg",
+     "author": "CHUCAO",
+     "license": "CC BY-SA 3.0",
+     "url": "https://commons.wikimedia.org/wiki/File:Cardinal_Paracheirodon_axelrodi_(1).jpg"
+    }
+   ],
+   "images": {
+    "ventral": {
+     "file": "refs/cardinal-ventral.jpg",
+     "md5": "31b0528ca80f1ec50ae2f3bf8a7cd9c0",
+     "prompts": [
+      "The two attached photographs show the species: an adult cardinal tetra (Paracheirodon axelrodi), 3 cm, healthy wild-type. Keep its exact anatomy, proportions and markings. Show this fish strictly from directly below (exact ventral view, belly facing the camera), head pointing left, tail pointing right, body filling 85 percent of the image width. The midline of the belly is exactly horizontal and centred. Clearly visible: lower jaw tip and the mouth edge, the two gill covers meeting at the narrow isthmus under the throat, silvery white belly between the red flanks, paired pectoral fins folded back, paired pelvic fins at mid body, the small vent just in front of the anal fin, the anal fin base as a thin line, red tail stalk. Scientific macro photograph of one live-looking fish specimen, perfectly straight body, orthographic telephoto view with no perspective distortion, soft even shadowless light with no specular glare and no colour cast, plain uniform mid-grey background, everything in sharp focus from snout to tail, natural muted skin colours, fine real skin texture: individual melanophore dots, faint scale edges, translucent skin. No text, no labels, no ruler, no water plants, no other objects.",
+      "Edit the attached photograph: remove both pectoral fins, both pelvic fins and the anal fin completely and reconstruct the natural skin that was behind them. White silvery belly skin with faint scale edges continues under the pelvic fins; the red-orange flanks meet at the midline behind the vent. Keep the jaw, throat, gill covers, isthmus, eyes, vent and tail fin. Keep the fish at exactly the same position, size, outline, orientation and pattern as in the attached image. Flat, perfectly even diffuse light like an albedo scan: no highlights, no shadows, no gradient shading from the body curvature. Same plain mid-grey background. Very sharp, rich fine skin texture."
+     ]
+    },
+    "dorsal": {
+     "file": "refs/cardinal-dorsal.jpg",
+     "md5": "df6e19f3afec89fd113cb3a9886fc92e",
+     "prompts": [
+      "The two attached photographs show the species: an adult cardinal tetra (Paracheirodon axelrodi), 3 cm, healthy wild-type. Keep its exact anatomy, proportions and markings. Show this fish strictly from directly above (exact dorsal view, back facing the camera), head pointing left, tail pointing right, body filling 85 percent of the image width, midline exactly horizontal and centred. Clearly visible: dark olive-brown back with fine scale rows, dark crown, paired nostrils, both eyes bulging at the sides, thin dorsal fin base as a line, small adipose fin, the electric blue stripe just visible along both upper edges. Scientific macro photograph of one live-looking fish specimen, perfectly straight body, orthographic telephoto view with no perspective distortion, soft even shadowless light with no specular glare and no colour cast, plain uniform mid-grey background, everything in sharp focus from snout to tail, natural muted skin colours, fine real skin texture: individual melanophore dots, faint scale edges, translucent skin. No text, no labels, no ruler, no water plants, no other objects.",
+      "Edit the attached photograph: remove both pectoral fins, both pelvic fins, the dorsal fin and the small adipose fin completely and reconstruct the natural dark olive-brown scaled back skin that was behind them, with the thin darker midline continuing. Keep the snout, nostrils, crown, eyes and tail fin. Keep the fish at exactly the same position, size, outline, orientation and pattern as in the attached image. Flat, perfectly even diffuse light like an albedo scan: no highlights, no shadows, no gradient shading from the body curvature. Same plain mid-grey background. Very sharp, rich fine skin texture."
+     ]
+    }
+   },
+   "align": {
+    "note": "原图与侧面照片的位置对比，都按“吻端到尾鳍基部”的比例，[补绘图, 照片]。有偏差的由 species/cardinal.json 的 photo.views 控制点逐段拉伸对齐，贴到鱼身上时已重合",
+    "dorsal": {
+     "眼": [
+      0.099,
+      0.096
+     ],
+     "头背交界": [
+      0.197,
+      0.208
+     ],
+     "背鳍起点": [
+      0.498,
+      0.482
+     ],
+     "背鳍末端": [
+      0.729,
+      0.657
+     ],
+     "脂鳍": [
+      0.897,
+      0.884
+     ]
+    },
+    "ventral": {
+     "眼": [
+      0.09,
+      0.096
+     ],
+     "鳃盖后缘": [
+      0.231,
+      0.23
+     ],
+     "泄殖孔": [
+      0.565,
+      0.616
+     ]
+    }
+   }
+  }
+ },
+ "measure": {
+  "note": "只作量测参照：手描轮廓数字写进 species/<种>.json 的 facts.views，照片本身不进仓库、不进贴图、不进成品",
+  "cardinal": [
+   {
+    "use": "俯视轮廓与体宽（F2.1）",
+    "title": "iNaturalist 观察 331543638",
+    "author": "sucker69420",
+    "license": "CC BY",
+    "url": "https://www.inaturalist.org/observations/331543638"
+   },
+   {
+    "use": "正面轮廓（F2.1）",
+    "title": "02.Paracheirodon axelrodi.JPG",
+    "author": "Juan R. Lascorz",
+    "license": "CC BY-SA 3.0",
+    "url": "https://commons.wikimedia.org/wiki/File:02.Paracheirodon_axelrodi.JPG"
+   }
+  ]
+ }
+}

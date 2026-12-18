@@ -44,8 +44,8 @@ def baseline(r, browser):
       // 用桌面版同一帧的鱼体矩阵和步态覆盖旧版实例，旧版独有的鱼隐藏。
       for(const s of d.schools) s.update=()=>{};
       const obj=d.cameraObj.clone();
-      window.replay=([c,fish,t])=>{
-        for(const id of Object.keys(fish)) if(!d.schools.some(s=>s.spec.id===id)) throw Error('旧版缺少 '+id);
+      const lacks=window.lacks=new Set();window.replay=([c,fish,t])=>{
+        for(const id of Object.keys(fish)) if(!d.schools.some(s=>s.spec.id===id)) lacks.add(id);              // 桌面版换过的鱼旧版没有模型：旧版画面里就少这几条，动的东西更少、基线更低，只会让比较更严
         for(const s of d.schools){
           const data=fish[s.spec.id],p=s.photo;
           s.group.visible=!!data;

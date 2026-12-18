@@ -1,6 +1,7 @@
 /* ================================================================
  * 资产登记：场景数据里的资产名 → 怎么加载、默认怎么着色；水草物种 → 用哪件资产、叶色、摆幅
  * ================================================================ */
+import { fishModels } from './fish/species.js';
 
 /** role 决定加载哪些贴图与默认着色。lod：有减面版 @type {Record<string, { role:'stone'|'wood'|'leaf'|'coral'|'prop', lod?:boolean, tint?:number[], k?:number, film?:number, grime?:number, vdown?:boolean }>} */
 export const ASSETS = {
@@ -56,5 +57,5 @@ export function sceneAssets(def){
   for(const [sp] of def.plants ?? []){ if(!SPECIES[sp]) throw new Error(`未登记的水草物种：${sp}`); m.add(SPECIES[sp].a); }
   // 要长苔的宿主：连同撒布点一起加载（沉木 *_moss.json，苔石 *_anchors.json）
   const all = [...(def.rocks ?? []).map((o,i)=>[o.id ?? `rock-${i}`,o.a]), ...(def.wood ?? []).map((o,i)=>[o.id ?? `wood-${i}`,o.a])], hosts = new Map((def.moss ?? []).flatMap(M=>M.on).map(id=>all.find(v=>v[0]===id)?.[1]).filter(Boolean).map(a=>[a, a.startsWith('wood_') ? 'moss' : 'anchors']));
-  return { models:[...m], surfaces:[...s], hosts };
+  return { models:[...m], surfaces:[...s], hosts, fish:fishModels(def.fish ?? {}) };
 }

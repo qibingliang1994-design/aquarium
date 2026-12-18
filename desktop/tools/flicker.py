@@ -191,6 +191,7 @@ def run(r, browser):
                 for data in batches:
                     old.evaluate('([a,t])=>replayAll(a,t)',[data,tag])
                 ref.append(job)
+            r.meta['temporal']['lacks'] = old.evaluate('[...lacks]')      # 旧版没有的鱼种，基线画面里没画它们
             old.close()
         r.meta['temporal'].setdefault('legacy',{})[cam] = dict(reused=saved.exists(),key=saved.stem)
 

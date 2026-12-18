@@ -8,6 +8,10 @@ import { LAMP_Y } from './lamps.js';
 import { warpPoint } from './optics.js';
 import { F } from './frame.js';
 import { VIEWS } from './pipeline.js';
+import { createPin } from './fish/pin.js';
+import { createSwap } from './fish/swap.js';
+import { keepState, tapeRandom } from './fish/rewind.js';
+import { posed } from './fish/posed.js';
 
 /** G-buffer 非灯具必须走粗糙度分支。即使实体全被遮挡，也要查到材质的发光分支。 */
 export function hasEmission(m){
@@ -26,6 +30,8 @@ export const isLampPlane = o=>o.geometry?.type==='PlaneGeometry' && Math.abs(o.p
 /** 背光屏水线以上那段：缸型件库 backStrip 画的板，按它的尺寸与贴在后玻璃上这两点认 */
 export const isBackStrip = o=>isPlane(o,HX*2,TH-WY) && Math.abs(o.position.z+HZ)<0.002;
 
+/** 鱼群对象里各种鱼共用、模拟不改的部分：不存不退 */
+const SHARED = new Set(['spec','shape','space','obstacles','spawnObstacles','hosts']);
 export function installDebug(ctx){
   const { renderer, camera, controls, pipe, clock, gi } = ctx;
   const { scene, tank, exterior, rig } = ctx;
@@ -42,22 +48,23 @@ export function installDebug(ctx){
     const raw = tank.bedAlbedo; tank.bedAlbedo = (x,z)=>raw(x,z).map(v=>v*bedTint.value);
   };
   let blueOn = false, shotRT = /** @type {any} */ (null), start = /** @type {any} */ (null);
-  const copySets = new Map(), ids = new Map();                                  // 标注用的材质副本跨次复用，不用每次重新编译
+  const pin = createPin(ctx), copySets = new Map(), ids = new Map();                                  // 标注用的材质副本跨次复用，不用每次重新编译
   const snap = v => v?.clone ? v.clone() : v, put = (u,v)=>{ if(u.value?.copy) u.value.copy(v); else u.value = v; };
   const api = {
-    ...ctx, F, VIEWS, hasSand:cosmetic, dims:{ HX, HZ, WY },
-    /** 记下开场状态，供 reset() 退回；页面一就绪就调 */
+    ...ctx, F, VIEWS, swapFish:createSwap(ctx), hasSand:cosmetic, dims:{ HX, HZ, WY },
+    /** 记下开场状态，供 reset() 退回；页面一就绪就调。记完自己先退一次：新开的页与退回的页从同一个起点出发 */
     mark(){
       start = { F:Object.entries(F).filter(([k])=>!['pane','mirror'].includes(k)).map(([k,u])=>[k,snap(u.value)]), t:clock.t, lamp:ctx.lampCol.value.clone(), K:gi.K.value.clone(), dens:pipe.dens.value, dof:pipe.dof.value,
-        fish:ctx.fish.schools.map(s=>s.view.inst.slice()) };
+        cam:[camera.position.toArray(), controls.target.toArray(), camera.fov], fish:keepState(ctx.fish.schools.flatMap(s=>[s.sim, s.view]), SHARED), random:tapeRandom() };
+      api.reset();
     },
     /** 退回 mark() 时的状态：同一页接着跑下一条验收，与新开一页结果相同，省掉重新加载 */
     reset(){
       pipe.skip.clear(); for(const [k,v] of start.F) put(F[k],v);
       clock.t = start.t; ctx.lampCol.value.copy(start.lamp); gi.K.value.copy(start.K); pipe.dens.value = start.dens; pipe.dof.value = start.dof; blueOn = false;
       if(bedTint.value!==1 || api.relit){ bedTint.value = 1; api.relit = false; ctx.world.relight(); }
-      ctx.fish.schools.forEach((s,i)=>s.view.inst.set(start.fish[i])); ctx.fish.touch();
-      ctx.water.reset(); api.calib(false); api.only(null); api.view('final'); api.clearGI();
+      pin.pin(null); start.fish(); start.random(); ctx.fish.touch(); api.look(...start.cam);
+      ctx.water.reset(); api.calib(false); api.gauge(null); api.only(null); api.view('final'); ctx.lamps.reset(); api.clearGI();
     },
     /** 画布上这一帧的 8 位成片，直接从显存读 */
     async shot(){
@@ -85,11 +92,23 @@ export function installDebug(ctx){
     set(o){ for(const [k,v] of Object.entries(o)) F[k].value = v; pipe.cut(); },
     calib(on){ ctx.calibGroup.visible = on; ctx.lamps.invalidate(); pipe.cut(); },
     /** 只保留指定名字的缸内物件可见（null = 全部恢复），并重画静物阴影 */
-    only(names){ for(const o of ctx.tank.group.children) o.visible = names ? names.includes(o.name) : o.name!=='rig'; ctx.lamps.invalidate(); pipe.cut(); },
+    only(names){ for(const o of ctx.tank.group.children) o.visible = names ? names.includes(o.name) : !['rig','gauge'].includes(o.name); ctx.lamps.invalidate(); pipe.cut(); },
+    /** 鱼的量具：k = 'ball' 灰球 { p, r }；'card' 鱼身后的底板 { p, w, h, glow }；null 全部收起。只在验收页（bare）有：缸内物件的折射像开场就建好，不能中途再往缸里加 */
+    gauge(k, o){
+      if(!ctx.gauge.length){ if(k) throw new Error('量具只在验收页（bare）有'); return; }
+      const [ball,card] = ctx.gauge; ball.visible = k==='ball'; card.visible = k==='card'; const m = k==='ball' ? ball : card;
+      if(k){ m.position.set(...o.p); if(k==='ball') m.scale.setScalar(o.r); else { m.scale.set(o.w,o.h,1); m.userData.glow.value = o.glow; } m.updateMatrix(); ctx.images.refresh(v=>v===m); }
+      ctx.lamps.invalidate(); pipe.cut();
+    },
+    /** 一种鱼摆成指定姿态后的顶点（模型坐标），由显卡上的同一段步态代码算 */
+    posed:(id, pose)=>posed(ctx, id, pose),
     /** 通道剥离：诊断图按线性值直接转 sRGB，不经曝光、泛光和 AgX（direct 除外，它是光照量） */
     view(name){ const v = VIEWS[name] ?? 0, raw = v>0 && v!==VIEWS.direct && v!==VIEWS.indirect; pipe.view.value = v; pipe.toneOn.value = raw ? 0 : 1; pipe.exposure.value = raw ? 1 : ctx.exposure; pipe.cut(); },
     /** 回读某张渲染目标（Float16 → 普通数组可 JSON 化时请裁小区域） */
     async read(name, x, y, w, h, idx=0){ const t = name.split('.').reduce((o,k)=>o[k], pipe.targets); return Array.from(await renderer.readRenderTargetPixelsAsync(t, x, y, w, h, idx)); },
+    /** 摆拍：定住一条鱼，或按鱼机位摆好鱼与相机（规格 4.1），返回机位 */
+    pin(o){ if(!o) pipe.aim.value = 0; return pin.pin(o); }, fishIds:()=>pin.ids(),
+    fishShot(kind,id,o={}){ const r = pin.shot(kind,id,{ w:F.res.value.x, project:api.project, look:api.look, ...o }), d = camera.getWorldDirection(new Vector3()); pipe.aim.value = new Vector3(...r.tgt).sub(camera.position).dot(d); pipe.cut(); return r; },
     /** 不推进模拟，不抖动。固定帧号便于在相同 PCSS 样本上做开关对照。 */
     still(frame){ if(frame!==undefined) F.frame.value = frame; pipe.render(clock.t, { jitter:false }); },
     project(p, pane=0){
@@ -176,7 +195,7 @@ export function installDebug(ctx){
       scene.traverse(o=>{
         if(!o.material || o.userData.src) return;
         if(o.material.blending===2) additive++;
-        if(!isLamp(o) && !isScreen(o) && hasEmission(o.material)) emission++;
+        if(!isLamp(o) && !isScreen(o) && hasEmission(o.material) && !(o.name==='gauge' && !o.visible)) emission++;          // 收起的量具底板不算：它摆出来时照样算
         if(o.parent===exterior && o.position.y<0){
           const b = new Box3().setFromObject(o), s = b.getSize(new Vector3());
           if(s.x>4 && s.x<5 && s.y>1) gap = Math.min(gap,b.min.y-FLOOR_Y);

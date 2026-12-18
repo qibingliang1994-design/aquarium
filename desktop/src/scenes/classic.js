@@ -52,6 +52,6 @@ export default {
     { x:1.62, z:0.34, rx:0.46, rz:0.26, n:2600, h:0.12 }, { x:-1.3, z:0.34, rx:0.4, rz:0.2, n:1500, h:0.11 }, { x:0.98, z:0.66, rx:0.34, rz:0.14, n:1000, h:0.085 },
   ],
   air:{ x:1.6, z:0.55 },
-  fish:{ tetra:24, gold:2, cory:5, guppy:6, betta:1, harlequin:12, rummy:10 },
+  fish:{ cardinal:24, guppy:5, gourami:3, cory:6 },   // 剑尾、珍珠马甲、熊猫鼠还没做，依次由孔雀、丽丽、旧鼠鱼暂代
   cam:{ pos:[0,1.15,9.0], tgt:[0,0.80,0], fov:30 },
 };

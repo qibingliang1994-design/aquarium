@@ -2,7 +2,7 @@
  * G-buffer 材质：只写几何与材质属性，光照统一在 lighting.js 里做一次
  *   gAlb  rgba8   sqrt(albedo) · AO
  *   gNor  rgba16f 世界法线 · 粗糙度（已含法线方差的高光防锯齿）
- *   gMat  rgba8   透射率（叶片 1-厚度）· 金属度 / 荧光色相 · 荧光强度 · 编号（入射面 ×8 + 镜像面）/ 64
+ *   gMat  rgba8   透射率（叶片 1-厚度）· 金属度 / 荧光色相 · 荧光强度 · 编号（入射面 ×8 + 镜像面）/ 64，鱼鳍这类逐帧镂空的膜再加 1/255（读编号的地方都取整，不受影响；只有 TAA 认它）
  *   gVel  rg16f   屏幕速度（uv）
  * 缸内物件（interior）按 optics.js 搬到视位置；缸外物件（exterior）走普通投影
  * ================================================================ */
@@ -61,12 +61,14 @@ export const bias = uniform(-0.15);       // 纹理 LOD 偏置：TAA 会把它�
  * @param {boolean} [o.interior]
  * @param {any} o.albedo  vec3 节点（线性）
  * @param {any} [o.alpha] 轮廓
+ * @param {any} [o.shade] 投影用的轮廓，缺省同 alpha。alpha 随帧或视角变化时必须另给一个不变的，否则影子逐帧闪
+ * @param {any} [o.film] 布尔节点：这里是逐帧抖动的半透明膜，TAA 先取邻域均值再积累
  * @param {any} [o.normal] 世界法线节点；缺省用几何法线
  * @param {any} [o.albOut] albedo 由带副作用的 Fn 求出时，MRT 里改读它写好的变量，避免整段重算
  * @param {(t:any)=>any} [o.sway] 物件空间位移（实例化的水草模型矩阵为单位阵，等于世界位移），按时间求值（当前帧与上一帧各算一次，速度向量才对得上）
  */
-export function gMaterial({ interior=true, albedo, alpha=null, normal=null, rough=float(0.6), ao=float(1), cavity=float(0.5),
-  trans=float(0), metal=float(0), albOut=null, sway=null, position=null, prevPosition=null, prevDelta=null, twoSided=interior, mask=null, emissive=null, fluor=null, fluorK=1 }){
+export function gMaterial({ interior=true, albedo, alpha=null, shade=alpha, normal=null, rough=float(0.6), ao=float(1), cavity=float(0.5),
+  trans=float(0), metal=float(0), albOut=null, sway=null, position=null, prevPosition=null, prevDelta=null, twoSided=interior, mask=null, film=null, emissive=null, fluor=null, fluorK=1 }){
   const m = new NodeMaterial();
   m.lights = false; m.fog = false; m.side = twoSided ? DoubleSide : FrontSide;
   // ---- 顶点 ----
@@ -79,7 +81,7 @@ export function gMaterial({ interior=true, albedo, alpha=null, normal=null, roug
   m.vertexNode = F.vpj.mul(vec4(warped,1));
   const cNow = varying(F.vp.mul(vec4(warped,1))), cPrev = varying(F.pvp.mul(vec4(warpedPrev,1))), vWarp = varying(warped);
   // ---- 片元 ----
-  if(alpha){ m.alphaTest = 0.5; m.castShadowNode = vec4(0,0,0,alpha); }
+  if(alpha){ m.alphaTest = 0.5; m.castShadowNode = vec4(0,0,0,shade); }
   m.colorNode = vec4(albedo, alpha ?? 1);
   let keep = interior ? keepN(vWarp, positionWorld, F.cam, F.pane, F.mirror, F.multi).greaterThan(0.5) : keepOut(positionWorld, F.cam).greaterThan(0.5);
   if(mask) keep = keep.and(mask);
@@ -95,7 +97,7 @@ export function gMaterial({ interior=true, albedo, alpha=null, normal=null, roug
   const N = Nm.mul(facing).toVar();
   const dnx = dFdx(N), dny = dFdy(N);
   const r2 = rough.mul(rough).add(min(dot(dnx,dnx).add(dot(dny,dny)).mul(0.5), 0.2));     // 高光防锯齿：像素内法线方差并入粗糙度
-  const id = interior ? F.pane.mul(8).add(F.mirror).div(64) : float(0);
+  const id0 = interior ? F.pane.mul(8).add(F.mirror).div(64) : float(0), id = film ? id0.add(select(film, float(1/255), float(0))) : id0;
   const ndc = cNow.xy.div(cNow.w).sub(cPrev.xy.div(cPrev.w)).mul(vec2(0.5,-0.5));
   void cavity; const fluorC = fluor ? texture(fluor, uv()).rgb.toVar() : null;
   m.mrtNode = mrt({

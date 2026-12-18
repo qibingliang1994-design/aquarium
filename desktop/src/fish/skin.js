@@ -14,20 +14,20 @@ import { filmAt, koiV, photoV, scaleAt } from './swim.wgsl.js';
 
 /** 自建海水鱼：左右体侧共用一张剪影照片，剪影的暗边在中线合拢，从正面 / 背面看是一道黑缝 → 视线偏离体侧时，中线附近向内取色 */
 const PHOTO_GRID = new Set(['angel','clown','mandarin','ytang','btang','idol']);
-const lum = c => dot(c, vec3(0.2126,0.7152,0.0722));
-const store = (a, n) => storage(new StorageBufferAttribute(a, 4), 'vec4', n).toReadOnly();
+export const lum = c => dot(c, vec3(0.2126,0.7152,0.0722));
+export const store = (a, n) => storage(new StorageBufferAttribute(a, 4), 'vec4', n).toReadOnly();
 
 /** 顶点函数返回 mat3：位置给 positionNode，法线写进 normalLocal（gbuffer 的双面判断读它） */
-const placed = now => Fn(()=>{ const r = now.toVar(); normalLocal.assign(r.element(1)); return r.element(0); })();
+export const placed = now => Fn(()=>{ const r = now.toVar(); normalLocal.assign(r.element(1)); return r.element(0); })();
 
-function meshOf(geometry, names, mat, count){
+export function meshOf(geometry, names, mat, count){
   const g = new InstancedBufferGeometry(); g.index = geometry.index; for(const n of names) g.setAttribute(n, geometry.attributes[n]); g.instanceCount = count;
   g.boundingSphere = new Sphere(new Vector3(0,1,0), 2.6); g.computeBoundingSphere = () => {};
   const m = new Mesh(g, mat); m.name = 'fish'; m.frustumCulled = false; m.layers.set(DYN_LAYER); return m;
 }
 /** 漫反射 + 镜面反射体合成 albedo / metal */
-const split = (D, S) => { const a = clamp(D.add(S), 0.004, 0.85); return { albedo:a, metal:clamp(lum(S).div(max(lum(a), 1e-3)), 0, 0.92) }; };
-const viewCos = N => abs(dot(N, normalize(F.cam.sub(positionWorld))));
+export const split = (D, S) => { const a = clamp(D.add(S), 0.004, 0.85); return { albedo:a, metal:clamp(lum(S).div(max(lum(a), 1e-3)), 0, 0.92) }; };
+export const viewCos = N => abs(dot(N, normalize(F.cam.sub(positionWorld))));
 
 /** @param {any} spec @param {any} m loadFish 的结果 @param {import('./world.js').FishState} state */
 export function photoMesh(spec, m, state){

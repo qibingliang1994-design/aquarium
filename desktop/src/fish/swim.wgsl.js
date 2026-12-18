@@ -11,6 +11,16 @@ fn axRot( a: vec3f, t: f32, v: vec3f ) -> vec3f { let c = cos( t ); let s = sin(
 
 const swim = wgsl(/* wgsl */`
 fn fWave( s: f32, cyc: f32, amp: f32, A: vec4f, e: vec4f ) -> f32 { return A.y * amp * ( e.x + e.y * s + e.z * s * s ) * sin( 6.2831853 * ( s / A.z - cyc ) ); }
+fn fSlope( x: f32, cyc: f32, amp: f32, bend: f32, A: vec4f, e: vec4f ) -> f32 {
+  let s = ( A.x - x ) / A.y; let f = 6.2831853 * ( s / A.z - cyc ); return -amp * ( ( e.y + 2.0 * e.z * s ) * sin( f ) + ( e.x + e.y * s + e.z * s * s ) * 6.2831853 / A.z * cos( f ) ) - bend * ( s - 0.35 ) * A.y;
+}
+// 体轴弯成的弧线：沿弧长积分斜率 → 中线不伸长，截面只转不剪。返回 (x, z, 该处斜率)。碰撞用的同一算法在 body.js 的 spineAt
+fn fSpine( x: f32, cyc: f32, amp: f32, bend: f32, A: vec4f, e: vec4f ) -> vec3f {
+  var gx = array<f32, 5>( 0.0469101, 0.2307653, 0.5, 0.7692347, 0.9530899 ); var gw = array<f32, 5>( 0.1184634, 0.2393143, 0.2844444, 0.2393143, 0.1184634 );
+  let x0 = A.x - 0.35 * A.y; let h = x - x0; var c = vec2f( 0.0 );
+  for( var i = 0; i < 5; i++ ){ let m = fSlope( x0 + h * gx[ i ], cyc, amp, bend, A, e ); c += gw[ i ] * inverseSqrt( 1.0 + m * m ) * vec2f( 1.0, m ); }
+  return vec3f( x0 + h * c.x, fWave( 0.35, cyc, amp, A, e ) + h * c.y, fSlope( x, cyc, amp, bend, A, e ) );
+}
 fn fHash( n: f32 ) -> f32 { return fract( sin( n * 12.9898 + 4.1414 ) * 43758.5453 ); }
 // 眼动：停在一个随机方向，约 80 ms 跳到下一个；两只眼各有节奏
 fn gaze( id: f32, t: f32 ) -> vec2f {
@@ -18,6 +28,14 @@ fn gaze( id: f32, t: f32 ) -> vec2f {
   let a = vec2f( fHash( g * 1.7 + id ), fHash( g * 2.3 + id + 11.0 ) ); let b = vec2f( fHash( g * 1.7 - 1.7 + id ), fHash( g * 2.3 - 2.3 + id + 11.0 ) );
   return mix( b, a, smoothstep( 0.0, 0.08 / T, fract( k ) ) ) - 0.5;
 }`, [common]);
+
+/** 眼睛的注视方向（向前、向上，弧度）：眼眶不动，只挪瞳孔。规则同 photoV 里的部位 6 */
+export const gazeV = wgslFn(/* wgsl */`fn gazeV( pv: vec3f, inst: ptr<storage, array<vec4<f32>>, read>, id: u32, len: f32, t: f32, cam: vec3f ) -> vec2f {
+  let I0 = inst[ id * 8u ]; let q = inst[ id * 8u + 1u ]; let bend = inst[ id * 8u + 2u ].z; let piv = vec3f( pv.x, pv.z, -pv.y ); let sd = sign( piv.z );
+  let g = gaze( f32( id ) * 7.13 + select( 3.7, 0.0, sd > 0.0 ), t ); let d = qRot( vec4f( -q.xyz, q.w ), cam - I0.xyz ) / I0.w - piv; let side = d.z * sd; let lw = smoothstep( 0.0, 0.35, side / max( length( d ), 1e-4 ) );
+  let fwd = mix( g.x * 0.6, clamp( atan2( d.x, side ), -0.5, 0.5 ) + g.x * 0.12, lw ); let up = mix( g.y * 0.3, clamp( atan2( d.y, length( vec2f( d.x, side ) ) ), -0.4, 0.4 ) + g.y * 0.06, lw );
+  return vec2f( fwd + sd * clamp( bend * len, -1.0, 1.0 ) * 0.3 * ( 1.0 - lw ), up );
+}`, [swim]);
 
 /** A = (吻端, 体长, 波长, 幅度)，e = (包络 c0 c1 c2, 胸鳍静止角)。部位编号见 photo-fish.js */
 export const photoV = wgslFn(/* wgsl */`fn photoV( pos: vec3f, nor: vec3f, fin: vec3f, pv: vec3f, det: vec4f, inst: ptr<storage, array<vec4<f32>>, read>, id: u32, half: u32, A: vec4f, e: vec4f, t: f32, cam: vec3f ) -> mat3x3<f32> {
@@ -42,9 +60,8 @@ export const photoV = wgslFn(/* wgsl */`fn photoV( pos: vec3f, nor: vec3f, fin: 
   if( det.x > 0.001 ){                                                                                                                       // 鳃盖随呼吸外掀
     p.z += sign( p.z ) * det.x * breath * ( 1.6 + 0.9 * clamp( amp, 0.0, 1.5 ) ) * br; n = normalize( vec3f( n.x - det.x * br * 0.25, n.y, n.z ) + vec3f( 0.0, 1e-5, 0.0 ) );
   }
-  let s = ( A.x - p.x ) / len; let fd = ( fWave( s + 0.002, cyc, amp, A, e ) - fWave( s - 0.002, cyc, amp, A, e ) ) / 0.004 * ( -1.0 / len );
-  let bx = ( s - 0.35 ) * len; p.z += fWave( s, cyc, amp, A, e ) + 0.5 * bend * bx * bx; let dz = fd - bend * bx;
-  let N = normalize( vec3f( n.x - dz * n.z, n.y, n.z ) );
+  let ex = select( p.x, piv.x, part == 6.0 && has ); let C = fSpine( ex, cyc, amp, bend, A, e ); let ct = inverseSqrt( 1.0 + C.z * C.z ); let st = C.z * ct;                // 眼球是硬的：整颗按眼心处的朝向转
+  p = vec3f( C.x + ct * ( p.x - ex ) - st * p.z, p.y, C.y + st * ( p.x - ex ) + ct * p.z ); let N = normalize( vec3f( ct * n.x - st * n.z, n.y, st * n.x + ct * n.z ) );
   let P = I0.xyz + qRot( q, p ) * I0.w; let ridge = smoothstep( 0.15, 0.6, 1.0 - abs( dot( qRot( q, vec3f( 0.0, 0.0, 1.0 ) ), normalize( cam - I0.xyz ) ) ) );
   return mat3x3<f32>( P, qRot( q, N ), vec3f( ridge, br, 0.0 ) );
 }`, [swim]);

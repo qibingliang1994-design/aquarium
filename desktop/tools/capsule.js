@@ -1,5 +1,6 @@
 /* 验收单独对高模建包围盒树，不使用求解器的避障球、距离场或降面模型。 */
 import { Box3, Vector3, Triangle, Ray, BoxGeometry, Matrix4, Quaternion } from 'three';
+import { spineAt } from '../src/fish/body.js';
 
 const tri = new Triangle(), point = new Vector3(), box = new Box3(), ray = new Ray();
 const inward = new Vector3(0.2317,0.9311,0.1473).normalize();
@@ -94,8 +95,8 @@ export function posed(s, i, mesh){
   }
   const st = s.view.inst.length/s.view.cap, o = i*st, a = s.view.inst, k = a[o+3], G = s.view.shape.gait, q = new Quaternion(a[o+4],a[o+5],a[o+6],a[o+7]).normalize(), p = new Vector3(), [cyc,amp,bend] = [a[o+8],a[o+9],a[o+10]];
   for(let j=0;j<m.v.length;j+=4){
-    let z = m.v[j+2]; const x = m.v[j];
-    if(G){ const u = (G.snout-x)/G.len, bx = (u-0.35)*G.len; z += G.len*amp*G.amp*(G.env[0]+G.env[1]*u+G.env[2]*u*u)*Math.sin(6.2831853*(u/G.lam-cyc))+0.5*bend*bx*bx; }
+    let x = m.v[j], z = m.v[j+2];
+    if(G){ const l = spineAt(G, x, cyc, amp, bend); x = l.x-l.s*z; z = l.z+l.c*z; }
     p.set(x,m.v[j+1],z).multiplyScalar(k).applyQuaternion(q); m.out[j] = p.x+a[o]; m.out[j+1] = p.y+a[o+1]; m.out[j+2] = p.z+a[o+2]; m.out[j+3] = m.v[j+3];
   }
   return m.out;

@@ -31,7 +31,7 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 | `aquascape.js` `build/` | 按布局建底床、石木、珊瑚、水草、苔藓，并给出避障实体、洞和海葵位置 |
 | `fish.js` `fish/` | 鱼群视图、零穿模碰撞、花纹；小丑鱼守海葵 |
 | `ui.js` `editor.js` `pick.js` `store.js` `feed.js` | 界面、编辑、折射拾取、存档（`aquarium.desktop.v1`）、喂食 |
-| `debug.js` | `window.__dt`：机位、定格、通道剥离、计时 |
+| `debug.js` | `window.__dt`：机位、定格、通道剥离、计时、退回开场状态（`fish/rewind.js`）、热换鱼素材（`fish/swap.js`） |
 
 ## 容易踩的坑
 
@@ -49,6 +49,11 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 
 | 什么时候 | 跑什么 | 用时 |
 | --- | --- | --- |
+| 正在调一处，边改边看 | `shoot.py`、`fishshot.py`、`fishmove.py`（走常驻页面，见下） | 没改代码约 2.6 秒，改了代码约 9 秒 |
+| 正在调一种鱼 | `python -X utf8 tools/fishshot.py <目录> --ids cardinal --fish cardinal:2 --kinds side,mouth,tail,belly --make --sheet` | 合成加四个机位，宝莲灯约 7 秒、鳑鲏约 12 秒 |
+| 一种鱼做完，量数据 | `python -X utf8 scripts/fish/measure.py cardinal bitterling --sheet`：只读网格与贴图，对照扫描 / 照片与文献（F2.1、F2.2 鳍条与膜厚、F3.1、F3.2、F3.4） | 不开页面，几秒一种 |
+| 一种鱼做完，量渲染 | `python -X utf8 tools/fishgate.py cardinal`（鳑鲏加 `--scene ashy`）：灰鱼对灰球、关灯与减半、转身色变、眼睛视差、白底黑底鳍缘、贴玻璃、最大弯曲、个体差异（F2.2、F2.3、F3.3、F4.1、F4.2、F5.1、F5.2）。`--only light,rim` 只跑几项；`--bad` 用同一把尺子量故意做坏的版本，每条都必须抓住 | 结果与图在 `.tmp/fish/<种>/gate.json`、`gate/` |
+| 一种鱼做完，交审片材料 | `python -X utf8 tools/fishclip.py <目录> --id cardinal`（鳑鲏加 `--scene ashy`）跟拍一条鱼，录巡航、急转、抢食各 3 秒；四视角与通道图用 `fishshot.py --kinds side,top,front,backlit --views albedo,normal,roughness,transmission` 拍（规格 4.2） | 1080p60 视频，每种约 1 分钟 |
 | 改完一处 | `python -X utf8 tools/check.py quick [场景]` | 一缸约 28 秒（合并开页前 51 秒），九缸约 1.9 分钟 |
 | 一批改动做完 | `python -X utf8 tools/check.py full`，哪条过期跑哪条 | 一缸约 1 分钟，九缸全跑约 5.3 分钟 |
 | 改动可能拖慢渲染，先摸底 | `python -X utf8 tools/check.py perf --top 3 [场景]`，只测最慢的 3 个机位，不记缓存 | 一缸约 20 秒，独占显卡 |
@@ -65,6 +70,23 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 - 性能开测前先看环境（`tools/quiet.py`，可单独运行）：显卡核心或显存带宽占用超过 15%、处理器占用超过 35%、当前供电方式下处理器限频、有 Blender / ffmpeg / Electron 等重负载进程，都会在约 3 秒内退出并写明原因；读不到数据也算不安静。测完再看一次，中途变忙同样作废。普通浏览器不按进程名拦，靠占用率兜底。`--allow-dirty-env` 可以硬跑看个大概，`perf.json` 里 `eligible` 恒为 `false`，`check.py` 不记缓存并归为阻断。
 - 性能默认只测正式循环。超标要查原因时，再用 `perf.py --modes official,manual,gpu`。
 - 派并行任务按文件划界；每个任务只跑自己缸的 `quick`，`full` 和 `perf` 由主代理最后统一跑一次。审查意见攒齐一轮再改。
+
+### 常驻页面
+
+验收用的调试接口：`__dt.set({ plain:1 })` 把重做过的鱼换成 18% 灰素模（2 = 连鳍也拿掉）；`__dt.gauge('ball', { p, r })` / `__dt.gauge('card', { p, w, h, glow })` 放灰球或白 / 黑底板，`null` 收起，只在验收页（bare）有；`await __dt.posed(id, { amp, bend, cyc, flap, … })` 在显卡上按渲染同一段步态代码摆姿态，读回模型坐标的顶点。
+
+调试取图不用每次开浏览器：`tools/live.py` 让一个 Chrome 一直开着（端口 9333，`AQ_LIVE_PORT` 可改），各工具连上去接着用。
+
+| 改了什么 | 页面怎么办 |
+| --- | --- |
+| 没改 | 退回开场状态，直接拍 |
+| 只改了某种鱼的素材 | `__dt.swapFish` 只换那条鱼的贴图和网格；体形、图集尺寸、步态参数变了会牵动碰撞与着色常量，仍整页刷新 |
+| 代码、别的资产；上次出错；用过 `--js` | 整页刷新 |
+
+- 三种情况都与新开一页逐像素相同（2026-12-17 实测，最大差 0）。靠的是 `__dt.mark()` / `__dt.reset()`：鱼群模拟、随机数、相机、灯影、GI、水面一起退回。以后给每帧循环加新的跨帧状态，也要能在 `reset()` 里退回。
+- 不做模块热更新：改着色器总要重建管线，热替换容易留下旧状态，图就不可信，而整页刷新只要约 6 秒。
+- 验收与性能测试不走常驻页面，照旧新开干净页面，开跑前会先关掉它让出显存。怀疑常驻页面时加 `--fresh` 对照；手动关用 `python -X utf8 tools/live.py stop`。30 分钟没人用，页面自己清空。
+- 鱼的合成脚本有 cv2 就用（`.tmp/stones/lib` 或系统里的），没有就走 numpy，慢一到两倍，结果只差舍入。
 
 ### 已知豁免
 

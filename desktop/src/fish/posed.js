@@ -1,8 +1,28 @@
 /* 验收用：在显卡上跑与渲染相同的步态函数（swim.wgsl.js 的 photoV），把摆好姿态的顶点读回来 → 量弯到最大时的体积、拉伸、鳍与身体的关系（鱼类规格 F4.2） */
-import { StorageBufferAttribute, Vector4 } from 'three/webgpu';
-import { Fn, float, instanceIndex, storage, uint, uniform, vec3, vec4 } from 'three/tsl';
-import { store } from './skin.js';
+import { DoubleSide, HalfFloatType, Mesh, NodeMaterial, RenderTarget, StorageBufferAttribute, Vector4 } from 'three/webgpu';
+import { Fn, float, instanceIndex, positionGeometry, storage, texture, uint, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { lum, store } from './skin.js';
+import { bodyRect, coatUV, patternOffset } from './skin-real.js';
 import { photoV } from './swim.wgsl.js';
+
+/** F4.1 把躯干按原始 UV 展开，以图集原分辨率读回应用个体花纹后的线性亮度，不含环境光与整条鱼的调色。 */
+export async function pattern(ctx, id, i){
+  const spec = ctx.fish.schools.find(s=>s.spec.id===id).spec, a = ctx.fishes.find(f=>f.name==='fish_'+spec.model);
+  const [x,y,w,h] = bodyRect(a), { renderer, camera } = ctx, size = vec2(a.nor.image.width, a.nor.image.height);
+  const q = uv().mul(size).sub(vec2(x,y)).div(vec2(w,h)), shift = patternOffset(varying(positionGeometry), float(i), spec.skin, a);
+  const mat = new NodeMaterial(), target = new RenderTarget(w,h,{ type:HalfFloatType, depthBuffer:false });
+  mat.side = DoubleSide; mat.depthTest = mat.depthWrite = false;
+  mat.vertexNode = vec4(q.x.mul(2).sub(1), q.y.mul(-2).add(1), 0, 1);
+  mat.fragmentNode = vec4(vec3(lum(texture(a.alb, coatUV(a, uv().add(shift.div(size)), float(i))).level(0).rgb)),1);
+  const mesh = new Mesh(a.geometry,mat), prev = renderer.getRenderTarget();
+  mesh.frustumCulled = false;
+  try {
+    renderer.setRenderTarget(target); renderer.render(mesh,camera);
+    return [await renderer.readRenderTargetPixelsAsync(target,0,0,w,h), w, h];
+  } finally {
+    renderer.setRenderTarget(prev); mat.dispose(); target.dispose();
+  }
+}
 
 /** @param {any} ctx @param {string} id @param {{ amp?:number, bend?:number, cyc?:number, open?:number, flap?:number, flapAmp?:number, dorsal?:number, pelvic?:number, t?:number }} [o] 返回 { pos, index, part }，模型坐标（头朝 +X，体长 1） */
 export async function posed(ctx, id, { amp=0, bend=0, cyc=0, open=0.6, flap=0, flapAmp=0, dorsal=1, pelvic=0.5, t=0 }={}){

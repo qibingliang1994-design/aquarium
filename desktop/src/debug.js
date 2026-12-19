@@ -1,9 +1,9 @@
 /* window.__dt：验收协议的驱动接口（定格、机位、通道剥离、像素回读、GPU 计时） */
 import { Vector3, Box3, RenderTarget, RGBAFormat, UnsignedByteType, NearestFilter } from 'three/webgpu';
 import { giCodeRead } from './gi.js';
-import { mrt, vec4, positionWorld, sqrt, uniform, wgslFn } from 'three/tsl';
+import { attribute, mrt, select, uv, vec3, vec4, positionWorld, sqrt, uniform, wgslFn } from 'three/tsl';
 import { gMRT } from './gbuffer.js';
-import { HX, HZ, TH, WY, FLOOR_Y, WALL_Z } from './dims.js';
+import { HX, HZ, HD, IOR, TH, WY, FLOOR_Y, WALL_Z } from './dims.js';
 import { LAMP_Y } from './lamps.js';
 import { warpPoint } from './optics.js';
 import { F } from './frame.js';
@@ -11,7 +11,7 @@ import { VIEWS } from './pipeline.js';
 import { createPin } from './fish/pin.js';
 import { createSwap } from './fish/swap.js';
 import { keepState, tapeRandom } from './fish/rewind.js';
-import { posed } from './fish/posed.js';
+import { posed, pattern } from './fish/posed.js';
 
 /** G-buffer 非灯具必须走粗糙度分支。即使实体全被遮挡，也要查到材质的发光分支。 */
 export function hasEmission(m){
@@ -51,7 +51,7 @@ export function installDebug(ctx){
   const pin = createPin(ctx), copySets = new Map(), ids = new Map();                                  // 标注用的材质副本跨次复用，不用每次重新编译
   const snap = v => v?.clone ? v.clone() : v, put = (u,v)=>{ if(u.value?.copy) u.value.copy(v); else u.value = v; };
   const api = {
-    ...ctx, F, VIEWS, swapFish:createSwap(ctx), hasSand:cosmetic, dims:{ HX, HZ, WY },
+    ...ctx, F, VIEWS, swapFish:createSwap(ctx), hasSand:cosmetic, dims:{ HX, HZ, HD, IOR, WY },
     /** 记下开场状态，供 reset() 退回；页面一就绪就调。记完自己先退一次：新开的页与退回的页从同一个起点出发 */
     mark(){
       start = { F:Object.entries(F).filter(([k])=>!['pane','mirror'].includes(k)).map(([k,u])=>[k,snap(u.value)]), t:clock.t, lamp:ctx.lampCol.value.clone(), K:gi.K.value.clone(), dens:pipe.dens.value, dof:pipe.dof.value,
@@ -102,6 +102,7 @@ export function installDebug(ctx){
     },
     /** 一种鱼摆成指定姿态后的顶点（模型坐标），由显卡上的同一段步态代码算 */
     posed:(id, pose)=>posed(ctx, id, pose),
+    pattern:async (id,i)=>{ const [data,w,h] = await pattern(ctx,id,i); return pack(data,w,h); },
     /** 通道剥离：诊断图按线性值直接转 sRGB，不经曝光、泛光和 AgX（direct 除外，它是光照量） */
     view(name){ const v = VIEWS[name] ?? 0, raw = v>0 && v!==VIEWS.direct && v!==VIEWS.indirect; pipe.view.value = v; pipe.toneOn.value = raw ? 0 : 1; pipe.exposure.value = raw ? 1 : ctx.exposure; pipe.cut(); },
     /** 回读某张渲染目标（Float16 → 普通数组可 JSON 化时请裁小区域） */
@@ -135,15 +136,15 @@ export function installDebug(ctx){
       }
       return pack(out,w/4,Math.ceil(h/4));
     },
-    async pixels(name, idx=0){
-      const t = pipe.targets[name], a = await renderer.readRenderTargetPixelsAsync(t,0,0,t.width,t.height,idx);
-      return pack(a,t.width,t.height);
+    async pixels(name, idx=0, rect){
+      const t = pipe.targets[name], [x,y,w,h] = rect ?? [0,0,t.width,t.height];
+      return pack(await renderer.readRenderTargetPixelsAsync(t,x,y,w,h,idx),w,h);
     },
     /** 在完全相同的代理、裁切、轮廓和深度测试下重画 G-buffer，只改 gNor 为世界位置和物件号。 */
-    async labels(ortho=false, irradiance=false){
+    async labels(ortho=false, irradiance=false, fishUV=false){
       // 复用正式着色器的球谐插值，直接量入射辐照度，不含材质反照率、AO 与高光。
       const probe = wgslFn('fn probe( p: vec3f, n: vec3f, sh: ptr<storage, array<vec4<f32>>, read> ) -> vec3f { return giE(p,normalize(n),sh); }',[giCodeRead]);
-      const objects = [...tank.group.children,...exterior.children], same = `${ortho}|${irradiance}`;
+      const objects = [...tank.group.children,...exterior.children], same = `${ortho}|${irradiance}|${fishUV}`;
       ids.clear(); objects.forEach((o,i)=>ids.set(o,i+1));
       const labels = ['空',...objects.map(o=>{
         if(rig.includes(o)) return rig.indexOf(o)===0 ? 'board' : 'rod';
@@ -171,7 +172,13 @@ export function installDebug(ctx){
             c.maskNode = null;
           }
           const out = m.mrtNode.outputNodes;
-          const xyz = irradiance ? probe(positionWorld,out.gNor.xyz,gi.sh) : positionWorld;
+          // 转身测色时按躯干 UV 对准同一片皮肤。鳍、眼用部位号剔除，其他标签仍用世界坐标。
+          let xyz = irradiance ? probe(positionWorld,out.gNor.xyz,gi.sh) : positionWorld;
+          if(fishUV && o.geometry.hasAttribute('_fin')){
+            const part = attribute('_fin','vec3').x, silver = (o.userData.src ?? o).fishSilver;
+            // 正数是鳍和眼的部位号，躯干用非正数带回银层强度。
+            xyz = vec3(uv(), fishUV==='silver' && silver ? select(part.equal(0),silver.negate(),part) : part);
+          }
           c.mrtNode = mrt({ ...out, gNor:vec4(xyz,id) });
           copies.set(m,{ c, from:m.mrtNode });
         }

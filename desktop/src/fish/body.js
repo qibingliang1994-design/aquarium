@@ -1,32 +1,53 @@
 /* ================================================================
  * 鱼体碰撞：身体 + 中线鳍用一串贴着侧影的球代替（头 / 中 / 尾各站，高身鱼每站竖排几颗），跟着摆尾与弯身走
  * 求解：逐球对玻璃 / 水面 / 砂面 / 硬景取最小平移，Gauss-Seidel 迭代到全部脱离
- * 左右张开的胸鳍、腹鳍不计入（会贴着石面收拢的软鳍）
+ * 普通胸腹鳍贴石时会收拢，不计入。长腹鳍触丝在躯干外另拟合一排球
  * ================================================================ */
 import { Vector3 } from 'three';
 
-/** @typedef {{ n:number, s:Float32Array, body:Uint8Array, R:number, gait:{ snout:number, len:number, lam:number, amp:number, env:number[] }|null }} Shape
- *  s 每 4 个数一颗球 (x,y,z,r)，模型坐标（未乘缩放） */
+/** @typedef {{ n:number, s:Float32Array, body:Uint8Array, R:number, reach?:number, gait:{ snout:number, len:number, lam:number, amp:number, env:number[] }|null }} Shape
+ *  s 每 4 个数一颗球 (x,y,z,r)，模型坐标（未乘缩放）。R 用于提前转向，reach 还覆盖远离鱼身的触丝。 */
 
-/** @param {{ a:number, y:number, w:number, body:boolean }[]} pts 沿体轴位置 a（头大尾小）、高度、半宽 @param {(a:number,y:number)=>[number,number,number]} put */
-export function fitShape(pts, put, gait=null){
+/** @param {{ a:number, y:number, w:number, body:boolean }[]} pts 沿体轴位置 a（头大尾小）、高度、半宽 @param {(a:number,y:number)=>[number,number,number]} put
+ *  @param {{a:number, y:number, w:number}[]} feelers */
+export function fitShape(pts, put, gait=null, feelers=[]){
   let a0 = Infinity, a1 = -Infinity; for(const p of pts){ if(p.a<a0) a0 = p.a; if(p.a>a1) a1 = p.a; }
   const L = a1-a0, slab = (c, h) => { let y0 = Infinity, y1 = -Infinity, b0 = Infinity, b1 = -Infinity, w = 0; for(const p of pts) if(Math.abs(p.a-c)<=h){ if(p.y<y0) y0 = p.y; if(p.y>y1) y1 = p.y; if(p.body){ if(p.w>w) w = p.w; if(p.y<b0) b0 = p.y; if(p.y>b1) b1 = p.y; } } return { y0, y1, b0, b1, w }; };
-  const n = 7, step = L/n, out = [], body = [];
+  const n = 7, step = L/n, out = [], body = [], probes = [];
   for(let i=0;i<n;i++){
-    const a = a0+(i+0.5)*step, { y0, y1, b0, b1, w } = slab(a, step/2); if(!(y1>=y0)) continue;
+    const a = a0+(i+0.5)*step, { y0, y1, b0, b1, w } = slab(a, step/2);
+    // 左右触丝各向外张。每站按最远顶点定半径，不填满触丝与身体之间的空隙。
+    if(feelers.length){
+      const tip = feelers.filter(p=>Math.abs(p.a-a)<=step/2), lo = Math.min(...tip.map(p=>p.y));
+      if(lo<y0){
+        const y = (lo+Math.max(...tip.map(p=>p.y)))/2;
+        probes.push(...put(a,y), Math.max(...tip.map(p=>Math.hypot(p.a-a, p.y-y, p.w))));
+      }
+    }
+    if(!(y1>=y0)) continue;
     const h = (y1-y0)/2, r = Math.max(w, Math.min(h, step*0.62), step*0.5), m = Math.max(1, Math.ceil((2*h-2*r)/(1.5*r))+1);
     for(let k=0;k<m;k++){ const y = m===1 ? (y0+y1)/2 : y0+r+(2*h-2*r)*k/(m-1); out.push(...put(a, y), r); body.push(y>=b0 && y<=b1 ? 1 : 0); }
   }
-  const s = new Float32Array(out); let R = 0; for(let i=0;i<s.length;i+=4) R = Math.max(R, Math.hypot(s[i],s[i+1],s[i+2])+s[i+3]);
-  return { n:s.length/4, s, body:new Uint8Array(body), R:gait ? R+gait.len*0.2 : R, gait };
+  const s = new Float32Array(out.concat(probes)), flags = new Uint8Array(s.length/4), pad = gait ? gait.len*0.2 : 0;
+  flags.set(body);
+  let R = 0, reach = 0;
+  for(let i=0;i<s.length;i+=4){
+    const r = Math.hypot(s[i],s[i+1],s[i+2])+s[i+3];
+    if(i<out.length) R = Math.max(R,r);
+    reach = Math.max(reach,r);
+  }
+  return { n:s.length/4, s, body:flags, R:R+pad, reach:reach+pad, gait };
 }
 
 /** 照片鱼：头朝 +X，侧向 z @param {any} geo enhancePhotoGeometry 的产物 @param {any} swim */
 export function photoShape(geo, swim){
-  const P = geo.attributes.position, F = geo.attributes._fin, pts = [];
-  for(let i=0;i<P.count;i++){ const part = Math.round(F.getX(i)); if(part<=3 || part===6) pts.push({ a:P.getX(i), y:P.getY(i), w:Math.abs(P.getZ(i)), body:part===0 }); }
-  return fitShape(pts, (a,y)=>[a,y,0], { snout:swim.snout, len:swim.length, lam:swim.lambda, amp:swim.amp, env:swim.env ?? [0.02,-0.08,0.16] });
+  const P = geo.attributes.position, F = geo.attributes._fin, pts = [], feelers = [];
+  for(let i=0;i<P.count;i++){
+    const part = Math.round(F.getX(i));
+    if(part<=3 || part===6) pts.push({ a:P.getX(i), y:P.getY(i), w:Math.abs(P.getZ(i)), body:part===0 });
+    else if(part===5 && swim.filament) feelers.push({ a:P.getX(i), y:P.getY(i), w:Math.abs(P.getZ(i)) });
+  }
+  return fitShape(pts, (a,y)=>[a,y,0], { snout:swim.snout, len:swim.length, lam:swim.lambda, amp:swim.amp, env:swim.env ?? [0.02,-0.08,0.16] }, feelers);
 }
 /** 没有网格时的等效鱼形（单测、资产缺失）：体长 L、体高 H、体厚取高的一半，头朝 +X */
 export function specShape(spec){
@@ -76,7 +97,7 @@ const EPS = 1e-4;
 export function resolve(S, sh, P, p, finTop, push, iters=14){
   const { field, ground, rise=flat, half, top } = S, n = sh.n; let free = true;
   for(let it=0;it<iters;it++){
-    free = true; const near = field.count>0 && field.dist(p.x,p.y,p.z)<sh.R*push.k+0.02;
+    free = true; const near = field.count>0 && field.dist(p.x,p.y,p.z)<(sh.reach ?? sh.R)*push.k+0.02;
     for(let i=0;i<n;i++){
       const o = i*4, R = P[o+3]; let x = p.x+P[o], y = p.y+P[o+1], z = p.z+P[o+2];
       if(x+R>half.x+EPS){ p.x -= x+R-half.x; free = false; } else if(x-R<-half.x-EPS){ p.x += -half.x-x+R; free = false; }

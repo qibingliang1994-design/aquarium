@@ -1,7 +1,7 @@
 """重做的鱼：原始素材 → public/assets/models/fish_<鱼种>/。 python -X utf8 scripts/fish/build.py [鱼种 …] [--force]
 扫描路线：fetch.py（Sketchfab，需令牌，已下载的跳过）→ shape.py、bake.py（Blender）→ compose.py。照片路线：photo.py → compose.py
 需要 Blender 5.3（环境变量 BLENDER 可改路径）、Python 3.11+、numpy、Pillow。中间产物在 .tmp/fish/<鱼种>，每种约 1 分钟"""
-import argparse, os, shutil, subprocess, sys
+import argparse, hashlib, importlib, io, json, os, shutil, subprocess, sys
 from pathlib import Path
 from common import HERE, OUT, RAW, cfg
 
@@ -17,10 +17,19 @@ def run(cmd, what):
     print(what, (r.stdout.strip().splitlines() or [''])[-1][:200], flush=True)
 
 
+# 各个体的实拍花纹模块同时列出它需要的原片，下载和时效检查用同一份登记。
+MARKS = {'pearl':'pearl', 'mandarin':'mandarin', 'angelfish':'angel_marks', 'panda':'panda', 'bannerfish':'banner'}
+
+
 def stale(name):
     """产物比脚本和参数旧就重做"""
     d = OUT/f'fish_{name}'; need = [d/f for f in (f'fish_{name}.gltf', f'fish_{name}.bin', 'alb.webp', 'nor.jpg', 'orm.jpg')]
-    return not all(f.exists() for f in need) or min(f.stat().st_mtime for f in need)<max(f.stat().st_mtime for f in [*(HERE/f for f in ('common.py', 'shape.py', 'bake.py', 'photo.py', 'compose.py') if (HERE/f).exists()), HERE/'species'/f'{name}.json'])
+    scripts = ['common.py', 'shape.py', 'bake.py', 'side.py', 'photo.py', 'rays.py', 'compose.py']
+    if name in ('koi','gold'): scripts += ['coats.py', 'sources.json']
+    if name in MARKS: scripts += [MARKS[name]+'.py', 'coats.py', 'sources.json']
+    if name=='koi': scripts += ['koi_side.py']
+    scripts += [v['file'] for v in cfg(name).get('photo', {}).get('views', {}).values()]
+    return not all(f.exists() for f in need) or min(f.stat().st_mtime for f in need)<max(f.stat().st_mtime for f in [*(HERE/f for f in scripts), HERE/'species'/f'{name}.json'])
 
 
 def main():
@@ -29,7 +38,23 @@ def main():
         if not a.force and not stale(n): print(n, '已是最新'); continue
         C = cfg(n)
         raw = RAW/C['photo']['file'] if 'photo' in C else RAW/C['scan']/'raw'
-        if not raw.exists(): run([PY, '-X', 'utf8', HERE/'fetch.py', raw.relative_to(RAW).parts[0]], f'{n} 下载')          # 照片直接下；扫描没有令牌时会报错说明
+        if n=='koi':
+            # 鲤扫描做侧图，五张锦鲤照片只定花色。
+            from koi_side import koi_side
+            expected = json.loads((HERE/'sources.json').read_text('utf8'))['scans']['carp']['koiSideMd5']
+            if not raw.exists() or hashlib.md5(raw.read_bytes()).hexdigest()!=expected:
+                run([PY, '-X','utf8', HERE/'fetch.py', 'carp'], '鲤标本')
+                buf = io.BytesIO(); koi_side(RAW).save(buf, 'PNG')
+                if hashlib.md5(buf.getvalue()).hexdigest()!=expected: sys.exit('锦鲤侧图散列不符')
+                raw.parent.mkdir(exist_ok=True, parents=True); raw.write_bytes(buf.getvalue())
+        if n in MARKS:
+            sources = importlib.import_module(MARKS[n]).SOURCES
+            run([PY, '-X', 'utf8', HERE/'fetch.py', *sources], f'{n} 花纹')
+        if C.get('coats'):
+            run([PY, '-X','utf8', HERE/'fetch.py', *(c['source'] for c in C['coats'] if 'source' in c)], f'{n} 花色')
+        # 正侧图和去遮挡躯干图分别校验，缺任一张时从本地原片恢复。
+        if not raw.exists() or C.get('photo',{}).get('trunk'):
+            run([PY, '-X', 'utf8', HERE/'fetch.py', raw.relative_to(RAW).parts[0]], f'{n} 下载')          # 照片直接下；扫描没有令牌时会报错说明
         if 'photo' in C: run([PY, '-X', 'utf8', HERE/'photo.py', n], f'{n} 照片')
         else:
             for s in ('shape.py', 'bake.py'): run([BLENDER, '-b', '--factory-startup', '--python-exit-code', '1', '-P', HERE/s, '--', n], f'{n} {s}')

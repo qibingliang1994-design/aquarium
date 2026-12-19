@@ -7,7 +7,7 @@
  *   [0] 位置, 缩放   [1] 四元数   [2][3] 照片鱼 = (尾相位, 尾幅, 弯曲, 胸鳍张开)(划水相位, 划幅, 背鳍竖起, 腹鳍张开)
  *                                        锦鲤   = 三个片段的相位, 体色偏移 / 三个片段的权重, 0
  * ================================================================ */
-import { Matrix4, Object3D, Quaternion, Vector3 } from 'three';
+import { MathUtils, Matrix4, Object3D, Quaternion, Vector3 } from 'three';
 import { FishSim, biteEnvelope, BITE_DUR } from '../../../src/entities/fish/fish-sim.js';
 import { createFishGrid, rebuildFishGrid } from '../../../src/entities/fish/steering.js';
 import { DEFAULT_BOUNDS } from '../../../src/scenes/tank-bounds.js';
@@ -22,6 +22,8 @@ const GRAIN = 0.010;
 
 export const STRIDE = 32, HALF = 16;
 const dummy = new Object3D(), ahead = new Vector3(), p0 = new Vector3(), side = new Vector3(), g = new Vector3(), dir = new Vector3(), mat = new Matrix4(), q1 = new Quaternion(), q2 = new Quaternion();
+// 碰撞时的试转量，按物种每步转角计。先试左右与直行，再试俯仰。
+const PIVOT = [1.5,-1.5,0.75,-0.75,0,-1.5,1.5,-0.75,0.75];
 const push = { n:new Vector3(), hit:false, k:1 };
 const clamp = (v,a,b) => v<a ? a : v>b ? b : v;
 
@@ -35,14 +37,22 @@ export class FishState {
     this.gait = swim ? new PhotoGait(cap, swim, { pectSwim:spec.pectSwim ?? 0.5, burst:spec.burst ?? 0 }) : null;
     this.inst = new Float32Array(cap*STRIDE); this.ok = new Uint8Array(cap); this.stuck = new Uint16Array(cap); this.yaw = new Float32Array(cap); this.bank = new Float32Array(cap); this.smv = Array.from({ length:cap }, ()=>new Vector3());
     /** 合法位置被新硬景占掉后的去处 @type {(Vector3|null)[]} */ this.goal = new Array(cap).fill(null); /** @type {{ c:Vector3, r:number }[]} */ this.hosts = [];
+    this.press = new Float32Array(cap);
     this.phase = new Float32Array(cap*3); this.space = /** @type {any} */ (null); this.stat = { hits:0, frozen:0, maxCorr:0 };
     const r = makeRng(cap*977+31); for(let i=0;i<cap;i++){ this.phase[i*3] = r()*0.8; this.phase[i*3+1] = r()*0.8; this.phase[i*3+2] = 1; }
   }
   /** 姿态 → dummy.quaternion @param {FishSim} sim */
-  orient(sim, i, time){
+  orient(sim, i, time, dt=0){
     dummy.position.copy(sim.pos[i]); dummy.lookAt(ahead.copy(sim.pos[i]).add(sim.smv[i])); dummy.rotateZ(sim.bank[i]*0.5); if(this.gait) dummy.rotateY(-Math.PI/2);
-    const C = sim.cling?.[i]; if(!C || C.w<=0.002) return;
-    mat.makeBasis(C.f, C.n, side.crossVectors(C.f, C.n)); q1.setFromRotationMatrix(mat).premultiply(q2.setFromAxisAngle(C.n, Math.sin(time*5+i)*0.08)); dummy.quaternion.slerp(q1, C.w);
+    const C = sim.cling?.[i]; if(!C) return;
+    // 长鱼若一直头朝玻璃，吻尖会先抵住，鱼心到不了吸附点。最后一个体长内逐渐转腹，离开沿用原收权。
+    const length = this.spec.L*sim.growth[i];
+    const w = C.mode ? Math.max(C.w, 1-MathUtils.smoothstep(sim.pos[i].distanceTo(C.a), length*0.25, length)) : C.w;
+    if(w>0.002){
+      mat.makeBasis(C.f, C.n, side.crossVectors(C.f, C.n)); q1.setFromRotationMatrix(mat).premultiply(q2.setFromAxisAngle(C.n, Math.sin(time*5+i)*0.08)); dummy.quaternion.slerp(q1, w);
+    }
+    // 目标超时或离壁时，按上一帧真实朝向平滑转回，最快每秒一圈。
+    if(dt) dummy.quaternion.copy(q1.fromArray(this.inst, i*STRIDE+4).normalize().rotateTowards(dummy.quaternion, 2*Math.PI*dt));
   }
   shapeAt(sim, i, scale){ const G = this.gait; return poseShape(this.shape, dummy.quaternion, scale, G ? G.tail[i] : 0, G ? G.amp[i] : 0, G ? G.bend[i] : 0); }
   write(sim, i, scale){
@@ -86,9 +96,10 @@ export class FishState {
     const { space:S, shape:sh, spec } = this, p = sim.pos[i], v = sim.vel[i], a = this.inst, o = i*STRIDE, scale = this.k*sim.growth[i], C = sim.cling?.[i];
     const bite = biteEnvelope(sim.biteT[i]), still = sim.still[i] || (C && C.w>0.5) ? 1 : 0;
     this.gait?.step(i, dt, sim.spd[i]/spec.L, sim.yawRate[i], ctx.fear ?? 0, bite, still, (1+0.4*ctx.excite)*(1-0.45*(ctx.sleep ?? 0)));
-    this.orient(sim, i, ctx.time); const P = this.shapeAt(sim, i, scale), breathing = !!(sim.breath && sim.breath[i].mode);
+    this.orient(sim, i, ctx.time, dt); const P = this.shapeAt(sim, i, scale), breathing = !!(sim.breath && sim.breath[i].mode);
     p0.set(a[o], a[o+1], a[o+2]); push.n.set(0,0,0); push.hit = false; push.k = scale;
     if(!this.ok[i]){                                        // 被新放下的硬景压住：以不超过常速 1.5 倍游到空位，途中一旦脱离立即恢复正常
+      this.press[i] = 0;
       const goal = this.goal[i], s = spec.maxSpeed*1.5*dt; if(goal){ dir.subVectors(goal, p0); const l = dir.length(); p.copy(p0).addScaledVector(dir, l>s ? s/l : 1); v.copy(dir).multiplyScalar(spec.maxSpeed*0.6/Math.max(l,1e-3)); }
       g.copy(p); if(resolve(S, sh, P, p, !breathing, push) && p.distanceTo(p0)<s*1.25+1e-4) this.ok[i] = 1; else p.copy(g);
       dummy.position.copy(p); this.write(sim, i, scale); return;
@@ -102,11 +113,44 @@ export class FishState {
     const n = push.n;
     if(ok && corr>this.stat.maxCorr) this.stat.maxCorr = corr;
     if(push.hit){ this.stat.hits++; if(n.lengthSq()>1e-9){ n.normalize(); const c = v.dot(n); if(c<0) v.addScaledVector(n, -c); } }
-    if(!ok || p.distanceTo(p0)>cap*1.6) return this.back(sim, i, dt, n, cap, breathing);
+    const free = !still && !C?.mode && !(C?.w>0.002) && !breathing;
+    if(!ok || p.distanceTo(p0)>cap*1.6){
+      this.press[i] = 0;
+      if(!free || cap>0.02) return this.back(sim, i, dt, n, cap, breathing);
+      side.copy(n); // 重试会改写 push.n，保留第一次受力方向给回退
+      if(!this.turnClear(sim, i, dt, ctx.time, scale, cap)) return this.back(sim, i, dt, side, cap, breathing);
+    }
     this.stuck[i] = 0;
+    // 鱼心被活动边界钳住或整鱼被推出，速度仍可持续顶墙。只在受阻且持续失速时按实际位移卸力。
+    const blocked = corr || Math.abs(p.x)>=sim.lim.x+0.06 || Math.abs(p.z)>=sim.lim.z+0.06 || p.y>=sim.yCeil || Math.abs(p.y-p0.y-v.y*dt)>1e-6;
+    if(free && dt>0 && blocked && (p.distanceToSquared(p0)<(spec.minSpeed*dt*0.5)**2 || v.dot(dir.subVectors(p,p0))<v.lengthSq()*dt*0.5)){
+      this.press[i] += dt;
+      if(this.press[i]>0.1) v.lerp(dir.subVectors(p,p0).divideScalar(dt), 0.9);
+    }else this.press[i] = 0;
     if(this.hosts.length && !still) this.homeward(v, p, i, dt, ctx);
     if(S.field.count && !still && sim.thread[i]?.mode!==2) this.steer(S.field, v, p, scale, spec, i, dt);
     this.write(sim, i, scale);
+  }
+  /** 头尾同时顶住两面时平移可能无解。从上一帧朝向向切线试转，保留本帧步态，逐次复判整鱼。 */
+  turnClear(sim, i, dt, time, scale, cap){
+    const { spec, space:S, shape:sh } = this, h = this.smv[i], p = sim.pos[i];
+    const turn = (spec.turn || 3.2)*dt, sign = Math.sign((side.z*h.x-side.x*h.z)*side.dot(h)) || 1;
+    sim.bank[i] = this.bank[i];
+    for(let j=0;j<PIVOT.length;j++){
+      const angle = sign*PIVOT[j]*turn;
+      if(j<5) dir.set(0,1,0); else dir.set(h.z,0,-h.x).normalize();
+      sim.smv[i].copy(h).applyAxisAngle(dir, angle);
+      if(Math.abs(sim.smv[i].y)>0.668) continue; // 同 smoothHeading 的俯仰上限
+      sim.yaw[i] = Math.atan2(sim.smv[i].x, sim.smv[i].z);
+      if(side.y*side.y>0.5) p.copy(p0).addScaledVector(g.copy(side).setY(0).normalize(), cap*0.4);
+      else p.copy(p0).addScaledVector(sim.smv[i], spec.minSpeed*dt);
+      this.orient(sim, i, time, dt);
+      if(resolve(S, sh, this.shapeAt(sim, i, scale), p, true, push) && p.distanceTo(p0)<=cap){
+        sim.vel[i].copy(sim.smv[i]).applyAxisAngle(dir, Math.sign(angle)*Math.PI/3).multiplyScalar(spec.maxSpeed*0.5);
+        return true;
+      }
+    }
+    return false;
   }
   /** 夹在缝里或转身扫到石头：朝向与鳍姿退回上一帧（必然合法），身子慢慢挪出来；先顺着受力方向，不行就倒退，再不行往上 */
   back(sim, i, dt, n, cap, breathing){
@@ -147,7 +191,9 @@ export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS,
   const homes = list => { for(const s of schools) if(HOME_FISH.has(s.spec.id)) s.view.hosts = list; };
   const schools = /** @type {any[]} */ ([]); for(const raw of kinds){
     const home = HOME_FISH.has(raw.spec.id) && hosts.length>0, kd = home ? { ...raw, spec:{ ...raw.spec, wCoh:0, wAli:0.1, band:[Math.max(0.15, Math.min(...hosts.map(h=>h.c.y))-0.15), Math.min(b.waterY-0.1, Math.max(...hosts.map(h=>h.c.y))+0.5)] } } : raw;
-    const state = new FishState(kd.spec, kd.shape, kd), sim = new FishSim(kd.spec, field.spheres, { growth:kd.spec.cv ? sizes(kd.spec) : undefined, swim:b.swim, yCeil:b.yCeil, waterY:b.waterY, glass:b.glassInner }); sim.thrust = state.gait?.thrust ?? null; state.space = space; if(home) state.hosts = hosts;
+    // 换气用鱼心寻位，默认只留 0.35 个体高。珍珠马甲仰头时吻端比这个位置还高约 0.2 个全长。碰撞仍取真实水面。
+    const waterY = b.waterY-(kd.spec.gulpOffset ?? 0)*kd.spec.L;
+    const state = new FishState(kd.spec, kd.shape, kd), sim = new FishSim(kd.spec, field.spheres, { growth:kd.spec.cv ? sizes(kd.spec) : undefined, swim:b.swim, yCeil:b.yCeil, waterY, glass:b.glassInner }); sim.thrust = state.gait?.thrust ?? null; state.space = space; if(home) state.hosts = hosts;
     for(let i=0;i<kd.spec.count;i++) state.settle(sim, i, rng);
     schools.push({ spec:kd.spec, sim, view:state, get pos(){ return sim.pos; }, get vel(){ return sim.vel; } });
   }
@@ -163,7 +209,7 @@ export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS,
     },
     /** 编辑后重算：床面高度（挪石会带着堆沙走）、障碍、鱼的去处。只动了矩阵（拖 / 转 / 小幅缩放）时场都在缓存里，立即生效；有新几何体时在 Worker 里算完再换，期间沿用旧场 */
     async rebuild(list, pass, house){
-      const my = ++gen; list = list.map(s=>({ geometry:s.geometry, matrix:s.matrix.clone() })); if(missing(list).size) await prepare(list);
+      const my = ++gen; list = list.map(s=>({ ...s, matrix:s.matrix.clone() })); if(missing(list).size) await prepare(list);
       if(my!==gen) return false; if(pass) holes = pass; if(house) homes(house); apply(list); return true;
     },
   };

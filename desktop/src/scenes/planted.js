@@ -57,6 +57,6 @@ export default {
     { x:-2.10, z:0.22, rx:0.14, rz:0.34, n:700, h:0.12 }, { x:2.12, z:0.04, rx:0.12, rz:0.34, n:700, h:0.13 },
     { x:-2.240, z:-0.10, rx:0.030, rz:0.74, n:900, h:0.085 }, { x:2.240, z:-0.10, rx:0.030, rz:0.74, n:900, h:0.085 }],       // 贴玻璃一溜矮草，镜像里不露土沟
   air:null,
-  fish:{ rummy:24, panda:6, ram:2, angelfish:5, gourami:2 },
+  fish:{ rummy:24, panda:6, angelfish:5 },
   cam:{ pos:[0,1.15,9.0], tgt:[0,0.80,0], fov:30 },
 };

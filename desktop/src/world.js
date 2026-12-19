@@ -6,7 +6,7 @@ export function createWorld({ tank, images, lamps, gi, fish, pipe }){
   const snap = d => JSON.parse(JSON.stringify(d)), defOf = id => tank.hard.get(id).def;
   /** only = 只有这些物件动了（拖动中只有手里这件和苔藓）；不给就是全部 */
   const show = only => { images.refresh(only); lamps.invalidate(); pipe.cut(); };
-  const heavy = () => { const v = voxelize(tank.voxParts()); fillBelow(v, tank.bedY, tank.bedAlbedo); gi.revoxel(v); fish?.rebuildSolids?.(tank.solids(), tank.passages(), tank.hosts()); };
+  const heavy = () => { const v = voxelize(tank.voxParts()); fillBelow(v, tank.bedY, tank.bedAlbedo); gi.revoxel(v); fish?.rebuildSolids?.(tank.solids(), tank.passages(), tank.hosts(), v); };
   /** 全套重算（堆沙、颗粒、水草落点、体素、鱼群），约零点几秒：一次操作只走一遍 */
   const settle = id => { clearTimeout(timer); pending = null; tank.edit(id, {}); show(); heavy(); };
   return {

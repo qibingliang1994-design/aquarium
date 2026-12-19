@@ -2,15 +2,94 @@
  * 缸内硬景的距离查询：局部距离场（sdf.js，按几何体缓存）+ 物件矩阵 + 粗网格分桶
  * dist() 返回保守值：插值结果减去 0.87 格（节点到格内任一点的最大距离 × 1-Lipschitz），所以只会偏小、不会漏报
  * ================================================================ */
-import { Matrix4 } from 'three';
-import { buildSDF } from './sdf.js';
+import { Matrix4, Vector3 } from 'three';
+import { buildSDF, fitSpheres } from './sdf.js';
+import { GRID } from '../voxelize.js';
+import { HW, HD, cm } from '../dims.js';
 
 export const CELL = 0.015;                                // 场景单位 ≈ 3.9 mm
 const TOL = 0.06;                                         // 避障球允许漏盖的深度；steering 的斥力从球面外 0.13 就开始，盖得住
 export const REACH = 0.4;                                 // 比这更远一律返回 REACH
 const BIN = 0.16;
 
-/** @typedef {{ geometry:any, matrix:Matrix4 }} Solid */
+/** 硬景的仿射逆矩阵。落点和距离场都保留 r180 的余子式运算顺序，避免求逆的末位差经避障逐帧放大。 */
+export function inversePlacement(matrix){
+  const a = new Vector3().setFromMatrixColumn(matrix, 0), b = new Vector3().setFromMatrixColumn(matrix, 1), c = new Vector3().setFromMatrixColumn(matrix, 2), t = new Vector3().setFromMatrixPosition(matrix);
+  const u = new Vector3().crossVectors(b,c), v = new Vector3().crossVectors(c,a), w = new Vector3().crossVectors(a,b), det = a.dot(u);
+  if(det===0) return new Matrix4().multiplyScalar(0);
+  // 末列的四个余子式按六项展开。最后一项与 det 数学等价，但不能直接把齐次分量写成 1。
+  const minor = (p,q,r) => q.x*r.y*p.z-r.x*q.y*p.z+r.x*p.y*q.z-p.x*r.y*q.z-q.x*p.y*r.z+p.x*q.y*r.z;
+  return new Matrix4().set(
+    u.x,u.y,u.z,-minor(b,c,t), v.x,v.y,v.z,minor(a,c,t), w.x,w.y,w.z,-minor(a,b,t), 0,0,0,minor(a,b,c)
+  ).multiplyScalar(1/det);
+}
+
+function squaredDistance(d){
+  const {x,y,z} = GRID, line = new Float32Array(Math.max(x,y,z));
+  // 每轴向左按格号递增、向右递减传播原值 v+h²。已有值不大于它时就停。
+  // 已有值的源点在当前源点的前进一侧，越往前越占优。反扫仍从原始行取值。
+  const spread = (g,step,count,v) => {
+    for(let h=1;h<=count;h++){
+      g += step;
+      const q = v+h*h;
+      if(d[g]<=q) break;
+      d[g] = q;
+    }
+  };
+  for(const [n,s] of [[x,1],[y,x],[z,x*y]]){
+    for(let base=0;base<d.length;base+=n*s) for(let j=base;j<base+s;j++){
+      for(let i=0;i<n;i++){
+        const v = line[i] = d[j+i*s];
+        if(i && v<line[i-1]) spread(j+i*s,-s,i,v);
+      }
+      for(let i=n-2;i>=0;i--) if(line[i]<line[i+1]) spread(j+i*s,s,n-1-i,line[i]);
+    }
+  }
+}
+
+/** 复用 GI 采样，合并草叶和硬景之间的窄缝。硬景原有的精细碰撞仍单独保留。 */
+export function withClearance(solids, { N, solid, sweep }){
+  const { x, y, z, cell } = GRID;
+  // 闭运算只比较两个阈值，前两遍的初值截到各自的上界；最后两遍仍算完整距离。
+  const r = Math.ceil(cm(7)/cell), shell = Math.ceil((r+0.87)**2), far = (x+y+z)**2;
+  const d = new Float32Array(x*y*z).fill(shell);
+  let any = false;
+  for(let i=0;i<d.length;i++){
+    const leaf = N[i*4+3];    // 叶面积占比，发光物的标记大于 2
+    const plant = leaf>0 && leaf<=1;
+    if(!plant && !solid[i]) continue;
+    d[i] = 0; any = true;
+    const r = plant ? sweep[i] : 0; if(!r) continue;
+    const u = i%x, v = Math.floor(i/(x*y));
+    for(let k=Math.max(-v,-r);k<=Math.min(z-1-v,r);k++){
+      const w = Math.floor(Math.sqrt(r*r-k*k)), j = i+k*x*y;
+      d.fill(0, j-Math.min(w,u), j+Math.min(w+1,x-u));
+    }
+  }
+  if(!any) return solids;
+  // 对障碍物做闭运算。半径按最长 14 cm 的鱼转身取 7 cm。没有球心能进的窄缝会合上，
+  // 有余量的洞和草下空间仍开放。仅处理障碍物周围，空的玻璃边不变，虾虎仍能贴壁。
+  const water = new Float32Array(d.length);
+  squaredDistance(d);
+  for(let i=0;i<d.length;i++){
+    const u = i%x, v = Math.floor(i/(x*y));
+    if(d[i]<r*r || u<r || u>=x-r || v<r || v>=z-r) water[i] = r*r;
+  }
+  squaredDistance(water);
+  // 分别向水中、障碍物内求距离，保留内部的梯度，鱼接近时能提前转弯。
+  for(let i=0;i<d.length;i++){
+    const occupied = d[i]===0 || (water[i]>=r*r && d[i]<shell);
+    d[i] = occupied ? 0 : far;
+    water[i] = occupied ? far : 0;
+  }
+  squaredDistance(d); squaredDistance(water);
+  for(let i=0;i<d.length;i++) d[i] = ((d[i] ? Math.sqrt(d[i]) : 1-Math.sqrt(water[i]))-0.87)*cell;
+  const sdf = { o:[cell/2-HW,cell/2,cell/2-HD], n:[x,y,z], cell, d };
+  sdf.spheres = fitSpheres(sdf,null,null,TOL,water);
+  return [...solids, { sdf, matrix:new Matrix4() }];
+}
+
+/** @typedef {{ geometry?:any, matrix:Matrix4, sdf?:ReturnType<typeof buildSDF> }} Solid */
 /** 几何体 → 已算好的场（含当时的格距）。物件放大到格距超过 1.5 倍时重算 @type {WeakMap<any, { sdf:any, cell:number }>} */
 const cache = new WeakMap();
 const scaleOf = m => m.getMaxScaleOnAxis();
@@ -32,7 +111,7 @@ function run(mesh){
 }
 /** 需要新算的几何体清单：Map(geometry → 局部格距) @param {Solid[]} solids */
 export function missing(solids){
-  const need = new Map(); for(const { geometry, matrix } of solids){ const c = CELL/scaleOf(matrix), h = cache.get(geometry); if(h && h.cell<=c*1.5) continue; need.set(geometry, Math.min(c, need.get(geometry) ?? Infinity)); }
+  const need = new Map(); for(const { geometry, matrix, sdf } of solids){ if(sdf) continue; const c = CELL/scaleOf(matrix), h = cache.get(geometry); if(h && h.cell<=c*1.5) continue; need.set(geometry, Math.min(c, need.get(geometry) ?? Infinity)); }
   return need;
 }
 const meshOf = (g, cell) => ({ pos:arr(g.attributes.position), nor:g.attributes.normal ? arr(g.attributes.normal) : null, idx:g.index?.array ?? null, cell, tol:TOL/CELL*cell });
@@ -69,8 +148,8 @@ export function createField(half, ground){
     },
     /** 换一批物件（场必须已备好）：重排分桶，原地更新避障球（FishSim 持有这个数组的引用） @param {Solid[]} solids @param {(x:number,y:number,z:number,r:number)=>{c:any,r:number}} mk */
     set(solids, mk){
-      items = solids.map(({ geometry, matrix })=>{
-        const { sdf } = cache.get(geometry), inv = new Matrix4().copy(matrix).invert(), e = matrix.elements, col = k => Math.hypot(e[k],e[k+1],e[k+2]);
+      items = solids.map(({ geometry, matrix, sdf=cache.get(geometry).sdf })=>{
+        const inv = inversePlacement(matrix), e = matrix.elements, col = k => Math.hypot(e[k],e[k+1],e[k+2]);
         const c = sdf.o.map((v,k)=>v+(sdf.n[k]-1)*sdf.cell/2), ext = sdf.n.map(v=>(v-1)*sdf.cell/2), box = [0,1,2].map(k=>{ const m = e[k]*c[0]+e[4+k]*c[1]+e[8+k]*c[2]+e[12+k], r = Math.abs(e[k])*ext[0]+Math.abs(e[4+k])*ext[1]+Math.abs(e[8+k])*ext[2]; return [m-r, m+r]; });
         return { sdf, inv:inv.elements, m:e.slice(), s:Math.min(col(0),col(4),col(8)), S:Math.max(col(0),col(4),col(8)), box, size:Math.max(...ext.map(v=>v-3*sdf.cell))*col(0) };
       });

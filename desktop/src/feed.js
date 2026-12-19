@@ -3,6 +3,7 @@ import { DodecahedronGeometry, InstancedBufferAttribute, InstancedBufferGeometry
 import { attribute, float, normalGeometry, positionGeometry, varying, vec3 } from 'three/tsl';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HX, HZ, WY } from './dims.js';
+import { mulberry } from './build/kit.js';
 import { gMaterial } from './gbuffer.js';
 import { DYN_LAYER } from './lamps.js';
 
@@ -19,9 +20,10 @@ export function createFeed({ bedY, ripple }){
     mesh, get pellets(){ live.length = 0; for(const p of items) if(p && !p.eaten && p.age<LIFE) live.push(p); return live; },
     consume(p){ if(p.eaten) return false; p.eaten = 1e-6; return true; },
     /** 在 (x, z) 撒一撮：wafers 片沉底的给底栖鱼 */
-    drop(x, z, { n=10, wafers=0 }={}){
+    drop(x, z, { n=10, wafers=0, seed }={}){
       ripple?.(x, z);
-      for(let k=0;k<n+wafers;k++){ const r = Math.random, a = r()*6.283, d = Math.sqrt(r())*0.16; items[head] = { p:new Vector3(clamp(x+Math.cos(a)*d,-HX+0.08,HX-0.08), WY-0.02, clamp(z+Math.sin(a)*d,-HZ+0.08,HZ-0.08)), v:new Vector3(0,-0.03-0.03*r(),0), age:0, eaten:0, ph:r()*6.283, bottom:k>=n, r:0.0085+0.005*r() }; head = (head+1)%N; }
+      const r = seed===undefined ? Math.random : mulberry(seed);
+      for(let k=0;k<n+wafers;k++){ const a = r()*6.283, d = Math.sqrt(r())*0.16; items[head] = { p:new Vector3(clamp(x+Math.cos(a)*d,-HX+0.08,HX-0.08), WY-0.02, clamp(z+Math.sin(a)*d,-HZ+0.08,HZ-0.08)), v:new Vector3(0,-0.03-0.03*r(),0), age:0, eaten:0, ph:r()*6.283, bottom:k>=n, r:0.0085+0.005*r() }; head = (head+1)%N; }
     },
     update(dt, t){
       was.array.set(now.array); was.needsUpdate = true; let any = false;

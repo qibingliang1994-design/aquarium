@@ -16,6 +16,7 @@ export const F = {
   pcam:  u(new Vector3()),
   fwd:   u(new Vector3()),
   res:   u(new Vector2(1,1)),
+  jitter:u(new Vector2()),          // 抖动把投影向右、向下移了多少像素
   pane:  uniform(0).onObjectUpdate(({ object })=>object.userData.slot?.pane ?? 0),      // 逐物件：所属折射像的入射面 / 镜像面
   mirror:uniform(0).onObjectUpdate(({ object })=>object.userData.slot?.mirror ?? 0),
   multi: u(0),                      // 1 = 同时有多个入射面，片元要逐个判定归属
@@ -39,6 +40,24 @@ export function keepFrame(){
   return () => { for(const [n,v] of kept) if(n.value?.copy) n.value.copy(v); else n.value = v; };
 }
 
+/** 只给定机位、稳定照明的背景复用采样。阻尼停下后矩阵仍有双精度尾差。
+ * 始终和本轮首帧比，避免连续微移每帧都过关。灯光变化控制在亮度编码的 1/4 级内。 */
+export function trackBackground(){
+  const base = new Matrix4(), tint = new Vector3();
+  let lamp, room;
+  return (color, clear)=>{
+    const a = F.vp.value.elements, b = base.elements;
+    let keep = !clear && Math.abs(F.lamp.value-lamp)<1/1024 && Math.abs(F.room.value-room)<1/1024 &&
+      Math.max(Math.abs(color.r-tint.x), Math.abs(color.g-tint.y), Math.abs(color.b-tint.z))<1/1024;
+    for(let i=0;keep && i<16;i++) keep = Math.abs(a[i]-b[i])<=2**-23*Math.max(1,Math.abs(a[i]),Math.abs(b[i]));
+    if(!keep){
+      base.copy(F.vp.value); tint.set(color.r,color.g,color.b);
+      lamp = F.lamp.value; room = F.room.value;
+    }
+    return keep;
+  };
+}
+
 const halton = (i, b) => { let f = 1, r = 0; while(i>0){ f /= b; r += f*(i%b); i = Math.floor(i/b); } return r; };
 const view = new Matrix4(), proj = new Matrix4();
 
@@ -50,7 +69,8 @@ export function advanceFrame(camera, w, h, time, { jitter=true }={}){
   F.vp.value.multiplyMatrices(camera.projectionMatrix, view);
   const n = (F.frame.value%16)+1;
   proj.copy(camera.projectionMatrix);
-  if(jitter){ proj.elements[8] += (halton(n,2)-0.5)*2/w; proj.elements[9] += (halton(n,3)-0.5)*2/h; }
+  const shift = F.jitter.value.set(jitter ? 0.5-halton(n,2) : 0, jitter ? halton(n,3)-0.5 : 0);
+  proj.elements[8] -= shift.x*2/w; proj.elements[9] += shift.y*2/h;
   F.vpj.value.multiplyMatrices(proj, view);
   F.ivpj.value.copy(F.vpj.value).invert();
   F.cam.value.setFromMatrixPosition(camera.matrixWorld);

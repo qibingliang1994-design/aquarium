@@ -1,6 +1,7 @@
 /* 竖直落点检测：射线正下方之外的三角形不可能命中。按世界 XZ 把每件的三角形分格记下来，只把落点那一格交给 Raycaster，
  * 命中点与整件逐三角形检测完全相同。物件挪动（矩阵变了）就重新分格 */
 import { BufferAttribute, BufferGeometry, Mesh, Raycaster, Vector3 } from 'three';
+import { inversePlacement } from '../fish/field.js';
 
 const N = 40, ray = new Raycaster(), from = new Vector3(), DOWN = new Vector3(0,-1,0), book = new WeakMap(), probe = new Mesh(new BufferGeometry());
 
@@ -15,8 +16,16 @@ function sort(mesh){
   }
   return { geo:mesh.geometry, m:Float64Array.from(e), x0, z0, kx, kz, cells };
 }
+/** 依附物的位置会进入鱼群模拟。沿用当前 Raycaster 选中的面，只按 r180 的局部射线与平面求交顺序还原高度。 */
+function placementY(mesh, hit){
+  const { a,b,c } = hit.face, vertex = i=>mesh.getVertexPosition(i, new Vector3()), p = vertex(a), normal = vertex(b).sub(p).cross(vertex(c).sub(p));
+  const local = ray.ray.clone().applyMatrix4(inversePlacement(mesh.matrixWorld)), d = local.direction.dot(normal);
+  if(d===0) return hit.point.y;
+  const t = -local.origin.clone().sub(p).dot(normal)/d;
+  return local.at(t,p).applyMatrix4(mesh.matrixWorld).y;
+}
 /** 从高处竖直往下，第一个碰到的表面高度；都没碰到给 null @param {any[]} meshes @param {number} x @param {number} z */
-export function topAt(meshes, x, z){
+export function topAt(meshes, x, z, placement=false){
   ray.set(from.set(x,3,z), DOWN); let top = /** @type {number|null} */ (null), near = Infinity;
   for(const mesh of meshes){
     const g = mesh.geometry; let hit;
@@ -27,7 +36,7 @@ export function topAt(meshes, x, z){
       const q = new BufferGeometry(); q.attributes = g.attributes; q.setIndex(new BufferAttribute(Uint32Array.from(tris),1)); if(!g.boundingSphere) g.computeBoundingSphere(); q.boundingSphere = g.boundingSphere;
       probe.geometry = q; probe.material = mesh.material; probe.matrixWorld.copy(mesh.matrixWorld); hit = ray.intersectObject(probe, false)[0];
     }
-    if(hit && hit.distance<near){ near = hit.distance; top = hit.point.y; }
+    if(hit && hit.distance<near){ near = hit.distance; top = placement ? placementY(mesh, hit) : hit.point.y; }
   }
   return top;
 }

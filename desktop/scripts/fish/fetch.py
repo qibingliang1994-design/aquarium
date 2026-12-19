@@ -25,13 +25,14 @@ def get(url, token=None, timeout=60, renew=None):
         time.sleep(2)
     raise SystemExit('下载太慢或反复中断，稍后再试')
 
-def unpack(blob, to):
+def unpack(blob, to, missing_only=False):
     """压缩包里的路径不可信：只取普通文件，拒绝跳出目录的名字"""
     with zipfile.ZipFile(io.BytesIO(blob)) as z:
         for i in z.infolist():
             p = (to/i.filename).resolve()
             if i.is_dir(): continue
             if to.resolve() not in p.parents: raise SystemExit(f'压缩包里有越界路径：{i.filename}')
+            if missing_only and p.is_file(): continue
             p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(z.read(i))
 
 def main(args):
@@ -42,12 +43,21 @@ def main(args):
     for name in args or [*scans, *photos]:
         if name in photos:
             s = photos[name]; f = OUT/name/'raw'/s['as']
-            if f.is_file() and s['md5']==hashlib.md5(f.read_bytes()).hexdigest(): print(f'{name}：已有'); continue
-            b = get(s['file']); f.parent.mkdir(parents=True, exist_ok=True)
-            if hashlib.md5(b).hexdigest()!=s['md5']: raise SystemExit(f'{name}：md5 不符，原图可能被换过')
-            f.write_bytes(b); print(f"{name}：照片 {len(b)/1e6:.1f} MB，{s['license']}，{s['author']}", flush=True); continue
+            if f.is_file() and s['md5']==hashlib.md5(f.read_bytes()).hexdigest():
+                print(f'{name}：已有')
+            else:
+                b = get(s['file']); f.parent.mkdir(parents=True, exist_ok=True)
+                if hashlib.md5(b).hexdigest()!=s['md5']: raise SystemExit(f'{name}：md5 不符，原图可能被换过')
+                f.write_bytes(b); print(f"{name}：照片 {len(b)/1e6:.1f} MB，{s['license']}，{s['author']}", flush=True)
+            if 'sideMd5' in s or 'trunkMd5' in s:
+                from side import prepare
+                if 'sideMd5' in s: prepare(name, f, s['sideMd5'])
+                if 'trunkMd5' in s: prepare(name, f, s['trunkMd5'], trunk=True)
+            continue
         s = scans[name]; to = OUT/name; pack = to/f"{s['uid']}.zip"
-        if pack.is_file() and s.get('md5')==hashlib.md5(pack.read_bytes()).hexdigest(): print(f'{name}：已有'); continue
+        if pack.is_file() and s.get('md5')==hashlib.md5(b:=pack.read_bytes()).hexdigest():
+            unpack(b, to/'raw', missing_only=True)
+            print(f'{name}：已有'); continue
         if not token: raise SystemExit('缺少 Sketchfab 令牌：--token-file 或环境变量 SKETCHFAB_TOKEN')
         info = json.loads(get(API+s['uid'])); lic = (info.get('license') or {}).get('slug')
         if lic!='cc0': raise SystemExit(f'{name} 的许可是 {lic}，不是 CC0')

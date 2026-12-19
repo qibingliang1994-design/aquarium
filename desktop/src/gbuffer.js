@@ -2,13 +2,13 @@
  * G-buffer 材质：只写几何与材质属性，光照统一在 lighting.js 里做一次
  *   gAlb  rgba8   sqrt(albedo) · AO
  *   gNor  rgba16f 世界法线 · 粗糙度（已含法线方差的高光防锯齿）
- *   gMat  rgba8   透射率（叶片 1-厚度）· 金属度 / 荧光色相 · 荧光强度 · 编号（入射面 ×8 + 镜像面）/ 64，鱼鳍这类逐帧镂空的膜再加 1/255（读编号的地方都取整，不受影响；只有 TAA 认它）
+ *   gMat  rgba8   透射率（叶片 1-厚度）· 金属度 / 荧光色相 · 荧光强度（1/255 留给动态遮挡）· 编号（入射面 ×8 + 镜像面）/ 64，鱼鳍这类逐帧镂空的膜再加 1/255（读编号的地方都取整，不受影响；只有 TAA 认它）
  *   gVel  rg16f   屏幕速度（uv）
  * 缸内物件（interior）按 optics.js 搬到视位置；缸外物件（exterior）走普通投影
  * ================================================================ */
 import { NodeMaterial, DoubleSide, FrontSide, Vector2 } from 'three/webgpu';
 import {
-  Fn, bool, instancedMesh, float, vec2, vec3, vec4, wgsl, wgslFn, mrt, varying, positionLocal, positionWorld, modelWorldMatrix,
+  Fn, bool, referenceAttribute, normalLocal, transformNormal, float, vec2, vec3, vec4, wgsl, wgslFn, mrt, varying, positionGeometry, positionLocal, positionWorld, modelWorldMatrix,
   normalWorldGeometry, uv, texture, dFdx, dFdy, cross, dot, normalize, sign, max, min, sqrt, select, uniform,
 } from 'three/tsl';
 import { F } from './frame.js';
@@ -58,11 +58,15 @@ export const bias = uniform(-0.15);       // 纹理 LOD 偏置：TAA 会把它�
 
 // 水草和软珊瑚的摆动以模型坐标定义。r187 默认先实例化再变形，
 // 会让小株也按整米的幅度摆动。主画面和灯光深度都沿用 r180 的顺序。
+// 株的落位不随摆动变化，两帧和法线共用同一组实例属性。
+const instanceMatrix = referenceAttribute('instanceMatrix','mat4');
+const fromInstance = Fn(([p], builder)=>builder.object.isInstancedMesh ? instanceMatrix.mul(p).xyz : p);
 export class TankMaterial extends NodeMaterial {
   setupPosition(builder){
     if(!this.positionNode || !builder.object.isInstancedMesh) return super.setupPosition(builder);
     positionLocal.assign(this.positionNode);
-    instancedMesh(builder.object);
+    positionLocal.assign(instanceMatrix.mul(positionLocal).xyz);
+    if(builder.hasGeometryAttribute('normal')) normalLocal.assign(transformNormal(normalLocal,instanceMatrix));
     return positionLocal;
   }
 }
@@ -73,22 +77,26 @@ export class TankMaterial extends NodeMaterial {
  * @param {any} o.albedo  vec3 节点（线性）
  * @param {any} [o.alpha] 轮廓
  * @param {any} [o.shade] 投影用的轮廓，缺省同 alpha。alpha 随帧或视角变化时必须另给一个不变的，否则影子逐帧闪
+ * @param {any} [o.slick] 布尔节点：裹着黏液的鱼皮，折射率和水几乎一样，水下只有极弱的界面反射
  * @param {any} [o.film] 布尔节点：这里是逐帧抖动的半透明膜，TAA 先取邻域均值再积累
  * @param {any} [o.normal] 世界法线节点；缺省用几何法线
  * @param {any} [o.albOut] albedo 由带副作用的 Fn 求出时，MRT 里改读它写好的变量，避免整段重算
- * @param {(t:any)=>any} [o.sway] 物件空间位移（实例化的水草模型矩阵为单位阵，等于世界位移），按时间求值（当前帧与上一帧各算一次，速度向量才对得上）
+ * @param {(t:any)=>any} [o.sway] 实例变换前的模型空间位移
+ * @param {(p:any)=>any} [o.limitSway] 对摆动后的模型顶点施加约束，两帧共用
  */
 export function gMaterial({ interior=true, albedo, alpha=null, shade=alpha, normal=null, rough=float(0.6), ao=float(1), cavity=float(0.5),
-  trans=float(0), metal=float(0), albOut=null, sway=null, position=null, prevPosition=null, prevDelta=null, twoSided=interior, mask=null, film=null, emissive=null, fluor=null, fluorK=1 }){
+  trans=float(0), metal=float(0), albOut=null, sway=null, limitSway=p=>p, position=null, prevPosition=null, twoSided=interior, mask=null, film=null, slick=null, emissive=null, fluor=null, fluorK=1 }){
   const m = new TankMaterial();
   m.lights = false; m.fog = false; m.side = twoSided ? DoubleSide : FrontSide;
   // ---- 顶点 ----
-  if(sway) m.positionNode = positionLocal.add(sway(F.time));
-  if(position) m.positionNode = position;                                  // 自带实例变换的物件（鱼）：直接给世界位置；prevPosition = 同一顶点上一帧的世界位置（含转向、摆尾），只有平移时可用 prevDelta
+  const bend = (p,t)=>limitSway(p.add(sway(t)));
+  if(sway) m.positionNode = bend(positionLocal,F.time);
+  if(position) m.positionNode = position;                                  // 自带实例变换的物件（鱼）：直接给世界位置；prevPosition = 同一顶点上一帧的世界位置（含转向、摆尾）
   const Pw = modelWorldMatrix.mul(vec4(positionLocal,1)).xyz;
-  const Pprev = prevPosition ? prevPosition : prevDelta ? Pw.add(prevDelta) : sway ? modelWorldMatrix.mul(vec4(positionLocal.sub(sway(F.time)).add(sway(F.ptime)),1)).xyz : Pw;
+  // positionLocal 此时已经过本帧摆动和实例变换，上一帧必须从原顶点重算。
+  const Pprev = prevPosition ?? (sway ? modelWorldMatrix.mul(vec4(fromInstance(bend(positionGeometry,F.ptime)),1)).xyz : Pw);
   const warped = interior ? warpN(Pw, F.cam, F.pane, F.mirror) : Pw;
-  const warpedPrev = interior ? (sway || prevDelta || prevPosition ? warpN(Pprev, F.pcam, F.pane, F.mirror) : warpPrev(Pw, warped, F.cam, F.pcam, F.pane, F.mirror)) : Pprev;
+  const warpedPrev = interior ? (sway || prevPosition ? warpN(Pprev, F.pcam, F.pane, F.mirror) : warpPrev(Pw, warped, F.cam, F.pcam, F.pane, F.mirror)) : Pprev;
   m.vertexNode = F.vpj.mul(vec4(warped,1));
   const cNow = varying(F.vp.mul(vec4(warped,1))), cPrev = varying(F.pvp.mul(vec4(warpedPrev,1))), vWarp = varying(warped);
   // ---- 片元 ----
@@ -111,13 +119,17 @@ export function gMaterial({ interior=true, albedo, alpha=null, shade=alpha, norm
   const N = Nm.mul(facing).toVar();
   const dnx = dFdx(N), dny = dFdy(N);
   const r2 = rough.mul(rough).add(min(dot(dnx,dnx).add(dot(dny,dny)).mul(0.5), 0.2));     // 高光防锯齿：像素内法线方差并入粗糙度
-  const id0 = interior ? F.pane.mul(8).add(F.mirror).div(64) : float(0), id = film ? id0.add(select(film, float(1/255), float(0))) : id0;
+  const id0 = interior ? F.pane.mul(8).add(F.mirror).div(64) : float(0), mark = slick ? select(slick, float(-1.2/255), float(0)) : float(0), id = film ? id0.add(select(film, float(1/255), mark)) : id0.add(mark);          // 标识位的余数：+1 鳍膜，−1.2 鱼皮（取 1.2 是因为正面玻璃的编码恰好是 127.5，减 1 会卡在取整边界）。量具 fishgate.film 同一判式
   const ndc = cNow.xy.div(cNow.w).sub(cPrev.xy.div(cPrev.w)).mul(vec2(0.5,-0.5));
   void cavity; const fluorC = fluor ? texture(fluor, uv()).rgb.toVar() : null;
+  // 动态几何至少写 1/255，低于荧光判别 0.004。停鱼、草叶也不能进入静物层。
+  const strength = fluor ? max(max(fluorC.r,fluorC.g),fluorC.b).mul(fluorK) : 0;
+  // 静物显式跳过 1 级，避免 RGBA8 存储时将略高于 1.5 的弱荧光向下取成动态标记。
+  const signal = prevPosition || sway ? max(1/255, strength) : fluor ? select(strength.lessThan(1.5/255), 0, max(2/255, strength)) : 0;
   m.mrtNode = mrt({
     gAlb: vec4(sqrt(max(albOut ?? albedo, 0)), ao),
     gNor: vec4(N, emissive ? emissive.add(2) : sqrt(r2).clamp(0.02,1)),                     // 自发光只给灯具：w > 2 表示发光面
-    gMat: vec4(trans, fluor ? hueOf(fluorC) : metal, fluor ? max(max(fluorC.r,fluorC.g),fluorC.b).mul(fluorK) : 0, id),            // b = 荧光强度；有荧光时 g 存色相（珊瑚没有金属度）
+    gMat: vec4(trans, fluor ? hueOf(fluorC) : metal, signal, id),  // b = 荧光强度；有荧光时 g 存色相（珊瑚没有金属度）
     gVel: vec4(ndc, 0, 1),
   });
   return m;

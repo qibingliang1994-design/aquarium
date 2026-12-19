@@ -23,7 +23,7 @@ const focusFn = wgslFn(/* wgsl */`fn focusAt( tD: texture_depth_2d, res: vec2f, 
 const cocCode = /* wgsl */`fn cocOf( z: f32, focus: f32, nf: vec2f, k: f32, px: f32 ) -> f32 {
   let d = focus - ( nf.y - z * ( nf.y - nf.x ) ) / ( nf.x * nf.y ); return sign( d ) * min( max( abs( d ) * k - ${TOL} * px, 0.0 ), ${MAX_R.toFixed(1)} * px );
 }`;
-const coc = wgslFn(cocCode);
+export const coc = wgslFn(cocCode);
 const tileFn = wgslFn(/* wgsl */`fn tileMax( px: vec2f, tD: texture_depth_2d, res: vec2f, nf: vec2f, tO: texture_2d<f32>, k: f32, scale: f32 ) -> vec4f {
   let o = vec2i( px ) * ${TILE}; let f = textureLoad( tO, vec2i( 0 ), 0 ).r; let mx = vec2i( res ) - 1; var m = 0.0;
   for( var y = 0; y < 4; y++ ){ for( var x = 0; x < 4; x++ ){ m = max( m, abs( cocOf( textureLoad( tD, min( o + vec2i( x, y ) * 4 + 2, mx ), 0 ), f, nf, k, scale ) ) ); } }
@@ -58,7 +58,7 @@ export function createDof({ hist, tD, reset, post, pxPerUnit }){
   const qF = [0,1].map(i=>post(focusFn({ tD, res:F.res, nf, tP:tO[1-i], reset, aim }))), qT = tO.map(t=>post(tileFn({ px, tD, res:F.res, nf, tO:t, k, scale })));
   const qM = tO.map(t=>post(mapFn({ px, tD, tT:texture(tile.texture), tO:t, res:F.res, nf, k, scale }))), qD = tH.map(t=>post(dofFn({ px, tC:t, tM:texture(map.texture), res:F.res })));
   return {
-    /** 0 = 关（关景深对照帧），1 = 标定光圈 */ amount, /** 对焦视距，0 = 自动 */ aim, rt, focus:foc,
+    /** 0 = 关（关景深对照帧），1 = 标定光圈 */ amount, /** 对焦视距，0 = 自动 */ aim, rt, focus:foc, /** 给界面通道：远近裁面、弥散圆系数与像素比例，算法与这里同一条 cocOf */ nf, k, scale,
     resize(w, h){ rt.setSize(w,h); map.setSize(w,h); tile.setSize(Math.ceil(w/TILE), Math.ceil(h/TILE)); return [rt, map, tile]; },
     /** on = false：通道诊断图，原样通过 */
     render(full, flip, camera, on){ live.value = on ? 1 : 0; nf.value.set(camera.near, camera.far); full(foc[flip], qF[flip], 'dof'); full(tile, qT[flip], 'dof'); full(map, qM[flip], 'dof'); full(rt, qD[flip], 'dof'); },

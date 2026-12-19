@@ -49,6 +49,10 @@ export const photoV = wgslFn(/* wgsl */`fn photoV( pos: vec3f, nor: vec3f, fin: 
   else if( ( part == 1.0 || part == 2.0 ) && has ){ an = fin.z * ( 1.0 - fs.z ); }                                                              // 背鳍 / 臀鳍像折扇一样收拢
   else if( part == 3.0 && has ){ an = fin.z * 0.22 * ( 1.0 - clamp( amp * 1.5, 0.0, 1.0 ) ); }
   if( an != 0.0 ){ p = piv + axRot( ax, an, p - piv ); n = axRot( ax, an, n ); }
+  if( part == 3.0 && w < 0.0 ){ // 双尾负权重是左右收角，停游时两片靠拢；原单尾权重恒为 1
+    let yaw = sd * w * ( 1.0 - clamp( amp * 1.5, 0.0, 1.0 ) ); let Y = vec3f( 0.0, 1.0, 0.0 );
+    p = piv + axRot( Y, yaw, p - piv ); n = axRot( Y, yaw, n );
+  }
   if( part == 6.0 && has ){                                                                                                                  // 眼：各自扫视，转弯时瞟向弯内，看得见相机的那只眼看镜头
     let g = gaze( seed * 7.13 + select( 3.7, 0.0, sd > 0.0 ), t ); let d = qRot( vec4f( -q.xyz, q.w ), cam - I0.xyz ) / I0.w - piv; let side = d.z * sd; let hz = length( vec2f( d.x, side ) );
     let lw = smoothstep( 0.0, 0.35, side / max( length( d ), 1e-4 ) );

@@ -7,6 +7,7 @@ import { FOV, LAMP_Y } from './lamps.js';
 import { giCodeRead } from './gi.js';
 import { SCENE } from './scenes/index.js';
 import { panelsOf } from './shells/panels.js';
+import { coc } from './dof.js';
 
 const f = v => { const s = String(v); return /[.e]/.test(s) ? s : `${s}.0`; };
 const EDGE = { w:0.012, col:[0.34,0.37,0.37], ...SCENE.edge };
@@ -29,6 +30,7 @@ const LAMP_SEEN = 0.16;                                                         
 const WAVE_SEEN = 0.32;
 struct Hit { P: vec3f, V: vec3f, E: vec3f, path: f32, pane: f32, mir: f32, W: vec3f, ok: bool };
 var<private> gInd: vec3f;
+var<private> gCaDelta: f32;
 var<private> gLampE: vec3f;                                                        // 缸灯颜色 × 光强 × 开关；各入口函数开头写好
 var<private> gScreen: f32;                                                         // 背光屏亮度 = 缸灯开关
 fn worldAt( uv: vec2f, z: f32, ivp: mat4x4f ) -> vec3f { let h = ivp * vec4f( uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, z, 1.0 ); return h.xyz / h.w; }
@@ -149,22 +151,23 @@ fn pcss( P: vec3f, N: vec3f, nl: f32, M: mat4x4f, T: texture_depth_2d, LS: f32, 
   return lit / f32( nt );
 }
 /* 焦散：沿光线回到水面，取那一点在对应深度层的聚光强度；LED 灯珠有面积，越深越糊 */
-fn causticAt( P: vec3f, l: vec3f, T: texture_2d<f32>, S: sampler, k: f32, both: bool ) -> f32 {
-  let h = surfHit( P, l ); if( ! crossesWater( h ) ){ return select( 1.0, 0.0, P.y < ${f(WY)} && inTank( P ) ); }
+fn causticAt( P: vec3f, l: vec3f, T: texture_2d<f32>, S: sampler, k: f32, both: bool ) -> vec2f {
+  let h = surfHit( P, l ); if( ! crossesWater( h ) ){ return vec2f( select( 1.0, 0.0, P.y < ${f(WY)} && inTank( P ) ) ); }
   let far = select( distance( P, h ), 0.0, inTank( P ) );                        // 照到墙、地的光程长得多，灯珠面积把焦散抹成大片柔光
   let dep = max( ${f(WY)} - P.y, 0.0 ); let uv = h.xz / vec2f( ${f(HW*2)}, ${f(HD*2)} ) + 0.5;
   let y = clamp( uv.y, 0.01, 0.99 ); let lv = clamp( dep / 0.55 - 1.0, 0.0, 2.0 ); let a = floor( lv ); let m = min( 0.35 + dep * 0.45 + far * 0.6, 5.0 );
   let near = select( a, floor( lv + 0.5 ), ! both );                            // 侧灯弱得多，只取最近的一层
-  let c0 = textureSampleLevel( T, S, vec2f( uv.x, ( y + near ) / 3.0 ), m ).r; var c1 = c0; if( both ){ c1 = textureSampleLevel( T, S, vec2f( uv.x, ( y + min( a + 1.0, 2.0 ) ) / 3.0 ), m ).r; }
+  let c0 = textureSampleLevel( T, S, vec2f( uv.x, ( y + near ) / 3.0 ), m ).rg; var c1 = c0; if( both ){ c1 = textureSampleLevel( T, S, vec2f( uv.x, ( y + min( a + 1.0, 2.0 ) ) / 3.0 ), m ).rg; }
   // 灯带等效三组灯珠，各自的焦散已分别取样；取 1.55 次幂把能量收回亮纹；实测各深度层的均值 0.99–1.04，系数 0.985 归一，开关焦散不改变总光量
-  return mix( 1.0, pow( max( mix( c0, c1, lv - a ), 0.0 ), 1.55 ) * 0.985, k * smoothstep( 0.0, 0.25, dep ) * exp( - far * 0.08 ) );
+  return mix( vec2f( 1.0 ), pow( max( mix( c0, c1, lv - a ), vec2f( 0.0 ) ), vec2f( 1.55 ) ) * 0.985, k * smoothstep( 0.0, 0.25, dep ) * exp( - far * 0.08 ) );
 }
 /* 光程衰减：水下走 P→水面；缸外的受光点说明光穿过了水和玻璃 */
 fn lightAtt( P: vec3f, l: vec3f ) -> vec3f { if( inTank( P ) ){ return exp( - SIG * distance( P, surfHit( P, l ) ) ); } return exp( - SIG * 1.7 ) * 0.86; }
-fn ggx( nl: f32, nv: f32, nh: f32, vh: f32, a: f32, f0: vec3f ) -> vec3f {
+/* edge：掠射反射的次方。空气里是 Schlick 的 5 次方；水下折射率比只有 1.13（F0 0.0036）左右，按精确菲涅耳拟合是 7.5 次方，鱼皮的黏液约 1.04，是 12 次方。沿用 5 次方会把朝天的背脊从斜下方照成一条白带 */
+fn ggx( nl: f32, nv: f32, nh: f32, vh: f32, a: f32, f0: vec3f, edge: f32 ) -> vec3f {
   let a2 = a * a; let d = ( nh * a2 - nh ) * nh + 1.0; let D = a2 / ( 3.14159265 * d * d + 1e-7 );
   let V = 0.5 / ( nl * sqrt( nv * nv * ( 1.0 - a2 ) + a2 ) + nv * sqrt( nl * nl * ( 1.0 - a2 ) + a2 ) + 1e-5 );
-  return ( f0 + ( 1.0 - f0 ) * pow( 1.0 - vh, 5.0 ) ) * ( D * V );
+  return ( f0 + ( 1.0 - f0 ) * pow( 1.0 - vh, edge ) ) * ( D * V );
 }
 fn envBrdf( r: f32, nv: f32 ) -> vec2f {
   let q = r * vec4f( -1.0, -0.0275, -0.572, 0.022 ) + vec4f( 1.0, 0.0425, 1.04, -0.04 ); let a = min( q.x * q.x, exp2( -9.28 * nv ) ) * q.x + q.y;
@@ -219,7 +222,7 @@ export const lightFn = wgslFn(/* wgsl */`fn lighting( uv: vec2f, px: vec2f, tA: 
   P0: vec3f, P1: vec3f, P2: vec3f, M0: mat4x4f, M1: mat4x4f, M2: mat4x4f, T0: texture_depth_2d, T1: texture_depth_2d, T2: texture_depth_2d, K: vec3f, lampCol: vec3f, LS: f32,
   cT: texture_2d<f32>, cS: sampler, eT: texture_2d<f32>, eS: sampler, fT: texture_2d<f32>, sh: ${SH}, room: f32, yaw: f32, kDirect: f32, kGI: f32, kCau: f32, blue: f32, tW: texture_2d<f32>, wS: sampler, lampOn: f32, tP: texture_2d<f32>, pvp: mat4x4f, res: vec2f, seen: f32, kP: f32 ) -> vec4f {
   gLampE = lampCol; gScreen = lampOn;
-  let ip = vec2i( px ); let z = textureLoad( tD, ip, 0 ); let nr = textureLoad( tN, ip, 0 ); let mt = textureLoad( tM, ip, 0 ); gInd = vec3f( 0.0 );
+  let ip = vec2i( px ); let z = textureLoad( tD, ip, 0 ); let nr = textureLoad( tN, ip, 0 ); let mt = textureLoad( tM, ip, 0 ); gInd = vec3f( 0.0 ); gCaDelta = -2.0;
   if( z >= 1.0 ){                                                               // 没有几何：HDRI；若隔着水体，则折射穿出后看到的室内
     let dir = normalize( worldAt( uv, 0.9999, ivp ) - cam ); let e = entryOf( cam, dir );
     if( e.w < 0.5 ){ return vec4f( roomRad( cam, dir, 0.0, room, yaw, sh, eT, eS, fT ), 0.0 ); }
@@ -242,9 +245,10 @@ export const lightFn = wgslFn(/* wgsl */`fn lighting( uv: vec2f, px: vec2f, tA: 
   if( nr.w > 1.5 ){ return vec4f( base * ( nr.w - 2.0 ), 1.0 ); }
   let N = normalize( nr.xyz ); let V = h.V; let nv = max( dot( N, V ), 0.02 ); let trans = mt.x; let flu = mt.z; let metal = select( mt.y, 0.0, flu > 0.004 );
   let wet = h.pane > 0.5 && h.P.y < ${f(WY)};
-  let f0d = select( 0.04, 0.0036, wet );                                        // 水 / 物界面的折射率差小得多，水下几乎没有高光
+  let idr = mt.w * 255.0; let slick = abs( idr - round( idr * ${f(64/255)} ) * ${f(255/64)} ) > 0.507;          // 鱼皮和鳍膜
+  let f0d = select( 0.04, select( 0.0036, 0.0004, slick ), wet ); let edge = select( 5.0, select( 7.5, 12.0, slick ), wet );                                        // 水 / 物界面的折射率差小得多，水下几乎没有高光
   let dif = base * ( 1.0 - metal ); let f0 = mix( vec3f( f0d ), base, metal ); let a = max( nr.w * nr.w, 0.0016 );
-  var D = vec3f( 0.0 ); var even = 0.0; var spot = 0.0; var exc = 0.0; let ls = LS * select( 7.0, 1.0, inTank( h.P ) );            // 墙、地离灯远，整条 4 单位长的灯带都在贡献半影，缸框的影子应该化开
+  var D = vec3f( 0.0 ); var even = 0.0; var spot = vec2f( 0.0 ); var exc = 0.0; let ls = LS * select( 7.0, 1.0, inTank( h.P ) );            // 墙、地离灯远，整条 4 单位长的灯带都在贡献半影，缸框的影子应该化开
   for( var j = 0; j < 3; j++ ){
     var L = P0; if( j == 1 ){ L = P1; } if( j == 2 ){ L = P2; }
     if( h.P.y > ${f(WY+0.02)} && h.pane < 0.5 && nr.w > 0.4 ){ D += lampCol * K[ j ] * dif * 0.31830989 * waterGlint( h.P, N, L, cT, cS, kCau ); }
@@ -255,9 +259,9 @@ export const lightFn = wgslFn(/* wgsl */`fn lighting( uv: vec2f, px: vec2f, tA: 
     var s = 0.0;
     if( j == 0 ){ s = pcss( h.P, Ns, anl, M0, T0, ls, rnd, L, 9 ); } else if( j == 1 ){ s = pcss( h.P, Ns, anl, M1, T1, ls * 1.5, rnd, L, 6 ); } else { s = pcss( h.P, Ns, anl, M2, T2, ls * 1.5, rnd, L, 6 ); }
     if( s <= 0.0 ){ continue; }
-    let ca = causticAt( h.P, q.xyz, cT, cS, kCau, j == 0 ); let E = lampCol * K[ j ] * q.w * s * ca * lightAtt( h.P, q.xyz ); let ew = K[ j ] * q.w * s * ( front + back ); even += ew; spot += ew * ca;
+    let ca = causticAt( h.P, q.xyz, cT, cS, kCau, j == 0 ); let E = lampCol * K[ j ] * q.w * s * ca.x * lightAtt( h.P, q.xyz ); let ew = K[ j ] * q.w * s * ( front + back ); even += ew; spot += ew * ca;
     exc += E.b * ( front + 0.35 * back ); let H = normalize( q.xyz + V );
-    D += E * front * ( dif * 0.31830989 + ggx( front, nv, max( dot( N, H ), 0.0 ), max( dot( V, H ), 0.0 ), a, f0 ) );
+    D += E * front * ( dif * 0.31830989 + ggx( front, nv, max( dot( N, H ), 0.0 ), max( dot( V, H ), 0.0 ), a, f0, edge ) );
     D += E * back * 0.31830989 * pow( max( dif, vec3f( 1e-4 ) ), vec3f( 0.62, 0.55, 0.75 ) ) * 0.9;     // 透射光穿过叶肉一程，比反射光更饱和、偏黄绿
   }
   var flC = vec3f( 0.0 );
@@ -273,10 +277,21 @@ export const lightFn = wgslFn(/* wgsl */`fn lighting( uv: vec2f, px: vec2f, tA: 
    else { sp = roomRad( h.P + N * 0.02, R, nr.w, room, yaw, sh, eT, eS, fT ); }
   G += sp * ( f0 * ab.x + ab.y * select( 1.0, 0.1, wet ) );
   gInd = G * mix( 1.0, al.a, 0.85 ) * kGI;
-  // a = 抹平焦散的比例：近场反弹按平均光强算，单个亮斑不会让旁边石头的背阴面跟着一闪一闪
-  return vec4f( D * kDirect, even / max( spot, 1e-4 ) );
+  // 同一世界点、同一批灯和阴影，估计直射焦散的变化。ind.a 存历史亮度的相对修正量，
+  // 对数增益限在 ±1/8 档后只跟一半。-1 表示动态遮挡，-2 表示不能沿用背景。
+  if( h.pane > 0.5 && h.pane < 3.5 && h.mir < 0.5 ){
+    // 静止透光表面也受直射焦散影响。动态、金属和荧光表面不使用这项增益。
+    if( all( mt.yz == vec2f( 0.0 ) ) ){
+      let part = D.g * kDirect / max( D.g * kDirect + gInd.g, 1e-4 );
+      let delta = clamp( ( spot.x - spot.y ) / max( spot.x, 1e-4 ), -1.0, 1.0 );
+      gCaDelta = inverseSqrt( clamp( 1.0 - delta * part, 0.91700404, 1.09050773 ) ) - 1.0;
+    } else if( mt.z > 0.0 && mt.z < 0.004 ){ gCaDelta = -1.0; }
+  }
+  // lit.a 用来还原平均照度，近场反弹和背景采样都去掉瞬时焦散。
+  return vec4f( D * kDirect, even / max( spot.x, 1e-4 ) );
 }`, [common, glint]);
-export const indFn = wgslFn('fn getInd( dep: f32 ) -> vec4f { return vec4f( gInd, dep ); }', [common]);
+// 单独冻结水面做诊断时不能反复补同一帧的焦散变化，保留负值材质标记。
+export const indFn = wgslFn('fn getInd( dep: f32, liveWater: f32 ) -> vec4f { return vec4f( gInd, select( gCaDelta, 0.0, liveWater < 0.5 && gCaDelta > -0.5 ) ); }', [common]);
 
 /** 屏幕空间间接光：可见性位掩码（SSILVB，参考 three r181 SSGINode / cdrinmatane SSRT3，MIT）。半分辨率，.rgb = 近场反弹，.a = 远场可见度 */
 export const ssgiFn = wgslFn(/* wgsl */`fn ssgi( uvh: vec2f, px: vec2f, tD: texture_depth_2d, tN: texture_2d<f32>, tL: texture_2d<f32>, tI: texture_2d<f32>, tM: texture_2d<f32>, ivp: mat4x4f, cam: vec3f, fwd: vec3f, res: vec2f, frame: f32, pxPerUnit: f32 ) -> vec4f {
@@ -286,6 +301,8 @@ export const ssgiFn = wgslFn(/* wgsl */`fn ssgi( uvh: vec2f, px: vec2f, tD: text
   let me = textureLoad( tM, ip, 0 ).w; let N = normalize( nr.xyz ); let V = normalize( cam - P ); let dist = dot( P - cam, fwd );
   let rt = normalize( worldAt( uv + vec2f( 0.001, 0.0 ), z, ivp ) - P ); let up = normalize( worldAt( uv - vec2f( 0.0, 0.001 ), z, ivp ) - P );
   let R = 0.42; let rp = clamp( R * pxPerUnit / dist, 6.0, 0.11 * res.y ); let jit = ign( px, frame ); let jit2 = ign( px.yx + 37.0, frame );
+  // 微距时可取样的世界半径缩小，限制遮挡厚度至半径的一半，避免隔着鱼遮蔽远处的叶片。
+  let thickness = min( 0.1, 0.5 * rp * dist / pxPerUnit );
   var gi = vec3f( 0.0 ); var ao = 0.0; let SL = 2; let ST = 3;
   for( var s = 0; s < SL; s++ ){
     let phi = ( f32( s ) + jit ) * 3.14159265 / f32( SL ); let om = vec2f( cos( phi ), sin( phi ) );
@@ -299,7 +316,7 @@ export const ssgiFn = wgslFn(/* wgsl */`fn ssgi( uvh: vec2f, px: vec2f, tD: text
         if( any( suv <= vec2f( 0.0 ) ) || any( suv >= vec2f( 1.0 ) ) ){ break; }
         let ic = vec2i( suv * res ); let sz = textureLoad( tD, ic, 0 ); if( sz >= 1.0 ){ continue; } if( abs( textureLoad( tM, ic, 0 ).w - me ) > 0.004 ){ continue; }      // 不同折射像里的像素在空间上不相邻，不能互相反弹
         let S = worldAt( suv, sz, ivp ); let ds = S - P; let ld = length( ds ); if( ld < 1e-4 || ld > R * 2.0 ){ continue; }
-        let l = ds / ld; let b = normalize( ds - V * 0.1 );
+        let l = ds / ld; let b = normalize( ds - V * thickness );
         let t0 = side * acos( clamp( dot( l, V ), -1.0, 1.0 ) ); let t1 = side * acos( clamp( dot( b, V ), -1.0, 1.0 ) );
         let u0 = clamp( ( min( t0, t1 ) - n ) / 3.14159265 + 0.5, 0.0, 1.0 ); let u1 = clamp( ( max( t0, t1 ) - n ) / 3.14159265 + 0.5, 0.0, 1.0 );
         let b0 = u32( u0 * 32.0 ); let cnt = u32( ceil( ( u1 - u0 ) * 32.0 ) ); if( cnt == 0u || b0 > 31u ){ continue; }
@@ -330,7 +347,7 @@ export const volFn = wgslFn(/* wgsl */`fn volume( uvh: vec2f, px: vec2f, tD: tex
   for( var i = 0; i < n; i++ ){
     let t = ( f32( i ) + j ) * dt; let p = h.E + d * t; if( p.y > ${f(WY)} ){ continue; }
     let q = lampGeom( p, P0 ); let q1 = lampGeom( p, P1 );
-    let a = q.w * K.x * shadow1( p, vec3f( 0.0 ), M0, T0 ) * pow( causticAt( p, q.xyz, cT, cS, kCau, false ), 1.4 ) * 0.97 * ( 0.5 + 1.2 * pow( max( dot( d, -q.xyz ) * -1.0, 0.0 ), 3.0 ) );
+    let a = q.w * K.x * shadow1( p, vec3f( 0.0 ), M0, T0 ) * pow( causticAt( p, q.xyz, cT, cS, kCau, false ).x, 1.4 ) * 0.97 * ( 0.5 + 1.2 * pow( max( dot( d, -q.xyz ) * -1.0, 0.0 ), 3.0 ) );
     let b = q1.w * K.y * shadow1( p, vec3f( 0.0 ), M1, T1 ) * 0.6;
     S += exp( - SIG * t ) * ( lampCol * kDirect * ( a + b ) * lightAtt( p, q.xyz ) * 0.0796 + amb ) * dt;
   }
@@ -338,7 +355,7 @@ export const volFn = wgslFn(/* wgsl */`fn volume( uvh: vec2f, px: vec2f, tD: tex
 }`, [common]);
 
 /** 合成：直射 + 间接 ×AO + 近场反弹，水中吸收，体积光，内壁全反射 */
-export const compFn = wgslFn(/* wgsl */`fn composite( uv: vec2f, px: vec2f, tA: texture_2d<f32>, tN: texture_2d<f32>, tM: texture_2d<f32>, tD: texture_depth_2d, tL: texture_2d<f32>, tI: texture_2d<f32>, tG: texture_2d<f32>, tV: texture_2d<f32>, lS: sampler,
+export const compFn = wgslFn(/* wgsl */`fn composite( tLast: texture_2d<f32>, retain: f32, frame: f32, uv: vec2f, px: vec2f, tA: texture_2d<f32>, tN: texture_2d<f32>, tM: texture_2d<f32>, tD: texture_depth_2d, tL: texture_2d<f32>, tI: texture_2d<f32>, tG: texture_2d<f32>, tV: texture_2d<f32>, lS: sampler,
   ivp: mat4x4f, cam: vec3f, res: vec2f, kSS: f32, sh: ${SH}, eT: texture_2d<f32>, eS: sampler, fT: texture_2d<f32>, room: f32, yaw: f32, view: f32, lampCol: vec3f, tW: texture_2d<f32>, wS: sampler, lampOn: f32 ) -> vec4f {
   gLampE = lampCol; gScreen = lampOn; var tag = 1.0;
   let ip = vec2i( px ); let z = textureLoad( tD, ip, 0 ); let dl = textureLoad( tL, ip, 0 ); if( z >= 1.0 && entryOf( cam, normalize( worldAt( uv, 0.9999, ivp ) - cam ) ).w < 0.5 ){ return vec4f( dl.rgb, 1.0 ); }
@@ -353,7 +370,7 @@ export const compFn = wgslFn(/* wgsl */`fn composite( uv: vec2f, px: vec2f, tA: 
   } }
   g /= w; vv /= w; let emis = nr.w > 1.5 || z >= 1.0;
   g = mix( vec4f( 0.0, 0.0, 0.0, 1.0 ), g, kSS ); let dif = al.rgb * al.rgb * ( 1.0 - select( mt.y, 0.0, mt.z > 0.004 ) );
-  let ind = textureLoad( tI, ip, 0 ).rgb;
+  let ir = textureLoad( tI, ip, 0 ); let ind = ir.rgb;
   var col = dl.rgb; if( ! emis ){ col += ind * g.a + dif * g.rgb; }
   if( view > 0.5 ){                                                                                           // 通道剥离诊断
     if( view < 1.5 ){ return vec4f( al.rgb * al.rgb, 1.0 ); } if( view < 2.5 ){ return vec4f( nr.xyz * 0.5 + 0.5, 1.0 ); }
@@ -382,15 +399,58 @@ export const compFn = wgslFn(/* wgsl */`fn composite( uv: vec2f, px: vec2f, tA: 
     }
     col += vv;
   }
+  // 定机位只记直接可见的静物亮度。用负半精度正规数编码，幅值位型 0x0400–0x7bff，避开界面标识 2。
+  // 高 4 位样本数 0–14，中 3 位状态（0 稳定，1–4 刚露出，5–7 遮挡，每 16 帧递增），低 8 位开方亮度。
+  if( tag < 1.5 && ir.a >= -1.0 ){
+    var bits = 0u;
+    if( retain > 0.5 ){
+      let last = textureLoad( tLast, ip, 0 ).a;
+      if( last < 0.0 ){ bits = pack2x16float( vec2f( -last, 0.0 ) ) - 1024u; }
+    }
+    var count = bits >> 11u; var age = ( bits >> 8u ) & 7u; var y8 = bits & 255u;
+    if( ir.a > -0.5 ){
+      let a0 = ind + dl.rgb * dl.a;
+      let cover = dot( a0, vec3f( 0.25, 0.5, 0.25 ) ) / ( 1.0 + max( a0.r, max( a0.g, a0.b ) ) );
+      let yp = f32( y8 ) / 255.0; count = min( 14u, count + 1u );
+      age = select( select( 0u, age + 1u, age > 0u && age < 4u ), 1u, age >= 5u );
+      y8 = u32( round( sqrt( mix( yp * yp, cover, 1.0 / f32( count ) ) ) * 255.0 ) );
+    } else {
+      age = max( age, 5u ); if( u32( frame ) % 16u == 0u ){ age += 1u; }
+      if( age > 7u ){ count = 0u; age = 5u; y8 = 0u; }
+    }
+    tag = -unpack2x16float( 1024u + ( count << 11u ) + ( age << 8u ) + y8 ).x;
+  }
   return vec4f( max( col, vec3f( 0.0 ) ), tag );                                 // a = 2：这个像素已按波面算过出射，界面通道不再挪它
 }`, [common]);
 
 /** 界面：水面波动引起的折射 / 反射抖动，玻璃与水面的外表面反射，弯月面 */
+/* 鳍膜是逐帧抖动的网点，膜后的背景从网眼里露出来。景深在 TAA 之后按最近的那层（膜，在焦内）取弥散圆，膜后的背景就比鳍外清楚一截，像隔着放大镜。
+ * 这里在积累之前，把落在网眼里的背景换成它自己弥散圆内的均值，每帧转一个角度，由 TAA 累积成与鳍外一样的虚化。背景在焦内时不进这一步 */
+const behindCode = wgsl(/* wgsl */`
+fn behindFin( ip: vec2i, px: vec2f, mx: vec2i, z: f32, blur: f32, frame: f32, focus: f32, nf: vec2f, coc: vec2f, tC: texture_2d<f32>, tM: texture_2d<f32>, tD: texture_depth_2d, rgb: vec3f ) -> vec3f {
+  if( filmAtCode( textureLoad( tM, ip, 0 ).w ) ){ return rgb; } var near = false;
+  for( var y = -2; y <= 2 && !near; y++ ){ for( var x = -2; x <= 2; x++ ){
+    let q = clamp( ip + vec2i( x, y ), vec2i( 0 ), mx ); if( filmAtCode( textureLoad( tM, q, 0 ).w ) && textureLoad( tD, q, 0 ) < z ){ near = true; break; }
+  } }
+  if( !near ){ return rgb; }
+  var sum = min( rgb, vec3f( 40.0 ) ) * 0.1; var w = 0.1; let turn = 6.2831853 * fract( 52.9829189 * fract( dot( px + 5.588238 * ( frame % 64.0 ), vec2f( 0.06711056, 0.00583715 ) ) ) );
+  for( var i = 0; i < 8; i++ ){
+    let a = turn + f32( i ) * 2.39996323; let j = clamp( vec2i( px + blur * sqrt( ( f32( i ) + 0.5 ) / 8.0 ) * vec2f( cos( a ), sin( a ) ) ), vec2i( 0 ), mx );
+    if( filmAtCode( textureLoad( tM, j, 0 ).w ) || cocOf( textureLoad( tD, j, 0 ), focus, nf, coc.x, coc.y ) < blur * 0.5 ){ continue; }       // 鳍、鱼身和别的前景不往背景里掺
+    sum += min( textureLoad( tC, j, 0 ).rgb, vec3f( 40.0 ) ); w += 1.0;
+  }
+  return sum / w;
+}
+fn filmAtCode( w: f32 ) -> bool { let m = w * 255.0; return m - round( m * ${f(64/255)} ) * ${f(255/64)} > 0.507; }
+`, [coc]);
+
 export const faceFn = wgslFn(/* wgsl */`fn interface_( uv: vec2f, px: vec2f, tC: texture_2d<f32>, cS: sampler, tM: texture_2d<f32>, tD: texture_depth_2d, tW: texture_2d<f32>, tN: texture_2d<f32>, ivp: mat4x4f, cam: vec3f, res: vec2f,
-  sh: ${SH}, eT: texture_2d<f32>, eS: sampler, fT: texture_2d<f32>, room: f32, yaw: f32, lampCol: vec3f, lampK: f32, view: f32, vpj: mat4x4f ) -> vec4f {
+  sh: ${SH}, eT: texture_2d<f32>, eS: sampler, fT: texture_2d<f32>, room: f32, yaw: f32, lampCol: vec3f, lampK: f32, view: f32, vpj: mat4x4f, frame: f32, tO0: texture_2d<f32>, tO1: texture_2d<f32>, odd: f32, nf: vec2f, coc: vec2f ) -> vec4f {
   gScreen = lampK / 14.0; gLampE = lampCol * gScreen * ${f(LAMP_I)};
   let ip = vec2i( px ); let z = textureLoad( tD, ip, 0 ); let code = textureLoad( tM, ip, 0 ).w; let cc = textureLoad( tC, ip, 0 ); var col = cc.rgb;
   let h = rebuild( uv, z, code, ivp, cam ); if( view > 0.5 ){ return vec4f( col, 1.0 ); }                    // 通道诊断图不叠界面反射
+  let fr = select( textureLoad( tO0, vec2i( 0 ), 0 ).r, textureLoad( tO1, vec2i( 0 ), 0 ).r, odd > 0.5 ); let blur = cocOf( z, fr, nf, coc.x, coc.y );
+  if( blur > 1.0 ){ col = behindFin( ip, px, vec2i( res ) - 1, z, blur, frame, fr, nf, coc, tC, tM, tD, col ); }
   if( h.pane < 0.5 ){                                                           // 出水的枝、石、水管：水沿着它爬升约 3 mm，这一圈是湿的，凹面映出灯带和缸背
     let up = ( h.W.y - ${f(WY)} ) / ${f(MENISCUS)}; if( z >= 1.0 || up < 0.0 || up > 1.0 || abs( h.W.x ) > ${f(HX-0.004)} || abs( h.W.z ) > ${f(HZ-0.004)} ){ return vec4f( col, 1.0 ); }
     let o = textureLoad( tN, ip, 0 ).xyz; let t = 1.0 - up; let m = normalize( vec3f( o.x, 0.0, o.z ) + vec3f( 0.0, 0.25 + 1.6 * t, 0.0 ) ); let v = normalize( h.W - cam );
@@ -454,44 +514,131 @@ export const faceFn = wgslFn(/* wgsl */`fn interface_( uv: vec2f, px: vec2f, tC:
       if( men > 0.0 || dk > 0.0 ){ col = col * ( 1.0 - 0.45 * dk ) + ( giE( vec3f( h.E.x * 0.98, ${f(WY-0.05)}, h.E.z * 0.9 ), vec3f( 0.0, 1.0, 0.0 ), sh ) * 0.22 + lampCol * lampK * 0.0013 ) * men; }
     } else { col = col * ( 1.0 - R ) + min( refl, vec3f( 12.0 ) ) * R; }
   }
-  return vec4f( col, 1.0 );
-}`, [common]);
+  return vec4f( col, min( 0.0, cc.a ) );
+}`, [common, coc, behindCode]);
 
-export const taaFn = wgslFn(/* wgsl */`fn taa( uv: vec2f, px: vec2f, tC: texture_2d<f32>, tH: texture_2d<f32>, hS: sampler, tVel: texture_2d<f32>, tM: texture_2d<f32>, tD: texture_depth_2d, res: vec2f, reset: f32, par: f32 ) -> vec4f {
+// 鱼移开后，背景只有少量抖动样本。按当前九宫格拟合去焦散亮度与成片颜色的关系，
+// 用遮挡前的静物亮度估计缺少的覆盖。邻域含动态物、需外推或相关性低时，保留当前结果。
+const revealCode = wgsl(/* wgsl */`
+fn reveal( ip: vec2i, mx: vec2i, tL: texture_2d<f32>, tI: texture_2d<f32>, tC: texture_2d<f32>, mu: vec3f, sd: vec3f, lo: vec3f, hi: vec3f, n: f32, rgb: vec3f ) -> vec3f {
+  let state = textureLoad( tC, ip, 0 ).a; if( state >= 0.0 ){ return rgb; }
+  let bits = pack2x16float( vec2f( -state, 0.0 ) ) - 1024u; let mass = f32( bits >> 11u );
+  if( mass < n + 2.0 ){ return rgb; }
+  let y8 = f32( bits & 255u ) / 255.0; let prior = y8 * y8;
+  var recent = false;
+  var sx = 0.0; var sxx = 0.0; var crossY = vec3f( 0.0 ); var low = 1.0; var high = 0.0;
+  for( var j = -1; j <= 1; j++ ){ for( var i = -1; i <= 1; i++ ){
+    let q = clamp( ip + vec2i( i, j ), vec2i( 0 ), mx ); let gi = textureLoad( tI, q, 0 );
+    if( gi.a < -0.5 ){ return rgb; }
+    let dl = textureLoad( tL, q, 0 ); let a0 = gi.rgb + dl.rgb * dl.a;
+    let x = dot( a0, vec3f( 0.25, 0.5, 0.25 ) ) / ( 1.0 + max( a0.r, max( a0.g, a0.b ) ) );
+    low = min( low, x ); high = max( high, x ); sx += x; sxx += x * x;
+    let seen = textureLoad( tC, q, 0 );
+    let mark = ( ( pack2x16float( vec2f( -seen.a, 0.0 ) ) - 1024u ) >> 8u ) & 7u;
+    recent = recent || ( seen.a < 0.0 && mark > 0u && mark < 5u );
+    let c = seen.rgb; let t = c / ( 1.0 + max( c.r, max( c.g, c.b ) ) );
+    crossY += x * vec3f( dot( t, vec3f( 0.25, 0.5, 0.25 ) ), dot( t, vec3f( 0.5, 0.0, -0.5 ) ), dot( t, vec3f( -0.25, 0.5, -0.25 ) ) );
+  } }
+  let meanX = sx / 9.0; let vx = sxx / 9.0 - meanX * meanX; let cov = crossY / 9.0 - meanX * mu;
+  if( !recent || prior < low || prior > high || vx <= 0.0 || cov.x <= 0.0 ){ return rgb; }
+  let fit = min( 1.0, cov.x * cov.x / ( vx * sd.x * sd.x + 1e-12 ) );
+  let weight = ( mass - n ) / mass * fit * vx / ( vx + 0.04 * meanX * meanX );
+  let pred = clamp( mu + cov * ( ( prior - meanX ) / ( vx + 1e-6 ) ), lo, hi );
+  let t = rgb / ( 1.0 + max( rgb.r, max( rgb.g, rgb.b ) ) );
+  let k = vec3f( dot( t, vec3f( 0.25, 0.5, 0.25 ) ), dot( t, vec3f( 0.5, 0.0, -0.5 ) ), dot( t, vec3f( -0.25, 0.5, -0.25 ) ) );
+  let o = mix( k, pred, weight ); let c = max( vec3f( 0.0 ), vec3f( o.x + o.y - o.z, o.x + o.z, o.x - o.y - o.z ) );
+  return c / max( 1.0 - max( c.r, max( c.g, c.b ) ), 1e-3 );
+}`);
+
+export const taaFn = wgslFn(/* wgsl */`fn taa( tL: texture_2d<f32>, tI: texture_2d<f32>, uv: vec2f, px: vec2f, tC: texture_2d<f32>, tH: texture_2d<f32>, hS: sampler, tVel: texture_2d<f32>, tM: texture_2d<f32>, tD: texture_depth_2d, res: vec2f, reset: f32, par: f32, jitter: vec2f ) -> vec4f {
   let ip = vec2i( px ); let mx = vec2i( res ) - 1; var bz = 2.0; var bo = vec2i( 0 ); var m1 = vec3f( 0.0 ); var m2 = vec3f( 0.0 ); var cur = vec3f( 0.0 );
-  var mn = vec3f( 1e9 ); var mxc = vec3f( -1e9 );
+  var mn = vec3f( 1e9 ); var mxc = vec3f( -1e9 ); var alignedK = vec3f( 0.0 );
   for( var y = -1; y <= 1; y++ ){ for( var x = -1; x <= 1; x++ ){
     let q = clamp( ip + vec2i( x, y ), vec2i( 0 ), mx ); let z = textureLoad( tD, q, 0 ); if( z < bz ){ bz = z; bo = q; }
     let c = textureLoad( tC, q, 0 ).rgb; let t = c / ( 1.0 + max( c.r, max( c.g, c.b ) ) );
     let k = vec3f( dot( t, vec3f( 0.25, 0.5, 0.25 ) ), dot( t, vec3f( 0.5, 0.0, -0.5 ) ), dot( t, vec3f( -0.25, 0.5, -0.25 ) ) );
+    let wt = max( vec2f( 0.0 ), vec2f( 1.0 ) - abs( vec2f( f32( x ), f32( y ) ) - jitter ) );
+    alignedK += k * ( wt.x * wt.y );
     m1 += k; m2 += k * k; mn = min( mn, k ); mxc = max( mxc, k ); if( x == 0 && y == 0 ){ cur = k; }
   } }
   let mu = m1 / 9.0; let sd = sqrt( max( m2 / 9.0 - mu * mu, vec3f( 0.0 ) ) );
   let v = textureLoad( tVel, bo, 0 ).xy; let p = uv - v; let spd = length( v * res ); let tag = floor( min( spd * 4.0, 31.0 ) );      // a = 这一帧的速度档（¼ 像素一档）+ 已积累帧数 / 32
   if( reset > 0.5 || any( p < vec2f( 0.0 ) ) || any( p > vec2f( 1.0 ) ) ){ return vec4f( textureLoad( tC, ip, 0 ).rgb, tag + 1.0 / 32.0 ); }
-  // 历史在那一点比现在快得多 → 那是刚游开的鱼，不是同一个表面。密草里邻域色域很宽，只靠色域裁切拦不住它。只查这一个方向、只认大块的：鱼身自己和一串小气泡若也每帧重新积累，边缘会闪（T6.2）
-  let ga = textureGather( 3, tH, hS, p ); let gw = fract( p * res - 0.5 ); let ha = select( select( ga.w, ga.z, gw.x > 0.5 ), select( ga.x, ga.y, gw.x > 0.5 ), gw.y > 0.5 ); let ht0 = floor( ha ) * 0.25; let ct0 = tag * 0.25; var gone = ht0 - ct0 > 0.40 + 0.30 * ht0;
+  // 在像素空间求基点和权重，在四个像素正中 gather。直接用 p 取样时，硬件舍入和 fract(p*res-0.5) 在 4K 下会差一行。
+  let sp = px - v * res; let t1 = floor( sp - 0.5 ) + 0.5; let gw = sp - t1;
+  let ga = textureGather( 3, tH, hS, ( t1 + 0.5 ) / res );
+  let ha = select( select( ga.w, ga.z, gw.x > 0.5 ), select( ga.x, ga.y, gw.x > 0.5 ), gw.y > 0.5 );
+  let g = mix( 2.2, 1.35, clamp( spd * 0.5, 0.0, 1.0 ) );
+  let lo = max( mu - sd * g, mn - sd * 0.6 ); let hi = min( mu + sd * g, mxc + sd * 0.6 );
+  let ht0 = floor( ha ) * 0.25; let ct0 = tag * 0.25;
+  // 前景移开后也可能露出仍在缓动的表面。旧速度档下界须超过当前速度的两倍，以免在同一档边界反复清空。
+  if( ct0 == 0.0 && ht0 > max( par, 2.0 * spd ) ){
+    var first = textureSampleLevel( tC, hS, uv + jitter / res, 0.0 ).rgb;
+    if( spd == 0.0 ){ first = reveal( ip, mx, tL, tI, tC, mu, sd, lo, hi, 1.0, first ); }
+    return vec4f( first, tag + 1.0 / 32.0 );
+  }
+  var gone = ht0 - ct0 > 0.40 + 0.30 * ht0;
   if( gone ){ var c4 = 0; for( var i = 0; i < 4; i++ ){ let o = select( vec2i( 0, i * 10 - 25 ), vec2i( i * 10 - 5, 0 ), i < 2 ); if( floor( textureLoad( tH, clamp( vec2i( p * res ) + o, vec2i( 0 ), mx ), 0 ).a ) * 0.25 > ht0 * 0.6 ){ c4 += 1; } } gone = c4 > 1; }
   // 反过来：现在是游鱼，历史那四个点里却有静的 → 上一帧那里是挡在前面的枝条或叶子，鱼刚从后面出来。不作废的话，遮挡物的颜色会按鱼速一格一格抄到鱼身上，像梳齿
   let hm = floor( min( min( ga.x, ga.y ), min( ga.z, ga.w ) ) ) * 0.25; let fresh = ct0 - hm > 0.40 + 0.30 * ct0 + par;      // 镜头平移时静物之间也有速度差，par 把这部分扣掉，否则环绕镜头里每条遮挡边都会反复清空历史
-  // Catmull-Rom 五抽头取历史，避免双线性越积越糊
-  let sp = p * res; let t1 = floor( sp - 0.5 ) + 0.5; let f = sp - t1; let w0 = f * ( -0.5 + f * ( 1.0 - 0.5 * f ) ); let w1 = 1.0 + f * f * ( -2.5 + 1.5 * f ); let w2 = f * ( 0.5 + f * ( 2.0 - 1.5 * f ) ); let w3 = f * f * ( -0.5 + 0.5 * f );
+  let dg = textureLoad( tI, ip, 0 ).a;
+  // 低透光的细纹和镂空膜用四点插值，膜仍按原来的时间权重积累。
+  let front = textureLoad( tM, bo, 0 ); let fm = front.w * 255.0;
+  let film = fm - round( fm * ${f(64/255)} ) * ${f(255/64)} > 0.507;
+  let fine = front.x < 0.075 || film;
+  let detail = dg == -1.0 && fine;
+  let relative = max( spd - par, 0.0 ) / max( spd, 1e-4 );
+  let phase = gw * ( 1.0 - gw );
+  let f = gw; var w0 = f * ( -0.5 + f * ( 1.0 - 0.5 * f ) ); var w1 = 1.0 + f * f * ( -2.5 + 1.5 * f ); var w2 = f * ( 0.5 + f * ( 2.0 - 1.5 * f ) ); var w3 = f * f * ( -0.5 + 0.5 * f );
+  // 四点拉格朗日与 Catmull-Rom 相差一项三阶差分，五次双线性采样仍然共用。
+  if( detail ){
+    let e = phase * ( 1.0 - 2.0 * gw ) / 6.0;
+    w0 += e; w1 -= 3.0 * e; w2 += 3.0 * e; w3 -= e;
+  }
   let w12 = w1 + w2; let a0 = ( t1 - 1.0 ) / res; let a3 = ( t1 + 2.0 ) / res; let a12 = ( t1 + w2 / w12 ) / res;
   var h = textureSampleLevel( tH, hS, vec2f( a12.x, a12.y ), 0.0 ) * ( w12.x * w12.y ) + textureSampleLevel( tH, hS, vec2f( a12.x, a0.y ), 0.0 ) * ( w12.x * w0.y ) + textureSampleLevel( tH, hS, vec2f( a0.x, a12.y ), 0.0 ) * ( w0.x * w12.y )
         + textureSampleLevel( tH, hS, vec2f( a3.x, a12.y ), 0.0 ) * ( w3.x * w12.y ) + textureSampleLevel( tH, hS, vec2f( a12.x, a3.y ), 0.0 ) * ( w12.x * w3.y );
   h /= ( w12.x * w12.y + w12.x * w0.y + w0.x * w12.y + w3.x * w12.y + w12.x * w3.y );
-  let hc = max( h.rgb, vec3f( 0.0 ) ); let ht = hc / ( 1.0 + max( hc.r, max( hc.g, hc.b ) ) );
+  // 透光表面缓动时，限制三次插值负瓣产生的越界颜色，避免每帧向暗侧累积。
+  let slowSheet = front.x > 0.0 && !film && ct0 == 0.0 && spd > 0.0;
+  if( slowSheet ){
+    let base = vec2i( t1 - 0.5 );
+    let a = textureLoad( tH, clamp( base, vec2i( 0 ), mx ), 0 ).rgb;
+    let b = textureLoad( tH, clamp( base + vec2i( 1, 0 ), vec2i( 0 ), mx ), 0 ).rgb;
+    let c = textureLoad( tH, clamp( base + vec2i( 0, 1 ), vec2i( 0 ), mx ), 0 ).rgb;
+    let d = textureLoad( tH, clamp( base + vec2i( 1, 1 ), vec2i( 0 ), mx ), 0 ).rgb;
+    h = vec4f( clamp( h.rgb, min( min( a, b ), min( c, d ) ), max( max( a, b ), max( c, d ) ) ), h.a );
+  }
+  let gain = select( 1.0, 1.0 + dg, dg > -0.5 && !gone && !fresh );
+  let hc = max( h.rgb * gain, vec3f( 0.0 ) ); let ht = hc / ( 1.0 + max( hc.r, max( hc.g, hc.b ) ) );
   var hk = vec3f( dot( ht, vec3f( 0.25, 0.5, 0.25 ) ), dot( ht, vec3f( 0.5, 0.0, -0.5 ) ), dot( ht, vec3f( -0.25, 0.5, -0.25 ) ) );
-  let g = mix( 2.2, 1.35, clamp( spd * 0.5, 0.0, 1.0 ) );
-  let lo = max( mu - sd * g, mn - sd * 0.6 ); let hi = min( mu + sd * g, mxc + sd * 0.6 ); let cl = clamp( hk, lo, hi );
-  let hit = length( cl - hk ) < 1e-4; let gn = fract( ga ) * 32.0; let hn = mix( mix( gn.w, gn.z, gw.x ), mix( gn.x, gn.y, gw.x ), gw.y ); var n = min( select( hn * 0.6, hn, hit ) + 1.0, 24.0 ); hk = cl; if( fresh ){ n = 1.0; cur = mix( cur, mu, 0.6 ); }
-  // 鱼鳍是逐帧镂空的膜：抖动图案在任意 3×3 内近似均匀分层，邻域均值就是正确的半透明色。刚从枝条或同伴后面露出来时历史最短，几乎全靠它，否则露出一片纱窗
-  let fm = textureLoad( tM, bo, 0 ).w * 255.0; if( fm - round( fm * ${f(64/255)} ) * ${f(255/64)} > 0.507 ){ cur = mix( cur, mu, mix( 0.92, 0.5, clamp( ( n - 2.0 ) / 10.0, 0.0, 1.0 ) ) ); }
+  let cl = clamp( hk, lo, hi );
+  let hit = length( cl - hk ) < 1e-4; let gn = fract( ga ) * 32.0; let hn = mix( mix( gn.w, gn.z, gw.x ), mix( gn.x, gn.y, gw.x ), gw.y ); var n = min( select( hn * 0.6, hn, hit ) + 1.0, 24.0 ); hk = cl;
+  if( fresh ){
+    n = 1.0;
+    // 历史仍全部清空。前景速度向外扩了一格，首帧先把抖动的投影移回像素中心，减少亮边外溢。
+    if( front.z > 0.0 && front.z < 0.004 && fine ){
+      cur = mix( alignedK, mu, select( 0.5, 0.25, film && dg != -1.0 ) );
+    } else { cur = mix( cur, mu, 0.6 ); }
+  }
+  // 镂空膜首帧已在上面做过一次邻域混合。后续逐步减轻空间滤波，交给时间累积。
+  if( film && !fresh ){ cur = mix( cur, mu, mix( 0.92, 0.5, clamp( ( n - 2.0 ) / 10.0, 0.0, 1.0 ) ) ); }
+  // 一维半像素偏移、四像素周期的幅度损失为 1 - 5√2/8，约为 1/8。用相位抛物线近似，只对相对运动补偿。
+  let loss = select( 0.0, relative * 0.5 * max( phase.x, phase.y ), detail && !film );
   if( gone ){ n = min( n, 2.0 ); cur = mix( cur, mu, 0.5 ); }                     // 重新积累；头一帧掺邻域均值，免得露出单帧锯齿
-  let o = mix( hk, cur, max( 1.0 / n, 0.045 ) );
+  let w = max( 1.0 / n, max( 0.045, loss ) ); var o = mix( hk, cur, w );
+  if( slowSheet ){
+    // 新增权重使用去抖动样本，原始样本占比最低仍有 0.025。贴近速度档两端时平滑退回。
+    let extra = max( 0.0, 0.125 - w ) * clamp( min( spd * 12.0, ( 0.25 - spd ) * 20.0 ), 0.0, 1.0 );
+    o += extra * ( 1.25 * alignedK - 0.25 * cur - hk );
+  }
   let rgb = vec3f( o.x + o.y - o.z, o.x + o.z, o.x - o.y - o.z ); let c = max( rgb, vec3f( 0.0 ) );
-  return vec4f( c / max( 1.0 - max( c.r, max( c.g, c.b ) ), 1e-3 ), tag + n / 32.0 );
-}`);
+  var resolved = c / max( 1.0 - max( c.r, max( c.g, c.b ) ), 1e-3 );
+  if( spd == 0.0 && hn >= 1.0 && hn <= 3.0 && hn == floor( hn ) ){
+    resolved = reveal( ip, mx, tL, tI, tC, mu, sd, lo, hi, n, resolved );
+  }
+  return vec4f( resolved, tag + n / 32.0 );
+}`, [revealCode]);
 
 /** HDRI 预滤波：一档粗糙度一条带，GGX 重要性采样 */
 export const prefilterFn = wgslFn(/* wgsl */`fn prefilter( uv: vec2f, T: texture_2d<f32>, S: sampler ) -> vec4f {

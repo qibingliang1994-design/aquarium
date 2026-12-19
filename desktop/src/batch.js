@@ -13,6 +13,12 @@ export function mergeVariants(geos){
   let v = 0, i = 0; for(const g of geos){ const s = g.index.array; for(let k=0;k<s.length;k++) index[i+k] = s[k]+v; parts.push({ first:i, count:s.length }); i += s.length; v += g.attributes.position.count; }
   out.setIndex(new BufferAttribute(index,1)); return { geometry:out, parts };
 }
+/** 铺满整缸的变体按左右、前后分箱，每箱单独剔除：侧面玻璃的折射像只露出一小块，不必把全缸的株都过一遍顶点。箱内保持原序
+ * @param {any[]} variants @param {any[][]} lists @param {number} hx 半缸宽 @param {number} hz 半缸深 @param {number} nx @param {number} nz 箱数 */
+export function bins(variants, lists, hx, hz, nx, nz){
+  const g = [], by = [], at = (v,h,n) => Math.min(n-1, Math.max(0, Math.floor((v/h+1)*0.5*n))); lists.forEach((l,k)=>{ const box = Array.from({ length:nx*nz }, ()=>/** @type {any[]} */ ([])); for(const o of l) box[at(o.z,hz,nz)*nx+at(o.x,hx,nx)].push(o); for(const b of box) if(b.length){ g.push(variants[k]); by.push(b); } });
+  return { variants:g, by };
+}
 /**
  * @param {any[]} variants 每个变体的几何；每件可以是 [细, 粗]，共用同一段实例
  * @param {any[][]} lists 每个变体的实例数据
@@ -22,8 +28,8 @@ export function mergeVariants(geos){
  */
 export function batch(variants, lists, material, attrs, matrixOf){
   const use = variants.map((g,k)=>({ lods:Array.isArray(g) ? g : [g], l:lists[k] })).filter(u=>u.l.length), all = use.flatMap(u=>u.l); if(!all.length) return null;
-  const { geometry, parts:ranges } = mergeVariants(use.flatMap(u=>u.lods)), parts = []; let start = 0, r = 0;
-  for(const u of use){ u.lods.forEach((g,lod)=>{ if(!g.boundingSphere) g.computeBoundingSphere(); if(!g.boundingBox) g.computeBoundingBox(); parts.push({ ...ranges[r++], start, n:u.l.length, lod, src:g }); }); start += u.l.length; }
+  const shapes = [...new Set(use.flatMap(u=>u.lods))], { geometry, parts:ranges } = mergeVariants(shapes), rangeOf = new Map(shapes.map((g,i)=>[g,ranges[i]])), parts = []; let start = 0;          // 分箱后同一个变体会出现多次，几何只存一份
+  for(const u of use){ u.lods.forEach((g,lod)=>{ if(!g.boundingSphere) g.computeBoundingSphere(); if(!g.boundingBox) g.computeBoundingBox(); parts.push({ ...rangeOf.get(g), start, n:u.l.length, lod, src:g }); }); start += u.l.length; }
   for(const [name, { size, of }] of Object.entries(attrs)){ const a = new Float32Array(all.length*size); all.forEach((o,i)=>a.set(of(o), i*size)); geometry.setAttribute(name, new InstancedBufferAttribute(a,size)); }
   const mesh = /** @type {any} */ (new InstancedMesh(geometry, material, all.length)); mesh.parts = parts; mesh.drawn = parts.filter(p=>!p.lod);
   const place = () => { all.forEach((o,i)=>mesh.setMatrixAt(i, matrixOf(o))); mesh.instanceMatrix.needsUpdate = true; };

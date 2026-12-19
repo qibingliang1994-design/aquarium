@@ -84,7 +84,8 @@
    "faces": 964176,
    "format": "source",
    "md5": "e81a98ca5850292c453947ca8401fa9c",
-   "bytes": 123974925
+   "bytes": 123974925,
+   "koiSideMd5": "08fe1c52e80bd40b2d2baa8382d453ba"
   },
   "crucian": {
    "uid": "0f6de63d38c1410983b5a6a5c43fb8ea",
@@ -112,6 +113,146 @@
    "bytes": 2973358,
    "changes": "抠出鱼身展开成贴图；补掉挡住身体的草叶；还原白平衡；背、腹改用下面的 AI 补绘图；派生贴图按 CC BY-SA 4.0 发布；霓虹带边缘按大尺度平滑、带内亮斑压平，蓝红过渡处不做白平衡还原（否则描出一道橄榄褐边）；草叶遮挡处补图的过渡加宽"
   },
+  "angelfish-balashov": {
+   "species": "Pterophyllum scalare",
+   "use": "神仙鱼（angelfish）实拍竖带",
+   "title": "Pterophyllum scalare · iNaturalist 319656249",
+   "author": "Igor Balashov",
+   "license": "CC BY 4.0",
+   "url": "https://www.inaturalist.org/photos/319656249",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/319656249/original.jpg",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "md5": "6c6ac10844eb081b97b1454e77bf442f",
+   "bytes": 1412272,
+   "as": "side.jpg",
+   "changes": "原片 1536×2048。0 左，胸鳍下断带与鳞点。体侧配准、提取色素并去光，结合主片鳞纹重建，左右配对为推断。派生贴图按 CC BY-SA 4.0 发布。"
+  },
+  "angelfish-nick": {
+   "species": "Pterophyllum scalare",
+   "use": "神仙鱼（angelfish）实拍竖带",
+   "title": "Pterophyllum scalare · iNaturalist 487620135",
+   "author": "Nick T.",
+   "license": "CC BY-SA 4.0",
+   "url": "https://www.inaturalist.org/photos/487620135",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/487620135/original.jpg",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "md5": "a0ba626d7ade9c0074ce772fd741359a",
+   "bytes": 3677436,
+   "as": "side.jpg",
+   "changes": "原片 2048×1536。0 右取右鱼斜带。体侧配准、提取色素并去光，结合主片鳞纹重建，左右配对为推断。派生贴图按 CC BY-SA 4.0 发布。"
+  },
+  "angelfish-polina": {
+   "species": "Pterophyllum scalare",
+   "use": "神仙鱼（angelfish）实拍竖带",
+   "title": "Pterophyllum scalare · iNaturalist 623910032",
+   "author": "Полина Полежанкина",
+   "license": "CC BY 4.0",
+   "url": "https://www.inaturalist.org/photos/623910032",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/623910032/original.jpg",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "md5": "20fff6e42fb23854bf62d0eb2ca0c17a",
+   "bytes": 827767,
+   "as": "side.jpg",
+   "changes": "原片 993×1572。1 左，肩带上深下浅。体侧配准、提取色素并去光，结合主片鳞纹重建，左右配对为推断。派生贴图按 CC BY-SA 4.0 发布。"
+  },
+  "angelfish-arthur": {
+   "species": "Pterophyllum scalare",
+   "use": "神仙鱼（angelfish）实拍竖带",
+   "title": "Pterophyllum scalare · iNaturalist 61811457",
+   "author": "Arthur de Jesús Chavarría Pérez",
+   "license": "CC BY 4.0",
+   "url": "https://www.inaturalist.org/photos/61811457",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/61811457/original.jpeg",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "md5": "ed76572a66a261b51c1298d56626c5b2",
+   "bytes": 1343957,
+   "as": "side.jpg",
+   "changes": "原片 2048×1152。1 右，斜细肩带和宽后带。体侧配准、提取色素并去光，结合主片鳞纹重建，左右配对为推断。派生贴图按 CC BY-SA 4.0 发布。"
+  },
+  "angelfish-slone": {
+   "species": "Pterophyllum scalare",
+   "use": "神仙鱼（angelfish）实拍竖带",
+   "title": "Pterophyllum scalare · iNaturalist 474026338",
+   "author": "Kaden Slone",
+   "license": "CC BY 4.0",
+   "url": "https://www.inaturalist.org/photos/474026338",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/474026338/original.jpeg",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "md5": "a11a74111f85ed7191f981d378708add",
+   "bytes": 1107517,
+   "as": "side.jpg",
+   "changes": "原片 1920×1080。2 左，左上鱼折带与钩纹。体侧配准、提取色素并去光，结合主片鳞纹重建，左右配对为推断。派生贴图按 CC BY-SA 4.0 发布。"
+  },
+  "angelfish-slone2": {
+   "species": "Pterophyllum scalare",
+   "use": "神仙鱼（angelfish）实拍竖带",
+   "title": "Pterophyllum scalare · iNaturalist 609594025",
+   "author": "Kaden Slone",
+   "license": "CC BY 4.0",
+   "url": "https://www.inaturalist.org/photos/609594025",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/609594025/original.jpg",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "md5": "620fc65878253e2ada96274eb5a69690",
+   "bytes": 973255,
+   "as": "side.jpg",
+   "changes": "原片 1920×1080。2 右，左鱼多竖带和带间黑点。体侧配准、提取色素并去光，结合主片鳞纹重建，左右配对为推断。派生贴图按 CC BY-SA 4.0 发布。"
+  },
+  "angelfish-inabinett": {
+   "species": "Pterophyllum scalare",
+   "use": "神仙鱼（angelfish）实拍竖带",
+   "title": "Pterophyllum scalare · iNaturalist 291720530",
+   "author": "Matthew Inabinett",
+   "license": "CC BY 4.0",
+   "url": "https://www.inaturalist.org/photos/291720530",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/291720530/original.jpg",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "md5": "52a5797b7ae411d040a29e912cf7eb3a",
+   "bytes": 1120380,
+   "as": "side.jpg",
+   "changes": "原片 1536×2048。3 左，上方鱼肩间两点。体侧配准、提取色素并去光，结合主片鳞纹重建，左右配对为推断。派生贴图按 CC BY-SA 4.0 发布。"
+  },
+  "angelfish-polina2": {
+   "species": "Pterophyllum scalare",
+   "use": "神仙鱼（angelfish）实拍竖带",
+   "title": "Pterophyllum scalare · iNaturalist 623918126",
+   "author": "Полина Полежанкина",
+   "license": "CC BY 4.0",
+   "url": "https://www.inaturalist.org/photos/623918126",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/623918126/original.jpg",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "md5": "886c193dc35d9a2c6c8733dcf76b50de",
+   "bytes": 3273395,
+   "as": "side.jpg",
+   "changes": "原片 2048×2048。3 右，右鱼弧状肩带。体侧配准、提取色素并去光，结合主片鳞纹重建，左右配对为推断。派生贴图按 CC BY-SA 4.0 发布。"
+  },
+  "angelfish-inabinett2": {
+   "species": "Pterophyllum scalare",
+   "use": "神仙鱼（angelfish）实拍竖带",
+   "title": "Pterophyllum scalare · iNaturalist 676893783",
+   "author": "Matthew Inabinett",
+   "license": "CC BY 4.0",
+   "url": "https://www.inaturalist.org/photos/676893783",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/676893783/original.jpg",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "md5": "505bb404cf766154c9d8c2f7f3917d35",
+   "bytes": 1790647,
+   "as": "side.jpg",
+   "changes": "原片 2048×1360。4 左，背侧散斑间的侧带。体侧配准、提取色素并去光，结合主片鳞纹重建，左右配对为推断。派生贴图按 CC BY-SA 4.0 发布。"
+  },
+  "angelfish-olmagon": {
+   "species": "Pterophyllum scalare",
+   "use": "神仙鱼（angelfish）实拍竖带",
+   "title": "Pterophyllum scalare · iNaturalist 545966720",
+   "author": "olmagon",
+   "license": "CC BY 4.0",
+   "url": "https://www.inaturalist.org/photos/545966720",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/545966720/original.jpg",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "md5": "38996c34d05565dfa04dcd1c4c2f9f0d",
+   "bytes": 723560,
+   "as": "side.jpg",
+   "changes": "原片 2048×1536。4 右，上方中鱼淡色尖带。体侧配准、提取色素并去光，结合主片鳞纹重建，左右配对为推断。派生贴图按 CC BY-SA 4.0 发布。"
+  },
   "angelfish": {
    "species": "Pterophyllum scalare",
    "use": "神仙鱼（angelfish）",
@@ -123,7 +264,80 @@
    "license": "CC BY-SA 4.0",
    "md5": "780ef27bbd167bbe7f42cda8b0ba0a80",
    "bytes": 2523759,
-   "changes": "抠出鱼身展开成贴图；背、腹改用 AI 补绘图；派生贴图按 CC BY-SA 4.0 发布"
+   "changes": "抠出鱼身展开成贴图；背脊和腹面局部沿用既有 AI 补绘；背侧金鳞、颏下与胸鳍遮挡处取自同一授权侧片，按体面朝向校正银光，遮挡部分按邻接鳞列推断；派生贴图按 CC BY-SA 4.0 发布；重描尾鳍展角和奇鳍主干，补回被膜缘裁掉的鳍条，按原片腹鳍根尖连线恢复 59° 下垂角"
+  },
+  "pearl-sreejith": {
+   "title": "Trichopodus leerii · iNaturalist 684434282",
+   "url": "https://www.inaturalist.org/photos/684434282",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/684434282/original.jpg",
+   "author": "🪶🐾☘️Nandan Sreejith🦌🍄🌍",
+   "license": "CC BY 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "observation": "https://www.inaturalist.org/observations/374454672",
+   "species": "Trichopodus leerii",
+   "use": "珍珠马甲（pearl）实拍体侧斑纹",
+   "md5": "451fb491f41537f42e6dc9103ef14ee1",
+   "bytes": 1090422,
+   "as": "side.jpg",
+   "changes": "0R。原片左向，取肩后至画幅内中后段，避开腹鳍丝和胸鳍。前半锯齿较深，后段密珠。同种实拍，分段配准到比萨主片体侧，去低频照明，校正色阶并同步粗糙度及银层。组合贴图按 CC BY-SA 4.0 发布。"
+  },
+  "pearl-maurer": {
+   "title": "Trichogaster Leeri.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Trichogaster_Leeri.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/4/47/Trichogaster_Leeri.jpg",
+   "author": "Stefan Maurer",
+   "license": "CC BY-SA 2.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+   "species": "Trichopodus leerii",
+   "use": "珍珠马甲（pearl）实拍体侧斑纹",
+   "md5": "ca9b7dabd28c388fa89f2842434654e6",
+   "bytes": 1161914,
+   "as": "side.jpg",
+   "changes": "1L。原片左向，避开腹鳍丝和鳃盖。宽带在后段形成环，降低蓝紫色散。Flickr 原图 DSC01287 https://www.flickr.com/photos/86931090@N00/2059558854 。同种实拍，分段配准到比萨主片体侧，去低频照明，校正色阶并同步粗糙度及银层。组合贴图按 CC BY-SA 4.0 发布。"
+  },
+  "pearl-arda2": {
+   "title": "Trichopodus leerii · iNaturalist 767243619",
+   "url": "https://www.inaturalist.org/photos/767243619",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/767243619/original.jpg",
+   "author": "İlhan Arda Ç.",
+   "license": "CC BY 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "observation": "https://www.inaturalist.org/observations/416591889",
+   "species": "Trichopodus leerii",
+   "use": "珍珠马甲（pearl）实拍体侧斑纹",
+   "md5": "b266d1c4f57756c50ada0080cf9ed72c",
+   "bytes": 889190,
+   "as": "side.jpg",
+   "changes": "1R。原片左向，沿斜身截线取珠点和暗带，绕过透明胸鳍、后方背鳍和尾斑。同种实拍，分段配准到比萨主片体侧，去低频照明，校正色阶并同步粗糙度及银层。组合贴图按 CC BY-SA 4.0 发布。"
+  },
+  "pearl-grodno": {
+   "title": "Grodno Zoo - peartl guorami.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Grodno_Zoo_-_peartl_guorami.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/3/31/Grodno_Zoo_-_peartl_guorami.jpg",
+   "author": "Александр Сигачёв",
+   "license": "CC0",
+   "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "species": "Trichopodus leerii",
+   "use": "珍珠马甲（pearl）实拍体侧斑纹",
+   "md5": "847c09a2df039cd3070c54676f58382d",
+   "bytes": 2225093,
+   "as": "side.jpg",
+   "changes": "2L。原片右向，按递减横坐标取样，取后段逐渐变细的暗带和背侧浅珠，腹下低反差区接回主片。同种实拍，分段配准到比萨主片体侧，去低频照明，校正色阶并同步粗糙度及银层。组合贴图按 CC BY-SA 4.0 发布。"
+  },
+  "pearl-balashov": {
+   "title": "Trichopodus leerii · iNaturalist 319809774",
+   "url": "https://www.inaturalist.org/photos/319809774",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/319809774/original.jpg",
+   "author": "Igor Balashov",
+   "license": "CC BY 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "observation": "https://www.inaturalist.org/observations/183323838",
+   "species": "Trichopodus leerii",
+   "use": "珍珠马甲（pearl）实拍体侧斑纹",
+   "md5": "f05dd7ef6c0080aa1962cd9c08307ddc",
+   "bytes": 1428425,
+   "as": "side.jpg",
+   "changes": "2R。取画面上方头朝左的个体。背侧散落的亮珠、细黑带，腹下低反差区接回主片。同种实拍，分段配准到比萨主片体侧，去低频照明，校正色阶并同步粗糙度及银层。组合贴图按 CC BY-SA 4.0 发布。"
   },
   "pearl": {
    "species": "Trichopodus leerii",
@@ -134,9 +348,10 @@
    "as": "side.jpg",
    "author": "Mattia Nocciola",
    "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
    "md5": "c2c16b05c8d6c2279689bc7a3a5e5eea",
    "bytes": 9270994,
-   "changes": "左右翻转；抠出鱼身展开成贴图；鳍上的白色珠点按色素取色（finLight）；背、腹改用下面的 AI 补绘图取色；体宽按补绘背面图（无真实俯视、正面照，文献比例未取得全文）；派生贴图按 CC BY-SA 4.0 发布"
+   "changes": "左右翻转；抠出鱼身展开成贴图；鳍上的白色珠点按色素取色（finLight）；背、腹改用下面的 AI 补绘图取色；体宽按同种馆藏标本的宽长比，见下方量测参照；派生贴图按 CC BY-SA 4.0 发布；调整躯干横截面和尾鳍展角，分开臀鳍密集主干。按实照校正尾柄上缘，沿实际鳍条走向分出 16 根非短侧条。依近侧腹鳍的 35 处实拍中心及线宽重建触丝。远侧同形取色，圆截面、鳍根间距与展开角为建模推断。"
   },
   "harlequin": {
    "species": "Trigonostigma heteromorpha",
@@ -144,12 +359,125 @@
    "title": "Trigonostigma heteromorpha Natural History Museum University of Pisa.jpg",
    "url": "https://commons.wikimedia.org/wiki/File:Trigonostigma_heteromorpha_Natural_History_Museum_University_of_Pisa.jpg",
    "file": "https://upload.wikimedia.org/wikipedia/commons/2/20/Trigonostigma_heteromorpha_Natural_History_Museum_University_of_Pisa.jpg",
-   "as": "side.png",
+   "as": "orig.jpg",
    "author": "Mattia Nocciola",
    "license": "CC BY-SA 4.0",
    "md5": "f82fe73837c24414848aea73d4368117",
    "bytes": 7862393,
-   "changes": "绕 (1800, 1300) 顺时针转 18°（PIL rotate −18，双三次，存 PNG），把抬头的鱼转平；左右翻转；抠出鱼身展开成贴图；背、腹改用下面的 AI 补绘图取色；吻端取色避开背景（snout）；派生贴图按 CC BY-SA 4.0 发布"
+   "changes": "绕 (1800, 1300) 顺时针转 18°（PIL rotate −18，双三次，存 PNG），把抬头的鱼转平；左右翻转；抠出鱼身展开成贴图；背、腹改用下面的 AI 补绘图取色；吻端取色避开背景（snout）；派生贴图按 CC BY-SA 4.0 发布；按照片轮廓和鳍式重描背、臀、尾鳍主干并分开分叉",
+   "sideMd5": "474fe5c1538dc30d961641a8e1e6a27b"
+  },
+  "panda-chang": {
+   "species": "Corydoras panda",
+   "use": "熊猫鼠（panda）个体花纹",
+   "title": "Corydoras panda 1.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Corydoras_panda_1.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/8/81/Corydoras_panda_1.jpg",
+   "author": "Chrischang",
+   "license": "CC BY-SA 2.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+   "md5": "3fafc36791f4a38da482e1dbc44e982f",
+   "bytes": 452106,
+   "changes": "同框上方、左下、右后三条的眼带、体侧鳞甲及尾斑，上方鱼的背鳍。按原片截线配准、去光、分色、合成，派生贴图按 CC BY-SA 4.0 发布。",
+   "as": "side.jpg"
+  },
+  "panda-paar": {
+   "species": "Corydoras panda",
+   "use": "熊猫鼠（panda）个体花纹",
+   "title": "Corydoras panda paar.JPG",
+   "url": "https://commons.wikimedia.org/wiki/File:Corydoras_panda_paar.JPG",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/c/c3/Corydoras_panda_paar.JPG",
+   "author": "MGorges",
+   "license": "CC BY-SA 3.0 DE",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/",
+   "md5": "c1f011b4ce01994f962fdc901c784b62",
+   "bytes": 3958300,
+   "changes": "前后两条的眼带和肩甲，前鱼的背鳍和尾斑。按原片截线配准、去光、分色、合成，派生贴图按 CC BY-SA 4.0 发布。",
+   "as": "side.jpg"
+  },
+  "panda-haplo": {
+   "species": "Corydoras panda",
+   "use": "熊猫鼠（panda）个体花纹",
+   "title": "Corydoras panda2.JPG",
+   "url": "https://commons.wikimedia.org/wiki/File:Corydoras_panda2.JPG",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/1/11/Corydoras_panda2.JPG",
+   "author": "Haplochromis",
+   "license": "CC BY-SA 3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+   "md5": "7ac6bc2f57b476f38e3a1bef92819aad",
+   "bytes": 413851,
+   "changes": "前方鱼的眼带、鳞甲和尾斑。按原片截线配准、去光、分色、合成，派生贴图按 CC BY-SA 4.0 发布。",
+   "as": "side.jpg"
+  },
+  "panda-chrono": {
+   "species": "Corydoras panda",
+   "use": "熊猫鼠（panda）个体花纹",
+   "title": "Panda Corydoras.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Panda_Corydoras.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/d/d4/Panda_Corydoras.jpg",
+   "author": "Chronotopian",
+   "license": "CC BY-SA 3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+   "md5": "1f2a366c22874081094c6aaa182b696c",
+   "bytes": 1435076,
+   "changes": "体侧骨板、眼带、尾斑和背鳍色素。按原片截线配准、去光、分色、合成，派生贴图按 CC BY-SA 4.0 发布。",
+   "as": "side.jpg"
+  },
+  "panda-arda": {
+   "species": "Hoplisoma panda",
+   "use": "熊猫鼠（panda）个体花纹",
+   "title": "Hoplisoma panda · iNaturalist 768482529",
+   "url": "https://www.inaturalist.org/photos/768482529",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/768482529/original.jpg",
+   "author": "İlhan Arda Ç.",
+   "license": "CC BY 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "md5": "4f0db174febda8b4c7cf6b4a35dfc2aa",
+   "bytes": 663408,
+   "changes": "前方鱼的眼带、甲片和尾柄，左后鱼的体侧、背鳍和尾斑。按原片截线配准、去光、分色、合成，派生贴图按 CC BY-SA 4.0 发布。",
+   "as": "side.jpg"
+  },
+  "panda-olma": {
+   "species": "Hoplisoma panda",
+   "use": "熊猫鼠（panda）个体花纹",
+   "title": "Hoplisoma panda · iNaturalist 504511816",
+   "url": "https://www.inaturalist.org/photos/504511816",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/504511816/original.jpg",
+   "author": "olmagon",
+   "license": "CC BY 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "md5": "aa3cd0d625542dee4e1259c424a28592",
+   "bytes": 403543,
+   "changes": "眼带、体侧、尾斑。按原片截线配准、去光、分色、合成，派生贴图按 CC BY-SA 4.0 发布。",
+   "as": "side.jpg"
+  },
+  "panda-jeli": {
+   "species": "Hoplisoma panda",
+   "use": "熊猫鼠（panda）个体花纹",
+   "title": "Hoplisoma panda · iNaturalist 444740328",
+   "url": "https://www.inaturalist.org/photos/444740328",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/444740328/original.jpeg",
+   "author": "Jeli",
+   "license": "CC BY 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "md5": "288b0bff8e71fa1305f3f658f5444dea",
+   "bytes": 1598563,
+   "changes": "眼带、骨板及尾斑。按原片截线配准、去光、分色、合成，派生贴图按 CC BY-SA 4.0 发布。",
+   "as": "side.jpg"
+  },
+  "panda-igor": {
+   "species": "Hoplisoma panda",
+   "use": "熊猫鼠（panda）个体花纹",
+   "title": "Hoplisoma panda · iNaturalist 319702762",
+   "url": "https://www.inaturalist.org/photos/319702762",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/319702762/original.jpg",
+   "author": "Igor Balashov",
+   "license": "CC BY 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "md5": "d95da39a8e63c6f255f05ab3ed87072a",
+   "bytes": 514207,
+   "changes": "眼带、骨板、尾斑和背鳍。按原片截线配准、去光、分色、合成，派生贴图按 CC BY-SA 4.0 发布。",
+   "as": "side.jpg"
   },
   "panda": {
    "species": "Corydoras panda",
@@ -162,7 +490,7 @@
    "license": "CC BY 2.0",
    "md5": "a73713dd7c2b02f885af1a42cf848ac8",
    "bytes": 4227537,
-   "changes": "抠出鱼身展开成贴图；背、腹改用 AI 补绘图；吻端颜色取吻后一圈头皮色（照片里吻端压着背景的绿叶）；尾柄黑斑上的蓝色反光不记进反光层；口须是程序生成的细圆管（照片只作位置与长度参照）"
+   "changes": "抠出鱼身展开成贴图；背、腹改用 AI 补绘图；吻端颜色取吻后一圈头皮色（照片里吻端压着背景的绿叶）；尾柄黑斑上的蓝色反光不记进反光层；口须是程序生成的细圆管（照片只作位置与长度参照）；沿照片重描背缘、眼周和背棘，将色斑遮光与鳍膜厚度分开"
   },
   "tanichthys": {
    "species": "Tanichthys albonubes",
@@ -175,7 +503,7 @@
    "license": "CC BY 4.0",
    "md5": "56a3262f03446dee79414ac499c7ad23",
    "bytes": 506785,
-   "changes": "抠出鱼身展开成贴图；背、腹改用 AI 补绘图；整体饱和度降到 0.88（橙红处蓝通道经 WebP 压缩后低于反照率下限）；照片原图 1920 像素，没有再锐化"
+   "changes": "抠出鱼身展开成贴图；背、腹改用 AI 补绘图；整体饱和度降到 0.88（橙红处蓝通道经 WebP 压缩后低于反照率下限）；照片原图 1920 像素，没有再锐化；按照片膜缘与文献主尾鳍条数重描背、臀、尾主干"
   },
   "rummy": {
    "species": "Petitella bleheri（旧名 Hemigrammus bleheri）",
@@ -188,7 +516,7 @@
    "license": "CC BY-SA 4.0",
    "md5": "2c72ee0a34a599e1bc2063c7672e509b",
    "bytes": 6480049,
-   "changes": "左右翻转；抠出鱼身展开成贴图；尾鳍黑白斑按色素取照片颜色；红色压深；背、腹没有补绘（照片腹面不比背暗）；派生贴图按 CC BY-SA 4.0 发布"
+   "changes": "左右翻转；抠出鱼身展开成贴图；尾鳍黑白斑按色素取照片颜色；红色压深；派生贴图按 CC BY-SA 4.0 发布；分开黑白色斑、薄膜与鳍条厚度，按主尾鳍条和背臀分枝口径重描主干。Nano Banana 3 以本种主侧照补绘背腹颜色，按五点配准，仅在侧面看不到的区域混色。"
   },
   "stiphodon": {
    "species": "Stiphodon ornatus ♂",
@@ -196,13 +524,347 @@
    "title": "Stiphodon ornatus.jpg",
    "url": "https://commons.wikimedia.org/wiki/File:Stiphodon_ornatus.jpg",
    "file": "https://upload.wikimedia.org/wikipedia/commons/3/3d/Stiphodon_ornatus.jpg",
-   "as": "orig.jpg → side.jpg",
+   "as": "orig.jpg",
    "author": "Laurent Pasteur",
    "license": "CC BY 3.0",
    "md5": "d39e1e7773525ff9e4a2307335362f22",
    "bytes": 1209080,
-   "changes": "原图鱼身弯成弧（头平、体后段斜下约 34°、尾鳍约 20°），沿手描脊线摊直成 side.jpg（md5 见 sideMd5；脊线点与做法在 .tmp/fish/stiphodon/straight.py 的 SP：[(3790,735),(3500,742),(3200,772),(2900,802),(2600,838),(2300,895),(2050,975),(1800,1095),(1550,1245),(1300,1410),(1080,1565),(850,1690),(550,1800),(150,1945),(-150,2050)]，高斯 170 像素抹平，逐列沿法线取样）；抠出鱼身展开成贴图；石头挡住的腹缘与臀鳍前段按相邻轮廓连起来；尾鳍虚焦，鳍条按文献根数描线；背、腹改用下面的 AI 补绘图取色",
+   "changes": "原图鱼身弯成弧（头平、体后段斜下约 34°、尾鳍约 20°），沿手描脊线摊直成 side.jpg（md5 见 sideMd5；脊线点与做法在 desktop/scripts/fish/side.py 的 SP：[(3790,735),(3500,742),(3200,772),(2900,802),(2600,838),(2300,895),(2050,975),(1800,1095),(1550,1245),(1300,1410),(1080,1565),(850,1690),(550,1800),(150,1945),(-150,2050)]，高斯 170 像素抹平，逐列沿法线取样）；抠出鱼身展开成贴图；石头挡住的腹缘与臀鳍前段按相邻轮廓连起来；尾鳍虚焦，鳍条按文献根数描线；背中线和腹面局部沿用既有 AI 补绘；项背两侧取自同一授权侧片，按朝向去顶光，俯视宽度估计排除胸鳍，转面处为推断；从实拍分出黄点胸鳍，按可见眼环调整眼轴，鳍条按有节总数与分枝数分别描线",
    "sideMd5": "6663a50e6f6fa16c69d7ee985d6b0269"
+  },
+  "chromis": {
+   "species": "Chromis viridis",
+   "use": "蓝绿光鳃雀鲷（chromis）",
+   "title": "Blue-green chromis (Chromis viridis) (39851326113).jpg",
+   "author": "Rickard Zerpe",
+   "license": "CC BY 2.0",
+   "url": "https://commons.wikimedia.org/wiki/File:Blue-green_chromis_(Chromis_viridis)_(39851326113).jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/b/b6/Blue-green_chromis_%28Chromis_viridis%29_%2839851326113%29.jpg",
+   "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+   "as": "orig.jpg",
+   "md5": "d6523384c8535e0fca26c17764266296",
+   "bytes": 1302348,
+   "sideMd5": "40958055e75d6590f8273104f99b747f",
+   "changes": "原照 1635×1226。绕图心逆时针转 14°，双三次重采样，以同种水下照为色调参照压低红黄偏色并平衡蓝绿，存为 side.png。制作时镜像，按原片鳞缘提取法线与反光层，胸鳍遮挡处取同鱼后方鳞纹补齐，鳍独立描边并跟踪鳍条，左右共用侧照。Nano Banana 3 以本种主侧照补绘背腹颜色，按五点配准，仅在侧面看不到的区域混色。"
+  },
+  "ytang": {
+   "species": "Zebrasoma flavescens",
+   "use": "黄金吊（ytang）",
+   "title": "Zebrasoma flavescens 2589.jpg",
+   "author": "Amada44",
+   "license": "CC BY 4.0",
+   "md5": "4be456ee46f0bc959a4d6390e5711e9c",
+   "bytes": 7887343,
+   "url": "https://commons.wikimedia.org/wiki/File:Zebrasoma_flavescens_2589.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/5/51/Zebrasoma_flavescens_2589.jpg",
+   "as": "side.jpg",
+   "changes": "左右翻转后描躯干、各鳍和眼部；胸鳍后底色从同一侧片的相邻体表补足；沿侧面延伸背腹色和纹理，校正缸灯色偏及高光；按真实鳍条走向分离透膜和鳍条；左右共用侧面。Nano Banana 3 以本种主侧照补绘背腹面，仅取局部相对明暗，色相和主斑纹沿用实拍。"
+  },
+  "btang": {
+   "species": "Paracanthurus hepatus",
+   "use": "蓝吊（btang）",
+   "title": "Paracanthurus-hepatus-paletten-doktorfisch.jpg",
+   "author": "Holger Krisp",
+   "license": "CC BY 3.0",
+   "md5": "6e0f1bf856c8e0f7ab2b588899916215",
+   "bytes": 4202636,
+   "url": "https://commons.wikimedia.org/wiki/File:Paracanthurus-hepatus-paletten-doktorfisch.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/5/5b/Paracanthurus-hepatus-paletten-doktorfisch.jpg",
+   "as": "orig.jpg",
+   "sideMd5": "5edf1b7fd78ceffe64166abe8e618e4c",
+   "changes": "原片绕 (1500,930) 逆时针 11° 双三次取样，保留无损 side.png；左右翻转后描躯干、各鳍和眼部；胸鳍后底色从同一侧片的相邻体表补足；沿侧面延伸背腹色和纹理，校正缸灯色偏及高光；按真实鳍条走向分离透膜和鳍条；左右共用侧面。Nano Banana 3 以本种主侧照补绘背腹面，仅取局部相对明暗，色相和主斑纹沿用实拍。"
+  },
+  "clown": {
+   "species": "Amphiprion ocellaris",
+   "use": "公子小丑（clown）",
+   "title": "Falsche Clownfisch Amphiprion ocellaris.jpg",
+   "author": "Holger Krisp",
+   "license": "CC BY 3.0",
+   "url": "https://commons.wikimedia.org/wiki/File:Falsche_Clownfisch_Amphiprion_ocellaris.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/1/1a/Falsche_Clownfisch_Amphiprion_ocellaris.jpg",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "as": "orig.jpg",
+   "md5": "8c8029e817a26e52189903239da1a496",
+   "bytes": 9158000,
+   "trunkMd5": "b531fe20b2b4a5b2d4be281557599aa9",
+   "changes": "原照 5224×3483。按同一张原片量嘴、眼、各鳍和体形，分离鳍膜和鳍条。躯干另用同尺寸 trunk.png，胸鳍遮挡处逐行对齐本鱼中白带上段的两缘向下延伸，中带下端以两侧斜率收圆并渐接到橙色腹侧，带尖为推定位置。保留胸鳍后下方原片可见的黑边白斑，向腹部中线延展，不推断白带贯通。吻端凹口用相邻唇肉取色，压低背部顶光，抬升腹部阴影，背腹沿侧面延伸，左右共用侧照。Nano Banana 3 以本种主侧照补绘背腹面，仅取局部相对明暗，色相和主斑纹沿用实拍。"
+  },
+  "mandarin-sawitri": {
+   "species": "Synchiropus splendidus",
+   "use": "青麒麟（mandarin）实拍花纹",
+   "title": "Lembeh76 5-12-11 - 140 bright batik (6569446419).jpg",
+   "author": "Lakshmi Sawitri",
+   "license": "CC BY 2.0",
+   "url": "https://commons.wikimedia.org/wiki/File:Lembeh76_5-12-11_-_140_bright_batik_(6569446419).jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/e/e9/Lembeh76_5-12-11_-_140_bright_batik_%286569446419%29.jpg",
+   "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+   "md5": "5dbf632996a2920c0a66a0bdf066cd6b",
+   "bytes": 187389,
+   "as": "side.jpg",
+   "changes": "原片 1134×858。第二条左侧，借用体侧回纹、肩部分叉和颊部成排小斑。在主片曲面分区配准并校色，避开鳍、眼、背景与阴影，接回主片背腹和遮挡区。"
+  },
+  "mandarin-moore": {
+   "species": "Synchiropus splendidus",
+   "use": "青麒麟（mandarin）实拍花纹",
+   "title": "Synchiropus splendidus · iNaturalist 453137776",
+   "author": "Jim Moore (Maryland)",
+   "license": "CC BY 4.0",
+   "url": "https://www.inaturalist.org/photos/453137776",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/453137776/original.jpg",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "md5": "55c75f2f63f10c49ab60fbb073913a50",
+   "bytes": 2556024,
+   "as": "side.jpg",
+   "changes": "原片 2048×1613。第一条右侧，转正 33°，借用尾柄交叉、体侧弓纹和颊部斜短斑。在主片曲面分区配准并校色，避开鳍、眼、背景与阴影，接回主片背腹和遮挡区。"
+  },
+  "mandarin-schofield": {
+   "species": "Synchiropus splendidus",
+   "use": "青麒麟（mandarin）实拍花纹",
+   "title": "Synchiropus splendidus · iNaturalist 90760555",
+   "author": "Dan Schofield",
+   "license": "CC BY 4.0",
+   "url": "https://www.inaturalist.org/photos/90760555",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/90760555/original.jpg",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "md5": "063e8b5b233cb097d53e98bc1fc776d6",
+   "bytes": 2782897,
+   "as": "side.jpg",
+   "changes": "原片 2048×1537。第二条右侧，借用肩后钩状分叉、散点和体侧大弓。在主片曲面分区配准并校色，避开鳍、眼、背景与阴影，接回主片背腹和遮挡区。"
+  },
+  "mandarin-jacobson": {
+   "species": "Synchiropus splendidus",
+   "use": "青麒麟（mandarin）实拍花纹",
+   "title": "Synchiropus splendidus · iNaturalist 350070862",
+   "author": "Pauline Walsh Jacobson",
+   "license": "CC BY 4.0",
+   "url": "https://www.inaturalist.org/photos/350070862",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/350070862/original.jpg",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "md5": "c2c4b242c3062626cbfff9c4040eadfe",
+   "bytes": 494795,
+   "as": "side.jpg",
+   "changes": "原片 960×720。第二条右颊，借用橙黄点和短纹。在主片曲面分区配准并校色，避开鳍、眼、背景与阴影，接回主片背腹和遮挡区。"
+  },
+  "mandarin": {
+   "species": "Synchiropus splendidus",
+   "use": "青麒麟（mandarin）",
+   "title": "Synchiropus splendidus 3.jpg",
+   "author": "Andreas März",
+   "license": "CC BY 2.0",
+   "url": "https://commons.wikimedia.org/wiki/File:Synchiropus_splendidus_3.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/7/7f/Synchiropus_splendidus_3.jpg",
+   "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+   "md5": "053e85738292393f62c056072c660e6b",
+   "bytes": 581303,
+   "as": "orig.jpg",
+   "sideMd5": "7a7e4deb05e27a817c57bba4d778e12e",
+   "trunkMd5": "c4bc71e97b91e6718169e85130f1cee3",
+   "changes": "原片 1748×1079。水平镜像后逆时针转 6°，双三次重采样保留画面，压低闪光下的亮度与饱和度，存为 side.png。另存同尺寸 trunk.png 供躯干取色，胸鳍下叶遮挡处折回同鱼上方青环与橙斑，上叶透影处逐行取中值，局部还原肩部反差及吻背曝光。侧照可见范围内描嘴、眼、躯干和奇鳍，胸鳍下叶沿轴展开，鳍膜与鳍条分离。以此侧为底，背腹向中线延伸并校正腹面亮度。首条左侧保留主片，其余三侧的体纹与颊斑另见 mandarin-*。第一背鳍棘尖接触画幅边，未外插。以同段青带取色及局部平滑去胸鳍末端残影。Nano Banana 3 以本种主侧照补绘背腹颜色，按五点配准，仅在侧面看不到的区域混色。"
+  },
+  "bannerfish-skin": {
+   "species": "Heniochus diphreutes",
+   "use": "马夫鱼（bannerfish）的目标种轮廓和花纹，近缘种截面另见 scans.bannerfish",
+   "title": "Heniochus diphreutes 188457064.jpg",
+   "author": "Emanuele Santarelli",
+   "license": "CC BY-SA 4.0",
+   "url": "https://commons.wikimedia.org/wiki/File:Heniochus_diphreutes_188457064.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/7/71/Heniochus_diphreutes_188457064.jpg",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "md5": "0401aa728fde781b1ca3e98b6d0142d2",
+   "bytes": 662604,
+   "sideMd5": "ba638bd3a98edb2fa9e1f8132c74edb9",
+   "changes": "以吻部为中心顺时针旋转 5.75°。描身形、眼眶、第四背棘长丝和鳍，补胸鳍遮挡，展开同一侧表面并重建鳍膜。派生贴图同许可。第一条左侧沿用主片，其余三侧按同种照片定位两道黑带的边缘，保留原片鳞纹和共用法线。Nano Banana 3 以本种主侧照补绘背腹面，仅取局部相对明暗，色相和主斑纹沿用实拍。",
+   "as": "orig.jpg",
+   "trunkMd5": "0b07fb68ce7059724f2d03f7b48055aa"
+  },
+  "koi-kohaku": {
+   "species": "Cyprinus rubrofuscus",
+   "use": "锦鲤 · 红白花色",
+   "title": "Kohaku nishikigoi Konishi Koi Farm Martin Kammerer ID7185-.jpg",
+   "author": "Martin Kammerer",
+   "license": "CC BY-SA 4.0",
+   "md5": "843aab619220a9479d3d7100d0dc10a1",
+   "bytes": 1182066,
+   "url": "https://commons.wikimedia.org/wiki/File:Kohaku_nishikigoi_Konishi_Koi_Farm_Martin_Kammerer_ID7185-.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/e/e3/Kohaku_nishikigoi_Konishi_Koi_Farm_Martin_Kammerer_ID7185-.jpg",
+   "as": "side.jpg",
+   "changes": "按实拍截线配准，校正光照，分离低频色斑。由背面延伸到体侧，鳞纹来自 CC0 鲤扫描。派生贴图按 CC BY-SA 4.0 发布。"
+  },
+  "koi-sanke": {
+   "species": "Cyprinus rubrofuscus",
+   "use": "锦鲤 · 大正三色花色",
+   "title": "Sanke2.JPG",
+   "author": "Maxikoi",
+   "license": "CC BY-SA 3.0",
+   "md5": "0db872c699bcde324129ffa9222c1477",
+   "bytes": 550682,
+   "url": "https://commons.wikimedia.org/wiki/File:Sanke2.JPG",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/7/73/Sanke2.JPG",
+   "as": "side.jpg",
+   "changes": "按实拍截线配准，校正光照，分离低频色斑。由背面延伸到体侧，鳞纹来自 CC0 鲤扫描。派生贴图按 CC BY-SA 4.0 发布。"
+  },
+  "koi-showa": {
+   "species": "Cyprinus rubrofuscus",
+   "use": "锦鲤 · 昭和花色",
+   "title": "Showa2.JPG",
+   "author": "Maxikoi",
+   "license": "CC BY-SA 3.0",
+   "md5": "111e2e1c7214107c33d83f5db4248b48",
+   "bytes": 3906035,
+   "url": "https://commons.wikimedia.org/wiki/File:Showa2.JPG",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/c/c5/Showa2.JPG",
+   "as": "side.jpg",
+   "changes": "按实拍截线配准，校正光照，分离低频色斑。由背面延伸到体侧，鳞纹来自 CC0 鲤扫描。派生贴图按 CC BY-SA 4.0 发布。"
+  },
+  "koi-tancho": {
+   "species": "Cyprinus rubrofuscus",
+   "use": "锦鲤 · 丹顶花色",
+   "title": "Japan-Koi.jpg",
+   "author": "Immanuel Giel",
+   "license": "CC0",
+   "md5": "49b43ec8d26b44f825592fd5f9e7a5c9",
+   "bytes": 441991,
+   "url": "https://commons.wikimedia.org/wiki/File:Japan-Koi.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/5/59/Japan-Koi.jpg",
+   "as": "side.jpg",
+   "changes": "按实拍截线配准，校正光照，分离低频色斑。由背面延伸到体侧，鳞纹来自 CC0 鲤扫描。派生贴图按 CC BY-SA 4.0 发布。"
+  },
+  "koi-karashi": {
+   "species": "Cyprinus rubrofuscus",
+   "use": "锦鲤 · 芥子花色",
+   "title": "Karashigoi nishikigoi Konishi Koi Farm Martin Kammerer ID2799-.jpg",
+   "author": "Martin Kammerer",
+   "license": "CC BY-SA 4.0",
+   "md5": "beba3cb85c855480bf3914825571863b",
+   "bytes": 1117970,
+   "url": "https://commons.wikimedia.org/wiki/File:Karashigoi_nishikigoi_Konishi_Koi_Farm_Martin_Kammerer_ID2799-.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/b/b4/Karashigoi_nishikigoi_Konishi_Koi_Farm_Martin_Kammerer_ID2799-.jpg",
+   "as": "side.jpg",
+   "changes": "按实拍截线配准，校正光照，分离低频色斑。由背面延伸到体侧，鳞纹来自 CC0 鲤扫描。派生贴图按 CC BY-SA 4.0 发布。"
+  },
+  "gold-red": {
+   "species": "Carassius auratus",
+   "use": "金鱼 · 朱红花色",
+   "title": "Yatomi Goldfish Ryukin ac.jpg",
+   "author": "Asturio Cantabrio",
+   "license": "CC BY-SA 4.0",
+   "md5": "0d9ff9e2da9e0678d9d4bb26b4378628",
+   "bytes": 3340208,
+   "url": "https://commons.wikimedia.org/wiki/File:Yatomi_Goldfish_Ryukin_ac.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/3/3e/Yatomi_Goldfish_Ryukin_ac.jpg",
+   "as": "side.jpg",
+   "changes": "按实拍截线配准，校正光照，分离低频色斑。沿琉金侧面网格采样色斑，另一侧按体表延展。供花色参考，不作琉金品系或形体证据。派生贴图按 CC BY-SA 4.0 发布。"
+  },
+  "gold-calico": {
+   "species": "Carassius auratus",
+   "use": "金鱼 · 五花花色",
+   "title": "Goldfish · iNaturalist 68893695",
+   "author": "Vincent A. Vos",
+   "license": "CC BY 4.0",
+   "md5": "6bbb6dada760bd78a83e6dbeb878b17b",
+   "bytes": 551854,
+   "url": "https://www.inaturalist.org/observations/43427410",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/68893695/original.jpeg",
+   "as": "side.jpg",
+   "changes": "按实拍截线配准，校正光照，分离低频色斑。沿琉金侧面网格采样色斑，另一侧按体表延展。眼突，品系未核实。仅供斑纹配准，派生贴图按 CC BY-SA 4.0 发布。",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "gold-redwhite": {
+   "species": "Carassius auratus",
+   "use": "金鱼 · 红白花色",
+   "title": "Peixinho-vermelho · iNaturalist 715512706",
+   "author": "The Great Walter",
+   "license": "CC BY 4.0",
+   "md5": "cf76985a72280e40009e1e9eabfee2c3",
+   "bytes": 2248805,
+   "url": "https://www.inaturalist.org/observations/390543918",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/715512706/original.jpg",
+   "as": "side.jpg",
+   "changes": "按实拍截线配准，校正光照，分离低频色斑。沿琉金侧面网格采样色斑，另一侧按体表延展。实物体轴修长，尾型不同。仅供斑纹配准，派生贴图按 CC BY-SA 4.0 发布。",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "gold-orange": {
+   "species": "Carassius auratus",
+   "use": "金鱼 · 银红花色",
+   "title": "Goldfish · iNaturalist 187806686",
+   "author": "Katie de Groot",
+   "license": "CC BY 4.0",
+   "md5": "686d9f6fe8fbc9cacfc696cecd4eb5ed",
+   "bytes": 1825128,
+   "url": "https://www.inaturalist.org/observations/111263874",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/187806686/original.jpeg",
+   "as": "side.jpg",
+   "changes": "按实拍截线配准，校正光照，分离低频色斑。沿琉金侧面网格采样色斑，另一侧按体表延展。长尾金鱼。仅供斑纹配准，派生贴图按 CC BY-SA 4.0 发布。",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "gold-black": {
+   "species": "Carassius auratus",
+   "use": "金鱼 · 墨花色",
+   "title": "Peixinho-vermelho · iNaturalist 30063937",
+   "author": "alessandradalia",
+   "license": "CC BY-SA 4.0",
+   "md5": "a8fcbd284b53291174bf0644b33ced54",
+   "bytes": 493517,
+   "url": "https://www.inaturalist.org/observations/19534588",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/30063937/original.jpg",
+   "as": "side.jpg",
+   "changes": "按实拍截线配准，校正光照，分离低频色斑。沿琉金侧面网格采样色斑，另一侧按体表延展。黑龙睛型。仅供斑纹配准，派生贴图按 CC BY-SA 4.0 发布。",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  "gold": {
+   "species": "Carassius auratus",
+   "use": "金鱼（短尾琉金型，双尾，橙白基色）",
+   "title": "OrangeWhite Ryukin.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:OrangeWhite_Ryukin.jpg",
+   "file": "https://upload.wikimedia.org/wikipedia/commons/d/d2/OrangeWhite_Ryukin.jpg",
+   "as": "side.jpg",
+   "author": "Lawrencekhoo",
+   "license": "CC BY-SA 4.0",
+   "md5": "c8dd7236e23d710138e9037d65768dd3",
+   "bytes": 2560044,
+   "changes": "原件留存。左右镜像、描侧影、重建高背圆腹和尾柄，借同鱼邻近体侧补胸鳍遮挡，校光并保留橙白斑纹。逐点取鳞片并制作法线、厚度、粗糙度与反光层，独立重建眼球和虹膜，沿原照鳍纹分出鳍条与半透明鳍膜，胸腹鳍成对重建，按同一尾影做左右两片分叉尾及双根。派生贴图按 CC BY-SA 4.0 发布。Nano Banana 3 以本种主侧照补绘腹面，仅取局部相对明暗，色相和主斑纹沿用实拍。"
+  },
+  "bannerfish-crockford": {
+   "species": "Heniochus diphreutes",
+   "use": "马夫鱼两道黑带的真实边界",
+   "title": "Heniochus diphreutes · iNaturalist 照片 302820848",
+   "author": "Nicola Crockford",
+   "license": "CC BY 4.0",
+   "url": "https://www.inaturalist.org/observations/174319303",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/302820848/original.jpg",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "md5": "3bb1c8ccc3c7a1f93f1a94e018d85b7f",
+   "bytes": 790277,
+   "as": "side.jpg",
+   "changes": "按吻与尾基转正，逐行跟踪体侧两道黑带的边界，配准到主片。GBIF 媒体登记 https://www.gbif.org/occurrence/4165768613 。"
+  },
+  "bannerfish-brasher": {
+   "species": "Heniochus diphreutes",
+   "use": "马夫鱼两道黑带的真实边界",
+   "title": "Heniochus diphreutes · iNaturalist 照片 590599311",
+   "author": "Jay Brasher",
+   "license": "CC BY 4.0",
+   "url": "https://www.inaturalist.org/observations/326126941",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/590599311/original.jpg",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "md5": "1bf2f28d28845e123c2e784283d1672b",
+   "bytes": 829527,
+   "as": "side.jpg",
+   "changes": "按吻与尾基转正，逐行跟踪体侧两道黑带的边界，配准到主片。GBIF 媒体登记 https://www.gbif.org/occurrence/5897602963 。"
+  },
+  "bannerfish-lukasik": {
+   "species": "Heniochus diphreutes",
+   "use": "马夫鱼两道黑带的真实边界",
+   "title": "Heniochus diphreutes · iNaturalist 照片 554324081",
+   "author": "Piotr Lukasik",
+   "license": "CC BY 4.0",
+   "url": "https://www.inaturalist.org/observations/307330593",
+   "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/554324081/original.jpg",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "md5": "b343140956dd179dcfae4a5d3df5cbe5",
+   "bytes": 4330154,
+   "as": "side.jpg",
+   "changes": "按吻与尾基转正，逐行跟踪体侧两道黑带的边界，配准到主片。GBIF 媒体登记 https://www.gbif.org/occurrence/5292634766 。"
   }
  },
  "generated": {
@@ -353,7 +1015,7 @@
      ]
     }
    },
-   "note": "只用来给背、腹两面取色（photo.views）；另按规格 5.1 第 3 条作体宽的“补绘参照”（没有真实背面、正面照，文献比例 Nur 等 2023 的表未能取得全文）。拉伸前的原始偏差：以吻端、眼、鳃盖后缘、尾柄末端四个控制点对齐，背鳍基长度补绘图比照片描的短约 40%（725–905 对 736–1075 像素），未用作控制点；同一做法用于三角灯时补绘背面比文献头宽宽 53%（0.218 对 0.142 SL），说明补绘图偏胖，已在报告里注明"
+   "note": "只用来给背、腹两面取色（photo.views）。体宽用同种标本记录。拉伸前的原始偏差：以吻端、眼、鳃盖后缘、尾柄末端四个控制点对齐，背鳍基长度补绘图比照片描的短约 40%（725–905 对 736–1075 像素），未用作控制点；同一做法用于三角灯时补绘背面比文献头宽宽 53%（0.218 对 0.142 SL），说明补绘图偏胖，已在报告里注明"
   },
   "harlequin": {
    "model": "Nano Banana 3（Gemini App，经 agy-gemini-app；要求 2K，实得 1344×756）",
@@ -389,7 +1051,7 @@
      ]
     }
    },
-   "note": "只用来给背、腹两面取色（photo.views），不作为体宽或形体的参照（体宽用 Tan 2020 文献比例）。控制点：吻端、眼、黑三角斑前缘、泄殖孔（仅腹面）、尾柄末端；补绘背面的眼比照片靠后约 30 像素（200 对 168），按控制点逐段拉伸后使用"
+   "note": "只用来给背、腹两面取色（photo.views），不作为体宽或形体的参照（Tan 2020 提供头宽比例，最大体宽待核验）。控制点：吻端、眼、黑三角斑前缘、泄殖孔（仅腹面）、尾柄末端；补绘背面的眼比照片靠后约 30 像素（200 对 168），按控制点逐段拉伸后使用"
   },
   "tanichthys": {
    "model": "Nano Banana 3（Gemini App，经 agy-gemini-app）",
@@ -409,7 +1071,7 @@
      "url": "https://commons.wikimedia.org/wiki/File:White_cloud_-_male_(4057199382).jpg"
     }
    ],
-   "note": "给背、腹两面取色（photo.views）；体宽没有真实俯视照、正面照，也没取到文献比例，按规格 5.1 第 3 条用背面补绘图量（facts.width 标为“补绘参照”）",
+   "note": "只用来给背、腹两面取色（photo.views）。体宽用同种标本记录。",
    "images": {
     "dorsal": {
      "file": "refs/tanichthys-dorsal.jpg",
@@ -483,7 +1145,7 @@
      "url": "https://commons.wikimedia.org/wiki/File:Stiphodon_ornatus.jpg"
     }
    ],
-   "note": "只用来给背、腹两面取色（photo.views），并按规格 5.1 第 3 条作体宽的补绘参照（measure 里标“补绘参照”）。腹面的吸盘形状只是看样子，几何按文献（Maeda & Tan 2013：cup-like disk）做",
+   "note": "只用来给背、腹两面取色（photo.views）。体宽分列同种线图估算与同属标本，仍待核验。补绘的吸盘不能验证实际形状或贴壁接触。",
    "align": "控制点逐段拉伸（photo.views.x）：吻端、眼（只背面）、鳃盖后缘、臀鳍起点（只腹面）、尾鳍基。拉伸前的原始偏差（离吻端的全长比例，补绘 / 照片）：背面 眼 0.078 / 0.044，鳃盖后缘 0.190 / 0.136，第一背鳍起点 0.282 / 0.255，尾鳍基 0.762 / 0.746；腹面 鳃盖后缘 0.160 / 0.136，臀鳍起点 0.483 / 0.397，尾鳍基 0.765 / 0.746。补绘的头偏长、臀鳍起点偏后",
    "images": {
     "ventral": {
@@ -501,10 +1163,424 @@
      ]
     }
    }
+  },
+  "mandarin": {
+   "model": "Nano Banana 3（Gemini App，经 agy-gemini-app）",
+   "date": "2026-12-19",
+   "license": "CC BY 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "references": [
+    {
+     "title": "Synchiropus splendidus 3.jpg",
+     "author": "Andreas März",
+     "license": "CC BY 2.0",
+     "url": "https://commons.wikimedia.org/wiki/File:Synchiropus_splendidus_3.jpg",
+     "md5": "053e85738292393f62c056072c660e6b"
+    }
+   ],
+   "note": "仅用补色。按吻、眼、鳃盖后缘、泄殖孔、尾基依次对齐。rawDeltaTL 是以吻和尾基作线性配准时，补绘标记在头正、尾负坐标下减去侧照位置的差值，单位为全长。背面泄殖孔按轴向投影估计。鳃盖及泄殖孔等在补绘上不可辨时按相应色界或比例估计，均非实测。",
+   "images": {
+    "dorsal": {
+     "file": "refs/mandarin-dorsal.jpg",
+     "md5": "2dd158236b873318308dfe3781b7ccfb",
+     "size": [
+      1344,
+      756
+     ],
+     "rawDeltaTL": [
+      0.0,
+      0.005077,
+      0.069382,
+      -0.020561,
+      0.0
+     ],
+     "prompts": [
+      "Make a scientific texture reference. One isolated fish trunk only, plus caudal fin. Photograph of Synchiropus splendidus (mandarinfish), 5.5 cm total length. An elongated low body with a broad gently rounded head, two high-set dark eyes and a small mouth. Smooth skin with no scales and natural turquoise blue maze-like ribbons edged in dark indigo over golden green and burnt orange, as in the photograph. The attached photograph is the species and colour guide. I need exactly the upper surface (strict dorsal view, camera directly overhead, looking straight down, showing the head and spine). The geometry of the top is uninterrupted, smooth curved skin. Show sinuous irregular TWO-TONED turquoise tracery over burnt-orange and olive skin with thin black edges, wrapping asymmetrically across the middle. Each side has its own unique hand of natural markings, no repeated emblems. No dark line, no crest or raised structure along the middle of the back. Head broad and flattened with both eyes high up. Preserve bright green-gold in the forehead. All fins EXCEPT the tail have been completely digitally removed including every base, fold, stump, stripe and shadow they would have left on the trunk. Only natural continuous fish skin in their place. No painted-on fins. Pure horizontal straight fish from snout on the left to tail on the right. Midline straight, no bend or tilt, no foreshortening. Orthographic projection. 88 percent of total picture width. Even shadowless studio lighting. Natural detailed skin, no specular glare, no shadows, no water or scene. No ruler, no labels. Uniform matte mid-gray background. No side views, no collage."
+     ]
+    },
+    "ventral": {
+     "file": "refs/mandarin-ventral.jpg",
+     "md5": "a8619a0f09304ebf3ea179a63b07bb56",
+     "size": [
+      1344,
+      756
+     ],
+     "rawDeltaTL": [
+      0.0,
+      0.013413,
+      0.065364,
+      -0.026609,
+      0.0
+     ],
+     "prompts": [
+      "Use this authorized species photograph as reference. Create a new scientific macro photograph of ONE live fish, Synchiropus splendidus (mandarinfish), 5.5 cm total length. An elongated low body with a broad gently rounded head, two high-set dark eyes and a small mouth. Smooth skin with no scales and natural turquoise blue maze-like ribbons edged in dark indigo over golden green and burnt orange, as in the photograph. Show the entire fish strictly from directly below, exact ventral view, looking straight up at the underside. Muted pale blue green and ivory belly with subtle yellow orange and fine turquoise lines near the margins, lower jaw, gill folds at the throat, smooth abdomen and vent before anal fin base. Do not paint a full flank pattern across the belly. Snout pointing LEFT, tail pointing RIGHT, midline perfectly horizontal through the center, filling about 85 percent of image width, straight from tip to tip. Maintain correct lengths and anatomy. Orthographic telephoto projection with no tilt, no perspective, NO side view. For surface colour reconstruction show unobstructed body skin, no projecting pectoral, pelvic, dorsal or anal fins. Show fine natural skin at the fin bases only. Keep the caudal fin visible. Soft even shadowless neutral daylight, no reflections, no rim light, no wet glare, no colour cast, natural pigmentation in sharp focus. Pure uniform medium grey background RGB 128,128,128. No text, no diagram, no labels, no water surface, no other objects."
+     ]
+    }
+   }
+  },
+  "chromis": {
+   "model": "Nano Banana 3（Gemini App，经 agy-gemini-app）",
+   "date": "2026-12-19",
+   "license": "CC BY 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "references": [
+    {
+     "title": "Blue-green chromis (Chromis viridis) (39851326113).jpg",
+     "author": "Rickard Zerpe",
+     "license": "CC BY 2.0",
+     "url": "https://commons.wikimedia.org/wiki/File:Blue-green_chromis_(Chromis_viridis)_(39851326113).jpg",
+     "md5": "d6523384c8535e0fca26c17764266296"
+    }
+   ],
+   "note": "仅用补色。按吻、眼、鳃盖后缘、泄殖孔、尾基依次对齐。rawDeltaTL 是以吻和尾基作线性配准时，补绘标记在头正、尾负坐标下减去侧照位置的差值，单位为全长。背面泄殖孔按轴向投影估计。鳃盖及泄殖孔等在补绘上不可辨时按相应色界或比例估计，均非实测。",
+   "images": {
+    "dorsal": {
+     "file": "refs/chromis-dorsal.jpg",
+     "md5": "74b9624fc0d359daab340af8c9895fe1",
+     "size": [
+      1344,
+      756
+     ],
+     "rawDeltaTL": [
+      0.0,
+      0.036268,
+      0.044893,
+      0.006353,
+      0.0
+     ],
+     "prompts": [
+      "Make a scientific texture reference. One isolated fish trunk only, plus caudal fin. Photograph of Chromis viridis (blue green chromis), total length 5 cm, fine natural overlapping scales, forked tail, iridescent blue green colour under neutral light. The attached photograph is the species and colour guide. I need exactly the upper surface (strict dorsal view, camera directly overhead, looking straight down, showing the head and spine). Blue green crown and slender blue green back, paired eyes, fine adjoining scale rows. No dark stripe or black pectoral blotch. The surface of the back is uninterrupted, absolutely nothing running down the midline except natural skin. Match the amount of lateral flattening in live examples of this species. All fins EXCEPT the tail have been completely digitally removed including every base, fold, stump, stripe and shadow they would have left on the trunk. Only natural continuous fish skin in their place. No painted-on fins. Pure horizontal straight fish from snout on the left to tail on the right. Midline straight, no bend or tilt, no foreshortening. Orthographic projection. 88 percent of total picture width. Even shadowless studio lighting. Natural detailed skin, no specular glare, no shadows, no water or scene. No ruler, no labels. Uniform matte mid-gray background. No side views, no collage."
+     ]
+    },
+    "ventral": {
+     "file": "refs/chromis-ventral.jpg",
+     "md5": "2d257c4c5ab5fc9a1cec3ead088427f1",
+     "size": [
+      1344,
+      756
+     ],
+     "rawDeltaTL": [
+      0.0,
+      0.040511,
+      0.031794,
+      -0.010466,
+      0.0
+     ],
+     "prompts": [
+      "Make a scientific texture reference. One isolated fish trunk only, plus caudal fin. Photograph of Chromis viridis (blue green chromis), total length 5 cm, fine natural overlapping scales, forked tail, iridescent blue green colour under neutral light. The attached photograph is the species and colour guide. I need exactly the underside (strict ventral view, looking straight up from below the fish, showing the chin and belly). Pale pearly silver green underside, fine scale texture, gill covers meeting at throat, smooth transition into turquoise, vent and anal insertion. Plain uninterrupted natural skin in the central belly with no rays or raised fins along it. Show the belly surface, not the flank. All fins EXCEPT the tail have been completely digitally removed including every base, fold, stump, stripe and shadow they would have left on the trunk. Only natural continuous fish skin in their place. No painted-on fins. Pure horizontal straight fish from snout on the left to tail on the right. Midline straight, no bend or tilt, no foreshortening. Orthographic projection. 88 percent of total picture width. Even shadowless studio lighting. Natural detailed skin, no specular glare, no shadows, no water or scene. No ruler, no labels. Uniform matte mid-gray background. No side views, no collage."
+     ]
+    }
+   }
+  },
+  "rummy": {
+   "model": "Nano Banana 3（Gemini App，经 agy-gemini-app）",
+   "date": "2026-12-19",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "references": [
+    {
+     "title": "Petitellab.jpg",
+     "author": "-serwacy01-",
+     "license": "CC BY-SA 4.0",
+     "url": "https://commons.wikimedia.org/wiki/File:Petitellab.jpg",
+     "md5": "2c72ee0a34a599e1bc2063c7672e509b"
+    }
+   ],
+   "note": "仅用补色。按吻、眼、鳃盖后缘、泄殖孔、尾基依次对齐。rawDeltaTL 是以吻和尾基作线性配准时，补绘标记在头正、尾负坐标下减去侧照位置的差值，单位为全长。背面泄殖孔按轴向投影估计。鳃盖及泄殖孔等在补绘上不可辨时按相应色界或比例估计，均非实测。",
+   "images": {
+    "dorsal": {
+     "file": "refs/rummy-dorsal.jpg",
+     "md5": "8ca5b2cdb28ecc7985f288382e2426de",
+     "size": [
+      1344,
+      756
+     ],
+     "rawDeltaTL": [
+      0.0,
+      -0.006587,
+      0.001654,
+      0.000467,
+      0.0
+     ],
+     "prompts": [
+      "Make a scientific texture reference. One isolated fish trunk only, plus caudal fin. Photograph of Petitella bleheri (rummy-nose tetra), 4 cm total length, translucent red face reaching past the gill cover, small reflective silvery scales, grey green back, thin lateral stripe confined to caudal peduncle and black and white markings on the forked tail. The attached photograph is the species and colour guide. I need exactly the upper surface (strict dorsal view, camera directly overhead, looking straight down, showing the head and spine). Subtle olive silver on the finely scaled back. Red face and nape with red pigment reaching distinctly behind the eyes. Maintain the gently rounded arc of each scale across the midline, nothing else running along the back. No stripe down spine, no spines, no folded fins. All fins EXCEPT the tail have been completely digitally removed including every base, fold, stump, stripe and shadow they would have left on the trunk. Only natural continuous fish skin in their place. No painted-on fins. Pure horizontal straight fish from snout on the left to tail on the right. Midline straight, no bend or tilt, no foreshortening. Orthographic projection. 88 percent of total picture width. Even shadowless studio lighting. Natural detailed skin, no specular glare, no shadows, no water or scene. No ruler, no labels. Uniform matte mid-gray background. No side views, no collage."
+     ]
+    },
+    "ventral": {
+     "file": "refs/rummy-ventral.jpg",
+     "md5": "6c2423abf9e67f447248e8ba3d80b425",
+     "size": [
+      1344,
+      756
+     ],
+     "rawDeltaTL": [
+      0.0,
+      -0.00319,
+      0.000622,
+      0.011187,
+      0.0
+     ],
+     "prompts": [
+      "Use this authorized species photograph as reference. Create a new scientific macro photograph of ONE live fish, Petitella bleheri (rummy-nose tetra), 4 cm total length, translucent red face reaching past the gill cover, small reflective silvery scales, grey green back, thin lateral stripe confined to caudal peduncle and black and white markings on the forked tail. Show the entire fish strictly from directly below, exact ventral view, looking straight up at the underside. Pale silver belly, subtle red on the lower snout, gills meeting at the throat, vent and anal insertion, no red abdominal markings. Snout pointing LEFT, tail pointing RIGHT, midline perfectly horizontal through the center, filling about 85 percent of image width, straight from tip to tip. Maintain correct lengths and anatomy. Orthographic telephoto projection with no tilt, no perspective, NO side view. For surface colour reconstruction show unobstructed body skin, no projecting pectoral, pelvic, dorsal or anal fins. Show fine natural skin at the fin bases only. Keep the caudal fin visible. Soft even shadowless neutral daylight, no reflections, no rim light, no wet glare, no colour cast, natural pigmentation in sharp focus. Pure uniform medium grey background RGB 128,128,128. No text, no diagram, no labels, no water surface, no other objects."
+     ]
+    }
+   }
+  },
+  "btang": {
+   "model": "Nano Banana 3（Gemini App，经 agy-gemini-app）",
+   "date": "2026-12-19",
+   "license": "CC BY 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "references": [
+    {
+     "title": "Paracanthurus-hepatus-paletten-doktorfisch.jpg",
+     "author": "Holger Krisp",
+     "license": "CC BY 3.0",
+     "url": "https://commons.wikimedia.org/wiki/File:Paracanthurus-hepatus-paletten-doktorfisch.jpg",
+     "md5": "6e0f1bf856c8e0f7ab2b588899916215"
+    }
+   ],
+   "note": "仅取局部明暗。按吻、眼、鳃盖后缘、泄殖孔、尾基依次对齐。rawDeltaTL 是以吻和尾基作线性配准时，补绘标记在头正、尾负坐标下减去侧照位置的差值，单位为全长。背面泄殖孔按轴向投影估计。鳃盖及泄殖孔等在补绘上不可辨时按相应色界或比例估计，均非实测。",
+   "images": {
+    "dorsal": {
+     "file": "refs/btang-dorsal.jpg",
+     "md5": "f477142469929c8c728c0daa0c6e78ca",
+     "size": [
+      1344,
+      756
+     ],
+     "rawDeltaTL": [
+      0.0,
+      0.007529,
+      0.010701,
+      -0.001492,
+      0.0
+     ],
+     "prompts": [
+      "Make a scientific texture reference. One isolated fish trunk only, plus caudal fin. Photograph of Paracanthurus hepatus (palette surgeonfish), total length 9 cm. Very thin laterally compressed body, vivid natural ultramarine and cobalt, black palette pattern, yellow tail. The attached photograph is the species and colour guide. I need exactly the upper surface (strict dorsal view, camera directly overhead, looking straight down, showing the head and spine). Show the forehead, small lateral eyes, fine black markings and blue skin down both sides of the very thin dorsal ridge. The surface of the back is uninterrupted, absolutely nothing running down the midline except natural skin. Match the amount of lateral flattening in live examples of this species. All fins EXCEPT the tail have been completely digitally removed including every base, fold, stump, stripe and shadow they would have left on the trunk. Only natural continuous fish skin in their place. No painted-on fins. Pure horizontal straight fish from snout on the left to tail on the right. Midline straight, no bend or tilt, no foreshortening. Orthographic projection. 88 percent of total picture width. Even shadowless studio lighting. Natural detailed skin, no specular glare, no shadows, no water or scene. No ruler, no labels. Uniform matte mid-gray background. No side views, no collage."
+     ]
+    },
+    "ventral": {
+     "file": "refs/btang-ventral.jpg",
+     "md5": "289e2b1bfee0ed42f4c0cb32aa800a2f",
+     "size": [
+      1344,
+      756
+     ],
+     "rawDeltaTL": [
+      0.0,
+      -0.002737,
+      0.004619,
+      -0.023792,
+      0.0
+     ],
+     "prompts": [
+      "Make a scientific texture reference. One isolated fish trunk only, plus caudal fin. Photograph of Paracanthurus hepatus (palette surgeonfish), total length 9 cm. Very thin laterally compressed body, vivid natural ultramarine and cobalt, black palette pattern, yellow tail. The attached photograph is the species and colour guide. I need exactly the underside (strict ventral view, looking straight up from below the fish, showing the chin and belly). Paler sky blue chin and narrow belly, fine scale texture, gill folds, vent and anal insertion. Plain uninterrupted natural skin in the central belly with no rays or raised fins along it. Show the belly surface, not the flank. All fins EXCEPT the tail have been completely digitally removed including every base, fold, stump, stripe and shadow they would have left on the trunk. Only natural continuous fish skin in their place. No painted-on fins. Pure horizontal straight fish from snout on the left to tail on the right. Midline straight, no bend or tilt, no foreshortening. Orthographic projection. 88 percent of total picture width. Even shadowless studio lighting. Natural detailed skin, no specular glare, no shadows, no water or scene. No ruler, no labels. Uniform matte mid-gray background. No side views, no collage."
+     ]
+    }
+   }
+  },
+  "ytang": {
+   "model": "Nano Banana 3（Gemini App，经 agy-gemini-app）",
+   "date": "2026-12-19",
+   "license": "CC BY 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "references": [
+    {
+     "title": "Zebrasoma flavescens 2589.jpg",
+     "author": "Amada44",
+     "license": "CC BY 4.0",
+     "url": "https://commons.wikimedia.org/wiki/File:Zebrasoma_flavescens_2589.jpg",
+     "md5": "4be456ee46f0bc959a4d6390e5711e9c"
+    }
+   ],
+   "note": "仅取局部明暗。按吻、眼、鳃盖后缘、泄殖孔、尾基依次对齐。rawDeltaTL 是以吻和尾基作线性配准时，补绘标记在头正、尾负坐标下减去侧照位置的差值，单位为全长。背面泄殖孔按轴向投影估计。鳃盖及泄殖孔等在补绘上不可辨时按相应色界或比例估计，均非实测。",
+   "images": {
+    "dorsal": {
+     "file": "refs/ytang-dorsal.jpg",
+     "md5": "b24f3322b2b5c459ccfabf80d14993ed",
+     "size": [
+      1344,
+      756
+     ],
+     "rawDeltaTL": [
+      0.0,
+      -0.013235,
+      -0.028673,
+      -0.04524,
+      0.0
+     ],
+     "prompts": [
+      "Make a scientific texture reference. One isolated fish trunk only, plus caudal fin. Photograph of Zebrasoma flavescens (yellow tang), 9 cm total length. Day coloration of a healthy adult with a very thin blade shaped body, pointed yellow snout, bright plain lemon yellow, one small white scalpel sheath on each side of the caudal peduncle. The attached photograph is the species and colour guide. I need exactly the upper surface (strict dorsal view, camera directly overhead, looking straight down, showing the head and spine). Natural subtle saffron-yellow crown and thin golden-yellow back, with visible eyes, fine skin texture, no white lateral band. The surface of the back is uninterrupted, absolutely nothing running down the midline except natural skin. Match the amount of lateral flattening in live examples of this species. All fins EXCEPT the tail have been completely digitally removed including every base, fold, stump, stripe and shadow they would have left on the trunk. Only natural continuous fish skin in their place. No painted-on fins. Pure horizontal straight fish from snout on the left to tail on the right. Midline straight, no bend or tilt, no foreshortening. Orthographic projection. 88 percent of total picture width. Even shadowless studio lighting. Natural detailed skin, no specular glare, no shadows, no water or scene. No ruler, no labels. Uniform matte mid-gray background. No side views, no collage."
+     ]
+    },
+    "ventral": {
+     "file": "refs/ytang-ventral.jpg",
+     "md5": "9ddcf5615603eadfe913cd4d3618fe95",
+     "size": [
+      1344,
+      756
+     ],
+     "rawDeltaTL": [
+      0.0,
+      -0.022446,
+      -0.032492,
+      -0.071452,
+      0.0
+     ],
+     "prompts": [
+      "Make a scientific texture reference. One isolated fish trunk only, plus caudal fin. Photograph of Zebrasoma flavescens (yellow tang), 9 cm total length. Day coloration of a healthy adult with a very thin blade shaped body, pointed yellow snout, bright plain lemon yellow, one small white scalpel sheath on each side of the caudal peduncle. The attached photograph is the species and colour guide. I need exactly the underside (strict ventral view, looking straight up from below the fish, showing the chin and belly). Small yellow mouth, subtle gill slit folds at the throat and a narrow yellow underside, vent and anal insertion. Uniform yellow, no pale belly stripe. Plain uninterrupted natural skin in the central belly with no rays or raised fins along it. Show the belly surface, not the flank. All fins EXCEPT the tail have been completely digitally removed including every base, fold, stump, stripe and shadow they would have left on the trunk. Only natural continuous fish skin in their place. No painted-on fins. Pure horizontal straight fish from snout on the left to tail on the right. Midline straight, no bend or tilt, no foreshortening. Orthographic projection. 88 percent of total picture width. Even shadowless studio lighting. Natural detailed skin, no specular glare, no shadows, no water or scene. No ruler, no labels. Uniform matte mid-gray background. No side views, no collage."
+     ]
+    }
+   }
+  },
+  "bannerfish": {
+   "model": "Nano Banana 3（Gemini App，经 agy-gemini-app）",
+   "date": "2026-12-19",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "references": [
+    {
+     "title": "Heniochus diphreutes 188457064.jpg",
+     "author": "Emanuele Santarelli",
+     "license": "CC BY-SA 4.0",
+     "url": "https://commons.wikimedia.org/wiki/File:Heniochus_diphreutes_188457064.jpg",
+     "md5": "0401aa728fde781b1ca3e98b6d0142d2"
+    }
+   ],
+   "note": "仅取局部明暗。按吻、眼、鳃盖后缘、泄殖孔、尾基依次对齐。rawDeltaTL 是以吻和尾基作线性配准时，补绘标记在头正、尾负坐标下减去侧照位置的差值，单位为全长。背面泄殖孔按轴向投影估计。鳃盖及泄殖孔等在补绘上不可辨时按相应色界或比例估计，均非实测。",
+   "images": {
+    "dorsal": {
+     "file": "refs/bannerfish-dorsal.jpg",
+     "md5": "4ccbfbc5c4d0b064049e4edde1a83f1a",
+     "size": [
+      1344,
+      756
+     ],
+     "rawDeltaTL": [
+      0.0,
+      0.001707,
+      0.049123,
+      -0.006248,
+      0.0
+     ],
+     "prompts": [
+      "Make a scientific texture reference. One isolated fish trunk only, plus caudal fin. Photograph of Heniochus diphreutes (schooling bannerfish), about 8 cm total length. Use only the large foreground individual in this photograph. Thin laterally compressed fish with short snout, black and off-white bands with a small yellow tail. The attached photograph is the species and colour guide. I need exactly the upper surface (strict dorsal view, camera directly overhead, looking straight down, showing the head and spine). Continue the photographed black and ivory bands over the narrow crown and back. Plain dorsal fin BASE only, without the long trailing filament. The surface of the back is uninterrupted, absolutely nothing running down the midline except natural skin. Match the amount of lateral flattening in live examples of this species. All fins EXCEPT the tail have been completely digitally removed including every base, fold, stump, stripe and shadow they would have left on the trunk. Only natural continuous fish skin in their place. No painted-on fins. Pure horizontal straight fish from snout on the left to tail on the right. Midline straight, no bend or tilt, no foreshortening. Orthographic projection. 88 percent of total picture width. Even shadowless studio lighting. Natural detailed skin, no specular glare, no shadows, no water or scene. No ruler, no labels. Uniform matte mid-gray background. No side views, no collage."
+     ]
+    },
+    "ventral": {
+     "file": "refs/bannerfish-ventral.jpg",
+     "md5": "6b0cfcba2dc81ec2f1d9bf2c9d2bfe04",
+     "size": [
+      1344,
+      756
+     ],
+     "rawDeltaTL": [
+      0.0,
+      -0.009311,
+      0.021109,
+      -0.078038,
+      0.0
+     ],
+     "prompts": [
+      "Make a scientific texture reference. One isolated fish trunk only, plus caudal fin. Photograph of Heniochus diphreutes (schooling bannerfish), about 8 cm total length. Use only the large foreground individual in this photograph. Thin laterally compressed fish with short snout, black and off-white bands with a small yellow tail. The attached photograph is the species and colour guide. I need exactly the underside (strict ventral view, looking straight up from below the fish, showing the chin and belly). Subtle chin and throat folds, narrow ivory and black belly corresponding to flank bands, vent and anal insertion. Plain uninterrupted natural skin in the central belly with no rays or raised fins along it. Show the belly surface, not the flank. All fins EXCEPT the tail have been completely digitally removed including every base, fold, stump, stripe and shadow they would have left on the trunk. Only natural continuous fish skin in their place. No painted-on fins. Pure horizontal straight fish from snout on the left to tail on the right. Midline straight, no bend or tilt, no foreshortening. Orthographic projection. 88 percent of total picture width. Even shadowless studio lighting. Natural detailed skin, no specular glare, no shadows, no water or scene. No ruler, no labels. Uniform matte mid-gray background. No side views, no collage."
+     ]
+    }
+   }
+  },
+  "clown": {
+   "model": "Nano Banana 3（Gemini App，经 agy-gemini-app）",
+   "date": "2026-12-19",
+   "license": "CC BY 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "references": [
+    {
+     "title": "Falsche Clownfisch Amphiprion ocellaris.jpg",
+     "author": "Holger Krisp",
+     "license": "CC BY 3.0",
+     "url": "https://commons.wikimedia.org/wiki/File:Falsche_Clownfisch_Amphiprion_ocellaris.jpg",
+     "md5": "8c8029e817a26e52189903239da1a496"
+    }
+   ],
+   "note": "仅取局部明暗。按吻、眼、鳃盖后缘、泄殖孔、尾基依次对齐。rawDeltaTL 是以吻和尾基作线性配准时，补绘标记在头正、尾负坐标下减去侧照位置的差值，单位为全长。背面泄殖孔按轴向投影估计。鳃盖及泄殖孔等在补绘上不可辨时按相应色界或比例估计，均非实测。",
+   "images": {
+    "dorsal": {
+     "file": "refs/clown-dorsal.jpg",
+     "md5": "046d2b0ce46579085e302f4a82a9b546",
+     "size": [
+      1344,
+      756
+     ],
+     "rawDeltaTL": [
+      0.0,
+      0.03254,
+      0.080995,
+      -0.011587,
+      0.0
+     ],
+     "prompts": [
+      "Make a scientific texture reference. One isolated fish trunk only, plus caudal fin. Photograph of Amphiprion ocellaris (ocellaris clownfish), about 5.5 cm total length. Orange body with the same three white bars, with natural slender dark outlines at their boundaries. Preserve their exact order and position relative to the gill cover, trunk, and tail stem. Small dark eyes. The attached photograph is the species and colour guide. I need exactly the upper surface (strict dorsal view, camera directly overhead, looking straight down, showing the head and spine). Continuous skin from the paired eyes over the orange forehead, white collar, orange back with the second white bar continuing over the spine to the other side and finally the white bar across the caudal peduncle. Fine scaly orange skin flat across the centerline with no black stripe or fin ridge along the midline. All projecting flaps or fins, even those at the shoulders, must be completely removed. All fins EXCEPT the tail have been completely digitally removed including every base, fold, stump, stripe and shadow they would have left on the trunk. Only natural continuous fish skin in their place. No painted-on fins. Pure horizontal straight fish from snout on the left to tail on the right. Midline straight, no bend or tilt, no foreshortening. Orthographic projection. 88 percent of total picture width. Even shadowless studio lighting. Natural detailed skin, no specular glare, no shadows, no water or scene. No ruler, no labels. Uniform matte mid-gray background. No side views, no collage."
+     ]
+    },
+    "ventral": {
+     "file": "refs/clown-ventral.jpg",
+     "md5": "96cc57b379ad743e9898249684812b83",
+     "size": [
+      1344,
+      756
+     ],
+     "rawDeltaTL": [
+      0.0,
+      0.029042,
+      0.05768,
+      -0.018673,
+      0.0
+     ],
+     "prompts": [
+      "Make a scientific texture reference. One isolated fish trunk only, plus caudal fin. Photograph of Amphiprion ocellaris (ocellaris clownfish), about 5.5 cm total length. Orange body with the same three white bars, with natural slender dark outlines at their boundaries. Preserve their exact order and position relative to the gill cover, trunk, and tail stem. Small dark eyes. The attached photograph is the species and colour guide. I need exactly the underside (strict ventral view, looking straight up from below the fish, showing the chin and belly). A naturally curved orange lower jaw, the paired gill slit folds near the throat, minimal pale vent immediately before anal insertion. The existing white bands extend over the curved belly without changing number. Nothing projecting, no paired orange triangles, no folded fins at the midline. All fins EXCEPT the tail have been completely digitally removed including every base, fold, stump, stripe and shadow they would have left on the trunk. Only natural continuous fish skin in their place. No painted-on fins. Pure horizontal straight fish from snout on the left to tail on the right. Midline straight, no bend or tilt, no foreshortening. Orthographic projection. 88 percent of total picture width. Even shadowless studio lighting. Natural detailed skin, no specular glare, no shadows, no water or scene. No ruler, no labels. Uniform matte mid-gray background. No side views, no collage."
+     ]
+    }
+   }
+  },
+  "gold": {
+   "model": "Nano Banana 3（Gemini App，经 agy-gemini-app）",
+   "date": "2026-12-19",
+   "license": "CC BY-SA 4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "references": [
+    {
+     "title": "OrangeWhite Ryukin.jpg",
+     "author": "Lawrencekhoo",
+     "license": "CC BY-SA 4.0",
+     "url": "https://commons.wikimedia.org/wiki/File:OrangeWhite_Ryukin.jpg",
+     "md5": "c8dd7236e23d710138e9037d65768dd3"
+    }
+   ],
+   "note": "仅取局部明暗。按吻、眼、鳃盖后缘、泄殖孔、尾基依次对齐。rawDeltaTL 是以吻和尾基作线性配准时，补绘标记在头正、尾负坐标下减去侧照位置的差值，单位为全长。背面泄殖孔按轴向投影估计。鳃盖及泄殖孔等在补绘上不可辨时按相应色界或比例估计，均非实测。",
+   "images": {
+    "ventral": {
+     "file": "refs/gold-ventral.jpg",
+     "md5": "8b8468bd3b2c9194fa185e368990454f",
+     "size": [
+      1344,
+      756
+     ],
+     "rawDeltaTL": [
+      0.0,
+      0.000276,
+      0.049921,
+      -0.000401,
+      -0.0
+     ],
+     "prompts": [
+      "Make a scientific texture reference. One isolated fish trunk only, plus caudal fin. Photograph of Carassius auratus, a short tailed orange and white Ryukin fancy goldfish, 8.5 cm total length. Match the same photographed individual, including its round short deep abdomen, normal small eyes, smooth face, orange patches on white pearly scales and fully paired short fan tail. The attached photograph is the species and colour guide. I need exactly the underside (strict ventral view, looking straight up from below the fish, showing the chin and belly). Broad rounded pale pearl belly with occasional soft orange margins, fine scale texture, chin, gill folds, vent, and anal insertion. Plain uninterrupted natural skin in the central belly with no rays or raised fins along it. Show the belly surface, not the flank. All fins EXCEPT the tail have been completely digitally removed including every base, fold, stump, stripe and shadow they would have left on the trunk. Only natural continuous fish skin in their place. No painted-on fins. Pure horizontal straight fish from snout on the left to tail on the right. Midline straight, no bend or tilt, no foreshortening. Orthographic projection. 88 percent of total picture width. Even shadowless studio lighting. Natural detailed skin, no specular glare, no shadows, no water or scene. No ruler, no labels. Uniform matte mid-gray background. No side views, no collage."
+     ]
+    }
+   }
   }
  },
  "measure": {
-  "note": "只作量测参照：手描轮廓数字写进 species/<种>.json 的 facts.views，照片本身不进仓库、不进贴图、不进成品",
+  "note": "只作量测或审片参照。照片不进贴图和成品，体宽口径、样本量与估算限制见 species/<种>.json 的 facts，斜拍和线图只作标明用途的对照。",
   "cardinal": [
    {
     "use": "俯视轮廓与体宽（F2.1）",
@@ -519,6 +1595,544 @@
     "author": "Juan R. Lascorz",
     "license": "CC BY-SA 3.0",
     "url": "https://commons.wikimedia.org/wiki/File:02.Paracheirodon_axelrodi.JPG"
+   }
+  ],
+  "angelfish": [
+   {
+    "use": "同种最大体宽 / 标准体长，按标本行配对",
+    "author": "Price et al. (2022)",
+    "title": "FishShapes v1, FishShapes_specimensv1.csv",
+    "url": "https://doi.org/10.5061/dryad.vt4b8gtvf",
+    "license": "Dryad 页面与存档许可标识不一致，仅引用统计结果，不分发原表"
+   },
+   {
+    "use": "实拍审片参照，正面或斜前",
+    "title": "262937063",
+    "author": "Kaden Slone",
+    "license": "CC BY",
+    "url": "https://www.inaturalist.org/observations/262937063"
+   },
+   {
+    "use": "实拍审片参照，背面或斜俯",
+    "title": "336657519",
+    "author": "許文俊",
+    "license": "CC BY-SA",
+    "url": "https://www.inaturalist.org/observations/336657519"
+   },
+   {
+    "use": "实拍审片参照，鳍膜透光",
+    "title": "376825337",
+    "author": "Leah (leahward9)",
+    "license": "CC0",
+    "url": "https://www.inaturalist.org/observations/376825337"
+   }
+  ],
+  "pearl": [
+   {
+    "use": "同种最大体宽 / 标准体长，按标本行配对",
+    "author": "Price et al. (2022)",
+    "title": "FishShapes v1, FishShapes_specimensv1.csv",
+    "url": "https://doi.org/10.5061/dryad.vt4b8gtvf",
+    "license": "Dryad 页面与存档许可标识不一致，仅引用统计结果，不分发原表"
+   },
+   {
+    "use": "实拍审片参照，正面或斜前",
+    "title": "236319268",
+    "author": "Matthew Inabinett",
+    "license": "CC BY",
+    "url": "https://www.inaturalist.org/observations/236319268"
+   },
+   {
+    "use": "实拍审片参照，鳍膜透光",
+    "title": "Trichogaster leeri (Gourami Perla/Pearl Gourami)",
+    "author": "Bernat Arlandis (berarma)",
+    "license": "CC BY-SA 2.0",
+    "url": "https://www.flickr.com/photos/95806203@N02/8842898113/"
+   }
+  ],
+  "harlequin": [
+   {
+    "use": "实拍审片参照，正面或斜前",
+    "title": "306505668",
+    "author": "olmagon",
+    "license": "CC BY",
+    "url": "https://www.inaturalist.org/observations/306505668"
+   },
+   {
+    "use": "实拍审片参照，产卵时局部背面，中段被遮挡",
+    "title": "File:Trigonostigma heteromorpha breeding4.jpg",
+    "author": "Stefan Maurer",
+    "license": "CC BY-SA 2.0",
+    "url": "https://commons.wikimedia.org/wiki/File:Trigonostigma_heteromorpha_breeding4.jpg"
+   },
+   {
+    "use": "实拍审片参照，鳍膜透光",
+    "title": "DSC02802",
+    "author": "Stefan Maurer",
+    "license": "CC BY-SA 2.0",
+    "url": "https://www.flickr.com/photos/stee/2197981998/"
+   },
+   {
+    "use": "相近种最大体宽与标准体长按记录配对。分种暂列，详见 facts.width.related，不判通过。",
+    "author": "Price et al. (2022)",
+    "title": "FishShapes v1, FishShapes_specimensv1.csv",
+    "url": "https://doi.org/10.5061/dryad.vt4b8gtvf",
+    "license": "Dryad 页面与存档许可标识不一致，仅引用统计结果，不分发原表"
+   },
+   {
+    "title": "Fish Tree of Life, Cyprinidae",
+    "url": "https://fishtreeoflife.org/downloads/taxonomy/family/Cyprinidae.tre",
+    "use": "从三角灯上溯到首个有量测的共同祖先，列出有记录的四种。"
+   }
+  ],
+  "panda": [
+   {
+    "use": "实拍审片参照，背面或斜俯",
+    "title": "1055931291",
+    "author": "Phil Hurst / The Trustees of the Natural History Museum, London",
+    "license": "CC BY 4.0",
+    "url": "https://www.gbif.org/occurrence/1055931291"
+   },
+   {
+    "use": "实拍审片参照，正面或斜前",
+    "title": "File:03.Corydoras_panda.JPG",
+    "author": "Juan R. Lascorz",
+    "license": "CC BY-SA 3.0",
+    "url": "https://commons.wikimedia.org/wiki/File:03.Corydoras_panda.JPG"
+   },
+   {
+    "title": "Corydoras panda, p.186",
+    "url": "https://repository.naturalis.nl/pub/504807/BEAU1971018239001.pdf#page=4",
+    "use": "胸棘起点横截面的体宽与标准体长之比。"
+   }
+  ],
+  "stiphodon": [
+   {
+    "use": "雄性标本背面线图和雄性背前长比例估算，非实测体宽",
+    "title": "Fig. 2a",
+    "author": "Maeda & Tan (2013)",
+    "license": "CC BY 4.0",
+    "url": "https://doi.org/10.5281/zenodo.5352890"
+   },
+   {
+    "use": "雄性标本背面线图和雄性背前长比例估算，非实测体宽",
+    "title": "Table 1",
+    "author": "Maeda & Tan (2013)",
+    "license": "CC BY 4.0",
+    "url": "https://doi.org/10.5281/zenodo.5352886"
+   },
+   {
+    "use": "相近种最大体宽与标准体长按记录配对。分种暂列，详见 facts.width.related，不判通过。",
+    "author": "Price et al. (2022)",
+    "title": "FishShapes v1, FishShapes_specimensv1.csv",
+    "url": "https://doi.org/10.5061/dryad.vt4b8gtvf",
+    "license": "Dryad 页面与存档许可标识不一致，仅引用统计结果，不分发原表"
+   }
+  ],
+  "rummy": [
+   {
+    "use": "水槽俯视影像估算体宽 / 全长",
+    "title": "Movie S1",
+    "author": "Ashraf et al. (2016)",
+    "license": "CC BY 4.0",
+    "url": "https://doi.org/10.6084/m9.figshare.4009728.v1"
+   },
+   {
+    "use": "水槽俯视影像估算体宽 / 全长",
+    "title": "Movie S2",
+    "author": "Ashraf et al. (2016)",
+    "license": "CC BY 4.0",
+    "url": "https://doi.org/10.6084/m9.figshare.4009737.v1"
+   },
+   {
+    "use": "相近种最大体宽与标准体长按记录配对。分种暂列，详见 facts.width.related，不判通过。",
+    "author": "Price et al. (2022)",
+    "title": "FishShapes v1, FishShapes_specimensv1.csv",
+    "url": "https://doi.org/10.5061/dryad.vt4b8gtvf",
+    "license": "Dryad 页面与存档许可标识不一致，仅引用统计结果，不分发原表"
+   },
+   {
+    "title": "Melo et al. 2024, Fig. 5",
+    "url": "https://www.nearlab.org/uploads/1/3/3/7/133700440/186_melo_et_al2024charcidae.pdf#page=18",
+    "use": "从红鼻剪刀上溯到首个有量测的共同祖先，列出有记录的三种。"
+   }
+  ],
+  "tanichthys": [
+   {
+    "use": "同种最大体宽 / 标准体长，按标本行配对",
+    "author": "Price et al. (2022)",
+    "title": "FishShapes v1, FishShapes_specimensv1.csv",
+    "url": "https://doi.org/10.5061/dryad.vt4b8gtvf",
+    "license": "Dryad 页面与存档许可标识不一致，仅引用统计结果，不分发原表"
+   },
+   {
+    "use": "实拍审片参照，背面或斜俯",
+    "title": "411333331",
+    "author": "James-LaFontaine",
+    "license": "CC BY",
+    "url": "https://www.inaturalist.org/observations/411333331"
+   },
+   {
+    "use": "实拍审片参照，正面或斜前",
+    "title": "280882900",
+    "author": "olmagon",
+    "license": "CC BY",
+    "url": "https://www.inaturalist.org/observations/280882900"
+   },
+   {
+    "use": "实拍审片参照，鳍膜透光，失焦，仅供明暗参考",
+    "title": "183919000",
+    "author": "Gold eagle Kroll (goldeaglekroll)",
+    "license": "CC BY",
+    "url": "https://www.inaturalist.org/observations/183919000"
+   }
+  ],
+  "chromis": [
+   {
+    "use": "同种最大体宽 / 标准体长，按标本行配对",
+    "author": "Price et al. (2022)",
+    "title": "FishShapes v1, FishShapes_specimensv1.csv",
+    "url": "https://doi.org/10.5061/dryad.vt4b8gtvf",
+    "license": "Dryad 页面与存档许可标识不一致，仅引用统计结果，不分发原表"
+   },
+   {
+    "use": "同种体色参照，无像素进入成品",
+    "title": "iNaturalist 观察 192568015",
+    "author": "jeanpaulboerekamps",
+    "license": "CC0",
+    "url": "https://www.inaturalist.org/observations/192568015"
+   },
+   {
+    "use": "同种斜俯与群游审片参照",
+    "title": "Damiselas verdes (Chromis viridis) en coral (Acropora hemprichii), parque nacional Ras Muhammad, Egipto, 2022-03-30, DD 22.jpg",
+    "author": "Diego Delso",
+    "license": "CC BY-SA 4.0",
+    "url": "https://commons.wikimedia.org/wiki/File:Damiselas_verdes_(Chromis_viridis)_en_coral_(Acropora_hemprichii),_parque_nacional_Ras_Muhammad,_Egipto,_2022-03-30,_DD_22.jpg"
+   },
+   {
+    "use": "仅审片，同种俯视，无像素进入成品",
+    "title": "iNaturalist 观察 334271191，照片 606993755",
+    "author": "cello caruso-turiello",
+    "license": "CC BY",
+    "url": "https://www.inaturalist.org/observations/334271191"
+   },
+   {
+    "use": "仅审片，同种斜前方，无像素进入成品",
+    "title": "iNaturalist 观察 213199607，照片 376748265",
+    "author": "Emanuele Santarelli",
+    "license": "CC BY-SA",
+    "url": "https://www.inaturalist.org/observations/213199607"
+   },
+   {
+    "use": "仅审片，同种逆光，无像素进入成品",
+    "title": "iNaturalist 观察 229967481，照片 408266663",
+    "author": "Rachel Crane",
+    "license": "CC BY",
+    "url": "https://www.inaturalist.org/observations/229967481"
+   }
+  ],
+  "ytang": [
+   {
+    "use": "同种最大体宽 / 标准体长，按标本行配对",
+    "author": "Price et al. (2022)",
+    "title": "FishShapes v1, FishShapes_specimensv1.csv",
+    "url": "https://doi.org/10.5061/dryad.vt4b8gtvf",
+    "license": "Dryad 页面与存档许可标识不一致，仅引用统计结果，不分发原表"
+   },
+   {
+    "use": "实拍审片参照，正面或斜前",
+    "title": "File:Yellow_tang_02.jpg",
+    "author": "Ad Meskens",
+    "license": "CC BY-SA 4.0",
+    "url": "https://commons.wikimedia.org/wiki/File:Yellow_tang_02.jpg"
+   },
+   {
+    "use": "实拍审片参照，背面或斜俯",
+    "title": "372365395",
+    "author": "Jamie Campbell (jamieca44)",
+    "license": "CC BY",
+    "url": "https://www.inaturalist.org/observations/372365395"
+   },
+   {
+    "use": "实拍审片参照，鳍膜透光",
+    "title": "100468491",
+    "author": "Will Sides (willsides)",
+    "license": "CC BY",
+    "url": "https://www.inaturalist.org/observations/100468491"
+   }
+  ],
+  "btang": [
+   {
+    "use": "同种最大体宽 / 标准体长，按标本行配对",
+    "author": "Price et al. (2022)",
+    "title": "FishShapes v1, FishShapes_specimensv1.csv",
+    "url": "https://doi.org/10.5061/dryad.vt4b8gtvf",
+    "license": "Dryad 页面与存档许可标识不一致，仅引用统计结果，不分发原表"
+   },
+   {
+    "use": "实拍审片参照，正面或斜前",
+    "title": "409299468",
+    "author": "Luis G Restrepo (luchogu)",
+    "license": "CC BY",
+    "url": "https://www.inaturalist.org/observations/409299468"
+   },
+   {
+    "use": "实拍审片参照，背面或斜俯",
+    "title": "201010058",
+    "author": "Donald Davesne (donalddavesne)",
+    "license": "CC BY",
+    "url": "https://www.inaturalist.org/observations/201010058"
+   },
+   {
+    "use": "实拍审片参照，鳍膜透光",
+    "title": "183287019",
+    "author": "Igor Balashov (igor117)",
+    "license": "CC BY",
+    "url": "https://www.inaturalist.org/observations/183287019"
+   }
+  ],
+  "clown": [
+   {
+    "use": "同种最大体宽 / 标准体长，按标本行配对",
+    "author": "Price et al. (2022)",
+    "title": "FishShapes v1, FishShapes_specimensv1.csv",
+    "url": "https://doi.org/10.5061/dryad.vt4b8gtvf",
+    "license": "Dryad 页面与存档许可标识不一致，仅引用统计结果，不分发原表"
+   },
+   {
+    "use": "同种斜正面与吻部审片参照",
+    "title": "Błazenek plamisty.jpg",
+    "author": "Aneta Pawska",
+    "license": "CC BY 4.0",
+    "url": "https://commons.wikimedia.org/wiki/File:Błazenek_plamisty.jpg"
+   },
+   {
+    "use": "仅审片，同种俯视，无像素进入成品",
+    "title": "iNaturalist 观察 413019533，照片 760054249",
+    "author": "Rob Foster",
+    "license": "CC BY",
+    "url": "https://www.inaturalist.org/observations/413019533"
+   },
+   {
+    "use": "仅审片，同种正面，无像素进入成品",
+    "title": "iNaturalist 观察 358788376，照片 654558059",
+    "author": "Annika Lindqvist",
+    "license": "CC BY",
+    "url": "https://www.inaturalist.org/observations/358788376"
+   },
+   {
+    "use": "仅审片，同种侧逆光，无像素进入成品",
+    "title": "iNaturalist 观察 302589832，照片 545328430",
+    "author": "Ian Dugdale",
+    "license": "CC BY",
+    "url": "https://www.inaturalist.org/observations/302589832"
+   }
+  ],
+  "mandarin": [
+   {
+    "use": "同种最大体宽 / 标准体长，按标本行配对",
+    "author": "Price et al. (2022)",
+    "title": "FishShapes v1, FishShapes_specimensv1.csv",
+    "url": "https://doi.org/10.5061/dryad.vt4b8gtvf",
+    "license": "Dryad 页面与存档许可标识不一致，仅引用统计结果，不分发原表"
+   },
+   {
+    "use": "斜俯，吻向右，尾尖向左；可见头宽、三道横带与尾柄收尖，尾鳍近乎侧转。 仅作审片参照，无像素进入成品。",
+    "title": "Pez mandarín (Synchiropus splendidus), Anilao, Filipinas, 2023-08-24, DD 209.jpg",
+    "author": "Diego Delso",
+    "license": "CC BY-SA 4.0",
+    "url": "https://commons.wikimedia.org/wiki/File:Pez_mandar%C3%ADn_(Synchiropus_splendidus),_Anilao,_Filipinas,_2023-08-24,_DD_209.jpg",
+    "file": "https://upload.wikimedia.org/wikipedia/commons/1/19/Pez_mandar%C3%ADn_%28Synchiropus_splendidus%29%2C_Anilao%2C_Filipinas%2C_2023-08-24%2C_DD_209.jpg",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "md5": "9cab36f4f3a5ca7233a65247c89e2388",
+    "bytes": 7132165
+   },
+   {
+    "use": "近正面略仰，背上腹下，尾部向右后弯。可核双眼、吻部、颌下与两腹鳍间青纹。 仅作审片参照，无像素进入成品。",
+    "title": "Synchiropus splendidus 1 Luc Viatour.jpg",
+    "author": "Luc Viatour",
+    "license": "CC BY-SA 3.0",
+    "url": "https://commons.wikimedia.org/wiki/File:Synchiropus_splendidus_1_Luc_Viatour.jpg",
+    "file": "https://upload.wikimedia.org/wikipedia/commons/b/b2/Synchiropus_splendidus_1_Luc_Viatour.jpg",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "md5": "709933d41d5797cee0b99fcb84f04c5b",
+    "bytes": 6049285
+   },
+   {
+    "use": "亮背景衬出远侧胸鳍细条与膜，头向右前，略俯。非严格受控逆光。 仅作审片参照，无像素进入成品。",
+    "title": "Palma Aquarium - Pez mandarín.JPG",
+    "author": "Bajoelmar",
+    "license": "CC BY-SA 3.0",
+    "url": "https://commons.wikimedia.org/wiki/File:Palma_Aquarium_-_Pez_mandar%C3%ADn.JPG",
+    "file": "https://upload.wikimedia.org/wikipedia/commons/d/d5/Palma_Aquarium_-_Pez_mandar%C3%ADn.JPG",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "md5": "64a98e1b3ca5f33dc21eaa222fd82f32",
+    "bytes": 57511
+   },
+   {
+    "use": "右侧个体斜仰视，头上尾下，核验淡色下颌、蓝色横纹与腹鳍间暗斑，尾部遮挡。 仅作审片参照，无像素进入成品。",
+    "title": "Mandarinfish (Synchiropus splendidus) (16057996190).jpg",
+    "author": "Rickard Zerpe",
+    "license": "CC BY-SA 2.0",
+    "url": "https://commons.wikimedia.org/wiki/File:Mandarinfish_(Synchiropus_splendidus)_(16057996190).jpg",
+    "file": "https://upload.wikimedia.org/wikipedia/commons/2/23/Mandarinfish_%28Synchiropus_splendidus%29_%2816057996190%29.jpg",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "md5": "ad99abbdd2d802c01961080c6a24b0c1",
+    "bytes": 6676356
+   }
+  ],
+  "bannerfish": [
+   {
+    "use": "同种最大体宽 / 标准体长，按标本行配对",
+    "author": "Price et al. (2022)",
+    "title": "FishShapes v1, FishShapes_specimensv1.csv",
+    "url": "https://doi.org/10.5061/dryad.vt4b8gtvf",
+    "license": "Dryad 页面与存档许可标识不一致，仅引用统计结果，不分发原表"
+   },
+   {
+    "use": "马夫鱼头部斜前，仅作对照。左斜前，另侧眼眶不可见，长丝出框。仅核短吻和圆胸。",
+    "author": "Robin White",
+    "license": "CC BY",
+    "title": "Heniochus diphreutes · iNaturalist 493107270",
+    "url": "https://www.inaturalist.org/observations/274269912",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/493107270/original.jpg"
+   },
+   {
+    "use": "马夫鱼俯视，仅作对照。头向右上。由上方看体宽，弯身，吻端前有黑影。",
+    "author": "Jean-Paul Boerekamps",
+    "license": "CC0",
+    "title": "Heniochus diphreutes · iNaturalist 168070636",
+    "url": "https://www.inaturalist.org/observations/100681310",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/168070636/original.jpg"
+   },
+   {
+    "use": "马夫鱼长丝与透光，仅作对照。头向左。亮背景，背棘长丝和黄鳍可见透光，并非与缸灯同角度。",
+    "author": "Emanuele Santarelli",
+    "license": "CC BY-SA",
+    "title": "Heniochus diphreutes · iNaturalist 188457081",
+    "url": "https://www.inaturalist.org/observations/111622376",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/188457081/original.jpg"
+   }
+  ],
+  "koi": [
+   {
+    "author": "USGS NAS，转引 Kottelat & Freyhof 2007",
+    "url": "https://nas.er.usgs.gov/queries/FactSheet.aspx?speciesID=3294",
+    "use": "锦鲤两侧各 2 须。野生型 29–33 + 2–3 侧线鳞，分枝背鳍条 18–22½。"
+   },
+   {
+    "author": "FishBase，Kottelat 2001",
+    "url": "https://fishbase.se/physiology/Cyprinus_rubrofuscus",
+    "use": "复核分枝背鳍及四须。"
+   },
+   {
+    "author": "D. E. Snyder, S. C. Seal, J. A. Charles 等，表 6",
+    "url": "https://coloradoriverrecovery.org/uc/wp-content/uploads/sites/2/2022/02/TechnicalReport-PROP-Snyder-2016.pdf#page=59",
+    "use": "近缘鲤，背、臀第一根主条为硬条，除退化条。臀典型 5–7、尾典型 19、胸 14–18、腹典型 8–9。"
+   },
+   {
+    "author": "Great Lakes Fishery Commission，Special Publication 82-3，1982",
+    "url": "https://www.glfc.org/pubs/SpecialPubs/glffc_SSpp82_3.pdf#page=227",
+    "use": "对照鲤的主鳍条口径。仅引用计数，未取该文图像。"
+   },
+   {
+    "use": "实拍审片参照，正面或斜前",
+    "title": "Koi · iNaturalist 675249658",
+    "author": "PampaSorro",
+    "url": "https://www.inaturalist.org/observations/369656351",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "observation": 369656351,
+    "photo_id": 675249658,
+    "photoUrl": "https://www.inaturalist.org/photos/675249658",
+    "file": "https://inaturalist-open-data.s3.amazonaws.com/photos/675249658/original.jpg",
+    "changes": "本项按框裁切、等比缩放用于审片，保留原片。",
+    "limits": "近正面嘴眼及须。个体在张口，勿按张口宽度复刻闭口。"
+   },
+   {
+    "use": "实拍审片参照，背鳍与尾鳍透光",
+    "title": "Koi",
+    "author": "Jean Ogden Just Chaos Photography",
+    "url": "https://www.flickr.com/photos/7326810@N08/54006476051/",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "photo_id": "54006476051",
+    "file": "https://live.staticflickr.com/65535/54006476051_91c102769c_b.jpg",
+    "changes": "本项按框裁切、等比缩放用于审片，保留原片。",
+    "limits": "用于侧逆光透膜外观。光向按图像推断，无布灯记录。可对照背鳍，尾部辅以 koi-mixed，勿把亮带当膜色或据此计鳍条。"
+   }
+  ],
+  "gold": [
+   {
+    "title": "SC/T 5702—2014 《金鱼分级 琉金》§4.1、§4.3.1、表1",
+    "url": "https://m.bzxz.net/bzxz/160780.html",
+    "table": "https://m.bzxz.net/files/img/20240611/20240611043635280.jpg",
+    "use": "短尾参考尾/SL 0.30–0.50，SL/头长 2.30–2.50，SL/体宽界值 2.10、2.30，体宽/头宽界值 1.40、1.55。取横截面和头长比例，设计长度 SL 5.76 cm 低于该标准的 6 cm 分级下限，不据此评级。"
+   },
+   {
+    "title": "加福竹一郎 1966《金魚の腸型について 第2報 琉金》淡水研報 15 (2)，164–165 页",
+    "url": "https://fra.repo.nii.ac.jp/record/2008730/files/tan_k_15_2_159.pdf#page=7",
+    "use": "表1的8尾琉金 SL 5.7–8.5 cm，背软条 18.75±0.67，体高/SL 0.778±0.071，头长/SL 0.499±0.037。本片头长较短，按原片与短尾标准。第165页报告9尾四尾个体中3尾单臀，支持本片臀鳍重叠时重建单臀。"
+   },
+   {
+    "title": "Nature Communications 5, 3360 (2014)",
+    "url": "https://www.nature.com/articles/ncomms4360",
+    "use": "琉金含左右分开的双尾骨架。按两片整尾重建，尾根向左右分出。"
+   },
+   {
+    "title": "Scientific Reports (2019) 图3 f、g",
+    "url": "https://www.nature.com/articles/s41598-019-40651-1.pdf#page=4",
+    "use": "双尾草金鱼尾条合计 39–47，与野生型有别。仅作同种双尾的对称建模参照。"
+   },
+   {
+    "title": "FishBase Carassius auratus",
+    "url": "https://fishbase.se/physiology/Carassius_auratus",
+    "summary": "https://www.fishbase.se/summary/271",
+    "use": "金鱼物种层级的软条和鳞列参考，背 14–20、臀 4–7、胸 I+15–18、腹 II+7–8、侧线鳞 29–30。物种最大 48 cm TL，与成品尺寸分开。"
+   },
+   {
+    "use": "实拍审片参照，正面或斜前",
+    "title": "Calico goldfish.JPG",
+    "author": "Humanfeather",
+    "url": "https://commons.wikimedia.org/wiki/File:Calico_goldfish.JPG",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+    "file": "https://upload.wikimedia.org/wikipedia/commons/d/d9/Calico_goldfish.JPG",
+    "changes": "本项按框裁切、等比缩放用于审片，保留原片。",
+    "limits": "审嘴脸、眼眶及鳃盖，不能据此量体宽或判断短尾。"
+   },
+   {
+    "use": "实拍审片参照，俯视",
+    "title": "Ryukin",
+    "author": "KoiQuestion",
+    "url": "https://www.flickr.com/photos/koiquest10/7363087118/",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "photo_id": "7363087118",
+    "file": "https://live.staticflickr.com/7240/7363087118_a4849e4056_b.jpg",
+    "changes": "本项按框裁切、等比缩放用于审片，保留原片。",
+    "limits": "仅审俯视结构。不能用此尾长要求短尾模型，也不作正交体宽实测。"
+   },
+   {
+    "use": "实拍审片参照，背鳍与尾鳍透光",
+    "title": "Gold Fish 2012 000.JPG",
+    "author": "Veronidae",
+    "url": "https://commons.wikimedia.org/wiki/File:Gold_Fish_2012_000.JPG",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "file": "https://upload.wikimedia.org/wikipedia/commons/3/3e/Gold_Fish_2012_000.JPG",
+    "changes": "本项按框裁切、等比缩放用于审片，保留原片。",
+    "limits": "只审逆光明暗和透膜范围。原图 640×480，鳍条细分叉不可数，另附有明确琉金品系记录的尾背近照。"
+   },
+   {
+    "title": "爱知县水产试验场，作出クローンのクローン化確認と特性調査，表1",
+    "url": "https://www.pref.aichi.jp/uploaded/attachment/51576.pdf#page=10",
+    "use": "琉金组体幅和体长均值之比，体形和量点限制见 facts.width。"
+   },
+   {
+    "title": "爱知县水产试验场，病害対策試験，图3",
+    "url": "https://www.pref.aichi.jp/uploaded/life/174739_342839_misc.pdf#page=10",
+    "use": "以原始侧照体高比估算琉金体宽比，单列预测值。"
    }
   ]
  }

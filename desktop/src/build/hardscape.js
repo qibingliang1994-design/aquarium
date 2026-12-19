@@ -59,7 +59,7 @@ export function buildHardscape(c){
   const geo = (name, lod, piece, w) => memo(geos, `${name}|${lod}|${piece ?? 0}|${w ? `limb${!!w.flip}` : ''}`, ()=>{ const A = lib.models[name], g = (lod && A.lods.length ? A.lods : A.geos)[piece ?? 0]; return w ? limb(g, w.flip) : rooted(g); });
 
   /** 竖直向下落到已摆好的硬景表面（on:true 的物件） */
-  const drop = (x, z, me) => { const k = list.indexOf(me); return topAt(list.slice(0, k<0 ? list.length : k).flatMap(e=>e.hi ?? []), x, z) ?? terrain.bedY(x,z); };
+  const drop = (x, z, me) => { const k = list.indexOf(me); return topAt(list.slice(0, k<0 ? list.length : k).flatMap(e=>e.hi ?? []), x, z, !!me) ?? terrain.bedY(x,z); };
   const item = (kind, o, i) => {
     const A = lib.models[o.a], isLimb = !!o.base, mat = material(o.a, o.tint), lite = !!o.lite && A.lods.length>0, hasLod = A.lods.length>0 && !lite, I = new Matrix4();
     const shape = lod => { const g = geo(o.a,lod,o.piece,isLimb ? o : null); return o.bend ? bent(g, o.bend) : g; };

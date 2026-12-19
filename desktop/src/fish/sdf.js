@@ -83,16 +83,22 @@ export function buildSDF({ pos, nor=null, idx=null, cell, tol=cell*2 }){
 }
 
 /** 内接球贪心覆盖，保证每个内部节点离球面不超过 tol；半径 = 内接 + 1 格，几乎不外凸，石缝不会被堵。没有内部节点的细枝沿表面放小球 */
-function fitSpheres({ o, n, cell, d }, cp, band, tol){
-  const [nx,ny,nz] = n, sz = nx*ny, left = [], done = new Uint8Array(d.length), out = [];
-  for(let g=0;g<d.length;g++) if(d[g]<0) left.push(g);
-  left.sort((a,b)=>d[a]-d[b]);
+export function fitSpheres({ o, n, cell, d }, cp, band, tol, depth2=null){
+  const [nx,ny,nz] = n, sz = nx*ny, layers = [], done = new Uint8Array(d.length), out = [];
+  // 体素场按到水的距离平方分桶，等深时保留原格号顺序。普通网格仍按浮点距离稳定排序。
+  for(let g=0;g<d.length;g++) if(d[g]<0){
+    const k = depth2 ? depth2[g] : 0;
+    (layers[k] ??= []).push(g);
+  }
+  if(!depth2) layers[0]?.sort((a,b)=>d[a]-d[b]);
   const cover = (x,y,z,r) => {
     const R = (r+tol)/cell, cx = (x-o[0])/cell, cy = (y-o[1])/cell, cz = (z-o[2])/cell; out.push(x,y,z,r);
     for(let k=Math.max(0,Math.ceil(cz-R));k<=Math.min(nz-1,cz+R);k++) for(let j=Math.max(0,Math.ceil(cy-R));j<=Math.min(ny-1,cy+R);j++) for(let i=Math.max(0,Math.ceil(cx-R));i<=Math.min(nx-1,cx+R);i++)
       if((i-cx)**2+(j-cy)**2+(k-cz)**2<=R*R) done[i+j*nx+k*sz] = 1;
   };
-  for(const g of left) if(!done[g]) cover(o[0]+g%nx*cell, o[1]+Math.floor(g/nx)%ny*cell, o[2]+Math.floor(g/sz)*cell, cell-d[g]);
-  for(let g=0;g<d.length;g++) if(band[g] && !done[g] && Math.abs(d[g])<cell*0.5) cover(cp[g*3], cp[g*3+1], cp[g*3+2], cell*1.6);
+  for(let k=layers.length-1;k>=0;k--) if(layers[k]){
+    for(const g of layers[k]) if(!done[g]) cover(o[0]+g%nx*cell, o[1]+Math.floor(g/nx)%ny*cell, o[2]+Math.floor(g/sz)*cell, cell-d[g]);
+  }
+  if(band) for(let g=0;g<d.length;g++) if(band[g] && !done[g] && Math.abs(d[g])<cell*0.5) cover(cp[g*3], cp[g*3+1], cp[g*3+2], cell*1.6);
   return new Float32Array(out);
 }

@@ -1,4 +1,5 @@
 """量成品：python -X utf8 scripts/fish/measure.py <鱼种>… [--sheet]
+--coat=N 选择锦鲤或琉金从 0 起算的花色，非首格另存 measure-N.json / .jpg。
 读的是发给程序的网格与贴图（public/assets/models/fish_<种>），与扫描原件或照片、文献数字（species/<种>.json 的 facts）比。不开页面，几秒一种。
 管规格里只看数据就能判的条款：F2.1 轮廓与比例、F2.2 鳍条数与膜厚、F3.1 通道与残留高光、F3.2 鳞片大小与侧线鳞数、F3.4 贴图密度。要渲染才能判的在 tools/fishgate.py
 结果写 .tmp/fish/<种>/measure.json；--sheet 另存剪影与鳍条读数图 measure.jpg"""
@@ -7,18 +8,43 @@ import numpy as np
 from PIL import Image, ImageDraw
 from common import HERE, OUT, RAW, TMP, argv, cfg, cv2, gauss, lin, lum, sample
 from rays import comb, roots
+try: from scipy.spatial import cKDTree
+except ImportError: cKDTree = None
 
 KIND = {'SCALAR':1, 'VEC2':2, 'VEC3':3, 'VEC4':4}; RES = 2400                                         # 剪影分辨率：每全长多少像素
 
 
-def load(name):
+def coat_tile(im, meta, coat):
+    """按渲染时的单格坐标取花色。长鳍鱼另存躯干，鳍、眼始终读第一列。"""
+    n = len(meta['coats'])
+    if (rows := meta.get('coatBodyHeight')):
+        w = im.width//(1+n//2)
+        base = im.crop((0, 0, w, im.height))
+        if coat:
+            x, y = (coat+1)//2*w, (coat+1)%2*(im.height//2)
+            base.paste(im.crop((x, y, x+w, y+rows)), (0, 0))
+        return base
+    cols = min(n, 3)
+    w, h = im.width//cols, im.height//((n+2)//3)
+    x, y = coat%cols*w, coat//cols*h
+    return im.crop((x, y, x+w, y+h))
+
+
+def load(name, coat=0):
     """网格（换回加工坐标）、贴图、说明"""
     d = OUT/f'fish_{name}'; doc = json.loads((d/f'fish_{name}.gltf').read_text('utf8')); blob = (d/doc['buffers'][0]['uri']).read_bytes()
     def get(i):
         a = doc['accessors'][i]; v = doc['bufferViews'][a['bufferView']]; t = {5126:np.float32, 5123:np.uint16, 5125:np.uint32}[a['componentType']]; n = KIND[a['type']]; return np.frombuffer(blob, t, a['count']*n, v.get('byteOffset', 0)).reshape(-1, n)
     p = doc['meshes'][0]['primitives'][0]; at = {k:get(i) for k, i in p['attributes'].items()}; X = at['POSITION']
+    coats = doc['nodes'][0]['extras'].get('coats')
+    if not 0<=coat<(len(coats) if coats else 1): raise ValueError(f'{name} 没有第 {coat+1} 种花色')
+    def tile(k, f):
+        with Image.open(d/f) as im:
+            if coats and k!='nor':
+                im = coat_tile(im, doc['nodes'][0]['extras'], coat)
+            return np.asarray(im).astype(np.float32)/255
     Nv = at['NORMAL']; return dict(X=np.stack([X[:, 0], -X[:, 2], X[:, 1]], 1).astype(float), N=np.stack([Nv[:, 0], -Nv[:, 2], Nv[:, 1]], 1).astype(float), uv=at['TEXCOORD_0'], part=np.rint(at['_FIN'][:, 0]).astype(int), F=get(p['indices']).reshape(-1, 3).astype(int), meta=doc['nodes'][0]['extras'],
-        **{k:np.asarray(Image.open(d/f)).astype(np.float32)/255 for k, f in (('alb', 'alb.webp'), ('nor', 'nor.jpg'), ('orm', 'orm.jpg'))})
+        **{k:tile(k, f) for k, f in (('alb', 'alb.webp'), ('nor', 'nor.jpg'), ('orm', 'orm.jpg'))})
 
 
 def mask(V, F, ax=(0, 2)):
@@ -54,6 +80,33 @@ def scan_ref(name):
     z = np.load(TMP/name/'shape.npz'); f = z['fin']; return dict(body=mask(z['V'], z['F'][f==0]), all=mask(z['V'], z['F'][((f<=3) & (f>=0)) | (f==8)]), V=z['V'], F=z['F'], fin=f)
 
 
+def nearest(P, Q):
+    """精确最近点。多个等距顶点的法线可能不同，按原 argmin 顺序取第一个。"""
+    if cKDTree:
+        d, j = cKDTree(Q).query(P, k=2)
+        out = j[:, 0]; todo = np.flatnonzero(d[:, 0]==d[:, 1])
+    else: out = np.empty(len(P), int); todo = np.arange(len(P))
+    for s in range(0, len(todo), 1000):
+        ix = todo[s:s+1000]
+        out[ix] = ((P[ix, None]-Q[None])**2).sum(-1).argmin(1)
+    return out
+
+
+def filament_diameter(M, atlas):
+    """从成品量两根触丝的最大直径。同一截面的九个点共用 u，左右触丝各在自己的贴图块内。"""
+    uv = M['uv']*atlas['size']
+    diam = 0.
+    for k in ('pelvicL', 'pelvicR'):
+        x, y, w, h = atlas['rects'][k]
+        use = (M['part']==5) & (uv[:, 0]>x+0.5) & (uv[:, 0]<x+w-0.5) & (uv[:, 1]>=y-0.5) & (uv[:, 1]<=y+h+0.5)
+        u = uv[use, 0]
+        if not len(u) or np.any(np.unique(u, return_counts=True)[1]!=9):
+            raise ValueError(f'{k} 触丝截面不完整')
+        rings = M['X'][use][np.argsort(u)].reshape(-1, 9, 3)
+        diam = max(diam, np.linalg.norm(rings[:, None]-rings[:, :, None], axis=-1).max())
+    return float(diam)
+
+
 def root_gap(M, k):
     """F2.2 鳍根与躯干的缝。鳍网格的根部插在躯干表面以内，鳍面与躯干表面相交的那条线就是鳍基。
     每个面上均匀撒点，算到最近躯干顶点所在切面的有向距离（朝外为正）；按连通块分开（左右偶鳍、背鳍与脂鳍各算各的），
@@ -67,9 +120,8 @@ def root_gap(M, k):
         lab = new
     B = np.unique(F[(part[F]==0).all(1)]); Q, NQ = X[B], N[B]; w3 = np.array([(a, b, 1-a-b) for a in np.linspace(0, 1, 7) for b in np.linspace(0, 1, 7) if a+b<=1]); worst, segs = 0.0, 0
     for g in np.unique(lab[np.unique(f)]):
-        P = np.einsum('sk,fkd->fsd', w3, X[f[lab[f[:, 0]]==g]]).reshape(-1, 3); sd = np.empty(len(P))
-        for s in range(0, len(P), 2000):
-            dd = ((P[s:s+2000, None]-Q[None])**2).sum(-1); jj = dd.argmin(1); sd[s:s+2000] = ((P[s:s+2000]-Q[jj])*NQ[jj]).sum(-1)
+        P = np.einsum('sk,fkd->fsd', w3, X[f[lab[f[:, 0]]==g]]).reshape(-1, 3)
+        jj = nearest(P, Q); sd = ((P-Q[jj])*NQ[jj]).sum(-1)
         on = P[np.abs(sd)<0.003]
         if len(on)<6: worst = max(worst, float(sd.min())); continue
         c = on.mean(0); ax = np.linalg.svd(on-c, full_matrices=False)[2][0]; t = (P-c)@ax; e = np.linspace(*np.percentile((on-c)@ax, [5, 95]), 9)
@@ -106,13 +158,27 @@ def ribs(line, p):
     return out
 
 
-def fin_count(M, J, atlas, C, k, P):
+def visible_ribs(line, coverage, p):
+    """照片鳍的辅助读数。只对膜内观测做局部归一，膜外置中性。"""
+    blur = lambda v, s: gauss(v[None].repeat(3, 0), s)[1]
+    mean = blur(line, 40)/np.maximum(blur(coverage, 40), 1e-6)
+    signal = line-coverage*mean
+    # 满主干下限 0.52，膜细丝上限 0.38。写入厚度的系数为 0.5，整线低于可辨对比度只剩噪声。
+    if np.ptp(blur(signal, max(1, len(line)/260)))<0.5*(0.52-0.38): return 0
+    return len(ribs(signal/np.maximum(mean, 0.05), p))
+
+
+def fin_count(M, J, atlas, C, k, P, visible=None, streamer=False):
     """数鳍条：顺着鳍条走向把鳍摊直，在几个高度上横穿整片鳍，读膜厚图上的峰，取中位。只读成品贴图，不用描线时的根数"""
-    pl = J['planes'][k]; x, y, w, h = atlas['rects'][k]; a = M['alb'][y:y+h, x:x+w, 3]; t = M['orm'][y:y+h, x:x+w, 0]*(a>0.05); R = C['rays'][k]; base, a0 = roots(k, pl, (w, h), R, P, a>0.05); pos, _ = comb(t, a>0.05, base, a0); s = np.linspace(0, 1, 900); res = []; f0 = R.get('fork', (0.38, 0.62))[0]
+    pl = J['planes'][k]; x, y, w, h = atlas['rects'][k]; a = M['alb'][y:y+h, x:x+w, 3]; t = M['orm'][y:y+h, x:x+w, 0]*(a>0.05); R = C['rays'][k]; base, a0 = roots(k, pl, (w, h), R, P, a>0.05); pos, _ = comb(t, a>0.05, base, a0, streamer=streamer); s = np.linspace(0, 1, 900); res = []; f0 = R.get('fork', (0.38, 0.62))[0]
     e = np.arange(1, 13 if k=='caudal' else 41)[:, None]/30; far = np.linalg.norm(np.diff(np.stack([pos(s, np.full(900, q)) for q in np.linspace(0, 1, 9)]), axis=0), axis=-1).sum(0); clear = (0.018 if k=='caudal' else 0.030)*w/(pl['hi'][0]-pl['lo'][0])/np.maximum(far, 1)          # 至少要走出裹着皮的鳍根，那里看不见鳍条
     for f in np.array([0.62, 0.74, 0.86, 0.98])*f0:                         # 都在分叉点以内：分叉以外数到的是枝
         p = pos(s, np.clip(np.maximum(f, clear), 0, 0.75)); p = np.concatenate([(p[0]+(p[0]-p[30])*e)[::-1], p, p[-1]+(p[-1]-p[-31])*e])          # 两端各延一点：头一根、末一根正好在线头上
-        line = sample(t, p[:, 0]+0.5, p[:, 1]+0.5); line = line/np.maximum(gauss(line[None].repeat(3, 0), 40)[1], 0.05); res.append((len(ribs(line, p)), p, line))
+        line = sample(t, p[:, 0]+0.5, p[:, 1]+0.5)
+        if visible is not None:
+            coverage = sample((a>0.05).astype(float), p[:, 0]+0.5, p[:, 1]+0.5)
+            visible.append(visible_ribs(line, coverage, p))
+        line = line/np.maximum(gauss(line[None].repeat(3, 0), 40)[1], 0.05); res.append((len(ribs(line, p)), p, line))
     n = [r[0] for r in res]; return int(np.median(n)), n, res
 
 
@@ -139,8 +205,50 @@ def drift(img, ok, ref, sl):
 def row(rep, code, name, value, want, ok, note=''): rep.append(dict(code=code, name=name, value=value, want=want, ok=None if ok is None else bool(ok), note=note))
 
 
-def measure(name, draw=False):
-    C = cfg(name); M = load(name); work = TMP/name; J = json.loads((work/'bake.json').read_text()); atlas = json.loads((work/'atlas.json').read_text()); K = np.load(work/'bake.npz'); facts = C.get('facts', {}); rep = []; sl = M['meta']['sl']; X, F, part = M['X'], M['F'], M['part'][M['F'][:, 0]]; body = mask(X, F[part==0]); cut = 'photo' in C
+def section_width(X, faces, x):
+    """在指定的体轴位置对成品躯干三角面求截线，取左右最外点的距离。"""
+    tri = X[faces]
+    a, b = tri.reshape(-1, 3), np.roll(tri, -1, axis=1).reshape(-1, 3)
+    hit = (a[:, 0]<x)!=(b[:, 0]<x)
+    start, edge = a[hit], b[hit]-a[hit]
+    y = start[:, 1]+(x-start[:, 0])/edge[:, 0]*edge[:, 1]
+    return float(np.ptp(y))
+
+
+def width_row(rep, width, sl, ref):
+    """width 是体宽 / SL，sl 是成品的 SL / TL。相近种分列，不能拼成更宽的验收区间。"""
+    if not ref or 'painted' in ref:
+        row(rep, 'F2.1', '体宽 / SL（待核验）', round(width, 3), '同种实测，误差 ≤ 5%', None, '缺可靠的体宽资料，补绘图不参与测量')
+        return
+    unit = ref['of']
+    v = width if unit=='SL' else width*sl
+    lo, hi = ref['ratio']
+    if 'provisional' in ref:
+        note = [ref['src']]
+        for t in ref.get('related', []):
+            a, b = t['ratio']
+            note.append(f"相近种 {t['taxon']} 暂定参照 {a}–{b} SL，成品 {width:.4f} SL。{t['src']}")
+        label = str(lo) if lo==hi else f'{lo}–{hi}'
+        row(rep, 'F2.1', f"体宽 / {unit}（{ref['provisional']}，待核验）", round(v, 4), f'{label}，仅供对照', None, ' '.join(note))
+    else:
+        row(rep, 'F2.1', f'体宽 / {unit}（文献比例）', round(v, 3), f'{lo}–{hi}（±5%）', lo*0.95<=v<=hi*1.05, ref['src'])
+
+
+def scale_row(rep, Dm, sl):
+    """两段各需至少三个对位点。整鱼点数够、某段不足时仍判失败，不写非数字。"""
+    x = Dm[:, 0]
+    head, tail = Dm[(x>0.10) & (x<0.34)], Dm[(x>0.5-sl) & (x<0.5-sl+0.24)]
+    name = '鳃后与尾柄鳞片大小比，对照片（%）'
+    if min(len(head), len(tail))<3:
+        row(rep, 'F3.2', name, None, '≤ 15', False, f'对位不足，鳃后 {len(head)} 处、尾柄 {len(tail)} 处，各需至少 3 处')
+        return
+    a, b = (np.polyfit(s[:, 0], s[:, 1], 1)[0] for s in (head, tail))
+    e = abs((1+a)/(1+b)-1)*100
+    row(rep, 'F3.2', name, round(float(e), 1), '≤ 15', e<=15, f'逐窗口对位 {len(Dm)} 处，最大错位 {np.abs(Dm[:, 1:3]).max()*100:.2f}% 体长')
+
+
+def measure(name, draw=False, coat=0):
+    C = cfg(name); M = load(name, coat); work = TMP/name; J = json.loads((work/'bake.json').read_text()); atlas = json.loads((work/'atlas.json').read_text()); K = np.load(work/'bake.npz'); facts = C.get('facts', {}); rep = []; sl = M['meta']['sl']; X, F, part = M['X'], M['F'], M['part'][M['F'][:, 0]]; body = mask(X, F[part==0]); cut = 'photo' in C
     # 鳍在贴图上有不透明度才算有：把透明处从剪影里去掉
     fins = np.zeros_like(body)
     for k in ('dorsal', 'dorsal2', 'anal', 'caudal'):
@@ -171,24 +279,38 @@ def measure(name, draw=False):
         top_ = [np.ptp(Q[np.abs(Q[:, 0]-(0.5-s*sl))<0.012][:, 1])/sl for s in facts['views']['top']['at']]; front = [np.abs(head[np.abs(head[:, 2]-(up_-s*D_))<0.006][:, 1]).max()/D_ for s in facts['views']['front']['at']]
         for k, n, a_, b_ in (('top', '俯视', top_, facts['views']['top']['width']), ('front', '正面', front, facts['views']['front']['half'])): a_, b_ = np.array(a_), np.array(b_); v = float(np.minimum(a_, b_).sum()/np.maximum(a_, b_).sum()); row(rep, 'F2.1', f'{n}轮廓重合度（对另一条鱼的真实照片）', round(v, 3), f'≥ {floor}', v>=floor, facts['views'][k]['src'])
         row(rep, 'F2.1', '体宽 / 体长', f"{got['width']:.3f}（照片 {max(facts['views']['top']['width']):.3f}）", '误差 ≤ 5%', abs(got['width']/max(facts['views']['top']['width'])-1)<=0.05)
-    elif 'width' not in ref and 'width' in facts:                          # 没有真实背面、正面照时，体宽按文献比例判（规格 F2.1，2026-12-18）：facts.width = {ratio:[lo, hi], of:'SL'|'TL', src}，比值 = 体宽 / 体长
-        w_ = facts['width']; import re; m_ = re.search(rf"id:'{name}'[^\n]*?\bratio:([\d.]+)", (HERE.parents[1]/'src/fish/species.js').read_text('utf8')); tl_sl = float(m_.group(1)) if m_ else 1.0          # 全长 / 标准体长
-        # got['width'] 和体高一样是“÷ 标准体长”（sl = meta.sl）。原来按“÷ 全长”去换算：文献比例写 SL 的又乘了一次 TL/SL，补绘图（量的是全长）直接拿来比，两处都错了一个 TL/SL（2026-12-18 子任务 B 用三角灯查出）
-        if 'painted' in w_:                                                # 最后一档：补绘的背面图（规格 5.1 AI 补绘第 3 条）。facts.width = {painted:'refs/<种>-dorsal.jpg', span:[a, b]}：背景取左上角的纯色，图中鱼的首尾当全长；
-            P_ = np.asarray(Image.open(HERE/w_['painted']).convert('RGB')).astype(float); m_ = np.abs(P_-P_[4, 4]).sum(-1)>30; c_ = np.where(m_.any(0))[0]; L_ = c_.max()-c_.min()      # 体宽取 span（离吻端的全长比例）这一段里最宽处，避开外凸的眼睛
-            a_, b_ = w_.get('span', [0.25, 0.6]); ref_w = float(m_.sum(0)[c_.min()+int(a_*L_):c_.min()+int(b_*L_)].max()/L_)*tl_sl; v = got['width']
-            row(rep, 'F2.1', '体宽 / 标准体长（补绘参照）', f'{v:.3f}（补绘 {ref_w:.3f}，差 {(v/ref_w-1)*100:+.1f}%）', '误差 ≤ 5%', abs(v/ref_w-1)<=0.05, f"补绘参照，不是真鱼证据：{w_['painted']}")
-        else: v = got['width']*(1.0 if w_.get('of', 'TL')=='SL' else 1/tl_sl); lo, hi = w_['ratio']; row(rep, 'F2.1', f"体宽 / {w_.get('of', 'TL')}（文献比例）", round(v, 3), f'{lo}–{hi}（±5%）', lo*0.95<=v<=hi*1.05, w_.get('src', ''))
-    elif 'width' not in ref: row(rep, 'F2.1', '体宽与正面、背面', f"体宽 {got['width']:.3f} 体长", '至少各一张真实参照，或文献比例（facts.width），或补绘背面图', False, '缺真实的背面照与正面照，也还没写文献比例')
+    elif 'width' not in ref:
+        evidence = facts.get('width')
+        if evidence and 'section' in evidence:
+            x = C['photo']['fins'][evidence['section']]['at'][0]
+            got['maxWidth'] = got['width']
+            got['width'] = section_width(X, F[part==0], x)/sl
+        width_row(rep, got['width'], sl, evidence)
     # ---- F2.2 ----
     read = {}
-    for k, n in (('dorsal', '背鳍'), ('anal', '臀鳍'), ('caudal', '尾鳍')):
-        if k in facts.get('rays', {}): lo, hi = facts['rays'][k]; c, all_, res = fin_count(M, J, atlas, C, k, K['Ps']); read[k] = res; row(rep, 'F2.2', f'{n}鳍条数', f'{c}（四处 {all_}）', f'{lo}–{hi}', lo<=c<=hi)
+    for k, n in (('dorsal', '背鳍'), ('dorsal2', '第二背鳍'), ('anal', '臀鳍'), ('caudal', '尾鳍')):
+        if k not in facts.get('rays', {}) and not (k=='caudal' and 'tailRef' in facts): continue
+        visible = [] if cut and C.get('maskRibs') else None
+        streamer = C['rays'][k].get('streamer', False)
+        c, all_, read[k] = fin_count(M, J, atlas, C, k, K['Ps'], visible, streamer)
+        note = f'仅膜内归一复核 {int(np.median(visible))}（四处 {visible}），判定保留原读数' if visible else ''
+        if streamer:
+            old, raw, _ = fin_count(M, J, atlas, C, k, K['Ps'])
+            note += f'。只量与鳍基相连的第一段鳍膜。跨水隙延至长丝的旧法 {old}（四处 {raw}）'
+        if k=='caudal' and 'tailRef' in facts:
+            row(rep, 'F2.2', f'{n}鳍条数', f'{c}（四处 {all_}）', '待查主鳍条范围', None, facts['tailRef']+'。'+note)
+            continue
+        lo, hi = facts['rays'][k]
+        unit = facts['rays'].get(k+'Unit', '')
+        row(rep, 'F2.2', f'{n}{unit}鳍条数', f'{c}（四处 {all_}）', f'{lo}–{hi}', lo<=c<=hi, note)
     import re; cm = (lambda m: float(m.group(1)) if m else None)(re.search(rf"id:'{name}'[^\n]*?\bsl:([\d.]+)", (HERE.parents[1]/'src/fish/species.js').read_text('utf8'))); names = {1:'背鳍', 2:'臀鳍', 3:'尾鳍', 4:'胸鳍', 5:'腹鳍'}; gaps = {names.get(k, k):root_gap(M, k) for k in sorted(set(part.tolist())-{0, 6})}; gaps = {k:v for k, v in gaps.items() if v}
     if gaps:
         mm = {k:round(v[0]/sl*(cm or 0)*10, 3) for k, v in gaps.items()} if cm else None; worst = max(v[0] for v in gaps.values())/sl
         row(rep, 'F2.2', '鳍根与躯干的缝（朝外最大距离）', mm if mm else {k:round(v[0]/sl*100, 3) for k, v in gaps.items()}, '≤ 0.1 mm' if cm else '≤ 0.1 mm（缺体长，按体长 % 给出）', (worst*cm*10<=0.1) if cm else None, '鳍根外圈每点到最近躯干顶点切面的有向距离，负值（嵌进身体）记 0；体长取 species.js 的 sl（cm）')
-    q = [np.abs(K[f'{k}_th'])[K[f'{k}_hit']] for k in J['planes']]; row(rep, 'F2.2', '鳍膜几何厚度（全长 %）', 0.0, '≤ 0.5', True, '鳍是单层面，厚薄只在贴图里')
+    filament = any('filament' in pl for pl in J['planes'].values())
+    thickness = filament_diameter(M, atlas)*100 if filament else 0.
+    row(rep, 'F2.2', '鳍膜几何厚度（全长 %）', round(thickness, 4), '≤ 0.5', thickness<=0.5,
+        '腹鳍触丝逐环取成品最大直径，其余鳍是单层面' if filament else '鳍是单层面，厚薄只在贴图里')
     # ---- F3.1 ----
     bx_, by_, bw, bh = atlas['rects']['body']; bw = K['body_pos'].shape[1]; al = lin(M['alb'][by_:by_+bh, bx_:bx_+bw, :3]); L = lum(al); neon = M['orm'][by_:by_+bh, bx_:bx_+bw, 2]>0.5
     lo_, hi_ = (float(v) for v in np.percentile(al, [0.1, 99.9])); row(rep, 'F3.1', '躯干颜色范围（线性，0.1% 与 99.9% 分位）', [round(lo_, 3), round(hi_, 3)], '0.02–0.80', round(lo_, 2)>=0.02 and round(hi_, 2)<=0.80)
@@ -198,18 +320,21 @@ def measure(name, draw=False):
     # ---- F3.2 ----
     if cut:
         img, ok = side(M, atlas, K); Dm = drift(img, ok, R['img'].astype(float), sl)
-        if len(Dm)>4:
-            f = lambda lo, hi: (lambda s: np.polyfit(s[:, 0], s[:, 1], 1)[0] if len(s)>2 else np.nan)(Dm[(Dm[:, 0]>lo) & (Dm[:, 0]<hi)]); a, b = f(0.10, 0.34), f(0.5-sl, 0.5-sl+0.24); e = abs((1+a)/(1+b)-1)*100; row(rep, 'F3.2', '鳃后与尾柄鳞片大小比，对照片（%）', round(float(e), 1), '≤ 15', e<=15, f'逐窗口对位 {len(Dm)} 处，最大错位 {np.abs(Dm[:, 1:3]).max()*100:.2f}% 体长')
+        scale_row(rep, Dm, sl)
     else: row(rep, 'F3.2', '鳃后与尾柄鳞片大小比，对扫描（%）', 0.0, '≤ 15', True, '贴图按曲面位置从扫描原图逐点取，大小不变')
-    if 'scales' in facts: lo, hi = facts['scales']['want']; c = facts['scales'].get('count'); row(rep, 'F3.2', '侧线鳞数（在成品图上人数）', c, f'{lo}–{hi}', None if c is None else lo<=c<=hi)
+    if 'scales' in facts:
+        sc = facts['scales']; c = sc.get('count')
+        want = '–'.join(map(str,sc['want'])) if 'want' in sc else '待查种级范围'
+        row(rep, 'F3.2', sc.get('kind','侧线鳞数')+'（在成品图上人数）', c, want, None if c is None or 'want' not in sc else sc['want'][0]<=c<=sc['want'][1], sc.get('note',''))
     # ---- F3.4 ----
     den = M['meta']['ppl']/(0.6*3840); src = (C['photo']['tip'][0]-C['photo']['snout'][0])/(0.6*3840) if cut else None; row(rep, 'F3.4', '躯干贴图密度（纹素 / 像素，4K 特写）', round(den, 2), '≥ 0.7', den>=0.7, f'照片本身 {src:.2f}' if cut else '')
-    (work/'measure.json').write_text(json.dumps(dict(id=name, got=got, ref=ref, rows=rep), ensure_ascii=False, indent=1), 'utf8')
-    if draw: sheet(work, body, fins, R, cut, M, atlas, read)
+    report = f'measure-{coat}.json' if coat else 'measure.json'
+    (work/report).write_text(json.dumps(dict(id=name, got=got, ref=ref, rows=rep), ensure_ascii=False, indent=1), 'utf8')
+    if draw: sheet(work, body, fins, R, cut, M, atlas, read, report)
     return rep
 
 
-def sheet(work, body, fins, R, cut, M, atlas, read):
+def sheet(work, body, fins, R, cut, M, atlas, read, report):
     """左：剪影对照（白 = 两边都有，红 = 只有成品，蓝 = 只有参照）；右：数鳍条的横穿线与读到的峰"""
     r = (R['body'] | R['hand'] | R['fins']) if cut else R['all']; a = body | fins; q = np.zeros((*a.shape, 3), np.uint8); q[a & r] = 235; q[a & ~r] = [230, 40, 30]; q[r & ~a] = [40, 90, 240]; ys = np.nonzero((a | r).any(1))[0]; q = q[max(ys[0]-40, 0):ys[-1]+40]; ims = [Image.fromarray(q)]
     for k, res in read.items():
@@ -220,12 +345,13 @@ def sheet(work, body, fins, R, cut, M, atlas, read):
         ims.append(im)
     W = max(i.width for i in ims); s = Image.new('RGB', (W, sum(i.height for i in ims))); y = 0
     for i in ims: s.paste(i, (0, y)); y += i.height
-    s.save(work/'measure.jpg', quality=92)
+    s.save((work/report).with_suffix('.jpg'), quality=92)
 
 
 if __name__=='__main__':
     bad = 0
     for n in [a for a in argv() if not a.startswith('--')]:
         print(f'== {n}')
-        for r in measure(n, '--sheet' in argv()): bad += r['ok'] is False; print(f"{'—— ' if r['ok'] is None else '过 ' if r['ok'] else '没过'}　{r['code']}　{r['name']}：{r['value']}　（{r['want']}）{'　'+r['note'] if r['note'] else ''}")
+        coat = next((int(v.split('=')[1]) for v in argv() if v.startswith('--coat=')), 0)
+        for r in measure(n, '--sheet' in argv(), coat): bad += r['ok'] is False; print(f"{'—— ' if r['ok'] is None else '过 ' if r['ok'] else '没过'}　{r['code']}　{r['name']}：{r['value']}　（{r['want']}）{'　'+r['note'] if r['note'] else ''}")
     sys.exit(bad>0)

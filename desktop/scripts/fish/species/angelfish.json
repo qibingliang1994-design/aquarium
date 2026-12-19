@@ -874,7 +874,9 @@
     105
    ],
    "n": 25,
-   "width": 0.15
+   "foldAxis": 129,
+   "width": 0.15,
+   "distinct": true
   },
   "anal": {
    "x": [
@@ -886,7 +888,9 @@
     -100
    ],
    "n": 30,
-   "width": 0.15
+   "foldAxis": -114,
+   "width": 0.15,
+   "distinct": true
   },
   "caudal": {
    "x": [
@@ -907,7 +911,8 @@
     1,
     1
    ],
-   "width": 0.15
+   "width": 0.15,
+   "distinct": true
   },
   "pectoral": {
    "n": 12,
@@ -928,7 +933,7 @@
   "droop": 18
  },
  "pelvic": {
-  "droop": 10
+  "droop": 59
  },
  "mend": 0.004,
  "swim": {
@@ -955,22 +960,63 @@
     22,
     30
    ],
-   "dorsalNote": "只数软条：前段 XI–XIV 根硬棘是沿背缘一排 40 像素上下的短刺，裹在带鳞的鳍鞘里，量具横穿的高度（鳍条长的 23%–37%）在硬棘尖以上，读不到；鳍条描线也只从第一根软条起（背鳍照片 x≈650，臀鳍 x≈600）。硬棘留在照片纹理里"
+   "dorsalNote": "只数软条：前段 XI–XIV 根硬棘是沿背缘一排 40 像素上下的短刺，裹在带鳞的鳍鞘里，量具横穿的高度（鳍条长的 23%–37%）在硬棘尖以上，读不到；鳍条描线也只从第一根软条起（背鳍照片 x≈650，臀鳍 x≈600）。硬棘留在照片纹理里",
+   "caudal": [
+    16,
+    16
+   ],
+   "caudalUnit": "主",
+   "caudalNote": "Vandewalle 1973 表 I 第 280 页列 P. scalare（I.R.S.N.B. 15919，6 尾），第 283 页 b 节记录各受试种均有 7+7 根分枝条。按主鳍条定义每叶另计一根有节不分枝条，故为 8+8。按定义换算，非逐尾原表。https://orbi.uliege.be/handle/2268/247838 和 https://amigo.geneontology.org/amigo/term/UBERON%3A2002164。另据 Koshy 等 2008 表 2，银色品系尾鳍条 16–19，另列硬棘，主条定义及原照品系未确认。https://ejournal.um.edu.my/index.php/MJS/article/download/7934/5455/16686#page=4"
   },
   "scales": {
    "want": [
     30,
     39
-   ]
+   ],
+   "kind": "体侧鳞列",
+   "note": "黑带与鳃盖附近不连续，无法逐列确认。"
   },
   "width": {
-   "painted": "refs/angelfish-dorsal.jpg",
-   "span": [
-    0.25,
-    0.6
-   ]
+   "ratio": [
+    0.162361624,
+    0.171068427
+   ],
+   "of": "SL",
+   "src": "Price 等 2022 FishShapes v1，Pterophyllum scalare，编号 179608 下三条量度记录，同一行最大体宽 / 标准体长（mm）：13.2/81.3、14.2/84.3、14.25/83.3。样本范围。https://doi.org/10.5061/dryad.vt4b8gtvf"
   }
  },
+ "tailFan": 3.8,
  "pigThick": 0.1,
- "film": 0.3
+ "film": 0.3,
+ "maskRibs": true,
+ "tailSkin": 0.055,
+ "tailEven": 1,
+ "veil": {
+  "all": [
+   0.3,
+   0.7
+  ]
+ },
+ "backMatte": 1,
+ "pairRoot": {
+  "pectoral": [
+   0.16,
+   0.55
+  ]
+ },
+ "softFlank": [
+  0.3,
+  0.445,
+  0.032
+ ],
+ "darkSilver": 0.14,
+ "backRim": [
+  0.045,
+  0.22,
+  0.6
+ ],
+ "tailThick": [
+  0.1,
+  0.7
+ ]
 }

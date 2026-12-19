@@ -61,15 +61,15 @@ async function boot(){
   const lampCol = uniform(new Color(...def.lamp.col)).setGroup(renderGroup), yaw = uniform(def.room.yaw).setGroup(renderGroup);
   const lamps = createLamps(renderer), water = createWater(renderer, def.air);
   const exterior = buildRoom(def, lib.surfaces, lampCol, shell); lamps.intensity.value *= def.lamp.k;
-  const tank = buildAquascape(def, lib, shell);
+  const tank = buildAquascape(def, lib, shell, SCENE);
   const calib = buildCalib(); exterior.add(calib);
   scene.add(exterior, tank.group);
-  const fish = await createFish(def.fish, { ground:tank.bedY, solids:tank.solids(), passages:tank.passages(), hosts:tank.hosts() }, { assets:Object.fromEntries(fishes.map(a=>[a.name,a])) });
+  const vox = voxelize(tank.voxParts()); fillBelow(vox, tank.bedY, tank.bedAlbedo);
+  const fish = await createFish(def.fish, { ground:tank.bedY, vox, solids:tank.solids(), passages:tank.passages(), hosts:tank.hosts() }, { assets:Object.fromEntries(fishes.map(a=>[a.name,a])) });
   const rig = buildPenumbraRig(), gauge = bare ? buildGauge() : []; tank.group.add(...rig, ...gauge);
   for(const m of [...fish.meshes, ...createParticles({ air:def.air, bedY:tank.bedY, seed:def.seed })]) tank.group.add(m);
   const feed = createFeed({ bedY:tank.bedY, ripple:water.ripple }); tank.group.add(feed.mesh);
   const images = createImages(tank.group); scene.add(images.root);
-  const vox = voxelize(tank.voxParts()); fillBelow(vox, tank.bedY, tank.bedAlbedo);
   const t2 = performance.now();
   const table = envTable(hdr.image), env = buildEnv(renderer, hdr);
   const gi = createGI(renderer, { vox, env:table, lamps, lampCol, yaw });
@@ -83,7 +83,19 @@ async function boot(){
   const LISTS = { rock:SCENE.rocks, wood:SCENE.wood, prop:SCENE.props, coral:SCENE.corals }, preset = new Map(Object.entries(LISTS).flatMap(([k,l])=>(l ?? []).map((o,i)=>[o.id ?? `${k}-${i}`, pickFields(o)])));
   const ui = bare ? null : createUI({ def, preset, camera, controls, dom:renderer.domElement, tank, world, lampCol, feed, fish });
   const clock = { t:20, manual:q.has('manual'), last:performance.now() };
-  const frame = dt => { clock.t += dt; if(!clock.manual) controls.update(); ui?.update(dt); feed.update(dt, clock.t); fish.update(dt, clock.t, ui?.env() ?? { pellets:feed.pellets, feeder:feed }); pipe.render(clock.t); };
+  // 换气回调给的是鱼心，水波从吻端上方散开。
+  const onGulp = p=>{
+    for(const { pos, spec, sim } of fish.schools){
+      const i = pos.indexOf(p); if(i<0) continue;
+      const k = spec.L*sim.growth[i]*0.5, f = sim.smv[i];
+      water.ripple(p.x+f.x*k, p.z+f.z*k); return;
+    }
+  };
+  const frame = dt => {
+    clock.t += dt; if(!clock.manual) controls.update(); ui?.update(dt); feed.update(dt, clock.t);
+    const env = ui?.env() ?? { pellets:feed.pellets, feeder:feed };
+    env.onGulp = onGulp; fish.update(dt, clock.t, env); pipe.render(clock.t);
+  };
   // 编译时走的两帧不留痕迹：所有状态退回，正式第一帧与没编过时逐像素相同
   const t3 = performance.now(); await say('正在编译着色器…');
   if(!q.has('nowarm')){ const back = keepFrame(); images.showAll(feed.mesh.visible = true); await warm(renderer, ()=>pipe.render(clock.t)); images.showAll(feed.mesh.visible = false); back(); lamps.reset(); gi.restart(); water.reset(); pipe.cut(); }

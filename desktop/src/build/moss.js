@@ -2,7 +2,8 @@
 import { Matrix4, Quaternion, Vector3 } from 'three/webgpu';
 import { attribute, float, mix, positionGeometry, smoothstep, varying, vec3 } from 'three/tsl';
 import { makeRng } from '../../../src/systems/random.js';
-import { batch } from '../batch.js';
+import { batch, bins } from '../batch.js';
+import { HX, HZ } from '../dims.js';
 import { gMaterial, scanned } from '../gbuffer.js';
 import { waterline } from './kit.js';
 
@@ -43,7 +44,9 @@ export function buildMoss(c, hard){
       const spots = M.spread ? spreadOn(e, M.n ?? 400, kinds.length, own, near ? pts.map(p=>p.p.map((v,i)=>v+e.offset[i])) : null) : pts.slice(0, M.n ?? 400), off = M.spread ? [0,0,0] : e.offset;
       spots.forEach(p=>by[M.spread ? kinds[p.v%kinds.length] : p.v%geos.length].push({ e, m:new Matrix4().compose(new Vector3(...p.p), new Quaternion(...p.q), new Vector3().setScalar(p.s*(M.s ?? 1))), off }));
     }
-    const q = new Matrix4(), T0 = new Matrix4(), b = batch(geos, by, mat, { aSeed:{ size:2, of:()=>[rng(),rng()] } }, o=>q.copy(o.e.hi.matrix).multiply(T0.makeTranslation(...o.off)).multiply(o.m));
+    const q = new Matrix4(), T0 = new Matrix4(), at = o=>q.copy(o.e.hi.matrix).multiply(T0.makeTranslation(...o.off)).multiply(o.m);
+    for(const o of by.flat()){ o.seed = [rng(),rng()]; [o.x,,o.z] = at(o).elements.slice(12); }                  // 种子先按原序取好，分箱不改长相
+    const cut = bins(geos, by, HX, HZ, 8, 2), b = batch(cut.variants, cut.by, mat, { aSeed:{ size:2, of:o=>o.seed } }, at);
     if(b){ total += b.mesh.count; add(b.mesh, null, null, 'moss'); jobs.push(b.place); }
   }
   stats.instances.moss = total;

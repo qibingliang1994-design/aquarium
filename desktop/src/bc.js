@@ -11,8 +11,8 @@ fn lin( c: vec3f ) -> vec3f { return select( c, pow( c, vec3f( 2.2 ) ), srgb.x >
 @compute @workgroup_size( 8, 8 ) fn main( @builtin( global_invocation_id ) g: vec3u ) {
   let m = vec2i( textureDimensions( S ) ) - 1; let p = vec2i( g.xy ) * 2; var c = vec3f( 0.0 ); var a = 0.0;
   for( var i = 0; i < 4; i++ ){ let t = textureLoad( S, min( p + vec2i( i & 1, i >> 1 ), m ), 0 ); c += lin( t.rgb ); a += t.a; }
-  // 轮廓通道：取偏向最大值的平均，mip 里细叶柄不至于提前消失
-  textureStore( D, vec2i( g.xy ), vec4f( enc( c * 0.25 ), select( a * 0.25, clamp( a * 0.25 * 1.12, 0.0, 1.0 ), srgb.x > 0.5 ) ) );
+  // 轮廓通道：取偏向最大值的平均，mip 里细叶柄不至于提前消失。半透明的鱼鳍（srgb.y）照实平均：逐级乘上去，离远两级鳍膜就成了实心片
+  textureStore( D, vec2i( g.xy ), vec4f( enc( c * 0.25 ), select( a * 0.25, clamp( a * 0.25 * 1.12, 0.0, 1.0 ), srgb.x > 0.5 && srgb.y < 0.5 ) ) );
 }`;
 const HEAD = /* wgsl */`
 @group(0) @binding(0) var S: texture_2d<f32>; @group(0) @binding(1) var<storage, read_write> O: array<vec4u>; @group(0) @binding(2) var<uniform> U: vec4u;   // U.x = 每行块数（已按 256 字节对齐）
@@ -81,7 +81,7 @@ export function createCompressor(renderer){
     const img = /** @type {any} */ (tex.image), w = img.width, h = img.height, srgb = tex.colorSpace===SRGBColorSpace, levels = Math.floor(Math.log2(Math.min(w,h)))-1, blocks = v => Math.ceil(v/4);        // 边长只要求是 4 的倍数；小级 mip 不足一块的按整块算
     const src = dev.createTexture({ size:[w,h], format:'rgba8unorm', mipLevelCount:levels, usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST|GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.STORAGE_BINDING });
     dev.queue.copyExternalImageToTexture({ source:img, flipY:tex.flipY }, { texture:src, premultipliedAlpha:false, colorSpace:'srgb' }, [w,h]);
-    const view = l => src.createView({ baseMipLevel:l, mipLevelCount:1 }), trash = [], cmd = dev.createCommandEncoder(), su = ubo(new Float32Array([srgb ? 1 : 0,0,0,0])); trash.push(su);
+    const view = l => src.createView({ baseMipLevel:l, mipLevelCount:1 }), trash = [], cmd = dev.createCommandEncoder(), su = ubo(new Float32Array([srgb ? 1 : 0, tex.userData.film ? 1 : 0, 0, 0])); trash.push(su);
     for(let l=1;l<levels;l++){
       const p = cmd.beginComputePass(); p.setPipeline(P.mip); p.setBindGroup(0, dev.createBindGroup({ layout:P.mip.getBindGroupLayout(0), entries:[{ binding:0, resource:view(l-1) },{ binding:1, resource:view(l) },{ binding:2, resource:{ buffer:su } }] }));
       p.dispatchWorkgroups(Math.ceil((w>>l)/8), Math.ceil((h>>l)/8)); p.end();

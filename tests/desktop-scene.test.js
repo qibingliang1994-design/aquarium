@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { BoxGeometry, Matrix4, Vector3 } from 'three';
+import { createField, prepareSync, withClearance } from '../desktop/src/fish/field.js';
+import { fitSpheres } from '../desktop/src/fish/sdf.js';
 import { buildOccupancy } from '../desktop/src/build/occupancy.js';
 import { voxelize, fillBelow, GRID, gridIndex } from '../desktop/src/voxelize.js';
 import { SCENES, loadScene } from '../desktop/src/scenes/index.js';
@@ -11,6 +13,47 @@ import { HW, HD, HX, HZ, WY } from '../desktop/src/dims.js';
 const I = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
 
 describe('桌面端体素化', () => {
+  it('鱼群感知水草的实际高度，能从悬叶下穿过，移除后原处不再挡路', ()=>{
+    const leaf = { position:[-0.4,1,-0.4, 0.4,1,-0.4, 0,1,0.4], index:null, matrix:I, albedo:[0.1,0.3,0.1], leaf:true };
+    const field = createField({x:HX,y:WY,z:HZ},()=>0);
+    const install = parts=>{
+      const solids = withClearance([],voxelize(parts));
+      prepareSync(solids); field.set(solids,(x,y,z,r)=>({ c:new Vector3(x,y,z), r }));
+      return solids[0]?.sdf;
+    };
+    install([leaf]);
+    // 避障和入缸沿用 FishSim 对障碍球的感知，先绕开草丛，避免夹进石缝再硬推。
+    expect(field.spheres.some(({c,r})=>c.distanceTo(new Vector3(0,1,0))<r+0.12)).toBe(true);
+    expect(field.dist(0,1,0)).toBeLessThan(0);
+    expect(field.dist(0,0.7,0)).toBeGreaterThan(0.15);
+    expect(field.dist(0,1.3,0)).toBeGreaterThan(0.15);
+    const normal = new Vector3();
+    field.grad(normal,0,1.1,0);
+    expect(normal.y).toBeGreaterThan(0.95);
+    // 静态叶尖到不了右侧这一点，顶端摆动 0.12 后会扫到。叶下的鱼仍能通过。
+    const tip = { ...leaf, position:[0,1,0, 0.01,1,0, 0,1,0.01] };
+    install([tip]);
+    expect(field.dist(0.11,1,0)).toBeGreaterThan(0);
+    install([{ ...tip, sway:0.12 }]);
+    expect(field.dist(0.11,1,0)).toBeLessThan(0);
+    expect(field.dist(0.11,0.7,0)).toBeGreaterThan(0.15);
+    // 一整片靠玻璃的草墙，薄缝能塞下鱼心，却没有转身空间。不能把整列封到水面。
+    const x = HX-0.23;
+    install([{ ...leaf, position:[x,0.4,-0.6, x,1.6,-0.6, x,1,0.6] }]);
+    expect(field.dist(HX-0.09,1,0)).toBeLessThan(0);
+    expect(field.dist(HX-0.09,1.76,0)).toBeGreaterThan(0.10);
+    // 木墙和叶墙之间的夹缝也需要留出转身空间，宽通道保持畅通。
+    const wall = (x, solid) => ({ ...leaf, solid, leaf:!solid, position:[x,0.25,-0.8, x,1.75,-0.8, x,1,0.8] });
+    const gap = install([wall(-0.16,true), wall(0.16,false)]);
+    // 离散深度分桶必须与连续距离的稳定排序同序，否则相同场景也会分出不同的鱼群轨迹。
+    expect(gap.spheres).toEqual(fitSpheres(gap,null,null,0.06));
+    expect(field.dist(0,1,0)).toBeLessThan(0);
+    install([wall(-0.4,true), wall(0.4,false)]);
+    expect(field.dist(0,1,0)).toBeGreaterThan(0.2);
+    install([{ ...leaf, leaf:false, emit:1 }]);
+    expect(field.count).toBe(0);
+    expect(field.spheres).toHaveLength(0);
+  });
   it('大三角形不漏格，法线与反照率正确，叶片只给部分遮挡', () => {
     const position=[-1,1,-0.5, 1,1,-0.5, 1,1,0.5, -1,1,-0.5, 1,1,0.5, -1,1,0.5];
     const { A, N }=voxelize([{ position, index:null, matrix:I, albedo:[0.5,0.2,0.1] }]);

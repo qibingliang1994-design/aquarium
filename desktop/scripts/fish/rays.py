@@ -32,9 +32,9 @@ def prior(pu, pv, pa, j, i):
     k = ((j[..., None]-pu[::3])**2+(i[..., None]-pv[::3])**2).argmin(-1); return pa[::3][k]
 
 
-def pick(p, n, rough=0.35):
+def pick(p, n, rough=0.35, minGap=0.35):
     """从剖面 p 里挑 n 条线：总亮度最高、相邻间距变化不突兀（二阶动态规划）"""
-    S_ = len(p); g0 = S_/n; gs = np.unique(np.clip(np.round(g0*np.linspace(0.35, 1.7, 28)), 2, None).astype(int)); G = len(gs); best = np.full((S_, G), -1e9); back = []; edge = g0*0.9; s = np.arange(S_); best[:] = (p-0.6*np.maximum(s-edge, 0)/g0)[:, None]; pen = rough*np.log(gs[:, None]/gs[None])**2*4+0.10*np.log(gs/g0)[:, None]**2       # pen[新间距, 旧间距]
+    S_ = len(p); g0 = S_/n; gs = np.unique(np.clip(np.round(g0*np.linspace(minGap, 1.7, 28)), 2, None).astype(int)); G = len(gs); best = np.full((S_, G), -1e9); back = []; edge = g0*0.9; s = np.arange(S_); best[:] = (p-0.6*np.maximum(s-edge, 0)/g0)[:, None]; pen = rough*np.log(gs[:, None]/gs[None])**2*4+0.10*np.log(gs/g0)[:, None]**2       # pen[新间距, 旧间距]
     for _ in range(n-1):
         new = np.full((S_, G), -1e9); arg = np.zeros((S_, G), int)
         for gi, g in enumerate(gs): q = best[:-g]-pen[gi][None]; k = q.argmax(1); new[g:, gi] = p[g:]+q[np.arange(len(q)), k]; arg[g:, gi] = k
@@ -53,24 +53,40 @@ def follow(Q, s0, lim, stiff=1.6):
     return gauss(o[np.array(out[::-1])][None].astype(float).repeat(3, 0), 9)[1]
 
 
-def comb(l, mask, base, a0, priorW=0.10):
+def comb(l, mask, base, a0, priorW=0.10, streamer=False):
     """顺着走向从鳍基走到鳍缘。返回 pos(s, t) → 像素位置（s = 第几处鳍基 0..1，t = 走到多远 0..1）与走向场"""
     h, w = l.shape; at = flow(l, mask, base, a0, priorW); s = np.linspace(0, 1, S); t0 = np.linspace(0, 1, len(base)); p = np.stack([np.interp(s, t0, base[:, i]) for i in (0, 1)], -1); step = max(h, w)/400; path = [p]
     for _ in range(600): d = at(p[:, 0], p[:, 1]); q = p+d*step/2; p = p+at(q[:, 0], q[:, 1])*step; path.append(p)
-    path = np.array(path); ins = (path[..., 0]>0) & (path[..., 0]<w-1) & (path[..., 1]>0) & (path[..., 1]<h-1); on = ins & (sample(mask.astype(float), path[..., 0]+0.5, path[..., 1]+0.5)>0.5); idx = np.arange(len(path))[:, None]; D = np.where(on, idx, 0).max(0).astype(float)
+    path = np.array(path); ins = (path[..., 0]>0) & (path[..., 0]<w-1) & (path[..., 1]>0) & (path[..., 1]<h-1); on = ins & (sample(mask.astype(float), path[..., 0]+0.5, path[..., 1]+0.5)>0.5); idx = np.arange(len(path))[:, None]
+    if streamer:
+        # 马夫鱼第四背棘横过其余鳍条上方。只沿鳍基相连的第一段膜描线，不能越过水隙接到长丝上。
+        on &= np.cumsum(on & ~np.vstack([np.zeros_like(on[0]), on[:-1]]), axis=0)<=1
+    D = np.where(on, idx, 0).max(0).astype(float)
     D = np.maximum(gauss(np.sort(np.stack([np.roll(D, k) for k in range(-6, 7)]), 0)[6][None].repeat(3, 0), 6)[1], 4)          # 每处鳍基的鳍条长（步数），去掉破口造成的突变
     return (lambda s_, t_: (lambda a, b: np.stack([sample(path[..., i], a, b) for i in (0, 1)], -1))(np.clip(s_, 0, 1)*(S-1)+0.5, np.clip(t_*np.interp(np.clip(s_, 0, 1), s, D), 0, len(path)-1)+0.5)), at
 
 
-def trace(l, mask, base, a0, n, fork=(0.38, 0.62), plain=(2, 0), width=0.15, twice=True, info=None, priorW=0.10):
+def trace(l, mask, base, a0, n, fork=(0.38, 0.62), plain=(2, 0), width=0.15, twice=True, info=None, priorW=0.10, distinct=False, streamer=False):
     """l 亮度，mask 鳍的范围，base 鳍基曲线（像素，首尾 = 第一根、最后一根），a0 各点方位，n 根数，fork 分叉点的范围（占鳍条长），plain 头尾各几根不分叉，width 根部粗细 / 间距
+    distinct：密鳍按横向间距定笔宽，限制两条主干追上同一条亮纹，并保留分叉前的主干宽度
     返回（鳍条图 0..1，走向图，每根线的像素折线）"""
-    h, w = l.shape; s = np.linspace(0, 1, S); tt = np.linspace(0, 1, T); pos, at = comb(l, mask, base, a0, priorW)
+    h, w = l.shape; s = np.linspace(0, 1, S); tt = np.linspace(0, 1, T); pos, at = comb(l, mask, base, a0, priorW, streamer)
     G = pos(np.broadcast_to(s, (T, S)), np.broadcast_to(tt[:, None], (T, S))); gap = np.linalg.norm(G[int(T*0.25), 1:]-G[int(T*0.25), :-1], axis=-1).sum()/n          # 四分之一高处的平均间距（像素）
-    hp = np.clip(l/np.maximum(gauss(l, gap*0.75), 4e-3)-1, -0.7, 0.7)*mask; hp = gauss(hp, max(0.8, gap*0.07)); Q = sample(hp, G[..., 0]+0.5, G[..., 1]+0.5); Q = Q/np.maximum(np.sqrt(gauss(Q*Q, 14)), 0.3*Q.std()+1e-6); Q = gauss(Q, 1.0); Q = Q-gauss(Q, S/n*0.8)
-    band = Q[int(T*0.10):int(T*0.46)].mean(0); band = band/(band.std()+1e-6); s0 = pick(band, n); lim = max(2, int(S/n*0.34)); lines = []; sp = np.gradient(s0.astype(float)) if n>2 else np.full(n, S/n)
+    if distinct:
+        # 斜鳍的鳍基有一部分与鳍条同向，只有垂直分量是可用的空隙。
+        p = G[int(T*0.25)]
+        v = np.gradient(p, axis=0); d = at(*p.T)
+        gap = np.abs(d[:, 0]*v[:, 1]-d[:, 1]*v[:, 0]).sum()/n
+    hp = np.clip(l/np.maximum(gauss(l, gap*0.75), 4e-3)-1, -0.7, 0.7)*mask; hp = gauss(hp, max(0.8, gap*0.07)); Q = sample(hp, G[..., 0]+0.5, G[..., 1]+0.5); Q = Q/np.maximum(np.sqrt(np.maximum(gauss(Q*Q, 14), 0)), 0.3*Q.std()+1e-6); Q = gauss(Q, 1.0); Q = Q-gauss(Q, S/n*0.8)
+    band = Q[int(T*0.10):int(T*0.46)].mean(0); band = band/(band.std()+1e-6); s0 = pick(band, n, minGap=0.7 if distinct else 0.35); lim = max(2, int(S/n*0.34)); lines = []; sp = np.gradient(s0.astype(float)) if n>2 else np.full(n, S/n)
     for i in range(n):
-        o = follow(Q, s0[i], lim); c = s0[i]+o; forked = plain[0]<=i<n-plain[1]; b = None
+        o = follow(Q, s0[i], lim)
+        if distinct:
+            # 两侧各留一半余地给相邻主干，仍沿照片的亮脊微调。
+            lo = (s0[i]-s0[i-1]-0.60*S/n)*0.5 if i else s0[i]
+            hi = (s0[i+1]-s0[i]-0.60*S/n)*0.5 if i<n-1 else S-1-s0[i]
+            o = np.clip(o, -lo, hi)
+        c = s0[i]+o; forked = plain[0]<=i<n-plain[1]; b = None
         if forked:
             for f0 in np.linspace(*fork, 7):
                 for dm in (0.16, 0.20, 0.24, 0.28): d = dm*sp[i]*np.clip((tt-f0)/(1-f0), 0, 1)**0.62; m = tt>f0; y = np.arange(T)[m]+0.5; v = (sample(Q, (c+d)[m]+0.5, y)+sample(Q, (c-d)[m]+0.5, y)).mean()-sample(Q, c[m]+0.5, y).mean()+0.10*m.mean(); b = (v, f0, d) if b is None or v>b[0] else b
@@ -78,7 +94,9 @@ def trace(l, mask, base, a0, n, fork=(0.38, 0.62), plain=(2, 0), width=0.15, twi
     # ---- 画：4 倍放大的多边形条带，根粗梢细；二次分叉在外侧 ----
     k = 4; im = Image.new('L', (w*k, h*k)); dr = ImageDraw.Draw(im); w0 = gap*width; polys = []
     def strip(c, t_, w1, w2, val=255):
-        p = pos(c/(S-1), t_); d = np.gradient(p, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True)+1e-9; nn = np.stack([-d[:, 1], d[:, 0]], -1); e = np.linspace(0, 1, len(p))[:, None]; r = w1*(1-e)+w2*e; q = np.concatenate([p+nn*r, (p-nn*r)[::-1]]); dr.polygon([tuple(v) for v in q*k], fill=val); polys.append(p)
+        p = pos(c/(S-1), t_); d = np.gradient(p, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True)+1e-9; nn = np.stack([-d[:, 1], d[:, 0]], -1); e = np.linspace(0, 1, len(p))[:, None]; r = w1*(1-e)+w2*e
+        if distinct and t_[0]==0 and not one: r = np.interp(t_, [0, f1, t_[-1]], [w1, wf, w2])[:, None]
+        q = np.concatenate([p+nn*r, (p-nn*r)[::-1]]); dr.polygon([tuple(v) for v in q*k], fill=val); polys.append(p)
     for L in lines:
         w1 = w0*(1.0 if L['sp']>S/n*0.6 else 0.7); f1 = min(L['fork'], 1); wf = w1*(1-0.45*f1); one = f1>=1; m = tt<=f1+(0 if one else 0.10); strip(L['s'][m], tt[m], w1, w1*0.35 if one else wf*0.25)          # 主干过了分叉点再收尖，接缝处不留缺口
         if one: continue
@@ -107,6 +125,11 @@ def fin(k, l, mask, pl, size, C, body):
     """一片鳍的鳍条图与走向：描出来的鳍条为主，原件自己的明暗做细节；膜上的细丝压到一半以下。没写根数的鳍（脂鳍）只用原件纹理"""
     fine, ang = fin_rays(l, mask); n = k.rstrip('LR') if k[:2]=='pe' else k; R = C['rays'].get(k) or C['rays'].get(n, {})
     if 'n' not in R: return (fine*0.5 if n=='dorsal2' else fine), ang
-    base, a0 = roots(k, pl, size, R, body, mask); r, ang, _ = trace(l, mask, base, a0, R['n'], **{q:R[q] for q in ('fork', 'plain', 'width', 'twice', 'priorW') if q in R})
+    base, a0 = roots(k, pl, size, R, body, mask); r, ang, _ = trace(l, mask, base, a0, R['n'], **{q:R[q] for q in ('fork', 'plain', 'width', 'twice', 'priorW', 'distinct', 'streamer') if q in R})
+    if R.get('distinct'):
+        # 尾柄出口为竖线，沿横轴渐显，避免长尾叶让中央短条整段变淡。第二背与第一背一样从背脊长出。
+        if k=='caudal': r = r*np.clip((base[0, 0]-np.arange(size[0])-0.5)/(0.05*size[0]), 0, 1)
+        # 珠斑、反光仍来自原照，降低它们对骨架连续性的影响。
+        return np.clip((1-r)*0.19*fine+r*(0.82+0.25*(fine-0.3)), 0, 1), ang
     if k not in ('dorsal', 'anal'): u, v = np.meshgrid(np.arange(size[0])+0.5, np.arange(size[1])+0.5); m = base.mean(0); e = np.array([np.cos(a0).mean(), np.sin(a0).mean()]); L = 0.10*max(size); i = np.abs(np.stack([u, v], -1).reshape(-1, 1, 2)[::1]-base[::6][None]).sum(-1).argmin(1).reshape(u.shape); q = ((u-base[::6][i, 0])*np.cos(a0[::6][i])+(v-base[::6][i, 1])*np.sin(a0[::6][i])); r = r*np.clip(q/L, 0, 1)          # 起线处渐显，不露一道齐头
     return np.clip((1-r)*0.38*fine+r*(0.70+0.6*(fine-0.3)), 0, 1), ang

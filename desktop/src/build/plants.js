@@ -1,15 +1,16 @@
 /* 阔叶、有茎草与针状草毯。每株先试摆，叶片扎进硬景超过 4% 就换角度 / 往外挪，试不出来就不种 */
 import { BufferGeometry, BufferAttribute, Euler, Float32BufferAttribute, Matrix4, Quaternion, Vector3 } from 'three/webgpu';
-import { float, vec3, positionGeometry, positionLocal, attribute, uv, mix, smoothstep, sin, pow, clamp, varying } from 'three/tsl';
+import { float, vec3, positionGeometry, attribute, uv, mix, smoothstep, sin, pow, clamp, varying } from 'three/tsl';
 import { vnoise } from '../../../src/utils.js';
 import { makeRng } from '../../../src/systems/random.js';
-import { batch } from '../batch.js';
+import { batch, bins } from '../batch.js';
 import { HX, HZ, WY } from '../dims.js';
 import { F } from '../frame.js';
 import { gMaterial, scanned } from '../gbuffer.js';
 import { DYN_LAYER } from '../lamps.js';
 import { SPECIES } from '../library.js';
 import { noise3, rooted } from './kit.js';
+import { buildOccupancy } from './occupancy.js';
 
 /** 摆动：根部不动，越高幅度越大；两组不可公度频率 + 每株相位 */
 function swayOf(height, amp, stiff=1.6){
@@ -31,7 +32,44 @@ function unit(g){ const k = 1/g.boundingBox.max.y; g.scale(k,k,k); g.computeBoun
 /** 减面版按原件的归位与缩放摆，两档才重合 */
 function like(g, src){ src.computeBoundingBox(); const b = src.boundingBox, k = 1/(b.max.y-b.min.y), o = g.clone(); o.translate(-(b.min.x+b.max.x)/2, -b.min.y, -(b.min.z+b.max.z)/2); o.scale(k,k,k); return o; }
 
-export function buildPlants(c){
+/** 只在编辑落定时更新。保留各变体原始株序，活株连同相位和色调写回段首，直视、镜像和阴影共用。 */
+function replant(mesh, by, at, stats, sp, limit){
+  const { aPh, aTone } = mesh.geometry.attributes, lists = by.filter(l=>l.length), w = new Vector3();
+  return obstacles => {
+    let total = 0;
+    mesh.drawn.forEach((part,k)=>{
+      const p = part.src.attributes.position, step = Math.max(1,Math.floor(p.count/140)), allowed = limit*Math.ceil(p.count/step);
+      const sphere = part.src.boundingSphere, reach = sphere.center.length()+sphere.radius;
+      const blocked = (o,m) => {
+        // 先按整株半径排除远处的硬景，密植的草毯只需细查石脚附近。
+        const r = reach*m.getMaxScaleOnAxis();
+        for(const { box, occ } of obstacles){
+          if(o.x+r<box.min.x || o.x-r>box.max.x || o.z+r<box.min.z || o.z-r>box.max.z) continue;
+          if(occ.inside(o.x,m.elements[13]+(sp==='grass' ? 0.018 : 0.030),o.z)) return true;
+          let hits = 0;
+          for(let j=0;j<p.count;j+=step){
+            w.fromBufferAttribute(p,j).applyMatrix4(m);
+            if(occ.inside(w.x,w.y,w.z) && ++hits>allowed) return true;
+          }
+        }
+        return false;
+      };
+      let n = 0;
+      for(const o of lists[k]){
+        const m = at(o);
+        o.hidden = obstacles.length>0 && blocked(o,m);
+        if(o.hidden) continue;
+        const i = part.start+n++; mesh.setMatrixAt(i,m); aPh.array.set(o.a,i*4); if(aTone) aTone.array.set(o.tone,i*3);
+      }
+      for(const r of mesh.parts) if(r.start===part.start) r.n = n;
+      total += n;
+    });
+    mesh.instanceMatrix.needsUpdate = aPh.needsUpdate = true; if(aTone) aTone.needsUpdate = true;
+    stats.instances[sp] = total;
+  };
+}
+
+export function buildPlants(c, solids=[]){
   const { def, terrain, lib, rng, add, stats, occ } = c, e = new Euler(), q = new Quaternion(), v = new Vector3(), s3 = new Vector3(), w = new Vector3(), placers = [], voxels = [];
   const pebbles = c.pebbles ?? [], nearPebbles = (x, z, R) => pebbles.filter(s=>Math.hypot(s[0]-x,s[2]-z)<s[3]+R);
   /** 叶片顶点抽样里扎进硬景的比例；伸出玻璃的（会被切出直边）直接判不行 */
@@ -70,12 +108,24 @@ export function buildPlants(c){
     // 蜡质不匀：嫩叶光滑发亮，老叶发涩；叶脉沟和零星藻斑更粗，主脉之间的叶肉隆起处更亮，高光才不是一整片
     const spot = varying(noise3(positionGeometry.mul(38).add(ph.x.mul(57)))), wax = mix(mix(float(1.18), float(0.94), ph.w), float(0.74), pow(up, float(1.5))).mul(mix(float(0.80), float(1.28), smoothstep(0.35,0.80,spot))).mul(mix(float(0.90), float(1.18), smoothstep(0.45,0.85,thick)));
     const mat = gMaterial({ albedo:clamp(s.albedo.mul(tint), 0.02, 0.8), alpha:s.alpha, normal:s.normal, rough:s.rough.mul(0.75).add(0.08).mul(wax).clamp(0.16,0.95), ao:s.ao, cavity:thick, trans, sway:swayOf(1, cfg.amp, cfg.stiff) });
-    const at = o => o.m = seat(o, o.foot, cfg.lay), b = batch(far ? geos.map((g,k)=>[g,far[k]]) : geos, by, mat, { aPh:{ size:4, of:o=>o.a }, ...(toned ? { aTone:{ size:3, of:o=>o.tone } } : {}) }, at);
-    if(b){ b.mesh.layers.set(DYN_LAYER); add(b.mesh, null, null, 'plant'); placers.push(b.place); }
-    geos.forEach((geo,k)=>voxels.push(()=>by[k].map(o=>({ position:geo.attributes.position.array, index:geo.index.array, matrix:o.m.toArray(), albedo:A.mean.rgb.map((x,j)=>Math.min(0.8,x*cfg.tint[j])), coverage:Math.max(A.mean.coverage,0.6), leaf:true }))));
+    const at = o => o.m = seat(o, o.foot, cfg.lay), cut = bins(far ? geos.map((g,k)=>[g,far[k]]) : geos, by, HX, HZ, 6, 2), b = batch(cut.variants, cut.by, mat, { aPh:{ size:4, of:o=>o.a }, ...(toned ? { aTone:{ size:3, of:o=>o.tone } } : {}) }, at);
+    if(b){ b.mesh.layers.set(DYN_LAYER); add(b.mesh, null, null, 'plant'); placers.push(replant(b.mesh, cut.by, at, stats, sp, cfg.clash ?? 0.04)); }
+    // swayOf 的两个水平分量最多为 1.25 和 0.8，乘上各自的实例缩放后取最大摆幅。
+    const reach = o => cfg.amp*o.a[2]*Math.hypot(1.25*o.s[0],0.8*o.s[2]);
+    geos.forEach((geo,k)=>voxels.push(()=>by[k].filter(o=>!o.hidden).map(o=>({ position:geo.attributes.position.array, index:geo.index.array, matrix:o.m.toArray(), albedo:A.mean.rgb.map((x,j)=>Math.min(0.8,x*cfg.tint[j])), coverage:Math.max(A.mean.coverage,0.6), leaf:true, sway:reach(o), stiff:cfg.stiff }))));
   }
   if(def.grass?.length) grass(c, placers, voxels);
-  return { refresh:()=>placers.forEach(f=>f()), vox:()=>voxels.flatMap(f=>f()) };
+  // 预设中已通过的株不再筛。逐件建图，避免把两件之间悬空的那一段也算成实心。
+  const original = new Map(solids.map(o=>[o,o.matrixWorld.clone()]));
+  const refresh = (current=solids) => {
+    if(!placers.length) return;
+    const obstacles = current.filter(o=>!original.get(o)?.equals(o.matrixWorld)).map(o=>{
+      if(!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      return { box:o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld), occ:buildOccupancy([o]) };
+    });
+    placers.forEach(f=>f(obstacles));
+  };
+  return { refresh, vox:()=>voxels.flatMap(f=>f()) };
 }
 
 /** 散布圆伸出玻璃的部分折回来：草一直长到玻璃根，边上还略密 */
@@ -105,10 +155,10 @@ function grass({ def, terrain, rng, add, stats, occ, pebbles=[] }, placers, voxe
   const C = def.grass[0].col ?? [[0.045,0.085,0.016],[0.135,0.215,0.036]];
   const ph = varying(attribute('aPh','vec4')), u = uv(), rib = smoothstep(0.0,0.22,u.x.sub(0.5).abs());
   const fleck = noise3(vec3(u.x.mul(3),u.y.mul(26),ph.x.mul(90))), col = mix(vec3(...C[0]), vec3(...C[1]), pow(u.y,float(1.3))).mul(mix(vec3(0.8,0.85,0.9), vec3(1.2,1.08,0.8), ph.w)).mul(fleck.mul(0.3).add(0.85));
-  const sway = swayOf(1, 0.028, 2), bent = positionLocal.add(sway(F.time));
-  const mat = gMaterial({ albedo:col.clamp(0.02,0.8), rough:mix(float(0.56), float(0.30), pow(u.y,float(1.4))).mul(fleck.mul(0.5).add(0.75)), ao:smoothstep(-0.1,0.6,u.y).mul(0.55).add(0.45), trans:mix(float(0.35),float(0.8),rib).mul(0.9), position:vec3(bent.x.clamp(0.0008-HX, HX-0.0008), bent.yz), prevDelta:sway(F.ptime).sub(sway(F.time)) });
-  const at = o => m4.compose(v.set(o.x, terrain.bedY(o.x,o.z)-0.008, o.z), q.setFromEuler(e.set(...o.e)), s3.setScalar(o.h)), b = batch(geos, by, mat, { aPh:{ size:4, of:o=>o.a } }, at); if(!b) return;
-  b.mesh.layers.set(DYN_LAYER); add(b.mesh, null, null, 'grass'); placers.push(b.place);
-  geos.forEach((geo,k)=>voxels.push(()=>by[k].filter((_,i)=>i%3===0).map(o=>({ position:geo.attributes.position.array, index:geo.index.array, matrix:at(o).toArray(), albedo:C[1].map((x,i)=>(x+C[0][i])*0.5), coverage:3, leaf:true }))));
+  const limitSway = p => vec3(p.x.clamp(0.0008-HX, HX-0.0008), p.yz);
+  const mat = gMaterial({ albedo:col.clamp(0.02,0.8), rough:mix(float(0.56), float(0.30), pow(u.y,float(1.4))).mul(fleck.mul(0.5).add(0.75)), ao:smoothstep(-0.1,0.6,u.y).mul(0.55).add(0.45), trans:mix(float(0.35),float(0.8),rib).mul(0.9), sway:swayOf(1, 0.028, 2), limitSway });
+  const at = o => m4.compose(v.set(o.x, terrain.bedY(o.x,o.z)-0.008, o.z), q.setFromEuler(e.set(...o.e)), s3.setScalar(o.h)), cut = bins(geos, by, HX, HZ, 6, 2), b = batch(cut.variants, cut.by, mat, { aPh:{ size:4, of:o=>o.a } }, at); if(!b) return;
+  b.mesh.layers.set(DYN_LAYER); add(b.mesh, null, null, 'grass'); placers.push(replant(b.mesh, cut.by, at, stats, 'grass', 0));
+  geos.forEach((geo,k)=>voxels.push(()=>by[k].filter((o,i)=>i%3===0 && !o.hidden).map(o=>({ position:geo.attributes.position.array, index:geo.index.array, matrix:at(o).toArray(), albedo:C[1].map((x,i)=>(x+C[0][i])*0.5), coverage:3, leaf:true }))));
   stats.variants.grass = { 独立:V, 镜像:0 }; stats.instances.grass = by.reduce((s,b)=>s+b.length,0);
 }

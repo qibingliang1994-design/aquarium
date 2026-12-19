@@ -5,9 +5,9 @@
  *   气石冒顶：每个气泡破裂发一圈衰减波包；过滤器出水口：沿 +x 的短毛细波随距离衰减
  *   焦散：把水面网格按折射方向投到三个深度层，亮度 = 原面积 / 投影面积，加法叠加（折叠处自然变亮）
  * ================================================================ */
-import { RenderTarget, HalfFloatType, RGBAFormat, NodeMaterial, QuadMesh, Scene, OrthographicCamera, Mesh, PlaneGeometry, AdditiveBlending,
+import { RenderTarget, HalfFloatType, RGBAFormat, RGFormat, RedFormat, NodeMaterial, QuadMesh, Scene, OrthographicCamera, Mesh, PlaneGeometry, CustomBlending, OneFactor, AddEquation,
   LinearFilter, LinearMipmapLinearFilter, NoBlending, Vector4, ClampToEdgeWrapping, WebGPUCoordinateSystem, DoubleSide } from 'three/webgpu';
-import { uniformArray, wgslFn, texture, uv, varying, vec4, vec2, vec3, positionGeometry, dFdx, dFdy, abs, min, float } from 'three/tsl';
+import { uniformArray, wgslFn, texture, screenCoordinate, uv, varying, vec4, vec2, vec3, positionGeometry, dFdx, dFdy, abs, min, float } from 'three/tsl';
 import { HW, HD } from './dims.js';
 import { F } from './frame.js';
 
@@ -62,12 +62,21 @@ export function createWater(renderer, airAt={ x:1.6, z:0.55 }){
   const quad = new QuadMesh(mat);
 
   // 焦散图集：3 个深度层竖排，每层 1024×(H)；uv.y 分层
-  const CW = 1024, CH = H, caustic = new RenderTarget(CW, CH*3, { ...opt, generateMipmaps:true, minFilter:LinearMipmapLinearFilter });
+  const CW = 1024, CH = H, caustic = new RenderTarget(CW, CH*3, { ...opt, format:RGFormat, generateMipmaps:true, minFilter:LinearMipmapLinearFilter });
   caustic.texture.name = 'caustic';
+  // 两帧都按原来的单色强度叠加，生成 mip 前把前后帧放在同一纹素，光照一次取齐。
+  const raw = [0,1].map(()=>new RenderTarget(CW, CH*3, { ...opt, format:RedFormat }));
+  const pair = raw.map((t,i)=>{
+    const m = new NodeMaterial(); m.blending = NoBlending; m.depthTest = m.depthWrite = false;
+    const px = screenCoordinate.xy;
+    m.fragmentNode = vec4(texture(t.texture).load(px).r, texture(raw[1-i].texture).load(px).r, 0, 1);
+    return new QuadMesh(m);
+  });
+  let flip = 0, init = true;
   const depths = [0.55, 1.1, 1.65];
   const scene = new Scene(), cam = new OrthographicCamera(-1,1,1,-1,-1,1); cam.coordinateSystem = WebGPUCoordinateSystem; cam.updateProjectionMatrix();
   for(let l=0;l<3;l++){
-    const m = new NodeMaterial(); m.blending = AdditiveBlending; m.transparent = true; m.depthTest = m.depthWrite = false; m.side = DoubleSide;
+    const m = new NodeMaterial(); m.blending = CustomBlending; m.blendSrc = m.blendDst = OneFactor; m.blendEquation = AddEquation; m.transparent = true; m.depthTest = m.depthWrite = false; m.side = DoubleSide;
     const st = positionGeometry.xy.add(0.5), s = texture(wave.texture, st).level(0), n = vec3(s.y.negate(), 1, s.z.negate()).normalize();
     const eta = 1/1.333, ci = n.y, k = float(eta).mul(ci).sub(float(1).sub(float(eta*eta).mul(ci.mul(ci).oneMinus())).sqrt());
     const d = vec3(0,-eta,0).add(n.mul(k)), q = st.sub(0.5).mul(vec2(HW*2,HD*2)), hit = q.add(d.xz.div(d.y.negate()).mul(depths[l]));
@@ -85,16 +94,19 @@ export function createWater(renderer, airAt={ x:1.6, z:0.55 }){
     wave:wave.texture, caustic:caustic.texture, rt:caustic, depths, air,
     /** 水面某处冒一圈涟漪（撒食） */
     ripple(x, z){ R[ri++%N_RING].set(x, z, F.time.value, 0.0042); },
-    /** 退回刚建好时的涟漪：同一页接着验收时用 */
-    reset(){ ri = next = 0; r = rng(99); for(const v of R) v.set(0,0,-99,0); },
+    /** 倒带同时重置涟漪和两帧焦散，第一次更新先清空上一帧。 */
+    reset(){ flip = 0; init = true; ri = next = 0; r = rng(99); for(const v of R) v.set(0,0,-99,0); },
     update(time){
       if(time<next-5) next = 0;
       while(time>=next){ R[ri++%N_RING].set(air.x+(r()-0.5)*0.16, air.z+(r()-0.5)*0.12, next, 0.0016+0.0022*r()); next += 0.09+0.3*r(); }
       renderer.setMRT(null);
       renderer.setRenderTarget(wave); quad.render(renderer);
-      renderer.setRenderTarget(caustic); renderer.setClearColor(0x000000,1); renderer.render(scene, cam);
+      renderer.setClearColor(0x000000,1);
+      if(init){ renderer.setRenderTarget(raw[1]); renderer.clear(); init = false; }
+      renderer.setRenderTarget(raw[flip]); renderer.render(scene, cam);
+      renderer.setRenderTarget(caustic); pair[flip].render(renderer); flip = 1-flip;
       renderer.setRenderTarget(null);
     },
-    dispose(){ wave.dispose(); caustic.dispose(); },
+    dispose(){ wave.dispose(); caustic.dispose(); for(const t of raw) t.dispose(); for(const q of pair) q.material.dispose(); },
   };
 }

@@ -11,7 +11,7 @@
 import { IcosahedronGeometry, Matrix4, Vector3 } from 'three/webgpu';
 import { DEFAULT_BOUNDS } from '../../src/scenes/tank-bounds.js';
 import { createWorld } from './fish/world.js';
-import { prepare } from './fish/field.js';
+import { prepare, withClearance } from './fish/field.js';
 import { loadFish } from './fish/load.js';
 import { koiMesh, photoMesh } from './fish/skin.js';
 import { realMesh } from './fish/skin-real.js';
@@ -29,9 +29,10 @@ export const fishOverride = () => { const v = new URLSearchParams(globalThis.loc
 
 /** @param {Record<string,number>} counts @param {any} scene { ground, solids, passages, bounds } 或旧签名的 ground 函数 @param {{ rngSeed?:number, assets?:Record<string,any> }} [o] assets 重做过的鱼的模型与贴图（assets.js 的 loadFishAsset） */
 export async function createFish(counts, scene, { rngSeed=40, assets={} }={}){
-  const { ground, solids=[], passages=[], hosts=[], bounds=DEFAULT_BOUNDS } = typeof scene==='function' && !scene.solids ? { ground:scene, solids:roughSolids() } : scene, want = fishOverride() ?? counts;
+  const { ground, solids:hard=[], vox, passages=[], hosts=[], bounds=DEFAULT_BOUNDS } = typeof scene==='function' && !scene.solids ? { ground:scene, solids:roughSolids() } : scene, want = fishOverride() ?? counts;
   for(const id of Object.keys(want)) speciesOf(id);                       // 名字写错要当场报错
   const list = SPECIES.filter(s=>want[s.id]>0).map(s=>({ ...s, count:want[s.id] }));
+  const solids = vox ? withClearance(hard,vox) : hard;
   const [models] = await Promise.all([ Promise.all(list.map(spec=>loadFish(spec, assets))), prepare(solids) ]);
   const world = createWorld(list.map((spec,i)=>({ spec, ...models[i] })), { ground, solids, bounds, passages, hosts, rngSeed });
   const views = world.schools.map((s,i)=>({ koi:koiMesh, photo:photoMesh, real:realMesh })[models[i].kind](s.spec, models[i], s.view));
@@ -42,6 +43,6 @@ export async function createFish(counts, scene, { rngSeed=40, assets={} }={}){
     /** 实例数组被外面改写过（验收退回开场位置），通知上传 */
     touch(){ for(const v of views) v.inst.value.needsUpdate = true; },
     /** 编辑后重算碰撞。只动矩阵时约 10 ms 内同步完成；新几何体在 Worker 里算，期间沿用旧场。返回是否生效（被更新的一次取代则为 false） */
-    rebuildSolids(next, holes, homes){ return world.rebuild(next, holes, homes); },
+    rebuildSolids(next, holes, homes, v){ return world.rebuild(v ? withClearance(next,v) : next, holes, homes); },
   };
 }

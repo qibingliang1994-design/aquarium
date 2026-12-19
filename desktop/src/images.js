@@ -25,6 +25,8 @@ export function createImages(interior){
     const s = (inst ? o.boundingSphere : o.geometry.boundingSphere).clone(), box = new Box3(); if(inst) box.copy(o.boundingBox); else { s.applyMatrix4(o.matrix); box.copy(o.geometry.boundingBox).applyMatrix4(o.matrix); }
     return { s, cross:box.max.y>WY && o.name!=='film' };                       // 跨水线的在 [0,0] 里再画一次水上那段
   };
+  /** 连续编号合成一段，一条鱼在这张像里看不见就不提交。编号不变，个体的长相与相位也就不变 */
+  const whole = (c, w) => { c.drawn.length = 0; c.drawn.push({ first:0, count:c.geometry.index.count, start:0, n:w.n }); };
   const src = interior.children.map(o=>({ o, inst:/** @type {any} */ (o).isInstancedMesh, m:measure(o) }));
   const slots = Array.from({ length:MAX_IMAGES }, (_,k)=>{
     const slot = { pane:0, mirror:0, rect:/** @type {number[]|null} */ (null), items:/** @type {any[]} */ ([]) };
@@ -32,12 +34,13 @@ export function createImages(interior){
       const c = inst ? new InstancedMesh(o.geometry, o.material, o.count) : new Mesh(o.geometry, o.material);
       if(inst){ c.instanceMatrix.array = new Float32Array(0); c.instanceMatrix = o.instanceMatrix; }
       if(o.parts){ c.parts = o.parts; c.drawn = []; }
+      if(o.swarm){ c.drawn = []; whole(c, o.swarm); }
       c.matrixAutoUpdate = false; c.matrix = o.matrix; c.frustumCulled = false; c.name = o.name; c.layers.set(IMAGE_LAYER); c.renderOrder = k*10+(ORDER[o.name] ?? 6); c.userData = { slot, src:o };
       root.add(c); slot.items.push({ c, m });
     }
     return slot;
   });
-  let every = false, rectKey = '', rects = /** @type {any[]} */ ([]); const crop = new Matrix4(), fr = new Frustum(), v = new Vector3(), eye = new Vector3(), sp = new Sphere(), cuts = new Map();
+  let every = false, rectKey = '', rects = /** @type {any[]} */ ([]); const crop = new Matrix4(), fr = new Frustum(), v = new Vector3(), eye = new Vector3(), sp = new Sphere(), one = new Sphere(), cuts = new Map();
   /** 颗粒按半径从大到小排：屏幕半径不到一两个像素的画了也只是噪点，贴图已有同样的颗粒 */
   const thin = (key, r, min) => { let h = cuts.get(key); if(!h) cuts.set(key, h = {}); let lo = 0, hi = r.n; while(lo<hi){ const m = lo+hi>>1; if(r.radii[m]>min) lo = m+1; else hi = m; } return Object.assign(h, r, { n:lo }); };
   return {
@@ -48,7 +51,7 @@ export function createImages(interior){
     showAll(on){ every = on; rectKey = ''; },
     /** @param {[number,number][]} imgs @param {number[]} cam @param {import("three").Matrix4} vp @param {number} pxPerUnit */
     update(imgs, cam, vp, pxPerUnit){
-      if(every){ for(const { items } of slots) for(const { c } of items) c.visible = c.userData.src.visible; return 0; }
+      if(every){ for(const { items } of slots) for(const { c } of items){ c.visible = c.userData.src.visible; if(c.userData.src.swarm) whole(c, c.userData.src.swarm); } return 0; }
       let drawn = 0; const key = vp.elements.join(); if(key!==rectKey){ rectKey = key; rects = imageRects(imgs, cam, vp.elements); }
       slots.forEach((slot,k)=>{
         const im = imgs[k]; if(!im){ for(const { c } of slot.items) c.visible = false; return; }
@@ -57,6 +60,8 @@ export function createImages(interior){
         const R = slot.rect = rects[k]; if(R && R[2]<=R[0]){ for(const { c } of slot.items) c.visible = false; return; }
         if(R) crop.set(2/(R[2]-R[0]),0,0,-(R[2]+R[0])/(R[2]-R[0]), 0,2/(R[3]-R[1]),0,-(R[3]+R[1])/(R[3]-R[1]), 0,0,1,0, 0,0,0,1).multiply(vp); fr.setFromProjectionMatrix(R ? crop : vp, WebGPUCoordinateSystem);
         const seen = s => { const P = s.center.toArray(); if(m===1 || m>3) P[1] = 2*WY-P[1]; if(m===2 || m===4) P[0] = 2*HX-P[0]; else if(m===3 || m===5) P[0] = -2*HX-P[0]; return fr.intersectsSphere(sp.set(v.fromArray(warpPoint(P, cam, p)), s.radius*1.3+0.06)); };
+        // 视线贴着水面时折射把像拉得很开，按球心估的位置不可靠。分箱的草和单条鱼半径小，盖不住这点误差 → 这时不细剔
+        const graze = Math.abs(cam[1]-WY)<0.45, fine = s => graze || seen(s);
         for(const { c, m:M } of slot.items){
           let on = c.userData.src.visible && !(p===0 && !M.cross) && !(minor && SMALL.has(c.name));
           if(on && c.name==='mote' && !direct) on = false;
@@ -64,11 +69,15 @@ export function createImages(interior){
           if(on && c.parts){
             c.drawn.length = 0;
             for(const { p:r, s, cross } of M.parts){
-              if(p===0 && !cross || !seen(s)) continue;
+              if(p===0 && !cross || !(c.name==='grain' ? seen : fine)(s)) continue;
               if(c.name==='grain'){ const px = pxPerUnit/Math.max(v.distanceTo(eye.fromArray(cam))-s.radius, 0.1); if(r.lod!==(direct && px*0.02>=70 ? 0 : direct && px*0.02>=24 ? 1 : 2)) continue; const q = k*512+c.drawn.length, g = thin(q, r, (direct ? 1.5 : 2.6)/px); g.far = v.distanceTo(eye); if(g.n) c.drawn.push(g); }
               else if((r.lod>0)===(!direct && M.lods)) c.drawn.push(r);                  // 有减面版的：镜像里用减面版
             }
             on = c.drawn.length>0; if(on && c.name==='grain') c.drawn.sort((a,b)=>a.far-b.far);
+          } else if(on && c.drawn){
+            const { a, stride, n, R:far } = c.userData.src.swarm, count = c.geometry.index.count; let run = null; c.drawn.length = 0;
+            for(let i=0;i<n;i++){ const o = i*stride; one.center.set(a[o], a[o+1], a[o+2]); one.radius = a[o+3]*far; if(!fine(one)){ run = null; continue; } if(run) run.n++; else c.drawn.push(run = { first:0, count, start:i, n:1 }); }
+            on = c.drawn.length>0;
           } else if(on) on = seen(M.s);
           c.visible = on; if(on) drawn++;
         }

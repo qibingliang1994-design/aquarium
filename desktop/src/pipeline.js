@@ -5,7 +5,7 @@
 import { RenderTarget, HalfFloatType, FloatType, UnsignedByteType, RGBAFormat, RGFormat, NearestFilter, LinearFilter, LinearMipmapLinearFilter, DepthTexture,
   NodeMaterial, QuadMesh, NoBlending, RepeatWrapping, Color, Vector2 } from 'three/webgpu';
 import { uv, screenCoordinate, texture, sampler, mrt, vec2, vec3, vec4, uniform, Fn, agxToneMapping, sRGBTransferOETF, mix, dot, float, fract, sin, pow } from 'three/tsl';
-import { F, advanceFrame } from './frame.js';
+import { F, advanceFrame, trackBackground } from './frame.js';
 import { gMRT } from './gbuffer.js';
 import { createDof } from './dof.js';
 import { activeImages } from './optics.js';
@@ -45,7 +45,8 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
   const light = new NodeMaterial(); light.blending = NoBlending; light.depthTest = light.depthWrite = false;
   const d0 = lightFn({ uv:suv, px, tA, tN, tM, tD, ivp:F.ivpj, cam:F.cam, frame:F.frame, P0:l0.pos, P1:l1.pos, P2:l2.pos, M0:l0.mat, M1:l1.mat, M2:l2.mat, T0:T[0], T1:T[1], T2:T[2],
     K:gi.K, lampCol:col, LS:lamps.emitter, cT, cS, eT, eS, fT, sh:gi.sh, room:F.room, yaw, kDirect:F.direct, kGI:F.gi, kCau:F.caustic, blue:F.blue, tW, wS, lampOn:F.lamp, tP:texture(bloomRT.texture), pvp:F.pvp, res:F.res, seen:reset.oneMinus(), kP:exposure.reciprocal() }).toVar();
-  light.fragmentNode = mrt({ direct:d0, ind:indFn(d0.w) });
+  const liveWater = uniform(1);
+  light.fragmentNode = mrt({ direct:d0, ind:indFn(d0.w, liveWater) });
   const qLight = new QuadMesh(light);
 
   // ---- 半分辨率 ----
@@ -54,13 +55,15 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
   const qVol = post(volFn({ uvh:huv, px, tD, tM, ivp:F.ivpj, cam:F.cam, res:F.res, frame:F.frame, P0:l0.pos, P1:l1.pos, M0:l0.mat, M1:l1.mat, T0:T[0], T1:T[1], K:gi.K, lampCol:col, cT, cS, sh:gi.sh, dens, kDirect:F.direct, kCau:F.caustic }));
 
   // ---- 合成 / 界面 / TAA ----
-  const view = uniform(0), tL = texture(lit.textures[0]);
-  const qComp = post(compFn({ uv:suv, px, tA, tN, tM, tD, tL, tI:texture(lit.textures[1]), tG:texture(ss.texture), tV:texture(vol.texture), lS:sampler(tL), ivp:F.ivpj, cam:F.cam, res:F.res, kSS:F.ssgi, sh:gi.sh, eT, eS, fT, room:F.room, yaw, view, lampCol:col, tW, wS, lampOn:F.lamp }));
+  const view = uniform(0), odd = uniform(0), tL = texture(lit.textures[0]);
+  // 合成读取上一帧 face.a，之后界面通道才写入本帧。移动机位、切镜和调试视图均从头采样。
+  const stable = trackBackground(), retain = uniform(0), tF = texture(face.texture), tI = texture(lit.textures[1]);
+  const qComp = post(compFn({ tLast:tF, retain, frame:F.frame, uv:suv, px, tA, tN, tM, tD, tL, tI, tG:texture(ss.texture), tV:texture(vol.texture), lS:sampler(tL), ivp:F.ivpj, cam:F.cam, res:F.res, kSS:F.ssgi, sh:gi.sh, eT, eS, fT, room:F.room, yaw, view, lampCol:col, tW, wS, lampOn:F.lamp }));
   const tC = texture(comp.texture);
-  const qFace = post(faceFn({ uv:suv, px, tC, cS:sampler(tC), tM, tD, tW, tN, ivp:F.ivpj, cam:F.cam, res:F.res, sh:gi.sh, eT, eS, fT, room:F.room, yaw, lampCol, lampK:F.lamp.mul(14), view, vpj:F.vpj }));
+  const qFace = post(faceFn({ uv:suv, px, tC, cS:sampler(tC), tM, tD, tW, tN, ivp:F.ivpj, cam:F.cam, res:F.res, sh:gi.sh, eT, eS, fT, room:F.room, yaw, lampCol, lampK:F.lamp.mul(14), view, vpj:F.vpj, frame:F.frame, tO0:texture(dof.focus[0].texture), tO1:texture(dof.focus[1].texture), odd, nf:dof.nf, coc:vec2(dof.k, dof.scale) }));
   void wS;
-  const tF = texture(face.texture), tH = hist.map(h=>texture(h.texture));
-  const qTAA = [0,1].map(i=>post(taaFn({ uv:suv, px, tC:tF, tH:tH[1-i], hS:sampler(tH[1-i]), tVel, tM, tD, res:F.res, reset, par:F.par })));
+  const tH = hist.map(h=>texture(h.texture));
+  const qTAA = [0,1].map(i=>post(taaFn({ tI, tL, uv:suv, px, tC:tF, tH:tH[1-i], hS:sampler(tH[1-i]), tVel, tM, tD, res:F.res, reset, par:F.par, jitter:F.jitter })));
 
   // ---- 输出：曝光 → 泛光 → AgX → sRGB ----
   const bloomK = uniform(0.04), toneOn = uniform(1), sat = uniform(1.14), con = uniform(1.14);
@@ -101,18 +104,21 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
   // 全屏通道每个像素都会写到，一律不清屏。先清再画时，部分显卡在某些窗口尺寸下会把最后一个 1024 块里的零星 8×4 小块仍当成清屏色，画面上就是逐帧闪的黑斑
   const full = (rt, q, name)=>{ if(skip.has(name)) return; renderer.autoClear = false; try { renderer.setRenderTarget(rt); q.render(renderer); } finally { renderer.autoClear = true; } };
   return {
-    skip, dof:dof.amount, aim:dof.aim, view, exposure, bloomK, toneOn, sat, con, dens, reset, stats, targets:{ g, lit, ss, vol, comp, face, hist, dof:dof.rt },
+    skip, dof:dof.amount, aim:dof.aim, view, exposure, bloomK, toneOn, sat, con, dens, reset, stats, targets:{ g, lit, ss, vol, comp, face, hist, dof:dof.rt,
+      get resolved(){ return hist[1-flip]; }, get previous(){ return hist[flip]; } },
     cut(){ reset.value = 1; },
     /** 把最近一帧的成片再输出一次到指定目标（验收回读用，与画布逐像素相同） */
     present(rt){ full(rt, out, 'output'); renderer.setRenderTarget(null); },
     render(time, { target=null, jitter=true }={}){
       renderer.getDrawingBufferSize(size); if(size.x!==w || size.y!==h) resize(size.x, size.y);
       advanceFrame(camera, w, h, time, { jitter });
+      retain.value = stable(lampCol.value, reset.value || !jitter || view.value) ? 1 : 0;
       pxPerUnit.value = h/(2*Math.tan(camera.fov*Math.PI/360));
       renderer.autoClear = true; renderer.getClearColor(_c);
       interior.visible = exterior.visible = true;
       if(!skip.has('shadow')) lamps.render(scene);
-      if(!skip.has('water')) water.update(time);
+      liveWater.value = skip.has('water') ? 0 : 1;
+      if(liveWater.value) water.update(time);
       if(!skip.has('gi')) gi.update();
       // G-buffer：缸外物件与全部折射像在同一个 pass 里画完
       const cam = F.cam.value.toArray(), imgs = activeImages(cam); stats.images = imgs.length;
@@ -121,7 +127,7 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
       renderer.setRenderTarget(g); renderer.setMRT(gMRT); renderer.setClearColor(0x000000,0);
       interior.visible = false; renderer.render(scene, camera); interior.visible = true;
       renderer.setMRT(null);
-      full(lit, qLight, 'light'); full(ss, qSS, 'ssgi'); full(vol, qVol, 'volume'); full(comp, qComp, 'composite'); full(face, qFace, 'interface');
+      full(lit, qLight, 'light'); full(ss, qSS, 'ssgi'); full(vol, qVol, 'volume'); full(comp, qComp, 'composite'); odd.value = 1-flip; full(face, qFace, 'interface');
       full(hist[flip], qTAA[flip], 'taa'); dof.render(full, flip, camera, view.value===0); full(bloomRT, bright, 'bloom'); full(target, out, 'output');
       renderer.setRenderTarget(null); flip = 1-flip; reset.value = view.value>0 ? 1 : 0;
     },

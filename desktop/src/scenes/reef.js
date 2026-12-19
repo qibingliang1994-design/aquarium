@@ -83,6 +83,6 @@ export default {
     coral_goniastrea:{ tint:[0.86,1.18,0.82] }, coral_favites:{ tint:[1.22,0.92,0.80] }, coral_lobophyllia:{ tint:[1.28,0.78,0.72] }, coral_seafan:{ tint:[1.05,0.62,0.80] }, coral_anemone:{ tint:[0.98,1.06,0.80] }, coral_leather:{ tint:[0.98,0.98,0.82] },
   },
   passages:[{ c:[-0.90,0.56,-0.16], n:[0,0,1], w:0.36, h:0.36, len:0.45 }],                  // 大礁拱洞，按三角网格实测的净空
-  air:null, fish:{ clown:6, angel:4, mandarin:3, ytang:3, btang:3, idol:2 },
+  air:null, fish:{ clown:6, chromis:14, ytang:3, btang:3, bannerfish:2, mandarin:2 },
   cam:{ pos:[0,1.15,9.0], tgt:[0,0.80,0], fov:30 },
 };

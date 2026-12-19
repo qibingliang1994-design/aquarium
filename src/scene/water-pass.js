@@ -493,6 +493,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
     /** 每帧调用：对焦距离平滑拉向目标点（相机到该点的视向距离） @param {THREE.Vector3} target @param {number} dt */
     focusOn(target, dt){
       const want=Math.max(0.2, -fv.copy(target).applyMatrix4(camera.matrixWorldInverse).z);
+      if(!Number.isFinite(want)) return;          // 机位无效的帧不动焦点，免得 NaN 再也缓动不回来
       focus = focus<0 ? want : focus+(want-focus)*(1-Math.exp(-dt*4));
       u.uFocus.value=focus;
     },

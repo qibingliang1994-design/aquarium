@@ -24,7 +24,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x070b10);
 scene.fog = new THREE.FogExp2(0x0a2430, 0.052);
 
-const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.015, 60);
+const camera = new THREE.PerspectiveCamera(45, innerWidth && innerHeight ? innerWidth/innerHeight : 16/9, 0.015, 60);   // 隐藏窗口里启动时尺寸为 0，无效比例 会传到机位与焦点，恢复后也回不来
 camera.position.set(0, 2.6, 8.8);
 
 const controls = new OrbitControls(camera, renderer.domElement);

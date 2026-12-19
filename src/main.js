@@ -568,6 +568,7 @@ function frame(){
 renderer.setAnimationLoop(frame);
 
 addEventListener('resize',()=>{
+  if(!innerWidth || !innerHeight) return;         // 最小化 / 隐藏时尺寸为 0：保持原来的投影与画布，恢复时会再来一次 resize
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth,innerHeight);

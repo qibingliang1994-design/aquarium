@@ -76,7 +76,7 @@ export function buildCoralPlate(rng){
 /** 皮革珊瑚：粗短的柄撑开一顶波浪边的伞，伞面密布短触手（随水流摆） @param {any} rng */
 export function buildCoralLeather(rng){
   const [cs,cb,ct]=pick(rng, [[0x7d6a52,0xa8906c,0xf2e2c0],[0x6e5f6c,0x9c86a0,0xeed8ee],[0x5e6a50,0x8ea07a,0xdcecc4]]);
-  const mat=shared('mat:leather', ()=>{ const m=new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.78, side:THREE.DoubleSide }); injectTranslucency(m, { k:0.3, tint:[1.1,1,0.85] }); injectSway(m, 0.006, 5, 'leather', false, 0.2); return m; });
+  const mat=shared('mat:leather', ()=>{ const m=new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.78, side:THREE.DoubleSide }); injectSway(m, 0.006, 5, 'leather', false, 0.2); injectTranslucency(m, { k:0.3, tint:[1.1,1,0.85] }); return m; });
   const group=new THREE.Group(), SEG=64, o=rng()*40, folds=5+Math.floor(rng()*3), ph=rng()*6.283, H=rrange(rng,0.085,0.12), R=rrange(rng,0.115,0.14);
   /** 伞面上一点：t 半径 0..1，a 方位 @param {number} t @param {number} a @param {THREE.Vector3} out */
   const cap=(t, a, out)=>{

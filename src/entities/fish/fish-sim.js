@@ -30,7 +30,7 @@ const FLOW_PUSH=0.55;                      // 水流把鱼往下游推的比例�
 const REGROUP_SECS=6;                      // 惊散后向鱼群中心回聚的时长
 
 const _v1=new THREE.Vector3(), _acc=new THREE.Vector3(), _sep=new THREE.Vector3(), _ali=new THREE.Vector3(),
-      _coh=new THREE.Vector3(), _hab=new THREE.Vector3(), _center=new THREE.Vector3();
+      _coh=new THREE.Vector3(), _center=new THREE.Vector3();
 /** @type {[number,number]} */ const _band=[0,0];
 
 /** 咬食包络 0..1..0（动作混合权重 / 步态咬合） @param {number} biteT */
@@ -89,6 +89,8 @@ export class FishSim {
     this.thread = [];
     /** @type {(()=>number)|null} */ this.threadRng = null;
     this.breath = spec.breathe ? Array.from({length:N},()=>breathState()) : null; // 迷鳃鱼上水面换气
+    // 吸附选点帧会复用上次的习性力，随鱼群一起保存和回退，避免跨缸或跨轮回放串值。
+    this.habitAcc=new THREE.Vector3();
     this._clingSp={ glass:{x:0,z:0}, gap:spec.H*0.5+0.006, y0:0, y1:0 };
     // 成长体型（当前值缓动到目标值）与咬食计时（容量预分配，addFish 原地追加）
     const cap=this.capacity;
@@ -190,6 +192,7 @@ export class FishSim {
    * @param {number} dt @param {any} ctx @param {FishView|null} [view] @param {any} [key]
    */
   step(dt, ctx, view=null, key=this){
+    const _hab=this.habitAcc;
     const spec=this.spec, N=spec.count;
     this.obsT+=dt;
     const fear=ctx.fear??0, sleep=ctx.sleep??0, appetite=ctx.appetite??1, flow=ctx.current??0;

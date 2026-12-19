@@ -54,6 +54,17 @@ describe('检测器反例', () => {
 });
 
 describe('全部注入的材质', () => {
+  it('皮革珊瑚同一个程序同时保留摆动和背光透射', async () => {
+    const { buildItem } = await import('../src/scenes/catalog.js');
+    const { object } = buildItem('coralLeather', 7);
+    const mat = object.getObjectByProperty('isMesh', true).material;
+    const { sh } = compileMaterial(mat);
+    expect(sh.vertexShader).toContain('uTimeS');
+    expect(sh.uniforms.uLeafTr?.value).toBe(0.3);
+    expect(sh.fragmentShader).toContain('tlBack');
+    expect(mat.customProgramCacheKey()).toBe('sway_leather_tl');
+  });
+
   it('造景物件 + 全部缸型外壳：锚点全命中、无重复声明、缓存键不串', async () => {
     const { buildItem } = await import('../src/scenes/catalog.js');
     const { ITEM_TYPES } = await import('../src/scenes/item-meta.js');

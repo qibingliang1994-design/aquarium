@@ -28,6 +28,21 @@ function snap(sim) {
 afterEach(() => { vi.restoreAllMocks(); vi.doUnmock('../src/fish/fish-vat.js'); vi.resetModules(); });
 
 describe('FishSim：无 WebGL 的鱼群模拟', () => {
+  it('同一页重开吸附鱼群，首帧不继承上一轮的啃藻加速度', async () => {
+    const { FishSim } = await import('../src/entities/fish/fish-sim.js');
+    const { SPECIES } = await import('../src/entities/fish/species.js');
+    const rand = vi.spyOn(Math, 'random');
+    function run() {
+      rand.mockImplementation(mulberry32(7));
+      const sim = new FishSim({ ...SPECIES.find(s => s.id === 'oto'), count: 1 }, [], BOX);
+      sim.cling[0].t = 0;
+      for (let f = 0; f < 2; f++) sim.step(1 / 60, ctxOf([sim], f / 60));
+      expect(sim.cling[0].mode).toBe(1);
+      return sim.vel[0].toArray();
+    }
+    expect(run()).toEqual(run());
+  });
+
   it('不加渲染替身也能构造与步进；喂食被吃掉、位置始终在活动范围内', async () => {
     vi.resetModules();
     vi.spyOn(Math, 'random').mockImplementation(mulberry32(7));

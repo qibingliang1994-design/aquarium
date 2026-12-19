@@ -18,7 +18,7 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 
 | 文件 | 职责 |
 | --- | --- |
-| `optics.js` `images.js` | 平板折射：把水下顶点搬到视位置，每个入射面 × 镜像面一张像，一个 pass 画完 |
+| `optics.js` `images.js` | 平板折射：把水下顶点搬到视位置，每个入射面 × 镜像面一张像，一个 pass 画完；水草、青苔按箱、鱼按条剔除 |
 | `gbuffer.js` | 只写几何与材质属性的材质；法线贴图、双面叶片、速度向量 |
 | `passes.wgsl.js` `pipeline.js` | 光照（PCSS、透射、焦散）→ SSGI / 体积光 → 合成 → 界面 → TAA → AgX |
 | `gi.js` `voxelize.js` | 体素场 + 辐照度探针，多次反弹，缸内与室内各一组 |
@@ -53,11 +53,12 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 | 正在调一种鱼 | `python -X utf8 tools/fishshot.py <目录> --ids cardinal --fish cardinal:2 --kinds side,mouth,tail,belly --make --sheet` | 合成加四个机位，宝莲灯约 7 秒、鳑鲏约 12 秒 |
 | 一种鱼做完，量数据 | `python -X utf8 scripts/fish/measure.py cardinal bitterling --sheet`：只读网格与贴图，对照扫描 / 照片与文献（F2.1、F2.2 鳍条与膜厚、F3.1、F3.2、F3.4） | 不开页面，几秒一种 |
 | 一种鱼做完，量渲染 | `python -X utf8 tools/fishgate.py cardinal`（鳑鲏加 `--scene ashy`）：灰鱼对灰球、关灯与减半、转身色变、眼睛视差、白底黑底鳍缘、贴玻璃、最大弯曲、个体差异（F2.2、F2.3、F3.3、F4.1、F4.2、F5.1、F5.2）。`--only light,rim` 只跑几项；`--bad` 用同一把尺子量故意做坏的版本，每条都必须抓住 | 结果与图在 `.tmp/fish/<种>/gate.json`、`gate/` |
+| 检查鱼游开后的历史残留 | `python -X utf8 tools/fishmove.py ../.tmp/鱼后背景 --scene ashy --id goby --history --fresh`（桌面服务默认 5195），十档各测一次静止背景重露。`exposed` 是上帧含运动且当前 3×3 速度全零的像素数，`missed` 是未从第 1 帧重积的数量。另报 `slow` 与 `slowMissed`，指九宫格有运动、最大速度低于 0.25 px/帧且上一档下界超过该最大速度两倍的候选点及漏清数。静止重露合计无样本或两类任一漏清返回非零，仍须按 F5.3 另查边缘残影 ≤ 4 px 和网点 ≤ 6 级。JSON 的 `ghost` 和 `noise` 保留原始精度，判定前不取整。加 `--pair` 会按相同抖动相位再走一遍无鱼画面，报 `nofish`（无鱼也有的差异）、`synced`（对同步无鱼）和 `fishTrail`（同时不同于冻结与同步两张无鱼图，才算鱼留下的）。这三项只作归因，不顶替 `ghost` | 4K，保留参照图和 JSON |
 | 一种鱼做完，交审片材料 | `python -X utf8 tools/fishclip.py <目录> --id cardinal`（鳑鲏加 `--scene ashy`）跟拍一条鱼，录巡航、急转、抢食各 3 秒；四视角与通道图用 `fishshot.py --kinds side,top,front,backlit --views albedo,normal,roughness,transmission` 拍（规格 4.2） | 1080p60 视频，每种约 1 分钟 |
 | 改完一处 | `python -X utf8 tools/check.py quick [场景]` | 一缸约 28 秒（合并开页前 51 秒），九缸约 1.9 分钟 |
 | 一批改动做完 | `python -X utf8 tools/check.py full`，哪条过期跑哪条 | 一缸约 1 分钟，九缸全跑约 5.3 分钟 |
 | 改动可能拖慢渲染，先摸底 | `python -X utf8 tools/check.py perf --top 3 [场景]`，只测最慢的 3 个机位，不记缓存 | 一缸约 20 秒，独占显卡 |
-| 定稿 | `python -X utf8 tools/check.py perf` | 一缸约 40 秒，九缸约 6 分钟，独占显卡 |
+| 定稿 | `python -X utf8 tools/check.py perf` | 独占显卡，逐缸跑场景机位和各鱼种的八个特写 |
 | 动过 TAA、鱼、水草或颗粒，定稿时 | `python -X utf8 tools/check.py flicker` | 固定和环绕都逐组三帧算光流。日常定位可设 AQ_FLOW_STRIDE=5，抽样不记正式结果 |
 
 - `check.py` 自己打快照、起服务、三路并行，测试期间可以继续改源码。没改到的缸直接沿用上次结果：只改一口缸，其余八缸不重跑；只改注释，什么都不重跑。改公共代码时 `quick` 只跑经典、珊瑚礁、岩组三口代表缸，其余留给 `full`。
@@ -67,6 +68,7 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 - `quick` 给出四机位拼图 `.tmp/check/<场景>.jpg` 和每个机位变化的像素比例。变化是 0 的图不用看；不该变的机位变了，就是误伤。
 - 一次攒几处改动再测，别改一行测一遍。同一缸的多个机位写进一条命令，页面只开一次。
 - 显卡排队是自动的：取图、验收各占一个槽，性能测试等别人都停下再独占。不要再手工套 `slot.py`，也不用人为错开时间。
+- 完整的 `check.py perf` 自动给 `perf.py` 加 `--fish`。场景机位照常记录在 `data`，`fish.views` 按鱼种和规格 4.1 机位另记预热 60 帧后的 240 个间隔。用正常帧循环固定被拍个体，保留同伴，沿用中位 ≤ 12.0 ms、P95 ≤ 16.6 ms。`fish.textures` 按实载的 GPU 纹理去重，逐级计算包括末级压缩块的字节数，单缸上限 300 MB（十进制），不含驱动分配对齐。`--top` 只测原场景机位。
 - 性能开测前先看环境（`tools/quiet.py`，可单独运行）：显卡核心或显存带宽占用超过 15%、处理器占用超过 35%、当前供电方式下处理器限频、有 Blender / ffmpeg / Electron 等重负载进程，都会在约 3 秒内退出并写明原因；读不到数据也算不安静。测完再看一次，中途变忙同样作废。普通浏览器不按进程名拦，靠占用率兜底。`--allow-dirty-env` 可以硬跑看个大概，`perf.json` 里 `eligible` 恒为 `false`，`check.py` 不记缓存并归为阻断。
 - 性能默认只测正式循环。超标要查原因时，再用 `perf.py --modes official,manual,gpu`。
 - 派并行任务按文件划界；每个任务只跑自己缸的 `quick`，`full` 和 `perf` 由主代理最后统一跑一次。审查意见攒齐一轮再改。
@@ -88,13 +90,21 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 - 验收与性能测试不走常驻页面，照旧新开干净页面，开跑前会先关掉它让出显存。怀疑常驻页面时加 `--fresh` 对照；手动关用 `python -X utf8 tools/live.py stop`。30 分钟没人用，页面自己清空。
 - 鱼的合成脚本有 cv2 就用（`.tmp/stones/lib` 或系统里的），没有就走 numpy，慢一到两倍，结果只差舍入。
 
+### 鱼类工具的读数
+
+`fishgate.py --only light` 需要四个位置各六个方向的亮度比都在 0.90–1.10，背向光照在缸内反拍。旧正面机位用 `--only light_original` 对照。`color` 同时保留屏幕分区和同一片皮肤的辅助读数，后者按反光贴图与正侧面权重配准。两者分歧时要检查转身遮挡和光源，保留原始结果。`vary` 按成品躯干展开图复核花纹。鳍条、眼轴和量测选项见[制作手册](scripts/fish/HANDBOOK.md)。
+
 ### T6.2 抗闪烁与桌面同内容对照
 
 在 desktop 目录运行。正式检查默认测试经典混养、荷兰草缸和珊瑚礁。每个机位预热 60 帧，固定段的前 60 帧和完整 180 帧分开统计，两个 30° 环绕段分别用 60 和 180 帧。正式光流步幅为 1，分别覆盖 58 和 178 组三帧。用环境变量 AQ_FLOW_STRIDE 抽样时，只有原始差分仍逐帧统计，抽样结果不写入正式验收缓存。
 
-1. 改前、改后分别运行 `python -X utf8 tools/check.py flicker classic --force`。记录两次 `../.tmp/check/runs/classic/verify/<时间戳>` 证据目录，保留其中的 metadata.json 和 verify.json。其他缸替换场景名。
+1. 改前、改后分别运行 `python -X utf8 tools/check.py flicker classic --force`。记录两次 `../.tmp/check/runs/classic/verify/<时间戳>` 证据目录，保留其中的 metadata.json、verify.json 和三个 `cam_*.json.gz`。压缩包保存含预热的逐帧时间、机位及每条鱼前后两帧的 32 个实例分量。其他缸替换场景名。
 2. 运行 `python -X utf8 tools/compare_flicker.py <改前目录> <改后目录>`。只读两次桌面成片的统计。检查场景、尺寸、浏览器、显卡、OpenCV、种子、步长、预热、桌面 public/assets 内容及各机位逐帧的时间、相机、鱼种、实例矩阵与步态摘要。输入不符、缺段、抽样、运行出错或有一段未达标均返回非零。换鱼或更换素材后，需让两版使用同一批新内容重跑。不要拿本次新结果自动覆盖改前参照。
-3. 对照使用原规则，固定段看原始值，环绕看各自光流补偿值。跳变占比须低于 1%，且 P99 不高于改前。原 WebGL 对照仍独立判定，metadata.temporal 中的 lacks、standins 显示回放缺鱼和替身。外层缓存含网页版和抽样参数，内层缓存按机位保存压缩的 WebGL 残差及回放信息，每缸每机位只保留一份终验和一份抽样。命中时直接读回，不再渲染网页版。
+3. 对照使用原规则，固定段看原始值，环绕看各自光流补偿值。跳变占比须低于 1%，且 P99 不高于改前。原 WebGL 对照仍独立判定，verify.json 里 T6.2 的 lacks、standins 显示回放缺鱼和替身。外层缓存含网页版和抽样参数，内层缓存按机位保存压缩的 WebGL 残差及回放信息，每缸每机位只保留一份终验和一份抽样。命中时直接读回，不再渲染网页版。
+
+需要分离仿真差异时，先保留独立模拟的两次原始结果。对当前构建运行 `python -X utf8 tools/verify.py ../.tmp/locked T6.2 --scene classic --port 5195 --replay <改前目录>`，再用 `compare_flicker.py` 对比。改前目录必须有完整回放，且场景、环境和素材一致。程序先核对文件摘要，再核对绘制时重新读出的姿态、机位与时间。锁定姿态只用于诊断渲染，不能证明两个版本的仿真一致。
+
+`check.py flicker` 默认加 `--match-fish`，单跑 `verify.py` 时自己加（可与 `--replay` 合用）。独立的本地 WebGL 测试页会加载桌面鱼网格和底色，回放相同数量、位置、朝向、大小和步态。网页仍用自身的变形公式、材质与造景，不等同于两次桌面成片自比。鱼单不全会报错，`metadata.baseline.roster` 记录模型与数量。不加时旧版少画新鱼，基线偏低，结果只作参考，登记的豁免也不适用。
 
 每段的 `diagnostics` 同时记录桌面 current 和网页 baseline 的光流有效覆盖、共同有效区分数与共同区域判定 commonPassed（无交集时省略）。invalidJumps 是跟踪失败区内的原始跳变数，shareOfJumpsExcluded 是它占全部原始跳变的比例。光流无效可能源于遮挡或配准失败。固定段也给补偿结果供归因。local 标出 64×64 屏幕块的最高跳变占比、左上角像素坐标和同一块连续达到 1% 的最长组数。帧号从 0 起，指三帧中最后一帧。原始片段 JSON 保留逐组记录。这些诊断用于定位回看，不能证明运动就是闪烁，也不能替代正式门槛。
 
@@ -108,10 +118,12 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 | ADA 四缸 · T5.1 | 三盏等距吊灯的倒影有空间周期 | 波面法线通过；反射的空间峰 ≤ 0.98（实测 0.928），时间上没有循环与重放 |
 | 苔石山 · T5.3 | 镜头前的光柱晃动 | 只有 `cam_wood_root/p1` 未过；直射漏光严格为 0；亮度差 < 2.0/255（三轮实测 1.19–1.27） |
 | 灰色山脉 · T5.3 | 半精度取整 | 只有 `cam_hero/wood` 未过；漏光 ≤ 2⁻²⁴；亮度差仍 < 1/255 |
-| 经典混养 · T6.2 | 鱼类 Phase 4 换鱼后，旧版基线少画了旧鱼（[依据](../docs/desktop-phase4/t62-flicker.md)） | 只有斜 45° 两个固定段未过；跳变率 < 1%；新版 P99 ≤ 7 |
-| 荷兰草缸 · T6.2 | 木根机位固定段从 Phase 3 起就高 1–2 级 | 回放无缺鱼和替身且记录齐全，只有木根两个固定段未过；跳变率 < 1%；新版 P99 ≤ 27 |
+| 经典混养 · T6.2 | 斜 45° 固定段 P99 比配齐鱼的旧版高 1 级，主要来自气泡柱与水面（[依据](../docs/desktop-phase4/t62-flicker.md)） | 旧版鱼单配齐、无替身；只有斜 45° 两个固定段未过；跳变率 < 1%；新版 P99 ≤ 8 |
+| 荷兰草缸 · T6.2 | 木根固定段跳变率超过 1% 的绝对上限，但只有旧版的一半 | 旧版鱼单配齐、无替身；只有木根两个固定段未过；跳变率 ≤ 1.6% / 1.5%，新版 P99 ≤ 51 / 50，且都不高于旧版 |
 
-新增豁免要先有审查结论，再写规则与「越界必须阻断」的测试。荷兰草缸在换鱼后已不满足原登记前提，不能仅因 P99 回落到 27 就恢复豁免，仍需重审。
+新增豁免要先有审查结论，再写规则与「越界必须阻断」的测试。两条 T6.2 由负责人 2026-12-19 重审登记，替换了换鱼前的旧条目。
+
+单种鱼的例外（F2.3、F3.3、F5.3）登记在 `scripts/fish/species/<种>.json` 的 `exempt`，由 `fishgate.py` 与 `fishmove.py` 核验，规则见[规格 5.4 节](../docs/desktop-fish-realism-spec.md)。`fishmove.py` 现在会判残影 ≤ 4 px，超线返回非零；登记过的鱼要加 `--pair` 才能核验例外。
 
 单项工具（都在 `tools/`）：
 

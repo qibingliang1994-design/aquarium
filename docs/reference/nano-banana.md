@@ -36,12 +36,13 @@ node scripts/nano-banana.mjs call gemini_generate_image <参数.json>  # 生图 
 
 规则以规格为准：[desktop-fish-realism-spec.md](../desktop-fish-realism-spec.md) 第 5.1 节“AI 补绘贴图的规则”。要点：
 
-1. **能补什么**：只补授权照片里看不到的面，主要是背面、腹面，也可以补正面细节。侧面的花纹、鳞片、鳍条、眼睛必须来自照片或扫描。
+1. **能补什么**：只补授权照片里看不到的面，按鱼类规格 §5.1 限于背面、腹面。侧面的花纹、鳞片、鳍条、眼睛必须来自照片或扫描。
 2. **参照图**：用同一种鱼的授权照片做参照，1–4 张。补出来的图要按控制点（眼、鳃盖后缘、泄殖孔、尾鳍基部）对齐到侧面照才能用。
 3. **不能当真鱼证据**：不能当轮廓重合度的参照，也不能在签收图里冒充参照。签收图里用到补绘图的格子要标“AI 补绘，仅示意”。
-4. **体宽不可靠**：三角灯有文献体宽，补绘的俯视图比它宽 53%；珍珠马甲、神仙鱼的补绘图也偏宽。补绘图只用来取颜色。体宽先找文献比例，或者同科、体形相近的鱼的比例（规格 5.4 节，待用户重新拍板）。
+4. **体宽不可靠**：旧三角灯补绘的俯视图曾比当时的参照宽 53%。补绘图只用来取颜色。体宽优先用同种、同量点的实测。缺失时只把有文献依据的相近种分列作暂参，保留未判，详见[逐种依据](../desktop-phase4/width.md)。
 5. **登记**：原图存 `desktop/scripts/fish/refs/<种>-{dorsal,ventral,…}.jpg`，并在 `desktop/scripts/fish/sources.json` 的 `generated.<种>` 里登记：模型（`Nano Banana 3（Gemini App，经 agy-gemini-app）`）、日期、完整提示词、参照照片（标题、作者、许可、链接）、许可、md5。参照照片里有 BY-SA 的，补绘图按 BY-SA 发布。
-6. 照片路线怎么接补绘图，见 [desktop/scripts/fish/HANDBOOK.md](../../desktop/scripts/fish/HANDBOOK.md) 的“照片路线”一节（`photo.views`）。
+6. 补图出现额外色斑或改变白带边界时，先按 `coverage` 避开错位部位。只需细微明暗变化的区域可用 `detailOnly` 保留实拍色相与主斑纹。比较同一姿态、光照下的实机背面和腹面，再决定是否采用。
+7. 照片路线怎么接补绘图，见 [desktop/scripts/fish/HANDBOOK.md](../../desktop/scripts/fish/HANDBOOK.md) 的“照片路线”一节（`photo.views`）。
 
 ### 提示词模板（背面 / 腹面，已用过十几张，效果稳定）
 

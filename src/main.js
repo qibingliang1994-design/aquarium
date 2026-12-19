@@ -50,6 +50,7 @@ import { createPhotoMode } from './ui/photo-mode.js';
 import { createThumbnails } from './ui/thumbnails.js';
 import { createPostChain } from './scene/post-chain.js';
 import { installDebug } from './debug.js';
+import { createCameraDrift } from './scene/camera-drift.js';
 import { createPromo } from './promo/promo.js';
 import { holdDialog, releaseDialog } from './ui/dialog.js';
 
@@ -477,6 +478,11 @@ const arrival=createArrival({ runtime, store, toast, sound, updateHud:updateCare
 syncHud();
 thumbs.schedule();
 
+/* ---------- 镜头呼吸：静置后机位缓慢漂浮，任何输入很快滑回；系统要求减少动态效果时不漂 ---------- */
+const drift=createCameraDrift();
+drift.setEnabled(!matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+for(const ev of ['pointerdown','wheel','keydown']) addEventListener(ev, ()=>drift.poke(), { passive:true, capture:true });
+
 function frame(){
   renderer.info.reset();                          // 与 autoReset=false 配对：统计覆盖主场景+阴影+后期整帧
   const ft=frameClock.tick(time.delta(), paused);
@@ -546,7 +552,8 @@ function frame(){
   runtime.glowShore(dayNight.k);                 // 先点灯，反射 pass 里的石灯才是亮的
   // 反射 → 焦散泼溅（按实时波面，随浪与水流走；焦散关时不画）→ 阴影限频（频率随画质档）→ 后期链；
   // 暂停时焦散与阴影都不更新。shake = 敲玻璃的镜头轻震，只影响本帧渲染
-  chain.render({ reflectOn:natural && !editor.active && waterMesh.visible, rawDt, shake,
+  const drifting=drift.update(dt, t, !!camTween || editor.active || photo.on || paused)>0;
+  chain.render({ drift:drifting ? { off:drift.off, target:controls.target } : null, reflectOn:natural && !editor.active && waterMesh.visible, rawDt, shake,
     sim:paused ? null : { t, dt, flow:U.flow.value, chop:U.chop.value, caustics:causticsOn.value>0 } });
 
   const w=(/** @type {any} */ (window));
@@ -579,7 +586,7 @@ addEventListener('resize',()=>{
 installDebug({ composer, schools, obstacles, air, feeder, dayNight, ambience, settings, input, fishCard, runtime, store, editor, camera, controls, waterPass, lure, renderPass,
   bloom, lens, scene, hoodSpot, waterMesh, glassHigh, modelPreviewStats, updateCareHud, switchScene, randomFeedPoint,
   sky, reflect,
-  stopCamTween:()=>{ camTween=null; }, renderer, loopFrame:frame, quality, time,
+  stopCamTween:()=>{ camTween=null; }, renderer, loopFrame:frame, quality, time, drift,
   isPaused:()=>paused, setPaused,
   setCycle:(/** @type {boolean} */ on)=>{ settings.cycle=on; },   // 只改本次运行，不落盘
   settingsPanel,

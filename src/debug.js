@@ -17,7 +17,7 @@ import { seedRandom, isSeeded } from './systems/random.js';
 export function installDebug(/** @type {any} */  d){
   const { schools, feeder, dayNight, input, fishCard, runtime, store, editor, camera, controls, bloom, lens, scene,
     hoodSpot, waterMesh, glassHigh, modelPreviewStats, updateCareHud, switchScene, stopCamTween,
-    renderer, loopFrame, restartLoop, quality, glbLoaded, time:clockSrc }=d;
+    renderer, loopFrame, restartLoop, quality, glbLoaded, time:clockSrc, drift }=d;
   const care=()=>runtime.care;
   const sleep=()=>sstep(0.55,0.9,dayNight.k)*(1-U.excite.value)*(1-input.fear);
   /** @type {any} */ (window).__aqDebug={
@@ -28,6 +28,8 @@ export function installDebug(/** @type {any} */  d){
     quality:()=>({ level:quality.level, label:quality.label }),
     qualityForce:(/** @type {number} */ lv)=>quality.force(lv),
     time:()=>U.time.value,
+    // 镜头呼吸：传布尔开关（只影响本次运行），返回 { enabled, off }
+    drift:(/** @type {boolean|undefined} */ on)=>{ if(on!==undefined) drift.setEnabled(on); return { enabled:drift.enabled, off:{ ...drift.off } }; },
     // 回放：seed(n) 让模拟随机源（鱼群 / 步态 / 习性 / 天气 / 粒子）走固定种子，seed(null) 回到 Math.random；
     // fixedStep(dt) 把帧间隔钉成 dt 秒，fixedStep(null) 回到墙钟。两者合用 + 同样的输入 → 同样的模拟
     seed:(/** @type {number|null} */ n)=>{ seedRandom(n ?? null); return isSeeded(); },

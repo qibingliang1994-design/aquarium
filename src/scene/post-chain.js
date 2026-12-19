@@ -1,4 +1,5 @@
 // @ts-check
+import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { createScaledRenderPass } from './render-scale.js';
 import { createWaterPass } from './water-pass.js';
@@ -60,22 +61,37 @@ export function createPostChain({ renderer, scene, camera, light, waterY, box, w
 
   /** 帧前阶段（反射 / 阴影由 main 晚些时候建好再接上） @type {{ reflect:{ render(on:boolean):void }|null, shadowTick:((dt:number)=>void)|null }} */
   const pre={ reflect:null, shadowTick:null };
+  const camP=new THREE.Vector3(), camQ=new THREE.Quaternion(), vP=new THREE.Vector3(), vT=new THREE.Vector3();
+  /** @param {any} f */
+  function renderFrame(f){
+    pre.reflect?.render(f.reflectOn);
+    if(f.sim){
+      updateCaustics(renderer, light, { t:f.sim.t, dt:f.sim.dt, flow:f.sim.flow, chop:f.sim.chop, on:f.sim.caustics });
+      pre.shadowTick?.(f.rawDt);
+    }
+    if(!f.shake){ composer.render(); return; }
+    camera.position.x+=f.shake.x; camera.position.y+=f.shake.y;
+    composer.render();
+    camera.position.x-=f.shake.x; camera.position.y-=f.shake.y;
+  }
   return {
     composer, renderPass, waterPass, bloom, grade,
     /** @param {{ reflect:{ render(on:boolean):void }, shadowTick:(dt:number)=>void }} p */
     attach(p){ pre.reflect=p.reflect; pre.shadowTick=p.shadowTick; },
-    /** 渲染一帧（顺序见 FRAME_STAGES）。sim 为 null = 暂停：焦散与阴影都不更新；shake = 敲玻璃的本帧镜头偏移
-     * @param {{ reflectOn:boolean, sim:{ t:number, dt:number, flow:number, chop:number, caustics:boolean }|null, rawDt:number, shake:{ x:number, y:number }|null }} f */
+    /** 渲染一帧（顺序见 FRAME_STAGES）。sim 为 null = 暂停：焦散与阴影都不更新；shake = 敲玻璃的本帧镜头偏移；
+     * drift = 镜头呼吸（scene/camera-drift.js）的本帧偏移，反射 pass 也要跟着，渲染完机位原样还原
+     * @param {{ reflectOn:boolean, sim:{ t:number, dt:number, flow:number, chop:number, caustics:boolean }|null, rawDt:number, shake:{ x:number, y:number }|null,
+     *   drift?:{ off:{ px:number, py:number, pz:number, tx:number, ty:number }, target:THREE.Vector3 }|null }} f */
     render(f){
-      pre.reflect?.render(f.reflectOn);
-      if(f.sim){
-        updateCaustics(renderer, light, { t:f.sim.t, dt:f.sim.dt, flow:f.sim.flow, chop:f.sim.chop, on:f.sim.caustics });
-        pre.shadowTick?.(f.rawDt);
-      }
-      if(!f.shake){ composer.render(); return; }
-      camera.position.x+=f.shake.x; camera.position.y+=f.shake.y;
-      composer.render();
-      camera.position.x-=f.shake.x; camera.position.y-=f.shake.y;
+      const d=f.drift;
+      if(!d){ renderFrame(f); return; }
+      camP.copy(camera.position); camQ.copy(camera.quaternion);
+      const o=d.off, dist=camP.distanceTo(d.target);
+      camera.position.add(vP.set(o.px, o.py, o.pz).multiplyScalar(dist).applyQuaternion(camQ));
+      camera.lookAt(vT.set(o.tx, o.ty, 0).multiplyScalar(dist).applyQuaternion(camQ).add(d.target));
+      camera.updateMatrixWorld();
+      renderFrame(f);
+      camera.position.copy(camP); camera.quaternion.copy(camQ); camera.updateMatrixWorld();
     },
     /** 释放链上全部私有目标与材质（应用生命周期内不调用；测试与将来的热重建用） */
     dispose(){ for(const p of [renderPass, waterPass, bloom, grade]) p.dispose(); composer.dispose(); },

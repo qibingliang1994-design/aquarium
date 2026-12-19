@@ -9,5 +9,6 @@ Added during the architecture migration (see `src/debug.js` for the full, curren
 - `seed(n)` / `seed(null)` — seed / unseed the simulation RNG (`systems/random.js`); returns whether it is seeded.
 - `fixedStep(dt)` / `fixedStep(null)` — pin the frame interval / return to the wall clock; returns the step or `null`.
 - `renderAudit()` — run one frame through `scene/render-audit.js`: target sequence, self-read violations, programs that failed to link.
+- `drift(on)` — enable / disable the idle camera float for this run; returns `{ enabled, off }`. Turn it off for same-camera screenshots taken after 7 idle seconds.
 - `careObj` — the current scene's care object (drive a milestone, check that the arrival persisted).
 - `editor().debug.session` — the `edit-session` instance behind the editor.

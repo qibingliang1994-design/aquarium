@@ -67,10 +67,55 @@ def metrics(t):
     return dict(n=len(t),median=m,p95=p,gate43=m<10,gate34=m<=12 and p<=16.6,ms=t)
 
 
+def texture_bytes(fmt, width, height, levels):
+    """按 GPU 实际格式和已分配的各级 mip 计算，不含驱动私有的堆对齐开销。"""
+    if fmt in ('bc5-rg-unorm', 'bc7-rgba-unorm', 'bc7-rgba-unorm-srgb'):
+        block, size = 4, 16
+    elif fmt in ('rgba8unorm', 'rgba8unorm-srgb'):
+        block, size = 1, 4
+    else:
+        raise ValueError(f'未计量的鱼贴图格式 {fmt}')
+    def blocks(n):
+        return (max(n, 1)+block-1)//block
+    return size*sum(blocks(width>>m)*blocks(height>>m) for m in range(levels))
+
+
+def fish_perf(r, n):
+    """F6.1 用正式循环跑鱼类规格 4.1 的八个特写。只固定被拍个体，保留同伴与模拟。"""
+    textures = r.ev("""()=>{
+      const d=__dt, seen=new Set(), out=[];
+      for(const a of d.fishes) for(const k of ['alb','nor','orm']){
+        const t=d.renderer.backend.get(a[k]).texture;
+        if(seen.has(t)) continue;
+        seen.add(t);
+        out.push({asset:a.name, map:k, format:t.format, width:t.width, height:t.height, levels:t.mipLevelCount});
+      }
+      return out;
+    }""")
+    for t in textures:
+        t['bytes'] = texture_bytes(t['format'], t['width'], t['height'], t['levels'])
+    total = sum(t['bytes'] for t in textures)
+    views = {}
+    for spec in r.ev('__dt.fishIds()'):
+        for kind in ('side','front','backlit','glass','mouth','belly','top','tail'):
+            name = spec['id']+'/'+kind
+            pose = r.ev('([id,k])=>__dt.fishShot(k,id,{solo:false})', [spec['id'],kind])
+            r.ev(OFFICIAL,60)
+            if math.dist(r.ev('__dt.camera.position.toArray()'),pose['pos'])>1e-5:
+                raise RuntimeError(f'{name} 预热后机位漂移')
+            views[name] = dict(pose=pose, **metrics(r.ev(OFFICIAL,n)))
+    r.ev('__dt.pin(null)')
+    if not views or not textures:
+        raise RuntimeError('没有取得鱼特写或鱼贴图')
+    return dict(views=views, textures=textures, bytes=total,
+                passed=total<=300_000_000 and all(v['gate34'] for v in views.values()))
+
+
 def main():
     ap = parser('3840x2160')
     ap.add_argument('--n',type=int,default=240)
     ap.add_argument('--cams')
+    ap.add_argument('--fish',action='store_true',help='追加 F6.1，逐种计时八个特写并统计实际鱼贴图容量')
     ap.add_argument('--modes',default='official,manual,gpu')
     ap.add_argument('--allow-dirty-env',action='store_true',help='环境不安静也跑，结果不能用于门禁')
     a = ap.parse_args()
@@ -135,13 +180,16 @@ def main():
                 results['during'][mode+'/'+cam] = reading.result()
                 write(path,results)
                 print(mode,cam,flush=True)
+            if mode=='official' and a.fish:
+                results['fish'] = fish_perf(r, a.n)
+                write(path,results)
         b.close()
     results['after'] = clocks()
     complete = (r.w,r.h)==(3840,2160) and set(cams)==set(all_cams) and a.n>=240 and not r.errors
     results['allCameras'] = {k:{gate:all(v.get(k) and v[k][gate] for v in results['data'].values())
                                  for gate in ('gate43','gate34')} for k in ('official','throughput3','waitEach','gpu')}
     results['envCheck'],results['eligible'] = quiet.verdict(env,quiet.guard(),a.allow_dirty_env,complete)
-    results['passed'] = results['eligible'] and all(results['allCameras']['official'].values())
+    results['passed'] = results['eligible'] and all(results['allCameras']['official'].values()) and (not a.fish or results['fish']['passed'])
     results['evidence'] = str(r.out.resolve())
     write(path,results)
     r.meta['endFingerprint'] = fingerprint()

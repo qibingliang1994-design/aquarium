@@ -8,9 +8,10 @@ from types import SimpleNamespace
 import numpy as np
 from PIL import Image
 from playwright.sync_api import sync_playwright
-from driver import ROOT, Run
+from driver import ROOT, Run, unpack
 from live import browser
 from slot import hold
+from waivers import ghosts, species
 try: import cv2
 except ImportError: sys.path.append(str(ROOT/'.tmp/stones/lib')); import cv2
 
@@ -22,24 +23,78 @@ HOLD = """async n=>{ __freeze(); for(let i=0;i<n;i++){ __dt.pipe.render(__dt.clo
 HIDE = """()=>{ for(const q of __dt.fish.schools){ const B=q.view.inst; for(let o=0;o<B.length;o+=32) B[o+3]=B[o+19]=0; } __dt.fish.touch(); }"""
 
 
+def history_reset(previous, current, velocity, size=None):
+    """定机位。九宫格内无论哪一点最近都应该重启才断言。去掉裁图边界，不能判断画外邻点。"""
+    if not all(np.isfinite(x).all() for x in (previous,current,velocity)):
+        raise ValueError('TAA 历史或速度有非有限值')
+    still = cv2.dilate(np.any(velocity!=0, axis=2).astype('u1'), np.ones((3,3),'u1'))==0
+    exposed = ((previous>=1) & still)[1:-1,1:-1]
+    missed = current[1:-1,1:-1] != 1/32
+    result = dict(exposed=int(exposed.sum()), missed=int(missed[exposed].sum()))
+    if size is not None:
+        # 位移小于 1/4 像素时，最近历史点必是同一像素。用九宫格最大速度给当前档取上界。
+        # 上一档下界仍超过它的两倍时，缓动的草叶或海葵也必须从第一帧积累。
+        speed = np.linalg.norm(velocity * np.asarray(size,'f4'), axis=2)
+        upper = cv2.dilate(speed, np.ones((3,3),'u1'))
+        slow = ((~still) & (upper<.25) & (np.floor(previous)*.25>2*upper))[1:-1,1:-1]
+        result.update(slow=int(slow.sum()), slowMissed=int(missed[slow].sum()))
+    return result
+
+
+def trail(hit, sil, far):
+    """轮廓外连片离轮廓最远几个像素。只算 ≥ 6 像素、且挨着轮廓的连片。"""
+    n,lab,st,_ = cv2.connectedComponentsWithStats((hit&(sil==0)).astype('u1')); keep = np.isin(lab, [i for i in range(1,n) if st[i,4]>=6 and far[lab==i].min()<2.5])
+    return float(far[keep].max()) if keep.any() else 0.0
+
+
+def attribute(A, C, D, sil, far):
+    """残影归因，只作说明，不顶替 ghost。C 冻结无鱼，D 同步运动无鱼，抖动相位与 A 相同。
+    草叶和海葵自己在动时 D 也不等于 C，这部分与鱼无关。鱼留下的颜色必须同时不同于 C 和 D。"""
+    ac,ad,dc = (np.abs(x-y).max(-1)>6 for x,y in ((A,C),(A,D),(D,C)))
+    return dict(nofish=trail(dc,sil,far), synced=trail(ad,sil,far), fishTrail=trail(ac&ad,sil,far))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument('out'); ap.add_argument('--scene', default='classic'); ap.add_argument('--id', default='cardinal'); ap.add_argument('--fish', default='')
+    ap.add_argument('--history', action='store_true', help='实测游鱼移开后，静止和缓动背景是否从第 1 帧重新积累，不替代残影长度')
+    ap.add_argument('--pair', action='store_true', help='再走一遍同相位的无鱼画面，把残影分成鱼留下的和背景自己的，不替代残影长度')
     ap.add_argument('--at', default='0.4,1.25,0.45'); ap.add_argument('--speeds', default='0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1'); ap.add_argument('--size', default='3840x2160'); ap.add_argument('--port', type=int, default=5195); ap.add_argument('--warm', type=int, default=40); ap.add_argument('--still', type=int, default=96); ap.add_argument('--dir', type=int, default=1); ap.add_argument('--bad', action='store_true', help='反例：不写速度向量'); ap.add_argument('--fresh', action='store_true', help='不用常驻页面，新开一张干净的'); a = ap.parse_args()
     out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True); hold(); at = [float(v) for v in a.at.split(',')]; rows = []
     r = Run(SimpleNamespace(out=str(ROOT/'.tmp/check/fishmove'), scene=a.scene, port=a.port, size=a.size, query={'fish':a.fish or f'{a.id}:2'}), ['fishmove'])
     with sync_playwright() as p:
-        b = browser(p, r, hold.index, a.fresh); r.open(b); r.pose('cam_hero'); r.ev('__dt.step(90)')
-        for v in map(float, a.speeds.split(',')):
-            m = r.ev(MOVE, [a.id,at,v,a.warm,a.bad,a.dir]); live = r.screen(); r.ev(HOLD, a.still); ref = r.screen(); r.ev(HIDE); r.ev(HOLD, a.still); bg = r.screen()
+        b = browser(p, r, hold.index, a.fresh); r.open(b); r.pose('cam_hero'); speeds = [float(v) for v in a.speeds.split(',')]; empty = {}
+        if a.pair:
+            # 有鱼那一遍每档多停两次 still 帧，无鱼这遍照走，抖动相位才对得上。
+            r.ev('__dt.reset()'); r.pose('cam_hero'); r.ev('__dt.step(90)')
+            for v in speeds:
+                r.ev('()=>{ for(const m of __dt.fish.meshes) m.visible=false; }'); r.ev(MOVE, [a.id,at,v,a.warm,a.bad,a.dir]); empty[v] = r.screen()
+                r.ev('()=>{ for(const m of __dt.fish.meshes) m.visible=true; }'); r.ev(HOLD, a.still); r.ev(HIDE); r.ev(HOLD, a.still)
+            r.ev('__dt.reset()'); r.pose('cam_hero')
+        r.ev('__dt.step(90)')
+        for v in speeds:
+            m = r.ev(MOVE, [a.id,at,v,a.warm,a.bad,a.dir]); live = r.screen()
             (xa,ya),(xb,yb) = m['a'],m['b']; L = abs(xb-xa); x0,x1 = int(max(0,min(xa,xb)-L*1.1)),int(max(xa,xb)+L*0.6); y0,y1 = int((ya+yb)/2-L*0.5),int((ya+yb)/2+L*0.5)
+            extra = {}
+            if a.history:
+                rect = [x0,max(0,y0),min(r.w,x1)-x0,min(r.h,y1)-max(0,y0)]
+                prev,now,vel = r.ev("rect=>Promise.all([__dt.pixels('previous',0,rect),__dt.pixels('resolved',0,rect),__dt.pixels('g',3,rect)])", rect)
+                extra = history_reset(unpack(prev)[...,3],unpack(now)[...,3],unpack(vel,channels=2),(r.w,r.h))
+            r.ev(HOLD, a.still); ref = r.screen(); r.ev(HIDE); r.ev(HOLD, a.still); bg = r.screen()
             A,B,C = (np.asarray(im)[y0:y1,x0:x1,:3].astype('f4') for im in (live,ref,bg)); sil = (np.abs(B-C).max(-1)>6).astype('u1'); sil = cv2.morphologyEx(sil, cv2.MORPH_CLOSE, np.ones((5,5),'u1')); n,lab,st,_ = cv2.connectedComponentsWithStats(sil); k = 1+int(st[1:,4].argmax()); sil = (lab==k).astype('u1')
             d = (A-B)@np.array([.299,.587,.114],'f4'); hi = d-cv2.GaussianBlur(d,(0,0),3); inside = cv2.erode(sil,np.ones((3,3),'u1'))>0; noise = float(np.sqrt((hi[inside]**2).mean())); top = float(np.percentile(np.abs(hi[inside]),99))
-            far = cv2.distanceTransform(1-sil, cv2.DIST_L2, 5); ghost = ((np.abs(A-C).max(-1)>6)&(sil==0)).astype('u1'); n,lab,st,_ = cv2.connectedComponentsWithStats(ghost); keep = np.isin(lab, [i for i in range(1,n) if st[i,4]>=6 and far[lab==i].min()<2.5]); trail = float(far[keep].max()) if keep.any() else 0.0
-            rows.append(dict(speed=v, px=round(m['px'],2), noise=round(noise,2), p99=round(top,1), ghost=round(trail,1))); print(rows[-1], flush=True)
+            far = cv2.distanceTransform(1-sil, cv2.DIST_L2, 5); ghost = trail(np.abs(A-C).max(-1)>6, sil, far)
+            if a.pair: extra.update(attribute(A, C, np.asarray(empty[v])[y0:y1,x0:x1,:3].astype('f4'), sil, far))
+            rows.append(dict(speed=v, px=round(m['px'],2), noise=noise, p99=round(top,1), ghost=ghost, **extra)); print(rows[-1], flush=True)
             strip = np.concatenate([A,B,np.clip(128+(A-B)*3,0,255)],0).astype('u1'); Image.fromarray(strip).save(out/f'{a.id}-{v:g}.png')
         r.ev("()=>{ for(const o of __dt.tank.group.children) if(/^(bubble|mote)$/.test(o.name)) o.visible=true; }"); b.close(not r.errors)
     (out/f'{a.id}.json').write_text(json.dumps(rows, indent=1), 'utf8'); print('最差：网点', max(r['noise'] for r in rows), 'p99', max(r['p99'] for r in rows), '残影', max(r['ghost'] for r in rows), '像素')
+    if a.pair: print('归因：无鱼也有', max(r['nofish'] for r in rows), '鱼留下', max(r['fishTrail'] for r in rows), '像素')
     if log := dict.fromkeys(r.errors): print('\n'.join(log)[:3000])
+    if a.history and (not any(q['exposed'] for q in rows) or any(q['missed'] or q['slowMissed'] for q in rows)):
+        return '未覆盖静止背景重新露出，或有历史漏清'
+    if a.bad: return
+    kind, why = ghosts(rows, species(a.id)[1].get('exempt',[])); print({'pass':'过','waived':'物种例外','new':'没过'}[kind], 'F5.3', why)
+    if kind=='new': return 'F5.3 '+why
 
 
 if __name__=='__main__': sys.exit(main())

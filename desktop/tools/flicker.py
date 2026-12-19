@@ -4,9 +4,11 @@
 环绕段的原始值照旧记录在 raw，不参与判定。
 终验逐组三帧分析；固定段也提供运动补偿诊断。局部峰值、无效区和共同有效区不替代原判定。"""
 from concurrent.futures import ThreadPoolExecutor
+import gzip
 import hashlib
 import json
 import os
+from pathlib import Path
 import sys
 import threading
 import time
@@ -173,16 +175,18 @@ def flow_summary(records,raw):
 
 NEW = """async ([frames,tag])=>{
   const d=__dt,out=[],up=[];
-  for(const {c,cut,i} of frames){
+  for(const {c,cut,i,locked} of frames){
     if(cut) d.pipe.cut();
     d.camera.position.set(...c.pos);d.controls.target.set(...c.tgt);d.camera.lookAt(...c.tgt);
     d.camera.fov=c.fov;d.camera.updateProjectionMatrix();
+    if(locked) d.fish.locked=locked;
     d.frame(1/60);
     if(i>=0) up.push(d.luma(`${tag}-${i}`));
     if(up.length>5) await up.shift();
     out.push([c,Object.fromEntries(d.fish.schools.map(s=>{
       const v=s.view,stride=v.inst.length/v.cap;
-      return [s.spec.id,s.pos.map((_,i)=>Array.from(v.inst.subarray(i*stride,i*stride+16)))];
+      if(stride!==32) throw Error('鱼体实例布局变化');
+      return [s.spec.id,s.pos.map((_,i)=>Array.from(v.inst.subarray(i*stride,(i+1)*stride)))];
     })),d.clock.t,i]);
   }
   await Promise.all(up);await d.renderer.backend.device.queue.onSubmittedWorkDone();
@@ -190,10 +194,44 @@ NEW = """async ([frames,tag])=>{
 }"""
 
 
+LOCK = """()=>{
+  const f=__dt.fish, update=f.update;
+  f.update=(...args)=>{
+    update.apply(f,args);
+    // 让原仿真照常推进，只在绘制前替换包含上一帧的实例槽。
+    for(const s of f.schools){
+      const rows=f.locked[s.spec.id];
+      if(rows?.length!==s.pos.length || rows.some(a=>a.length!==32)) throw Error('回放鱼种或数量不符 '+s.spec.id);
+      rows.forEach((a,i)=>s.view.inst.set(a,i*32));
+    }
+    f.touch();
+  };
+}"""
+
+
+def save_track(folder,cam,record):
+    data = json.dumps(record,allow_nan=False).encode()
+    (folder/f'{cam}.json.gz').write_bytes(gzip.compress(data,compresslevel=1))
+    return hashlib.sha256(data).hexdigest()
+
+
+def read_track(folder,cam,digest):
+    data = gzip.decompress((folder/f'{cam}.json.gz').read_bytes())
+    if hashlib.sha256(data).hexdigest()!=digest: raise ValueError(f'{cam} 回放摘要不符')
+    return json.loads(data)
+
+
+def same_inputs(a,b):
+    for x,y,keys in [(a,b,('scene','seeds','actualSize','gpu','browser')),
+                     (a['temporal'],b['temporal'],('assets','step','warmup','flowStride','opencv'))]:
+        for key in keys:
+            if x[key]!=y[key]: raise ValueError(f'{key} 不同，不能判定同内容回归')
+
+
 def legacy_code():
     """旧版画面由哪些文件决定：源码、页面、回放脚本、本工具。资产只记大小与时间"""
     h = hashlib.sha256((ROOT/'package-lock.json').read_bytes()+f'{STRIDE} {WARM} {cv2.__version__}'.encode())
-    for p in [ROOT/'index.html',*sorted((ROOT/'src').rglob('*')),TOOLS/'flicker_base.py',TOOLS/'flicker.py']:
+    for p in [ROOT/'index.html',*sorted((ROOT/'src').rglob('*')),TOOLS/'flicker_base.py',TOOLS/'flicker.py',TOOLS/'flicker-fish.js']:
         if p.is_file():
             h.update(p.relative_to(ROOT).as_posix().encode()+p.read_bytes())
     for p in sorted((ROOT/'public').rglob('*')):
@@ -225,9 +263,9 @@ def load_rows(saved,key):
     return rows,info
 
 
-def conclude(out,tag,n,sides,end):
+def conclude(out,tag,n,sides,end,paired):
     indices = range(2,n)
-    pairs = {i:flow_pair([s[i] for s in sides]) for i in indices if 'flow' in sides[0][i]}
+    pairs = {i:paired[i].result() for i in indices if i in paired}
     series,raw,diag = [],[],[]
     for side,seq in enumerate(sides):
         raw.append(sum(seq[i]['hist'] for i in indices))
@@ -285,20 +323,38 @@ def run(r, browser):
         return jobs,record
 
     temporal['assets'] = asset_digest()
-    with ThreadPoolExecutor(2) as pool:
+    replay = getattr(r.args,'replay',None)
+    matched = getattr(r.args,'match_fish',False)
+    if replay:
+        source = json.loads((Path(replay)/'metadata.json').read_text(encoding='utf8'))
+        same_inputs(source,r.meta)
+        if source['errors'] or set(source['temporal']['trajectory'])!=set(CAMERAS): raise ValueError('回放来源有错误或缺机位')
+        temporal['replay'] = replay
+    if matched:
+        code += temporal['assets']+json.dumps(r.ev('__dt.fish.schools.map(({spec:s})=>[s.id,s.model,s.L,s.legacy])'))
+        temporal['matched'] = True
+    with ThreadPoolExecutor(2) as pool, ThreadPoolExecutor(2) as pairing:
         for n,cam in enumerate(CAMERAS):
             if n: r.open(browser)
             page,record,new = r.ev('window.__page'),{},{}
+            if replay:
+                expected = source['temporal']['trajectory'][cam]
+                locked = read_track(Path(replay),cam,expected)
+                r.ev(LOCK)
             for kind,length,_ in segments:
                 tag = f'{cam}-{kind}-{length}'
                 angles = np.linspace(-15,15,length) if kind=='orbit' else np.zeros(length)
                 frames = [dict(c=pose(r.cams[cam],angles[max(i,0)]),cut=i==-WARM,i=i) for i in range(-WARM,length)]
+                if replay:
+                    states = [item[1] for batch in locked[tag] for item in batch]
+                    for frame,fish in zip(frames,states,strict=True): frame['locked'] = fish
                 new[tag],record[tag] = measure(page,tag,[frames[k:k+BATCH] for k in range(0,len(frames),BATCH)],
                                                 lambda batch,t:r.ev(NEW,[batch,t]),0)
-            track = temporal['trajectory'][cam] = hashlib.sha256(json.dumps(record).encode()).hexdigest()
+            track = temporal['trajectory'][cam] = save_track(r.out,cam,record)
+            if replay and track!=expected: raise ValueError(f'{cam} 回放后的机位、时间或轨迹不符')
             # 逐像素数据较大，每缸每个机位只保留一份终验和一份抽样，先核验键再读。
             key = hashlib.sha256((code+f'{r.args.scene} {r.w}x{r.h}'+track+browser.version).encode()).hexdigest()
-            saved = store/f"{r.args.scene}-{cam}-{'full' if STRIDE==1 else 'sample'}.npz"
+            saved = store/f"{r.args.scene}-{cam}-{'matched-' if matched else ''}{'full' if STRIDE==1 else 'sample'}.npz"
             cached = load_rows(saved,key) if saved.exists() else None
             reuse = cached is not None
             if reuse:
@@ -318,11 +374,16 @@ def run(r, browser):
             r.meta['baseline'] = info['baseline']
             for kind,length,names in segments:
                 tag = f'{cam}-{kind}-{length}'
-                for side in ([new] if reuse else [new,ref]):
-                    side[tag] = {i:f.result() for i,f in side[tag].items()}
+                # 固定段前 58 组同时用于 60 和 180 帧，解压配对一次，两段按原顺序汇总。
+                paired = {}
+                for i in range(2,length):
+                    for side in ([new] if reuse else [new,ref]):
+                        side[tag][i] = side[tag][i].result()
+                    if 'flow' in new[tag][i]:
+                        paired[i] = pairing.submit(flow_pair,[new[tag][i],ref[tag][i]])
                 for size in names:
                     batch,last = divmod(WARM+size-1,BATCH)
-                    name,result = conclude(r.out,tag,size,[new[tag],ref[tag]],record[tag][batch][last][2])
+                    name,result = conclude(r.out,tag,size,[new[tag],ref[tag]],record[tag][batch][last][2],paired)
                     summary[name] = result
                 del new[tag]
             if not reuse and not r.errors: cache_rows(saved,ref,info)

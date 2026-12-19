@@ -2,6 +2,7 @@
 不改任何条款的阈值与 passed；只决定一条“未过”归到已知豁免还是新增未过。"""
 import json
 import math
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -48,19 +49,21 @@ def regions(d, limit):
 
 
 def flicker_segments(d, limit):
-    """T6.2：未过的段都在已归因的段里，跳变率仍按条款 < 1%，新版自己的 P99 不超过已知上界。
-    旧版基线因为换鱼后少画了旧鱼而变低，归因见 evidence；这里只卡新版，新版一变差就阻断"""
+    """T6.2：未过的段都在已归因的段里，新版自己的 P99 不超过已知上界。跳变率仍按条款 < 1%；
+    limits.jump 另列了上界的段，跳变率与 P99 还都不得高于配齐鱼单的旧版。新版一变差就阻断"""
     bad = {k:v for k,v in d['segments'].items() if v['passed'] is not True}
     if not bad or set(bad)-set(limit['segments']):
         return '未过的段不在已归因范围：'+'，'.join(sorted(set(bad)-set(limit['segments'])))
     for k,v in bad.items():
-        c = v['current']
-        if not 0<=c['jump']<0.01:
+        c, top = v['current'], limit.get('jump',{}).get(k)
+        if top is None and not 0<=c['jump']<0.01:
             return f"{k} 跳变率 {c['jump']:.4f} 不再低于 1%"
+        if top is not None and not (0<=c['jump']<=top and c['jump']<=v['baseline']['jump'] and c['p99']<=v['baseline']['p99']):
+            return f"{k} 跳变率 {c['jump']:.4f} 超出已知上界 {top}，或跳变率、P99 高于旧版"
         if not 0<=c['p99']<=limit['segments'][k]:
             return f"{k} 新版 P99 {c['p99']} 超出已知上界 {limit['segments'][k]}"
     if limit.get('requireMatchedFish') and (d.get('lacks')!=[] or d.get('standins')!={}):
-        return '旧豁免以未换鱼为前提，基线缺鱼、用了替身或缺少回放记录，须重审'
+        return '豁免以旧版配齐同样的鱼为前提，基线缺鱼、用了替身或缺少回放记录，不适用'
     return None
 
 
@@ -77,6 +80,40 @@ def load(path=Path(__file__).with_name('waivers.json')):
                 raise ValueError(f"重复豁免 {s} {w['clause']}")
             table[s,w['clause']] = w
     return table
+
+
+def species(id):
+    """→ 模型名, 鱼种 JSON。fishgate、fishmove 的物种例外都登记在鱼种 JSON 的 exempt 里"""
+    m = re.search(rf"id:'{id}'[^\n]*?model:'([^']+)'",(ROOT/'desktop/src/fish/species.js').read_text(encoding='utf8'))
+    model = m.group(1) if m else id
+    return model,json.loads((ROOT/f'desktop/scripts/fish/species/{model}.json').read_text(encoding='utf8'))
+
+
+def same_surface(row, limit):
+    """F3.3：取样窗口随转身扫到别的色块。限定在同一块体表的辅助读数要照原条款达标，共同格数也要够 → (成立, 说明)"""
+    d = row.get('data') or {}
+    got, cover = d.get('paired'), d.get('coverage')
+    if not got or None in got or not cover or min(b for _,b in cover)<=0:
+        return False,'没有同一体表的辅助读数'
+    share = min(a/b for a,b in cover)
+    ok = finite(got) and got[0]>=limit['floor'] and got[0]>=2*got[1] and share>=limit['cover']
+    return ok,f"同一体表读数 {got[0]:.4f} / {got[1]:.4f}（≥ {limit['floor']} 且 ≥ 2 倍），共同格数 {share*100:.0f}%（≥ {limit['cover']*100:.0f}%）"
+
+
+def ghosts(rows, entries, limit=4):
+    """F5.3：残影 ≤ 4 px 算过；超了只有登记过的鱼能豁免，且要有同相位无鱼归因、鱼自身残影不超过登记值 → (类别, 说明)"""
+    top = max(r['ghost'] for r in rows)
+    if top<=limit:
+        return 'pass',f'残影 {top:.1f} px'
+    e = next((e for e in entries if e['code']=='F5.3' and e['rule']=='fishTrail'),None)
+    if not e:
+        return 'new',f'残影 {top:.1f} px，超过 {limit} px'
+    if any('fishTrail' not in r for r in rows):
+        return 'new',f'残影 {top:.1f} px，没有无鱼归因（加 --pair）就不能核验例外'
+    own = max(r['fishTrail'] for r in rows)
+    if not finite(rows) or round(own,1)>e['limits']['fishTrail']:
+        return 'new',f"残影 {top:.1f} px，鱼自身 {own:.1f} px，超出登记的 {e['limits']['fishTrail']} px"
+    return 'waived',f"残影 {top:.1f} px，鱼自身 {own:.1f} px ≤ {e['limits']['fishTrail']} px。{e['reason']}"
 
 
 def finite(x):

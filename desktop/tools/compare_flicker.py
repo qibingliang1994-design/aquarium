@@ -2,7 +2,7 @@
 import json
 import sys
 from pathlib import Path
-from flicker import CAMERAS, judge
+from flicker import CAMERAS, judge, same_inputs
 
 
 def read(folder):
@@ -15,10 +15,9 @@ def read(folder):
 
 def compare(before,after):
     (a,left),(b,right) = before,after
-    for x,y,keys in [(a,b,('scene','seeds','actualSize','gpu','browser')),
-                     (a['temporal'],b['temporal'],('assets','trajectory','step','warmup','flowStride','opencv'))]:
-        for key in keys:
-            if x[key]!=y[key]: raise ValueError(f'{key} 不同，不能判定同内容回归')
+    same_inputs(a,b)
+    if a['temporal']['trajectory']!=b['temporal']['trajectory']:
+        raise ValueError('trajectory 不同，不能判定同内容回归')
     expected = {f'{cam}-{kind}-{n}' for cam in CAMERAS for kind in ('fixed','orbit') for n in (60,180)}
     if set(left)!=expected or set(right)!=expected or set(a['temporal']['trajectory'])!=set(CAMERAS):
         raise ValueError('机位或片段不全')

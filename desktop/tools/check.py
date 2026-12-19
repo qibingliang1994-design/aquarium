@@ -148,7 +148,7 @@ def main():
         from flicker import legacy_code, STRIDE
         temporal = legacy_code()
         if STRIDE!=1: print(f'光流抽样间隔 {STRIDE}，仅供诊断，不写正式验收缓存')
-    key = lambda s,k: sha(s, k, keys[s], cams[s], *([temporal] if k=='T6.2' else []), *(src('driver','perf') if k=='perf' else [a.tag,*src('driver','shoot')] if k=='shots' else src('driver',TOOL[k],*(['flicker_base'] if k=='T6.2' else []))+([(TOOLS/'capsule.js').read_bytes()] if k=='3.4' else [])))
+    key = lambda s,k: sha(s, k, keys[s], cams[s], *([temporal] if k=='T6.2' else []), *(src('driver','perf') if k=='perf' else [a.tag,*src('driver','shoot')] if k=='shots' else src('driver',TOOL[k],*(['flicker_base'] if k=='T6.2' else []))+([b'match-fish',(TOOLS/'flicker-fish.js').read_bytes()] if k=='T6.2' else [])+([(TOOLS/'capsule.js').read_bytes()] if k=='3.4' else [])))
     fresh = lambda s,k: not a.force and cache.get(f'{s}/{k}',{}).get('key')==key(s,k)
     todo_scenes = a.scenes or (FLICK if a.mode=='flicker' else SCENES); held = []
     if a.mode=='quick':
@@ -184,12 +184,20 @@ def main():
 
     def perf(s, root):
         """→ (通过与否, 说明, 原始数据)。环境不安静时结论作废：给 None"""
-        t = time.time(); r = tool('tools/perf.py', root, '--scene', s, '--port', port, '--modes', 'official', *heavy(s), *(['--allow-dirty-env'] if a.allow_dirty_env else []))
+        t = time.time(); r = tool('tools/perf.py', root, '--scene', s, '--port', port, '--modes', 'official', *heavy(s), *([] if a.top else ['--fish']), *(['--allow-dirty-env'] if a.allow_dirty_env else []))
         if r.returncode==DIRTY: noisy.set(); return None, r.stderr.strip()[-600:], None
         path = newest(root, 'perf.json'); d = json.loads(path.read_text(encoding='utf8')) if path and path.stat().st_mtime>=t else None
         if d is None or r.returncode: return None, (r.stdout+r.stderr)[-1500:], path
         v = {c:x['official'] for c,x in d['data'].items()}; ok = all(x['gate34'] for x in v.values()); w = max(v, key=lambda c:v[c]['median']); q = max(v, key=lambda c:v[c]['p95'])
         note = f"中位最高 {v[w]['median']:.1f}（{w}）P95 最高 {v[q]['p95']:.1f}（{q}）"; e = d['envCheck']
+        if not a.top:
+            fish = d.get('fish')
+            if not fish: return None, '缺少鱼特写或贴图记录', path
+            views = fish['views']
+            a1 = max(views, key=lambda c:views[c]['median'])
+            a2 = max(views, key=lambda c:views[c]['p95'])
+            note += f"　鱼特写 {len(views)} 个，中位最高 {views[a1]['median']:.1f}（{a1}），P95 最高 {views[a2]['p95']:.1f}（{a2}），贴图 {fish['bytes']/1e6:.2f} MB"
+            ok = ok and fish['passed']
         if e['bypassed'] or not e['quiet']: return None, f"环境不干净，只供参考：{note}　"+'；'.join(dict.fromkeys(e['before']['reasons']+e['after']['reasons'])), path
         return (None, '页面报错或机位不全，不能用于门禁：'+note, path) if not a.top and not d['eligible'] else (ok, note, path)
 
@@ -202,7 +210,7 @@ def main():
         rest = [k for k in ks if k!='shots']; new, cams = stage(s, home) if 'shots' in ks else (None, [])
         if not rest: r, path, d = tool('tools/shoot.py', new, ','.join(cams), '--scene', s, '--port', port, '--fmt', 'png', '--fresh'), None, None
         else:
-            root = OUT/'runs'/s/'verify'; r = tool('tools/verify.py', root, ','.join(rest), '--scene', s, '--port', port, *(['--shots', new, '--shot-cams', ','.join(cams)] if new else []))
+            root = OUT/'runs'/s/'verify'; r = tool('tools/verify.py', root, ','.join(rest), '--scene', s, '--port', port, *(['--match-fish'] if 'T6.2' in rest else []), *(['--shots', new, '--shot-cams', ','.join(cams)] if new else []))
             path = newest(root, 'verify.json'); d = json.loads(path.read_text(encoding='utf8')) if path and path.stat().st_mtime>=t else None
         if new:
             bad = (d or {}).get('shots',{}); fail = bad.get('error') or '；'.join(bad.get('errors',[])) or ((r.stdout+r.stderr)[-1500:] if not all((new/f'{c}.png').exists() for c in cams) or not rest and r.returncode else '')

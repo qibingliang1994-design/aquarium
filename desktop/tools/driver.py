@@ -217,8 +217,8 @@ class Run:
     def still(self, n=1, start=200):
         self.ev('([n,s])=>{for(let i=0;i<n;i++)__dt.still(s+i)}', [n,start])
 
-    def hdr(self, target='comp', idx=0):
-        a = unpack(self.ev('a=>__dt.pixels(...a)', [target, idx]))
+    def hdr(self, target='comp', idx=0, rect=None):
+        a = unpack(self.ev('a=>__dt.pixels(...a)', [target, idx, rect]))
         if not np.isfinite(a).all():
             raise ValueError(f'{target} 有非有限值')
         return a

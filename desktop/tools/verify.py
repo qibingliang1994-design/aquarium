@@ -34,7 +34,10 @@ def main():
     ap.add_argument('--self-check',action='store_true')
     ap.add_argument('--shots',help='跑条款之前，先在同一张页面里取图存到这个目录')
     ap.add_argument('--shot-cams',default='cam_hero')
+    ap.add_argument('--replay',help='T6.2 诊断，锁定已有证据目录中的逐帧鱼体姿态')
+    ap.add_argument('--match-fish',action='store_true',help='T6.2 让网页基线加载桌面鱼模型，check.py flicker 默认开')
     a = ap.parse_args()
+    if a.replay and a.clauses!='T6.2' or a.match_fish and 'T6.2' not in (a.clauses or 'T6.2').split(','): ap.error('回放与配鱼对照只适用于 T6.2')
     if a.self_check:
         return self_check(Run(a,list(CLAUSES)))
     order = a.clauses.split(',') if a.clauses else list(CLAUSES)

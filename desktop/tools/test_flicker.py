@@ -69,6 +69,27 @@ class Temporal(unittest.TestCase):
             for i,row in rows.items():
                 for k,v in row.items(): np.testing.assert_array_equal(v,restored['seg'][i][k])
 
+    def test_replay(self):
+        # 运动矢量依赖前后两组姿态，改掉上一帧一个分量也必须拦住。
+        cam = 'cam_hero'
+        record = {'tag':[[[{'pos':[0,1,2]}, {'panda':[[1.0]*32]}, 20.5, 0]]]}
+        with tempfile.TemporaryDirectory() as tmp:
+            dst = Path(tmp)
+            digest = f.save_track(dst,cam,record)
+            self.assertEqual(f.read_track(dst,cam,digest),record)
+            record['tag'][0][0][1]['panda'][0][16] = 0.01
+            f.save_track(dst,cam,record)
+            with self.assertRaises(ValueError): f.read_track(dst,cam,digest)
+
+    def test_replay_inputs(self):
+        a = dict(scene='classic',seeds={'fish':40},actualSize=[1920,1080],gpu='a',browser='b',
+                 temporal=dict(step=1/60,warmup=60,assets='aa',flowStride=1,opencv='5'))
+        f.same_inputs(a,copy.deepcopy(a))
+        for obj,field in [(None,'scene'),(None,'actualSize'),(None,'seeds'),('temporal','assets'),('temporal','step')]:
+            b = copy.deepcopy(a)
+            (b[obj] if obj else b)[field] = 'mismatch'
+            with self.assertRaises(ValueError): f.same_inputs(a,b)
+
     def test_legacy_key(self):
         with tempfile.TemporaryDirectory() as tmp,patch.object(f,'ROOT',Path(tmp)),patch.object(f,'TOOLS',Path(tmp)/'tools'):
             root = Path(tmp)

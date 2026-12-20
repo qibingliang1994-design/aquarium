@@ -88,6 +88,6 @@ export function createUI({ def, preset, camera, controls, dom, tank, world, ligh
     editor, director, meter, panel, stage,
     /** 鱼群缸况：只看月光以外的亮度，夜灯下睡 */
     env:() => ({ pellets:feed.pellets, feeder:feed, sleep:director.sleep() }),
-    update(dt){ director.update(dt); const now = director.state, dim = now.room<0.2 && !now.screen; if(dim!==dark){ dark = dim; for(const e of [rail, tanks, panel.root]) e.classList.toggle('dim', dim); } panel.tick(); dock.update(dt); meter.update(dt); stage.update(dt); if(previewing!==director.previewing){ previewing = director.previewing; sync(); } const r = editor.frame(); box.hidden = !r; if(r) box.style.cssText = `transform:translate(${r[0].toFixed(1)}px,${r[1].toFixed(1)}px);width:${r[2].toFixed(1)}px;height:${r[3].toFixed(1)}px`; },
+    update(dt){ director.update(dt); const now = director.state, dim = now.room<0.15 && !now.screen; if(dim!==dark){ dark = dim; for(const e of [rail, tanks, panel.root]) e.classList.toggle('dim', dim); } panel.tick(); dock.update(dt); meter.update(dt); stage.update(dt); if(previewing!==director.previewing){ previewing = director.previewing; sync(); } const r = editor.frame(); box.hidden = !r; if(r) box.style.cssText = `transform:translate(${r[0].toFixed(1)}px,${r[1].toFixed(1)}px);width:${r[2].toFixed(1)}px;height:${r[3].toFixed(1)}px`; },
   };
 }

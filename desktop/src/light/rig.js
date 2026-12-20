@@ -44,7 +44,7 @@ export function shiftOf(table, { ch, master, room }){
 }
 /** 分区倍率 → 三段光强（中、左、右，次序同 lamps.js 的 SEG） @param {number[]} zones */
 export const segments = ([l,m,r]) => [m,l,r].map((z,i)=>SEG[i].k*z);
-/** 背光屏灯色 [r,g,b,独立]。跟随时按主灯的色偏和三区光量调节，日光留 28% 余量给手动提亮 @param {LightState} s @param {number[]} color 混合灯色 @param {number[]} white */
+/** 背光屏灯色 [r,g,b,独立]。跟随时按主灯的色偏和三区光量调节，白天按原光量的 72% 输出 @param {LightState} s @param {number[]} color 混合灯色 @param {number[]} white */
 export function screenOf(s, color, white){
   const own = s.screen ? s.screen.own ?? 1 : 0, k = segments(s.zones).reduce((a,b)=>a+b)/SEG.reduce((a,o)=>a+o.k,0);
   return [...color.map((v,i)=>v/white[i]*k*(1-0.28*(s.day ?? 0))*(1-own)+(s.screen ? (s.screen.tint?.[i] ?? 1)*s.screen.k*own : 0)), own];

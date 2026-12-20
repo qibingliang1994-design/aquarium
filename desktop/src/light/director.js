@@ -59,6 +59,6 @@ export function createDirector({ light, saved, now=()=>new Date() }){
     /** 改作息 @param {Partial<typeof saved.times>} t */
     times(t){ fade(); saved = cleanSaved({ ...saved, times:{ ...saved.times, ...t } }, channels); plan = planFor(kind, saved.times); },
     /** 60 秒看完一天 @param {boolean} on */
-    preview(on){ fade(); start = plan[0] ? (plan.find(p=>p.room>=1)?.t ?? 0)-120 : 0; run = on ? 0 : -1; },
+    preview(on){ fade(); start = plan[0] ? (plan.find(p=>p.day===1)?.t ?? 0)-120 : 0; run = on ? 0 : -1; },
   };
 }

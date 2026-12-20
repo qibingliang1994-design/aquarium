@@ -1,18 +1,18 @@
 /* 灯光预设与存档清洗（纯数据、纯函数）。预设 id 的 day / dusk / night 与旧存档一致，含义不变 */
-import { makePlan } from './schedule.js';
+import { DAY_ROOM, DUSK_ROOM, makePlan } from './schedule.js';
 
 const num = v => typeof v==='number' && Number.isFinite(v), unit = v => num(v) ? Math.max(0, Math.min(1, v)) : null;
 /** @typedef {{ name:string, ch:Record<string,number>, master?:number, day?:number, room:number, tint?:number[] }} Preset */
 /** @type {Record<string,Preset>} */
 const COMMON = {
-  day:  { name:'日光', ch:{ white:1 }, day:1, room:0.25 },
-  dusk: { name:'黄昏', ch:{ white:1 }, master:0.45, room:0.30, tint:[1,0.80,0.58] },
+  day:  { name:'日光', ch:{ white:1 }, day:1, room:DAY_ROOM },
+  dusk: { name:'黄昏', ch:{ white:1 }, master:0.45, room:DUSK_ROOM, tint:[1,0.80,0.58] },
   night:{ name:'夜灯', ch:{ moon:1 }, room:0.035 },
 };
 /** @type {Record<'reef'|'fresh', Record<string,Preset>>} */
 export const PRESETS = {
-  reef: { day:{ ...COMMON.day, room:0.19, tint:[0.80,0.92,1] }, coral:{ name:'珊瑚', ch:{ white:0.55, blue:0.35, royal:0.50, violet:0.30 }, room:0.45 }, deep:{ name:'深海蓝', ch:{ white:0.03, blue:0.35, royal:1, violet:0.80 }, room:0.06 }, dusk:COMMON.dusk, night:COMMON.night },
-  fresh:{ day:COMMON.day, plant:{ name:'水草', ch:{ white:0.30, red:0.90, green:0.84, blue:0.51 }, room:0.40 }, dusk:COMMON.dusk, night:COMMON.night },
+  reef: { day:{ ...COMMON.day, tint:[0.80,0.92,1] }, coral:{ name:'珊瑚', ch:{ white:0.55, blue:0.35, royal:0.50, violet:0.30 }, day:1, room:0.32 }, deep:{ name:'深海蓝', ch:{ white:0.03, blue:0.35, royal:1, violet:0.80 }, room:0.06 }, dusk:COMMON.dusk, night:COMMON.night },
+  fresh:{ day:COMMON.day, plant:{ name:'水草', ch:{ white:0.30, red:0.90, green:0.84, blue:0.51 }, day:1, room:0.36 }, dusk:COMMON.dusk, night:COMMON.night },
 };
 const LOOK = {
   reef: { noon:{ white:0.8, blue:0.30, royal:0.40, violet:0.25 }, dawn:{ white:0.03, blue:0.18, royal:0.45, violet:0.35 } },

@@ -18,7 +18,7 @@ suite('缸灯状态 → uniform', ()=>{
     expect(light.backlight()).toBeCloseTo(0.72);
     light.set({ screen:{ k:1 }, master:0 }); expect(light.backlight()).toBe(1);
     light.set({ ...toState(PRESETS.fresh.plant, light.channels), screen:null });
-    expect(F.day.value).toBe(0);
+    expect(F.day.value).toBe(1); expect(light.backlight()).toBeCloseTo(0.72,1);
   }));
   it('默认状态就是场景白光，一个数都不变', held(()=>{
     for(const def of [REEF,ADA]){

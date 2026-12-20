@@ -43,7 +43,7 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
 
   const reset = uniform(1), pxPerUnit = uniform(1), dof = createDof({ hist, tD, reset, post, pxPerUnit }), tS = texture(dof.rt.texture), baseExposure = uniform(1), toneOn = uniform(1);
   // 日光给白砂、草冠留高光余量。诊断原图不参与，亮度金字塔和玻璃共用同一曝光。
-  const exposure = mix(baseExposure, float(2), F.day.mul(toneOn));
+  const exposure = baseExposure.mul(mix(1, 0.8, F.day.mul(toneOn)));
   // ---- 光照 ----
   const light = new NodeMaterial(); light.blending = NoBlending; light.depthTest = light.depthWrite = false;
   const d0 = lightFn({ uv:suv, px, tA, tN, tM, tD, ivp:F.ivpj, cam:F.cam, frame:F.frame, P0:l0.pos, P1:l1.pos, P2:l2.pos, M0:l0.mat, M1:l1.mat, M2:l2.mat, T0:T[0], T1:T[1], T2:T[2],

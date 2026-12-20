@@ -12,7 +12,7 @@ export default {
   id:'ashy', name:'灰色山脉', shell:'ada', seed:7, edge:{ w:0.011, col:[0.42,0.47,0.47] },
   lamp:{ col:[0.97,0.975,0.96], k:1.05 }, room:{ k:0.55, yaw:0.47 }, exposure:2.5,
   water:{ sigma:[0.095,0.045,0.048], haze:0.014 },
-  backdrop:{ kind:'film', bottom:[0.20,0.23,0.24], top:[0.36,0.40,0.41] },
+  backdrop:{ kind:'film', bottom:[0.16,0.18,0.19], top:[0.28,0.31,0.32] },
   bed:{
     soil:{ a:'gravel_stones', size:0.95, tint:[1.35,1.22,1.08] }, sand:{ a:'gravel_floor_02', size:0.62, tint:[1.24,1.20,1.10], gamma:0.9 },
     grain:{ n:52000, soil:[[0.060,0.053,0.046],[0.135,0.120,0.104]], sand:[[0.38,0.35,0.30],[0.62,0.58,0.50]] },

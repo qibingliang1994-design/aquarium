@@ -51,13 +51,27 @@ suite('光周期', ()=>{
   const plan = planFor('reef', { on:'10:00', off:'20:00', ramp:60, moon:120 });
   it('深夜全灭，正午全开，日落后只剩月光', ()=>{
     expect(sum(lightAt(plan, 3*60))).toBe(0);
-    expect(lightAt(plan, 15*60)).toMatchObject({ ch:{ white:0.8, royal:0.40, moon:0 }, room:1 });
+    expect(lightAt(plan, 15*60)).toMatchObject({ ch:{ white:0.8, royal:0.40, moon:0 }, room:PRESETS.reef.day.room, day:1 });
     const moon = lightAt(plan, 20*60+30); expect(moon.ch.moon).toBe(1); expect(moon.ch.white).toBe(0);
     expect(sum(lightAt(plan, 22*60))).toBeCloseTo(0,9);
   });
+  it('日光与作息白天共用室内光和曝光，切换到观赏灯、黄昏和夜间逐级变暗', ()=>{
+    for(const kind of /** @type {const} */ (['fresh','reef'])){
+      const p = PRESETS[kind], cycle = planFor(kind), noon = lightAt(cycle, 900), dawn = lightAt(cycle, 627);
+      expect(noon).toMatchObject({ room:p.day.room, day:1 });
+      expect(dawn).toMatchObject({ room:p.dusk.room, day:0 });
+      const lights = [p.day, p.plant ?? p.coral, p.dusk, PRESETS.reef.deep, p.night];
+      expect(lights.map(v=>v.day ?? 0)).toEqual([1,1,0,0,0]);
+      for(let i=1;i<lights.length;i++){
+        const effective = v => v.room*(1-0.2*(v.day ?? 0));
+        expect(lights[i].room).toBeLessThan(lights[i-1].room);
+        expect(effective(lights[i])).toBeLessThan(effective(lights[i-1]));
+      }
+    }
+  });
   it('日出先蓝后白', ()=>{ const s = lightAt(plan, 10*60+27); expect(s.ch.royal).toBeGreaterThan(s.ch.white*5); });
   it('全天连续：相邻一秒的变化都小于 1/255，首尾相接', ()=>{
-    let prev = lightAt(plan, 0), worst = 0; for(let s=1;s<=86400;s++){ const now = lightAt(plan, s/60); for(const c of REEF) worst = Math.max(worst, Math.abs(now.ch[c]-prev.ch[c])); prev = now; } expect(worst).toBeLessThan(1/255);
+    let prev = lightAt(plan, 0), worst = 0; for(let s=1;s<=86400;s++){ const now = lightAt(plan, s/60); for(const c of REEF) worst = Math.max(worst, Math.abs(now.ch[c]-prev.ch[c])); worst = Math.max(worst, Math.abs(now.day-prev.day), Math.abs(now.room-prev.room)); prev = now; } expect(worst).toBeLessThan(1/255);
     expect(lightAt(plan, DAY)).toEqual(lightAt(plan, 0)); expect(lightAt(plan, -60)).toEqual(lightAt(plan, DAY-60));
   });
   it('夜班作息跨午夜也成立；开关同一时刻或写错时间时没有计划', ()=>{
@@ -98,15 +112,15 @@ suite('灯光预设与存档', ()=>{
 suite('灯光控制器', ()=>{
   const make = (saved, at=new Date(2026,11,19,15,0,0), channels=REEF) => { const log = [], clock = { at }, light = { channels, set:s=>log.push(s) }, d = createDirector({ light, saved:cleanSaved(saved, channels), now:()=>clock.at }); return { d, log, clock, last:()=>log.at(-1) }; };
   it('开场直接到位，不从别的灯渐变过来', ()=>{ const { last } = make({ mode:'preset', preset:'night' }); expect(last().ch).toMatchObject({ white:0, moon:1 }); });
-  it('日光压低室内光，礁缸白光偏冷；调光保留日光，换灯和作息平滑退出', ()=>{
+  it('礁缸白光偏冷，手动调光与作息白天都保留日光曝光', ()=>{
     const { d, last } = make({ mode:'preset', preset:'day', room:1, tint:[1,1,1] });
-    expect(last()).toMatchObject({ day:1, room:0.19, ch:{ white:1, royal:0 } });
+    expect(last()).toMatchObject({ day:1, room:PRESETS.reef.day.room, ch:{ white:1, royal:0 } });
     expect(last().tint[0]).toBeLessThan(last().tint[2]);
-    expect(make({}, undefined, FRESH).last()).toMatchObject({ room:0.25, tint:[1,1,1] });
+    expect(make({}, undefined, FRESH).last()).toMatchObject({ room:PRESETS.fresh.day.room, tint:[1,1,1] });
     d.tune({ master:0.7 }); expect(make(d.saved).last()).toEqual(last());
     d.pick('night'); d.update(0.75); expect(last().day).toBeCloseTo(0.5);
     d.update(1); expect(last()).toMatchObject({ day:0, room:0.035, tint:[1,1,1] });
-    d.pick('day'); d.update(2); d.follow(true); d.update(2); expect(last()).toMatchObject({ day:0, room:1 });
+    d.pick('day'); d.update(2); d.follow(true); d.update(2); expect(last()).toMatchObject({ day:1, room:PRESETS.reef.day.room });
   });
   it('换预设约一秒半到位，中途单调；滑杆当帧到位', ()=>{
     const { d, last } = make({}); d.pick('deep'); let prev = 1; for(let i=0;i<120;i++){ d.update(1/60); expect(last().ch.white).toBeLessThanOrEqual(prev+1e-12); prev = last().ch.white; }
@@ -117,7 +131,7 @@ suite('灯光控制器', ()=>{
     expect(a.last()).toEqual(make({ mode:'plan' }, a.clock.at).last());
   });
   it('预览走完一天后回到原来的灯；预览中停下也回去', ()=>{
-    const { d, last } = make({ mode:'preset', preset:'day' }), seen = new Set(); d.preview(true); for(let i=0;i<60*62;i++){ d.update(1/60); seen.add(last().ch.white>0.7 ? '亮' : last().ch.white<0.01 ? '暗' : '中'); }
+    const { d, last } = make({ mode:'preset', preset:'day' }), seen = new Set(); d.preview(true); expect(d.minute).toBe(9*60); for(let i=0;i<60*62;i++){ d.update(1/60); seen.add(last().ch.white>0.7 ? '亮' : last().ch.white<0.01 ? '暗' : '中'); }
     expect([...seen].sort()).toEqual(['中','亮','暗']); expect(d.previewing).toBe(false); for(let i=0;i<120;i++) d.update(1/60); expect(last().ch.white).toBe(1);
   });
   it('调过亮度或通道后换走，再换回来是预设原样；点当前预设也回原样', ()=>{

@@ -33,6 +33,7 @@ def main():
         pick('黄昏'); pg.wait_for_timeout(1700); bar = pg.get_by_label('总亮度',exact=True); g = bar.bounding_box(); h = 12*g['height']/20; at = lambda v: g['x']+h+v*(g['width']-2*h); y = g['y']+g['height']/2; master = lambda: pg.evaluate('__dt.ui.director.saved.master')
         pg.mouse.move(at(.45),y); pg.mouse.down(); pg.mouse.move(at(.7),y,steps=4); far = master(); pg.mouse.move(at(.47),y+60,steps=6); near = master(); pg.mouse.move(at(.52),y+60,steps=3); out_ = master(); pg.mouse.up(); R['拖动吸住默认值，拖远能脱开'] = abs(far-.7)<.02 and near==.45 and abs(out_-.52)<.02
         pick('黄昏'); pg.wait_for_timeout(1700); bar.focus(); pg.keyboard.press('ArrowLeft'); R['键盘微调不被吸住'] = abs(master()-.44)<1e-6; pick('日光'); pg.wait_for_timeout(1700)
+        R['日光面板和工具栏不用暗室样式'] = pg.evaluate("()=>__dt.ui.director.saved.preset==='day' && !document.querySelector('.light.dim, .rail.dim')")
         back = pg.get_by_label('背光板亮度',exact=True); has = pg.evaluate("__dt.def.backdrop.kind==='screen'"); R['有背光板的缸才有这一项'] = back.is_visible()==has
         if has:                                                                                                                         # 背光板：跟随时随主灯，拖过就独立
             glow = lambda: pg.evaluate('__dt.light.backlight()'); tie = pg.get_by_role('button',name='跟随主灯',exact=True); day = glow(); pick('夜灯'); pg.wait_for_timeout(1800); R['背光板默认跟随主灯'] = abs(day-.72)<1e-3 and glow()<.1 and tie.get_attribute('aria-pressed')=='true'; shot('back-follow')

@@ -1,7 +1,7 @@
 import { describe as suite, expect, it } from 'vitest';
 import { fitBeside } from '../desktop/src/light/dock.js';
 import { cleanSaved, planFor, PRESETS, toState } from '../desktop/src/light/presets.js';
-import { clockText, DAY, lightAt, makePlan, minuteOf, previewMinute } from '../desktop/src/light/schedule.js';
+import { clockText, DAY, lightAt, makePlan, minuteOf, phaseOf, previewMinute } from '../desktop/src/light/schedule.js';
 import { readStore, writeStore } from '../desktop/src/store.js';
 import { createDirector, sleepOf } from '../desktop/src/light/director.js';
 import { describe, fitWhite, intoGamut, integrate, LEDS, power, SEE, toRGB, uv } from '../desktop/src/light/spectrum.js';
@@ -96,7 +96,7 @@ suite('灯光预设与存档', ()=>{
 });
 
 suite('灯光控制器', ()=>{
-  const make = (saved, at=new Date(2026,11,19,15,0,0)) => { const log = [], clock = { at }, light = { channels:REEF, set:s=>log.push(s) }, d = createDirector({ light, saved:cleanSaved(saved, REEF), now:()=>clock.at }); return { d, log, clock, last:()=>log.at(-1) }; };
+  const make = (saved, at=new Date(2026,11,19,15,0,0), channels=REEF) => { const log = [], clock = { at }, light = { channels, set:s=>log.push(s) }, d = createDirector({ light, saved:cleanSaved(saved, channels), now:()=>clock.at }); return { d, log, clock, last:()=>log.at(-1) }; };
   it('开场直接到位，不从别的灯渐变过来', ()=>{ const { last } = make({ mode:'preset', preset:'night' }); expect(last().ch).toMatchObject({ white:0, moon:1 }); });
   it('换预设约一秒半到位，中途单调；滑杆当帧到位', ()=>{
     const { d, last } = make({}); d.pick('deep'); let prev = 1; for(let i=0;i<120;i++){ d.update(1/60); expect(last().ch.white).toBeLessThanOrEqual(prev+1e-12); prev = last().ch.white; }
@@ -110,6 +110,38 @@ suite('灯光控制器', ()=>{
     const { d, last } = make({ mode:'preset', preset:'day' }), seen = new Set(); d.preview(true); for(let i=0;i<60*62;i++){ d.update(1/60); seen.add(last().ch.white>0.7 ? '亮' : last().ch.white<0.01 ? '暗' : '中'); }
     expect([...seen].sort()).toEqual(['中','亮','暗']); expect(d.previewing).toBe(false); for(let i=0;i<120;i++) d.update(1/60); expect(last().ch.white).toBe(1);
   });
+  it('调过亮度或通道后换走，再换回来是预设原样；点当前预设也回原样', ()=>{
+    const { d, last } = make({}, undefined, FRESH); d.pick('plant'); d.update(2); const plain = last(); d.tune({ master:0.4, ch:{ red:0.1 } }); expect(d.tuned).toBe(true);
+    d.pick('day'); d.update(2); d.pick('plant'); d.update(2); expect(d.tuned).toBe(false); expect(last()).toEqual(plain); expect(d.saved).toMatchObject({ mode:'preset', preset:'plant', master:1 });
+    d.tune({ master:0.5 }); d.pick('plant'); expect(d.saved.master).toBe(1); d.tune({ master:0.5 }); d.reset(); expect(d.saved).toMatchObject({ mode:'preset', preset:'plant', master:1 });
+    expect(cleanSaved(JSON.parse(JSON.stringify(d.saved)), FRESH)).toEqual(d.saved);
+  });
+  it('刚换预设就拖滑杆：不会把渐变到一半的灯记下来，其余通道照常走完', ()=>{
+    const { d, last } = make({}); d.pick('deep'); for(let i=0;i<20;i++) d.update(1/60); const mid = last().ch.white; d.tune({ master:0.5 });
+    expect(last().master).toBe(0.5); expect(last().ch.white).toBeCloseTo(mid,9); expect(d.saved.ch).toEqual(toState(PRESETS.reef.deep, REEF).ch); for(let i=0;i<120;i++) d.update(1/60); expect(last().ch.white).toBeCloseTo(0.03,9);
+  });
+  it('跟随时间时调总亮度和分区不打断作息；关掉后回到调整过的预设', ()=>{
+    const { d, last } = make({}); d.tune({ master:0.7 }); d.follow(true); d.tune({ master:0.4 }); d.tune({ zones:[0.5,1,1] }); d.update(2); expect(d.saved.mode).toBe('plan'); expect(last()).toMatchObject({ master:0.4, zones:[0.5,1,1], ch:{ white:0.8 } });
+    d.follow(false); d.update(2); expect(d.tuned).toBe(true); expect(last()).toMatchObject({ master:0.7, ch:{ white:1 } }); d.follow(true); d.update(2); expect(last().master).toBe(0.4);
+  });
+  it('存档里记过的各预设调整不再读；当前预设的调整重开还在', ()=>{
+    const s = cleanSaved({ mode:'custom', preset:'dusk', ch:{ white:0.2 }, master:0.9, tweaks:{ night:{ master:0.3 } }, dim:NaN }, REEF); expect(s).toMatchObject({ mode:'custom', preset:'dusk', ch:{ white:0.2 }, master:0.9, dim:1 }); expect(s).not.toHaveProperty('tweaks');
+    const { d } = make(s); d.pick('night'); expect(d.saved).toMatchObject({ mode:'preset', master:1 });
+  });
+  it('作息分段与灯对得上，跨午夜也成立', ()=>{
+    const t = { on:'10:00', off:'20:00', ramp:60, moon:120 }; expect([600,700,1150,1230,1330,100].map(m=>phaseOf(t, m))).toEqual(['日出','白天','日落','月光','熄灯','熄灯']);
+    expect(phaseOf({ on:'22:00', off:'6:00', ramp:45, moon:0 }, 120)).toBe('白天'); expect(phaseOf({ on:'22:00', off:'6:00', ramp:45, moon:0 }, 400)).toBe('熄灯');
+  });
+  it('背光板独立：换预设、调主灯、跟随时间、还原都不动它；回到跟随时平滑过去', ()=>{
+    const { d, last } = make({}); expect(last().screen).toBeNull(); d.backlight(0.4); expect(last().screen).toEqual({ k:0.4 }); expect(d.tuned).toBe(false);
+    for(const act of [()=>d.pick('night'), ()=>d.tune({ master:0.1 }), ()=>d.reset(), ()=>d.follow(true), ()=>d.tune({ master:0.5 }), ()=>d.follow(false)]){ act(); for(let i=0;i<60;i++){ d.update(1/30); expect(last().screen.k).toBe(0.4); expect(last().screen.own ?? 1).toBe(1); } }
+    expect(cleanSaved(JSON.parse(JSON.stringify(d.saved)), REEF).screen).toBe(0.4); d.backlight(null); let was = 1; for(let i=0;i<40;i++){ d.update(1/30); const own = last().screen?.own ?? 0; expect(own).toBeLessThanOrEqual(was); expect(was-own).toBeLessThan(0.1); was = own; } for(let i=0;i<20;i++) d.update(1/30); expect(last().screen).toBeNull();
+    expect(cleanSaved({ screen:'1' }, REEF).screen).toBeNull(); expect(cleanSaved({ screen:7 }, REEF).screen).toBe(1);
+  });
+  it('换灯渐变到一半拖背光板：背光当帧到位，主灯照常走完', ()=>{
+    const { d, last } = make({}); d.pick('night'); for(let i=0;i<20;i++) d.update(1/60); const mid = last().ch.white; d.backlight(0.7); expect(last().screen.k).toBe(0.7); expect(last().ch.white).toBeCloseTo(mid,9); for(let i=0;i<120;i++) d.update(1/60); expect(last().ch.white).toBe(0);
+  });
+  it('关掉主灯、背光板还亮着时鱼不睡', ()=>{ const { d } = make({ preset:'night' }); expect(d.sleep()).toBe(1); d.backlight(0.8); expect(d.sleep()).toBe(0); d.backlight(0); expect(d.sleep()).toBe(1); });
   it('没有变化时不重复写灯', ()=>{ const { d, log } = make({}); const n = log.length; for(let i=0;i<30;i++) d.update(1/60); expect(log.length).toBe(n); });
   it('月光与熄灯时睡，白光三成以上醒着；六十天不开灯，存档不变', ()=>{
     const sleep = (ch, master=1) => sleepOf({ ch, master }); expect(sleep({ moon:1 })).toBe(1); expect(sleep({})).toBe(1); expect(sleep({ white:0.3 })).toBe(0); expect(sleep({ royal:0.6 })).toBe(0); expect(sleep({ white:1 }, 0.2)).toBeCloseTo(0.5,9);

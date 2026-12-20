@@ -1,6 +1,6 @@
 /* ================================================================
  * 帧图（全部显式调度，不用 PassNode）：
- *   灯具阴影 → 波面 / 焦散 → GI 计算 → G-buffer（逐张成像）→ 光照 → SSGI / 体积光（半分辨率）→ 合成 → 界面 → TAA → 景深 → 泛光 → AgX 输出
+ *   灯具阴影 → 波面 / 焦散 → GI 计算 → G-buffer（逐张成像）→ 光照 → SSGI / 体积光（半分辨率）→ 合成 → 界面 → TAA → 景深 → 泛光 → AgX 输出 → 界面玻璃（有界面时才画）
  * ================================================================ */
 import { RenderTarget, HalfFloatType, FloatType, UnsignedByteType, RGBAFormat, RGFormat, NearestFilter, LinearFilter, LinearMipmapLinearFilter, DepthTexture,
   NodeMaterial, QuadMesh, NoBlending, RepeatWrapping, Color, Vector2 } from 'three/webgpu';
@@ -8,6 +8,7 @@ import { uv, screenCoordinate, texture, sampler, mrt, vec2, vec3, vec4, uniform,
 import { F, advanceFrame, trackBackground } from './frame.js';
 import { gMRT } from './gbuffer.js';
 import { createDof } from './dof.js';
+import { createGlass } from './glass/pass.js';
 import { activeImages } from './optics.js';
 import { lightFn, indFn, ssgiFn, volFn, compFn, faceFn, taaFn, prefilterFn } from './passes.wgsl.js';
 
@@ -70,6 +71,12 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
   // 半分辨率取样点正落在 2×2 像素中心，双线性一次就是精确平均
   const bright = post(Fn(()=>{ const c = tS.sample(uv()).rgb.mul(exposure).toVar(); return vec4(c.min(24),1); })());
   const tB = texture(bloomRT.texture);
+  /** 调色：反差、饱和、AgX、sRGB。成片和界面的玻璃共用，玻璃里外颜色才接得上 */
+  const grade = c => {
+    const mixd = c.max(1e-5).toVar(), l = dot(mixd, vec3(0.2126,0.7152,0.0722)).toVar();
+    return sRGBTransferOETF(agxToneMapping(mix(vec3(l), mixd, sat).max(0).mul(pow(l.div(0.18), con.sub(1))), float(1)).clamp(0,1));
+  };
+  const glass = createGlass({ tC:tS, tB, res:F.res, exposure, grade, bloomK });
   const out = post(Fn(()=>{
     const c = tS.load(px).rgb.mul(exposure).toVar(), b = vec3(0).toVar(), p = px.div(F.res);
     [[1,0.34],[2,0.27],[3,0.2],[4,0.12],[5,0.07]].forEach(([l,w])=>{                 // 亮度图从半分辨率起步
@@ -79,9 +86,7 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
     });
     // 场景线性空间里的轻微胶片响应：以 18% 灰为支点的反差与饱和，之后只剩 AgX，显示空间不再二次调色
     const veil = tB.sample(vec2(0.5)).level(12).rgb.mul(0.010);                          // 镜头杂散光：全画面均值的 1%，深缝里是暗而不是死黑
-    const mixd = mix(c, b, bloomK).add(veil).max(1e-5).toVar(), l = dot(mixd, vec3(0.2126,0.7152,0.0722)).toVar();
-    const hdr = mix(vec3(l), mixd, sat).max(0).mul(pow(l.div(0.18), con.sub(1)));
-    const ldr = sRGBTransferOETF(agxToneMapping(hdr, float(1)).clamp(0,1));
+    const ldr = grade(mix(c, b, bloomK).add(veil));
     const raw = mix(sRGBTransferOETF(c.clamp(0,1)), ldr, toneOn);
     const dith = fract(sin(dot(px, vec2(12.9898,78.233))).mul(43758.5453)).sub(0.5).div(255);
     return vec4(raw.add(dith), 1);
@@ -104,7 +109,7 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
   // 全屏通道每个像素都会写到，一律不清屏。先清再画时，部分显卡在某些窗口尺寸下会把最后一个 1024 块里的零星 8×4 小块仍当成清屏色，画面上就是逐帧闪的黑斑
   const full = (rt, q, name)=>{ if(skip.has(name)) return; renderer.autoClear = false; try { renderer.setRenderTarget(rt); q.render(renderer); } finally { renderer.autoClear = true; } };
   return {
-    skip, dof:dof.amount, aim:dof.aim, view, exposure, bloomK, toneOn, sat, con, dens, reset, stats, targets:{ g, lit, ss, vol, comp, face, hist, dof:dof.rt,
+    skip, glass, dof:dof.amount, aim:dof.aim, view, exposure, bloomK, toneOn, sat, con, dens, reset, stats, targets:{ g, lit, ss, vol, comp, face, hist, dof:dof.rt,
       get resolved(){ return hist[1-flip]; }, get previous(){ return hist[flip]; } },
     cut(){ reset.value = 1; },
     /** 把最近一帧的成片再输出一次到指定目标（验收回读用，与画布逐像素相同） */
@@ -129,6 +134,7 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
       renderer.setMRT(null);
       full(lit, qLight, 'light'); full(ss, qSS, 'ssgi'); full(vol, qVol, 'volume'); full(comp, qComp, 'composite'); odd.value = 1-flip; full(face, qFace, 'interface');
       full(hist[flip], qTAA[flip], 'taa'); dof.render(full, flip, camera, view.value===0); full(bloomRT, bright, 'bloom'); full(target, out, 'output');
+      if(!target) full(null, glass, 'glass');                                       // 界面的玻璃只画到画布上，验收回读的成片里没有
       renderer.setRenderTarget(null); flip = 1-flip; reset.value = view.value>0 ? 1 : 0;
     },
   };

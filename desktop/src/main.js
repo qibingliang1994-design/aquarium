@@ -81,7 +81,7 @@ async function boot(){
 
   // 存档只记与预设不同的；验收页面不读存档、不建界面
   const LISTS = { rock:SCENE.rocks, wood:SCENE.wood, prop:SCENE.props, coral:SCENE.corals }, preset = new Map(Object.entries(LISTS).flatMap(([k,l])=>(l ?? []).map((o,i)=>[o.id ?? `${k}-${i}`, pickFields(o)])));
-  const ui = bare ? null : createUI({ def, preset, camera, controls, dom:renderer.domElement, tank, world, light, lamps, renderer, gi, feed, fish });
+  const ui = bare ? null : createUI({ def, preset, camera, controls, dom:renderer.domElement, tank, world, light, lamps, renderer, gi, feed, fish, pipe });
   const clock = { t:20, manual:q.has('manual'), last:performance.now() };
   // 换气回调给的是鱼心，水波从吻端上方散开。
   const onGulp = p=>{

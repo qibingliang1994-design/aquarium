@@ -26,8 +26,10 @@ export const planFor = (kind, times=DEFAULT_TIMES) => makePlan(times, LOOK[kind]
 /** 预设 / 存档 → 交给灯的完整状态 @param {Partial<Preset>&{ zones?:number[] }} p @param {string[]} channels */
 export const toState = (p, channels) => ({ master:p.master ?? 1, zones:p.zones ?? [1,1,1], ch:Object.fromEntries(channels.map(c=>[c, p.ch?.[c] ?? 0])), room:p.room ?? 1, tint:p.tint ?? [1,1,1] });
 
-/** 一口缸的灯光存档：mode = preset 用预设，custom 用自己调的通道，plan 跟随本地时间
- * @typedef {{ mode:'preset'|'custom'|'plan', preset:string, ch:Record<string,number>, master:number, zones:number[], room:number, tint:number[], times:typeof DEFAULT_TIMES }} Saved */
+/** 一口缸的灯光存档：mode = preset 用预设原样，custom 用调整过的预设，plan 跟随本地时间。
+ * 调整只跟着当前预设，换走就丢，换回来是原样。dim 跟随时间时的总亮度。
+ * screen 背光板：null 跟随主灯；0..1 独立，换预设、调主灯、走作息都不动它
+ * @typedef {{ mode:'preset'|'custom'|'plan', preset:string, ch:Record<string,number>, master:number, zones:number[], room:number, tint:number[], times:typeof DEFAULT_TIMES, dim:number, screen:number|null }} Saved */
 /** 清洗存档。认不出的通道、预设、时间一律回默认；old 是旧版全局的预设名 @param {any} raw @param {string[]} channels @param {string|null} [old] @returns {Saved} */
 export function cleanSaved(raw, channels, old=null){
   const set = PRESETS[kindOf(channels)], d = raw && typeof raw==='object' ? raw : {}, own = k => typeof k==='string' && Object.hasOwn(set, k), preset = own(d.preset) ? d.preset : own(old) ? /** @type {string} */ (old) : 'day';
@@ -35,6 +37,8 @@ export function cleanSaved(raw, channels, old=null){
   for(const k of ['on','off']) if(typeof t[k]==='string' && /^\d{1,2}:\d{2}$/.test(t[k])) times[k] = t[k];
   if(num(t.ramp)) times.ramp = Math.max(5, Math.min(240, t.ramp)); if(num(t.moon)) times.moon = Math.max(0, Math.min(600, t.moon));
   if(!planFor(kindOf(channels), times).length){ times.on = DEFAULT_TIMES.on; times.off = DEFAULT_TIMES.off; }
-  return { mode:['preset','custom','plan'].includes(d.mode) ? d.mode : 'preset', preset, ch:Object.fromEntries(channels.map(c=>[c, unit(d.ch?.[c]) ?? base.ch[c]])), master:unit(d.master) ?? base.master,
-    zones:Array.isArray(d.zones) && d.zones.length===3 ? d.zones.map(v=>unit(v) ?? 1) : [1,1,1], room:unit(d.room) ?? base.room, tint:Array.isArray(d.tint) && d.tint.length===3 ? d.tint.map(v=>unit(v) ?? 1) : base.tint, times };
+  const look = (v, b) => ({ ch:Object.fromEntries(channels.map(c=>[c, unit(v.ch?.[c]) ?? b.ch[c]])), master:unit(v.master) ?? b.master, room:unit(v.room) ?? b.room, tint:Array.isArray(v.tint) && v.tint.length===3 ? v.tint.map(x=>unit(x) ?? 1) : b.tint });
+  const mode = ['preset','custom','plan'].includes(d.mode) ? d.mode : 'preset', mine = look(d, base);
+  return { mode, preset, ...mine, dim:unit(d.dim) ?? 1, screen:unit(d.screen),
+    zones:Array.isArray(d.zones) && d.zones.length===3 ? d.zones.map(v=>unit(v) ?? 1) : [1,1,1], times };
 }

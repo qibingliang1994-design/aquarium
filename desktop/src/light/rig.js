@@ -12,8 +12,8 @@ export const GAIN = { white:1, royal:1, blue:0.8, violet:0.25, red:0.70, green:0
 const AMBIENT = 0.07;
 /** 月光相对白光的颜色，与改版前的夜灯一致 */
 const MOON = [0.35,0.55,1];
-/** @typedef {{ master:number, zones:number[], ch:Record<string,number>, screen:{ k:number, tint?:number[] }|null, tint:number[], room:number, fluor:number }} LightState
- *   zones 左、中、右；screen 为 null 时背光屏跟随主灯；room 室内光相对该缸默认值的倍率；fluor 诊断用，0 = 剥掉荧光 */
+/** @typedef {{ master:number, zones:number[], ch:Record<string,number>, screen:{ k:number, tint?:number[], own?:number }|null, tint:number[], room:number, fluor:number }} LightState
+ *   zones 左、中、右；screen 为 null 时背光屏跟随主灯，own 是独立的程度（渐变时在 0..1 之间，缺省 1）；room 室内光相对该缸默认值的倍率；fluor 诊断用，0 = 剥掉荧光 */
 
 /** @param {{ shell:string, corals?:any[] }} def */
 export const channelsOf = def => def.corals?.length || def.shell==='reef' ? ['white','blue','royal','violet','moon'] : ['white','red','green','blue','moon'];
@@ -46,8 +46,8 @@ export function shiftOf(table, { ch, master, room }){
 export const segments = ([l,m,r]) => [m,l,r].map((z,i)=>SEG[i].k*z);
 /** 背光屏灯色 [r,g,b,独立]。跟随时 = 主灯的色偏 × 三区合计光量，暗下来时前后景一起暗 @param {LightState} s @param {number[]} color 混合灯色 @param {number[]} white */
 export function screenOf(s, color, white){
-  if(s.screen) return [...(s.screen.tint ?? [1,1,1]).map(v=>v*s.screen.k), 1];
-  const k = segments(s.zones).reduce((a,b)=>a+b)/SEG.reduce((a,o)=>a+o.k,0); return [...color.map((v,i)=>v/white[i]*k), 0];
+  const own = s.screen ? s.screen.own ?? 1 : 0, k = segments(s.zones).reduce((a,b)=>a+b)/SEG.reduce((a,o)=>a+o.k,0);
+  return [...color.map((v,i)=>v/white[i]*k*(1-own)+(s.screen ? (s.screen.tint?.[i] ?? 1)*s.screen.k*own : 0)), own];
 }
 
 /** @param {{ def:any, lamps:ReturnType<typeof import('../lamps.js').createLamps> }} o */
@@ -70,6 +70,8 @@ export function createLight({ def, lamps }){
     state:() => /** @type {LightState} */ (structuredClone(s)),
     /** 回到默认：白光全开，与没动过灯时逐像素相同 */
     reset(){ s = fresh(); write(); room(); },
+    /** 背光屏此刻的亮度 0..1，1 = 日光下跟随主灯时的样子 */
+    backlight(){ const { x, y, z, w } = F.screen.value; return Math.min(1, (0.2126*x+0.7152*y+0.0722*z)*(F.lamp.value+(1-F.lamp.value)*w)); },
     table:() => table,
   };
 }

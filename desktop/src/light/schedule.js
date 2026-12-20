@@ -33,6 +33,12 @@ export function makePlan({ on, off, ramp, moon }, look){
   return list.sort((x,y)=>x.t-y.t);
 }
 
+/** 此刻走到作息的哪一段，与 makePlan 同一套边界 @param {{ on:string, off:string, ramp:number, moon:number }} o @param {number} m @returns {'日出'|'白天'|'日落'|'月光'|'熄灯'} */
+export function phaseOf({ on, off, ramp, moon }, m){
+  const a = parseClock(on), span = (parseClock(off)-a+DAY)%DAY, r = Math.max(1, Math.min(ramp, span/2-1)), hold = Math.max(0, Math.min(moon, DAY-span-2)), q = ((m-a)%DAY+DAY)%DAY;
+  return q<r ? '日出' : q<span-r ? '白天' : q<span ? '日落' : hold>1 && q<span+hold ? '月光' : '熄灯';
+}
+
 /** 60 秒看完一天：从 from 起算，过了 sec 秒是几点 */
 export const previewMinute = (from, sec, total=60) => (from+sec/total*DAY)%DAY;
 /** 分钟 → "8:05" @param {number} m */

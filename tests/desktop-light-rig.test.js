@@ -31,6 +31,7 @@ suite('缸灯状态 → uniform', ()=>{
   it('背光屏跟随主灯的颜色与总光量，也能独立', ()=>{
     const s = { master:1, zones:[1,1,1], ch:{}, screen:null, tint:[1,1,1], room:1, fluor:1 }, w = ADA.lamp.col;
     close(screenOf({ ...s, zones:[0.5,0.5,0.5] }, w, w), [0.5,0.5,0.5,0]); close(screenOf(s, w.map((v,i)=>v*[1,0.8,0.58][i]), w), [1,0.8,0.58,0]); close(screenOf({ ...s, screen:{ k:0.5, tint:[1,0.9,0.8] }, zones:[0,0,0] }, [0,0,0], w), [0.5,0.45,0.4,1]);
+    close(screenOf({ ...s, screen:{ k:0.5, own:0.5 } }, w, w), [0.75,0.75,0.75,0.5]);                     // 跟随与独立各半
     const parts = [0,1,2].map(i=>screenOf({ ...s, zones:[0,1,2].map(j=>+(i===j)) }, w, w)[0]); expect(parts[0]+parts[1]+parts[2]).toBeCloseTo(1,12);
   });
   it('分区按左中右给，写成中左右三段光强', ()=>{ expect(segments([0,1,0.5])).toEqual([SEG[0].k, 0, SEG[2].k*0.5]); });

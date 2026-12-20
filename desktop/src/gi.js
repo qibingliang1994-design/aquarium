@@ -243,7 +243,7 @@ export function createGI(renderer, { vox, env, lamps, yaw }){
   const albedo = { wall:uniform(new Vector3(0.5,0.48,0.45)), floor:uniform(new Vector3(0.2,0.12,0.07)), cab:uniform(new Vector3(0.03,0.028,0.026)) };
   const trace = traceFn({ id:instanceIndex, A, R, ...(Fl && { Fl }), sh, shW, env:E, P0:l0.pos, M0:l0.mat, T0:T[0], K, lampCol:col, room:F.room, yaw, frame:age, blend, keepT, keepR, keepG, wallA:albedo.wall, floorA:albedo.floor, cabA:albedo.cab }).compute(NT+NR), commit = FLUOR ? packFn({ id:instanceIndex, src:shW, dst:sh }).compute(NT+NR) : copyFn({ id:instanceIndex, src:shW, dst:sh }).compute((NT+NR)*4);
   let kept = 0, hold = 0, rush = 91, was = /** @type {Lit|null} */ (null), base = was;          // 已积累的帧数；灯停稳前的倒数；刚开场或物件刚动过、还要逐帧收敛几帧；上一帧、上次追光时的灯
-  const full = SEG.reduce((a,s)=>a+s.k,0), now = () => { const c = lamps.color.value, z = K.value, l = F.lamp.value*(z.x+z.y+z.z)/full, s = F.screen.value, k = s.w ? 1 : F.lamp.value; return [[c.r*l,c.g*l,c.b*l], K.value.toArray(), [F.room.value], [s.x*k,s.y*k,s.z*k], [F.blue.value]]; };
+  const full = SEG.reduce((a,s)=>a+s.k,0), now = () => { const c = lamps.color.value, z = K.value, l = F.lamp.value*(z.x+z.y+z.z)/full, s = F.screen.value, k = F.lamp.value+(1-F.lamp.value)*s.w; return [[c.r*l,c.g*l,c.b*l], K.value.toArray(), [F.room.value], [s.x*k,s.y*k,s.z*k], [F.blue.value]]; };
   return {
     sh, K, albedo, age,
     /** 收敛后注入与追光隔帧交替：探针滞后约 35 帧，交替看不出差别，省一半计算。直接改 uniform 的工具也认得出来，不用另外通知 */

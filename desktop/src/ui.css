@@ -1,51 +1,112 @@
-/* 桌面界面：深色半透明工具栏，不抢画面 */
-.bar{position:fixed;left:50%;bottom:22px;transform:translate(-50%,12px);opacity:0;pointer-events:none;transition:opacity .35s,transform .35s;padding:6px;border-radius:12px;background:rgba(16,20,22,.78);border:1px solid rgba(255,255,255,.10);box-shadow:0 8px 30px rgba(0,0,0,.35)}
-.bar.on,.bar:focus-within{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
-.bar .group{display:flex;gap:4px;align-items:center}
-.bar .group[hidden],.pick[hidden]{display:none}
-.bar button,.bar select{font:inherit;color:#dfe6e8;background:transparent;border:0;border-radius:8px;padding:7px 13px;cursor:pointer;white-space:nowrap}
-.bar select option{background:#151a1c}
-.bar button:hover:not(:disabled),.bar select:hover{background:rgba(255,255,255,.09)}
-.bar button:focus-visible,.bar select:focus-visible{outline:2px solid #8fd0c4;outline-offset:-2px}
-.bar button[aria-pressed=true]{background:rgba(143,208,196,.20);color:#c9f0e7}
-.bar button.main{background:#8fd0c4;color:#10201d}
-.bar button.main:hover{background:#a6ddd3}
-.bar button:disabled{opacity:.35;cursor:default}
-.pick{position:fixed;left:0;top:0;pointer-events:none;border:1.5px solid rgba(190,240,230,.85);border-radius:6px;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
-.tip{position:fixed;left:50%;top:26px;transform:translateX(-50%);padding:8px 16px;border-radius:10px;background:rgba(16,20,22,.78);opacity:0;transition:opacity .3s;pointer-events:none}
-.tip.on{opacity:1}
-@media (prefers-reduced-motion:reduce){.bar,.tip{transition:none}}
-/* 灯光面板：贴右侧，不压住缸 */
-.light{position:fixed;right:18px;top:18px;width:268px;max-height:calc(100vh - 36px);overflow:auto;box-sizing:border-box;padding:12px 14px 14px;border-radius:12px;background:rgba(16,20,22,.82);backdrop-filter:blur(10px);font-size:13px;scrollbar-width:thin}
-.light[hidden]{display:none}
-.light header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
-.light strong{font-size:14px;font-weight:600}
-.light section{margin-top:14px}
-.light h2{margin:0 0 6px;font-size:12px;font-weight:500;color:#93a1a5}
-.light button{font:inherit;color:#dfe6e8;background:rgba(255,255,255,.07);border:0;border-radius:8px;padding:5px 10px;cursor:pointer;white-space:nowrap}
-.light header button{background:transparent;font-size:18px;line-height:1;padding:4px 8px;margin-right:-8px}
-.light button:hover{background:rgba(255,255,255,.14)}
-.light button:focus-visible,.light input:focus-visible{outline:2px solid #8fd0c4;outline-offset:1px}
-.light button[aria-pressed=true]{background:rgba(143,208,196,.24);color:#c9f0e7}
-.light .chips{display:flex;flex-wrap:wrap;gap:4px}
-.light .chips button{padding:5px 7px}
-.light .row{display:grid;grid-template-columns:62px 1fr 38px;align-items:center;gap:8px;height:26px}
-.light .row i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
-.light input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:18px;margin:0;background:transparent;cursor:pointer}
-.light input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--c,#8fd0c4) var(--v,0%),rgba(255,255,255,.16) 0)}
-.light input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:var(--c,#8fd0c4)}
-.light output{font-variant-numeric:tabular-nums;text-align:right;color:#b9c5c8}
-.light .line{display:flex;align-items:center;gap:6px}
+/* 桌面界面：全部靠右。这里只排版文字和控件，玻璃底由渲染管线画（glass/），所以容器没有底色。
+ * --u 是界面单位：1080 高时 1px，随屏高放大，4K 全屏远看也读得清。
+ * 尺寸规矩：间距走 4 / 8 格；圆角同心，内圆角 = 外圆角 − 内边距；字只有 12、13、30 三档，常规与半粗两种字重；
+ * 强调色只给三处：焦点环、开着的开关、保存。其余一律黑白，通道滑杆的颜色是数据不算 */
+:root{--u:clamp(1px,.0926vh,2.2px);--gap:calc(14*var(--u));--edge:calc(16*var(--u));--rail:calc(74*var(--u));--R:calc(32*var(--u));--ink:#fff;--fill:rgba(0,0,0,.16);--groove:rgba(0,0,0,.28);--on:rgba(255,255,255,.86);--dark:#14302b;--halo:0 0 calc(2*var(--u)) rgba(0,0,0,.62),0 0 calc(4*var(--u)) rgba(0,0,0,.9),0 0 calc(6*var(--u)) rgba(0,0,0,.95),0 0 calc(10*var(--u)) rgba(0,0,0,.9);--accent:#b9f3e6;--spring:cubic-bezier(.22,1.12,.36,1)}
+.rail,.tanks,.light,.tip{position:fixed;box-sizing:border-box;color:var(--ink);font-size:calc(14*var(--u));line-height:1.45;border-radius:var(--R);text-shadow:var(--halo);text-autospace:normal}
+.rail button,.tanks button,.light button{font:inherit;color:inherit;text-shadow:inherit;border:0;cursor:pointer;white-space:nowrap}
+.rail :focus-visible,.tanks :focus-visible,.light :focus-visible{outline:calc(2*var(--u)) solid var(--accent);outline-offset:calc(-1*var(--u))}
+/* 屋里暗下来时，凹槽和按钮底反过来提亮一档：黑底上再压黑就看不见了 */
+.dim{--fill:rgba(255,255,255,.1);--groove:rgba(255,255,255,.2)}
+
+/* 一组等大的按钮共用一个选中滑块：--n 个，选中第 --i 个。整组横排，.set 竖排 */
+.pills{--g:calc(4*var(--u));--p:0px;--i:0;position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:var(--g);padding:var(--p)}
+.pills::before{content:'';position:absolute;left:var(--p);top:var(--p);width:calc((100% - 2*var(--p) - (var(--n) - 1)*var(--g))/var(--n));height:calc(100% - 2*var(--p));border-radius:var(--r);background:var(--on);transform:translate3d(calc(var(--i)*(100% + var(--g))),0,0);transition:transform .24s var(--spring),opacity .15s}
+.pills.set{grid-template-columns:none}
+.pills.set::before{width:100%;height:calc((100% - (var(--n) - 1)*var(--g))/var(--n));transform:translate3d(0,calc(var(--i)*(100% + var(--g))),0)}
+.pills.none::before{opacity:0}
+.pills>button{position:relative;border-radius:var(--r);transition:color .15s}
+
+/* 按下去有实感：80 毫秒压下，180 毫秒弹回。主栏只缩图标和字，底下的水滴自己会收 */
+.rail .icon,.rail button span,.tanks button,.light button{transition:scale .18s var(--spring),color .15s}
+.rail button:active :is(.icon,span){scale:.94;transition-duration:.08s}
+.tanks button:active,.light button:active{scale:.97;transition-duration:.08s}
+
+/* 主栏。竖直居中不用 transform：位移留给玻璃的弹簧 */
+.rail{right:var(--edge);top:0;bottom:0;height:fit-content;max-height:calc(100vh - 16px);margin-block:auto;padding:calc(8*var(--u));will-change:transform}
+.rail .group{display:flex;flex-direction:column;gap:calc(4*var(--u))}
+.rail .group[hidden],.tanks[hidden],.light[hidden],.pick[hidden],.probe[hidden]{display:none}
+.rail .set{--r:calc(var(--R) - 8*var(--u))}
+.rail button{display:grid;justify-items:center;align-content:center;gap:calc(4*var(--u));width:calc(58*var(--u));height:calc(56*var(--u));padding:0;background:transparent;border-radius:calc(var(--R) - 8*var(--u));font-size:calc(12*var(--u));line-height:1.2}
+.icon{width:calc(21*var(--u));height:calc(21*var(--u));fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 calc(3*var(--u)) rgba(0,0,0,.55))}
+[aria-pressed=true] .icon,.rail .live .icon,.rail .main .icon{filter:none}
+.rail button[aria-expanded=true]:not(.live){background:var(--fill)}
+.rail button[aria-pressed=true],.rail button.live{color:var(--dark);text-shadow:none}
+.rail .main{background:var(--accent);color:var(--dark);text-shadow:none}
+.rail .did>*{animation:swap .15s ease-out}
+.rail button:disabled{opacity:.42;cursor:default}
+.rail .sep{height:1px;margin:calc(4*var(--u)) calc(16*var(--u));background:rgba(255,255,255,.2)}
+
+/* 面板：贴着主栏左侧 */
+.tanks,.light{right:calc(var(--edge) + var(--rail) + var(--gap));top:0;bottom:0;height:fit-content;max-height:calc(100vh - 2*var(--edge));margin-block:auto;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) transparent;opacity:0}
+.tanks{display:grid;gap:calc(4*var(--u));width:calc(176*var(--u));padding:calc(12*var(--u))}
+.tanks strong{padding:calc(8*var(--u)) calc(16*var(--u));font-weight:600}
+.tanks button{padding:calc(8*var(--u)) calc(16*var(--u));text-align:left;background:transparent;border-radius:calc(var(--R) - 12*var(--u))}
+.tanks button[aria-current]{background:var(--on);color:var(--dark);text-shadow:none}
+/* 打开时自上而下依次浮现，最多等 200 毫秒 */
+.enter>*{animation:rise .26s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(min(var(--k,5),5)*40ms)}
+.enter>:nth-child(1){--k:0}.enter>:nth-child(2){--k:1}.enter>:nth-child(3){--k:2}.enter>:nth-child(4){--k:3}.enter>:nth-child(5){--k:4}
+@keyframes rise{from{opacity:0;translate:0 calc(10*var(--u))}}
+@keyframes swap{from{opacity:0;scale:.8}}
+
+.tip{right:calc(var(--edge) + var(--rail) + var(--gap));top:calc(24*var(--u));max-width:calc(264*var(--u));padding:calc(12*var(--u)) calc(20*var(--u));border-radius:calc(22*var(--u));opacity:0;pointer-events:none}
+
+/* 灯光面板。上缘固定：切模式、展开细调只往下长，手边的按钮不会跑掉 */
+.light{--in:calc(var(--R) - 20*var(--u));--top:max(var(--edge),50vh - 360*var(--u));top:var(--top);bottom:auto;margin-block:0;max-height:calc(100vh - var(--top) - var(--edge));width:calc(272*var(--u));padding:calc(20*var(--u));font-size:calc(13*var(--u))}
+.light [hidden]{display:none!important}
+/* 一眼先读到现在是什么灯，其余都退后 */
+.light header{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:0 calc(4*var(--u));margin-bottom:calc(16*var(--u))}
+.light strong{font-size:calc(12*var(--u));font-weight:400;line-height:calc(28*var(--u))}
+.light .state{grid-area:2/1/auto/-1;display:flex;align-items:baseline;gap:calc(8*var(--u));font-size:calc(12*var(--u));white-space:nowrap}
+.light .state b{font-size:calc(30*var(--u));font-weight:600;line-height:1.15;letter-spacing:-.03em}
+.light button{background:var(--fill);border-radius:var(--in);padding:calc(6*var(--u)) calc(12*var(--u))}
+.light .undo,.light h2 button,.light .line button{font-size:calc(12*var(--u));padding:calc(4*var(--u)) calc(10*var(--u))}
+.light .shut{background:transparent;font-size:calc(18*var(--u));line-height:1;padding:calc(5*var(--u)) calc(9*var(--u));margin-right:calc(-8*var(--u))}
+.light button[aria-pressed=true]{background:var(--on);color:var(--dark);text-shadow:none}
+.light .pills{--p:calc(4*var(--u));--r:calc(var(--in) - 4*var(--u));background:var(--fill);border-radius:var(--in)}
+.light .pills>button{background:transparent;border-radius:var(--r);padding-inline:0}
+.light .seg{margin-bottom:calc(8*var(--u))}
+.light .chips>button{display:grid;justify-items:center;gap:calc(4*var(--u));padding-block:calc(8*var(--u));font-size:calc(12*var(--u));line-height:1.2}
+.light .chips .icon{width:calc(20*var(--u));height:calc(20*var(--u))}
+.light section{margin-top:calc(16*var(--u))}
+.light h2{display:flex;align-items:center;justify-content:space-between;min-height:calc(24*var(--u));margin:0 0 calc(4*var(--u));font-size:calc(13*var(--u));font-weight:600}
+.light h2 button{font-weight:400}
+/* 开关：开着才用强调色 */
+.light h2 .toggle,.light h2 .toggle[aria-pressed=true]{display:flex;align-items:center;gap:calc(8*var(--u));padding-inline:calc(6*var(--u));margin-right:calc(-6*var(--u));background:transparent;color:inherit;text-shadow:inherit}
+.light .toggle::after{content:'';width:calc(28*var(--u));height:calc(16*var(--u));border-radius:calc(8*var(--u));background:radial-gradient(circle,#fff calc(5.5*var(--u)),transparent calc(6*var(--u))) calc(-6*var(--u)) 0/100% 100% no-repeat var(--groove);transition:background-position .24s var(--spring),background-color .15s}
+.light .toggle[aria-pressed=true]::after{background-image:radial-gradient(circle,var(--dark) calc(5.5*var(--u)),transparent calc(6*var(--u)));background-position:calc(6*var(--u)) 0;background-color:var(--accent)}
+.light .fold{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:calc(16*var(--u))}
+.light .fold::after{content:'';width:calc(6*var(--u));height:calc(6*var(--u));border:solid currentColor;border-width:0 1.5px 1.5px 0;rotate:45deg;translate:0 -25%}
+.light .fold[aria-expanded=true]::after{rotate:225deg;translate:0 25%}
+.light .row{display:grid;grid-template-columns:calc(56*var(--u)) 1fr calc(36*var(--u));align-items:center;gap:calc(8*var(--u));height:calc(28*var(--u))}
+.light .row i{display:inline-block;width:calc(8*var(--u));height:calc(8*var(--u));border-radius:50%;margin-right:calc(8*var(--u))}
+/* 滑杆：填色停在滑块中心（--v），默认值处有一道刻度（--d），拖到附近会吸住 */
+.light input[type=range]{--half:calc(12*var(--u));position:relative;-webkit-appearance:none;appearance:none;width:100%;height:calc(20*var(--u));margin:0;background:transparent;cursor:pointer;border-radius:calc(10*var(--u))}
+.light input[type=range]::-webkit-slider-runnable-track{height:calc(4*var(--u));border-radius:calc(2*var(--u));background:linear-gradient(90deg,var(--c,var(--on)) calc(var(--half) + var(--v,0)*(100% - 2*var(--half))),var(--groove) 0)}
+.light input.tick::before{content:'';position:absolute;left:calc(var(--half) + var(--d)*(100% - 2*var(--half)));top:calc(1*var(--u));width:calc(2*var(--u));height:calc(4*var(--u));margin-left:calc(-1*var(--u));border-radius:calc(1*var(--u));background:#fff;box-shadow:0 0 calc(2*var(--u)) rgba(0,0,0,.6)}
+/* 滑块是一粒小水滴。不透明，否则会露出底下轨道的接缝 */
+.light input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:calc(24*var(--u));height:calc(16*var(--u));margin-top:calc(-6*var(--u));border-radius:calc(8*var(--u));background:radial-gradient(120% 130% at 32% 12%,#fff,#e3e8e7 60%,#f3f5f5);box-shadow:0 calc(1*var(--u)) calc(4*var(--u)) rgba(0,0,0,.35);transition:scale .18s var(--spring)}
+.light input[type=range]:active::-webkit-slider-thumb{scale:1.12}
+.light output{font-variant-numeric:tabular-nums;text-align:right}
+.light .line{display:flex;align-items:center;gap:calc(8*var(--u))}
+.light .times+.line{margin-top:calc(8*var(--u))}
 .light .line output{margin-left:auto}
-.light svg{display:block;width:100%;margin-top:8px;border-radius:6px;background:rgba(0,0,0,.28)}
+.light section svg{display:block;width:100%;border-radius:var(--in) var(--in) 0 0;background:rgba(0,0,0,.24)}
 .light polyline{fill:none;stroke-width:1.4;stroke-linejoin:round}
-.light .grid{stroke:rgba(255,255,255,.08)}
-.light .mark{stroke:#fff;stroke-opacity:.7}
-.light .axis{display:flex;justify-content:space-between;font-size:11px;color:#7f8d91}
-.light .times{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
-.light .times label{display:flex;align-items:center;gap:6px;color:#b9c5c8}
-.light .times input{flex:1;min-width:0;font:inherit;color:#dfe6e8;background:rgba(255,255,255,.07);border:0;border-radius:6px;padding:3px 6px;color-scheme:dark}
-.light .note{margin:4px 0 0;font-size:11px;color:#7f8d91}
+.light .grid{stroke:rgba(255,255,255,.10)}
+.light .mark{stroke:#fff;stroke-opacity:.8}
+.light .axis{padding:0 calc(8*var(--u)) calc(4*var(--u));border-radius:0 0 var(--in) var(--in);background:rgba(0,0,0,.24);display:flex;justify-content:space-between;font-size:calc(12*var(--u));font-variant-numeric:tabular-nums}
+.light .times{display:grid;grid-template-columns:1fr 1fr;gap:calc(8*var(--u));margin-top:calc(8*var(--u))}
+.light .times label{display:flex;align-items:center;gap:calc(6*var(--u))}
+.light .times input{flex:1;min-width:0;font:inherit;color:inherit;background:var(--fill);border:0;border-radius:calc(8*var(--u));padding:calc(4*var(--u)) calc(6*var(--u));color-scheme:dark}
+.light .note{margin:calc(4*var(--u)) 0 0;font-size:calc(12*var(--u))}
+
+/* 缸里的标记：选中框、测光探头 */
+.pick{position:fixed;left:0;top:0;pointer-events:none;border:1.5px solid rgba(190,240,230,.85);border-radius:6px;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
 .probe{position:fixed;left:0;top:0;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.5);pointer-events:none}
-.probe[hidden]{display:none}
-.probe span{position:absolute;left:18px;top:-7px;padding:2px 7px;border-radius:6px;background:rgba(16,20,22,.82);font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.probe span{position:absolute;left:18px;top:-7px;padding:2px 7px;border-radius:6px;background:rgba(16,20,22,.82);font-size:calc(12*var(--u));white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* 矮窗口：只留图标，名字仍在提示和读屏里 */
+@media (max-height:500px){.rail button{width:calc(40*var(--u));height:calc(34*var(--u))}.rail button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.rail .sep{margin-block:calc(2*var(--u))}.rail .group{gap:0}.tanks,.light,.tip{right:calc(var(--edge) + 56*var(--u) + var(--gap))}}
+/* 减弱动态：不位移、不缩放，只留颜色和淡入 */
+@media (prefers-reduced-motion:reduce){.pills::before,.toggle::after,.light input[type=range]::-webkit-slider-thumb{transition:none!important}.rail button:active :is(.icon,span),.tanks button:active,.light button:active{scale:none}@keyframes rise{from{opacity:0}}@keyframes swap{from{opacity:0}}.enter>*{animation-duration:.12s;animation-delay:0s}}

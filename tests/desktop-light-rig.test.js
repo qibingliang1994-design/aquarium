@@ -3,7 +3,7 @@ import { Color, Vector3 } from 'three/webgpu';
 import { F, keepFrame } from '../desktop/src/frame.js';
 import { carry, drift } from '../desktop/src/gi.js';
 import { SEG } from '../desktop/src/lamps.js';
-import { PRESETS } from '../desktop/src/light/presets.js';
+import { PRESETS, toState } from '../desktop/src/light/presets.js';
 import { channelsOf, channelTable, createLight, mixLight, screenOf, segments, shiftOf } from '../desktop/src/light/rig.js';
 
 const REEF = { shell:'reef', corals:[{}], lamp:{ col:[0.90,0.96,1], k:1.22 }, room:{ k:0.55 } }, ADA = { shell:'ada', lamp:{ col:[0.97,0.985,0.97], k:1.14 }, room:{ k:0.55 } };
@@ -12,6 +12,14 @@ const held = fn => () => { const back = keepFrame(); try { fn(); } finally { bac
 const close = (a, b) => { expect(a).toHaveLength(b.length); a.forEach((v,i)=>expect(v).toBeCloseTo(b[i],9)); };
 
 suite('缸灯状态 → uniform', ()=>{
+  it('日光只调低跟随主灯的背光板，独立背光板仍能开满', held(()=>{
+    const { light } = make(ADA);
+    light.set(toState(PRESETS.fresh.day, light.channels));
+    expect(light.backlight()).toBeCloseTo(0.72);
+    light.set({ screen:{ k:1 }, master:0 }); expect(light.backlight()).toBe(1);
+    light.set({ ...toState(PRESETS.fresh.plant, light.channels), screen:null });
+    expect(F.day.value).toBe(0);
+  }));
   it('默认状态就是场景白光，一个数都不变', held(()=>{
     for(const def of [REEF,ADA]){
       const { lamps } = make(def); expect(lamps.color.value.toArray()).toEqual(def.lamp.col); expect(lamps.K.value.toArray()).toEqual(SEG.map(s=>s.k));

@@ -2,16 +2,16 @@
 import { makePlan } from './schedule.js';
 
 const num = v => typeof v==='number' && Number.isFinite(v), unit = v => num(v) ? Math.max(0, Math.min(1, v)) : null;
-/** @typedef {{ name:string, ch:Record<string,number>, master?:number, room:number, tint?:number[] }} Preset */
+/** @typedef {{ name:string, ch:Record<string,number>, master?:number, day?:number, room:number, tint?:number[] }} Preset */
 /** @type {Record<string,Preset>} */
 const COMMON = {
-  day:  { name:'日光', ch:{ white:1 }, room:1 },
+  day:  { name:'日光', ch:{ white:1 }, day:1, room:0.25 },
   dusk: { name:'黄昏', ch:{ white:1 }, master:0.45, room:0.30, tint:[1,0.80,0.58] },
   night:{ name:'夜灯', ch:{ moon:1 }, room:0.035 },
 };
 /** @type {Record<'reef'|'fresh', Record<string,Preset>>} */
 export const PRESETS = {
-  reef: { day:COMMON.day, coral:{ name:'珊瑚', ch:{ white:0.55, blue:0.35, royal:0.50, violet:0.30 }, room:0.45 }, deep:{ name:'深海蓝', ch:{ white:0.03, blue:0.35, royal:1, violet:0.80 }, room:0.06 }, dusk:COMMON.dusk, night:COMMON.night },
+  reef: { day:{ ...COMMON.day, room:0.19, tint:[0.80,0.92,1] }, coral:{ name:'珊瑚', ch:{ white:0.55, blue:0.35, royal:0.50, violet:0.30 }, room:0.45 }, deep:{ name:'深海蓝', ch:{ white:0.03, blue:0.35, royal:1, violet:0.80 }, room:0.06 }, dusk:COMMON.dusk, night:COMMON.night },
   fresh:{ day:COMMON.day, plant:{ name:'水草', ch:{ white:0.30, red:0.90, green:0.84, blue:0.51 }, room:0.40 }, dusk:COMMON.dusk, night:COMMON.night },
 };
 const LOOK = {
@@ -24,7 +24,7 @@ export const kindOf = channels => channels.includes('royal') ? 'reef' : 'fresh';
 export const planFor = (kind, times=DEFAULT_TIMES) => makePlan(times, LOOK[kind]);
 
 /** 预设 / 存档 → 交给灯的完整状态 @param {Partial<Preset>&{ zones?:number[] }} p @param {string[]} channels */
-export const toState = (p, channels) => ({ master:p.master ?? 1, zones:p.zones ?? [1,1,1], ch:Object.fromEntries(channels.map(c=>[c, p.ch?.[c] ?? 0])), room:p.room ?? 1, tint:p.tint ?? [1,1,1] });
+export const toState = (p, channels) => ({ day:p.day ?? 0, master:p.master ?? 1, zones:p.zones ?? [1,1,1], ch:Object.fromEntries(channels.map(c=>[c, p.ch?.[c] ?? 0])), room:p.room ?? 1, tint:p.tint ?? [1,1,1] });
 
 /** 一口缸的灯光存档：mode = preset 用预设原样，custom 用调整过的预设，plan 跟随本地时间。
  * 调整只跟着当前预设，换走就丢，换回来是原样。dim 跟随时间时的总亮度。
@@ -38,7 +38,7 @@ export function cleanSaved(raw, channels, old=null){
   if(num(t.ramp)) times.ramp = Math.max(5, Math.min(240, t.ramp)); if(num(t.moon)) times.moon = Math.max(0, Math.min(600, t.moon));
   if(!planFor(kindOf(channels), times).length){ times.on = DEFAULT_TIMES.on; times.off = DEFAULT_TIMES.off; }
   const look = (v, b) => ({ ch:Object.fromEntries(channels.map(c=>[c, unit(v.ch?.[c]) ?? b.ch[c]])), master:unit(v.master) ?? b.master, room:unit(v.room) ?? b.room, tint:Array.isArray(v.tint) && v.tint.length===3 ? v.tint.map(x=>unit(x) ?? 1) : b.tint });
-  const mode = ['preset','custom','plan'].includes(d.mode) ? d.mode : 'preset', mine = look(d, base);
+  const mode = ['preset','custom','plan'].includes(d.mode) ? d.mode : 'preset', mine = look(d.mode==='preset' ? base : d, base);
   return { mode, preset, ...mine, dim:unit(d.dim) ?? 1, screen:unit(d.screen),
     zones:Array.isArray(d.zones) && d.zones.length===3 ? d.zones.map(v=>unit(v) ?? 1) : [1,1,1], times };
 }

@@ -12,7 +12,7 @@ export const GAIN = { white:1, royal:1, blue:0.8, violet:0.25, red:0.70, green:0
 const AMBIENT = 0.07;
 /** 月光相对白光的颜色，与改版前的夜灯一致 */
 const MOON = [0.35,0.55,1];
-/** @typedef {{ master:number, zones:number[], ch:Record<string,number>, screen:{ k:number, tint?:number[], own?:number }|null, tint:number[], room:number, fluor:number }} LightState
+/** @typedef {{ day?:number, master:number, zones:number[], ch:Record<string,number>, screen:{ k:number, tint?:number[], own?:number }|null, tint:number[], room:number, fluor:number }} LightState
  *   zones 左、中、右；screen 为 null 时背光屏跟随主灯，own 是独立的程度（渐变时在 0..1 之间，缺省 1）；room 室内光相对该缸默认值的倍率；fluor 诊断用，0 = 剥掉荧光 */
 
 /** @param {{ shell:string, corals?:any[] }} def */
@@ -44,21 +44,21 @@ export function shiftOf(table, { ch, master, room }){
 }
 /** 分区倍率 → 三段光强（中、左、右，次序同 lamps.js 的 SEG） @param {number[]} zones */
 export const segments = ([l,m,r]) => [m,l,r].map((z,i)=>SEG[i].k*z);
-/** 背光屏灯色 [r,g,b,独立]。跟随时 = 主灯的色偏 × 三区合计光量，暗下来时前后景一起暗 @param {LightState} s @param {number[]} color 混合灯色 @param {number[]} white */
+/** 背光屏灯色 [r,g,b,独立]。跟随时按主灯的色偏和三区光量调节，日光留 28% 余量给手动提亮 @param {LightState} s @param {number[]} color 混合灯色 @param {number[]} white */
 export function screenOf(s, color, white){
   const own = s.screen ? s.screen.own ?? 1 : 0, k = segments(s.zones).reduce((a,b)=>a+b)/SEG.reduce((a,o)=>a+o.k,0);
-  return [...color.map((v,i)=>v/white[i]*k*(1-own)+(s.screen ? (s.screen.tint?.[i] ?? 1)*s.screen.k*own : 0)), own];
+  return [...color.map((v,i)=>v/white[i]*k*(1-0.28*(s.day ?? 0))*(1-own)+(s.screen ? (s.screen.tint?.[i] ?? 1)*s.screen.k*own : 0)), own];
 }
 
 /** @param {{ def:any, lamps:ReturnType<typeof import('../lamps.js').createLamps> }} o */
 export function createLight({ def, lamps }){
   const channels = channelsOf(def), white = def.lamp.col, table = channelTable(channels, white);
   /** @returns {LightState} */
-  const fresh = () => ({ master:1, zones:[1,1,1], ch:Object.fromEntries(channels.map(c=>[c, c==='white' ? 1 : 0])), screen:null, tint:[1,1,1], room:1, fluor:1 });
+  const fresh = () => ({ day:0, master:1, zones:[1,1,1], ch:Object.fromEntries(channels.map(c=>[c, c==='white' ? 1 : 0])), screen:null, tint:[1,1,1], room:1, fluor:1 });
   let s = fresh();
   const write = () => {
     const { color, blue } = mixLight(table, s), [r,g,b] = color, [x,y,z] = segments(s.zones), [sr,sg,sb,own] = screenOf(s, color, white);
-    lamps.color.value.setRGB(r,g,b); lamps.K.value.set(x,y,z); F.screen.value.set(sr,sg,sb,own); F.lamp.value = s.master; F.blue.value = blue;
+    lamps.color.value.setRGB(r,g,b); lamps.K.value.set(x,y,z); F.screen.value.set(sr,sg,sb,own); F.day.value = s.day ?? 0; F.lamp.value = s.master; F.blue.value = blue;
     shiftOf(table, s).forEach((row,i)=>F.see[i].value.set(...row));
   };
   const room = () => { F.room.value = def.room.k*s.room; };
@@ -68,9 +68,9 @@ export function createLight({ def, lamps }){
     /** 合并后当场写 uniform，下一帧生效。ch 按键合并，其余整项替换。没提到 room 就不碰室内光：量具先把 F.room 关掉再调灯 @param {Partial<LightState>} o */
     set(o){ s = { ...s, ...o, ch:{ ...s.ch, ...o.ch } }; write(); if(o.room!=null) room(); },
     state:() => /** @type {LightState} */ (structuredClone(s)),
-    /** 回到默认：白光全开，与没动过灯时逐像素相同 */
+    /** 回到测光基准：白光、室内光全开 */
     reset(){ s = fresh(); write(); room(); },
-    /** 背光屏此刻的亮度 0..1，1 = 日光下跟随主灯时的样子 */
+    /** 背光屏此刻的亮度 0..1，1 = 背光板满功率 */
     backlight(){ const { x, y, z, w } = F.screen.value; return Math.min(1, (0.2126*x+0.7152*y+0.0722*z)*(F.lamp.value+(1-F.lamp.value)*w)); },
     table:() => table,
   };

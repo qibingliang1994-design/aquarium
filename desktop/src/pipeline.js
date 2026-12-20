@@ -41,7 +41,9 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
   const [l0,l1,l2] = lamps.lamps, T = lamps.lamps.map(l=>texture(l.rt.depthTexture)), lamp = { K:lamps.K, lampCol:lamps.light, face:lamps.face, screen:lamps.screen };
   const px = screenCoordinate.xy, suv = px.div(F.res);
 
-  const reset = uniform(1), pxPerUnit = uniform(1), dof = createDof({ hist, tD, reset, post, pxPerUnit }), tS = texture(dof.rt.texture), exposure = uniform(1);
+  const reset = uniform(1), pxPerUnit = uniform(1), dof = createDof({ hist, tD, reset, post, pxPerUnit }), tS = texture(dof.rt.texture), baseExposure = uniform(1), toneOn = uniform(1);
+  // 日光给白砂、草冠留高光余量。诊断原图不参与，亮度金字塔和玻璃共用同一曝光。
+  const exposure = mix(baseExposure, float(2), F.day.mul(toneOn));
   // ---- 光照 ----
   const light = new NodeMaterial(); light.blending = NoBlending; light.depthTest = light.depthWrite = false;
   const d0 = lightFn({ uv:suv, px, tA, tN, tM, tD, ivp:F.ivpj, cam:F.cam, frame:F.frame, P0:l0.pos, P1:l1.pos, P2:l2.pos, M0:l0.mat, M1:l1.mat, M2:l2.mat, T0:T[0], T1:T[1], T2:T[2],
@@ -67,14 +69,16 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
   const qTAA = [0,1].map(i=>post(taaFn({ tI, tL, uv:suv, px, tC:tF, tH:tH[1-i], hS:sampler(tH[1-i]), tVel, tM, tD, res:F.res, reset, par:F.par, jitter:F.jitter })));
 
   // ---- 输出：曝光 → 泛光 → AgX → sRGB ----
-  const bloomK = uniform(0.04), toneOn = uniform(1), sat = uniform(1.14), con = uniform(1.14);
+  const bloomK = uniform(0.04), sat = uniform(1.14), con = uniform(1.14);
   // 半分辨率取样点正落在 2×2 像素中心，双线性一次就是精确平均
   const bright = post(Fn(()=>{ const c = tS.sample(uv()).rgb.mul(exposure).toVar(); return vec4(c.min(24),1); })());
   const tB = texture(bloomRT.texture);
   /** 调色：反差、饱和、AgX、sRGB。成片和界面的玻璃共用，玻璃里外颜色才接得上 */
   const grade = c => {
     const mixd = c.max(1e-5).toVar(), l = dot(mixd, vec3(0.2126,0.7152,0.0722)).toVar();
-    return sRGBTransferOETF(agxToneMapping(mix(vec3(l), mixd, sat).max(0).mul(pow(l.div(0.18), con.sub(1))), float(1)).clamp(0,1));
+    // 室内光降低后，日光在中灰以下逐渐收缓反差，保住底泥和木柜的纹理。
+    const contrast = con.sub(1).sub(F.day.mul(0.44).mul(float(0.035).div(l.add(0.035))));
+    return sRGBTransferOETF(agxToneMapping(mix(vec3(l), mixd, sat).max(0).mul(pow(l.div(0.18), contrast)), float(1)).clamp(0,1));
   };
   const glass = createGlass({ tC:tS, tB, res:F.res, exposure, grade, bloomK });
   const out = post(Fn(()=>{
@@ -85,7 +89,7 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
       for(const [x,y] of taps) b.addAssign(tB.sample(p.add(o.mul(vec2(x,y)))).level(l).rgb.mul(w/taps.length));
     });
     // 场景线性空间里的轻微胶片响应：以 18% 灰为支点的反差与饱和，之后只剩 AgX，显示空间不再二次调色
-    const veil = tB.sample(vec2(0.5)).level(12).rgb.mul(0.010);                          // 镜头杂散光：全画面均值的 1%，深缝里是暗而不是死黑
+    const veil = tB.sample(vec2(0.5)).level(12).rgb.mul(mix(0.010, 0.005, F.day));   // 日光下减少亮背景给暗部铺的底灰
     const ldr = grade(mix(c, b, bloomK).add(veil));
     const raw = mix(sRGBTransferOETF(c.clamp(0,1)), ldr, toneOn);
     const dith = fract(sin(dot(px, vec2(12.9898,78.233))).mul(43758.5453)).sub(0.5).div(255);
@@ -109,7 +113,7 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
   // 全屏通道每个像素都会写到，一律不清屏。先清再画时，部分显卡在某些窗口尺寸下会把最后一个 1024 块里的零星 8×4 小块仍当成清屏色，画面上就是逐帧闪的黑斑
   const full = (rt, q, name)=>{ if(skip.has(name)) return; renderer.autoClear = false; try { renderer.setRenderTarget(rt); q.render(renderer); } finally { renderer.autoClear = true; } };
   return {
-    skip, glass, dof:dof.amount, aim:dof.aim, view, exposure, bloomK, toneOn, sat, con, dens, reset, stats, targets:{ g, lit, ss, vol, comp, face, hist, dof:dof.rt,
+    skip, glass, dof:dof.amount, aim:dof.aim, view, exposure:baseExposure, bloomK, toneOn, sat, con, dens, reset, stats, targets:{ g, lit, ss, vol, comp, face, hist, dof:dof.rt,
       get resolved(){ return hist[1-flip]; }, get previous(){ return hist[flip]; } },
     cut(){ reset.value = 1; },
     /** 把最近一帧的成片再输出一次到指定目标（验收回读用，与画布逐像素相同） */

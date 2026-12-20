@@ -35,6 +35,14 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 | `ui.js` `editor.js` `pick.js` `store.js` `feed.js` | 界面、编辑、折射拾取、存档（`aquarium.desktop.v1`）、喂食 |
 | `debug.js` | `window.__dt`：机位、定格、通道剥离、计时、退回开场状态（`fish/rewind.js`）、热换鱼素材（`fish/swap.js`） |
 
+## 日光预设
+
+日光保留白通道满功率。淡水缸室内光为全开的 25%，礁缸为 19%，礁缸另用冷白滤色 `[0.80, 0.92, 1]`，不额外激发荧光。背光板跟随主灯时按原光量的 72% 输出，独立调节仍用全量程。
+
+日光曝光为 2.0，镜头杂散光取画面均值的 0.5%，AgX 前减缓暗部反差。手动微调日光保留这套处理，切换预设、进入作息时随灯渐变退出。验收页开场也用日光，通道量测用未滤色的白光基准。
+
+复测时用 `verify.py` 跑 T6.1，并用 `lighting.py --save-ref` 另存九缸全机位。与旧参照比较会出现预期差异，保留原图，后续用 `--ref` 对照同版日光。具体命令见下方开发与验收流程。
+
 ## 容易踩的坑
 
 - 桌面壳一启动就退出、没有任何提示（代码 0x80000003）：看 `icacls node_modules\electron\dist\electron.exe` 里有没有 `Low Mandatory Level`。AI 工具的沙箱会给整个项目目录加这个标签，exe 就以低权限运行，Chromium 起不来。`shell/start.cjs` 会打印恢复命令；重装 `node_modules` 后要再执行一次。

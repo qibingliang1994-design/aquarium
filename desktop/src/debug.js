@@ -49,7 +49,7 @@ export function installDebug(ctx){
     }
     const raw = tank.bedAlbedo; tank.bedAlbedo = (x,z)=>raw(x,z).map(v=>v*bedTint.value);
   };
-  let blueOn = false, shotRT = /** @type {any} */ (null), start = /** @type {any} */ (null);
+  let priorLight = /** @type {any} */ (null), shotRT = /** @type {any} */ (null), start = /** @type {any} */ (null);
   const pin = createPin(ctx), copySets = new Map(), ids = new Map();                                  // 标注用的材质副本跨次复用，不用每次重新编译
   const snap = u => Array.isArray(u) ? u.map(snap) : u.value?.clone ? u.value.clone() : u.value, put = (u,v)=>{ if(Array.isArray(u)) u.forEach((x,i)=>put(x,v[i])); else if(u.value?.copy) u.value.copy(v); else u.value = v; };
   const api = {
@@ -63,7 +63,7 @@ export function installDebug(ctx){
     /** 退回 mark() 时的状态：同一页接着跑下一条验收，与新开一页结果相同，省掉重新加载 */
     reset(){
       pipe.skip.clear(); ctx.light.set(start.light); for(const [k,v] of start.F) put(F[k],v);       // 先退灯的状态，再退 uniform：工具直接改过的也一并还原
-      clock.t = start.t; ctx.lampCol.value.copy(start.lamp); gi.K.value.copy(start.K); pipe.dens.value = start.dens; pipe.dof.value = start.dof; blueOn = false;
+      clock.t = start.t; ctx.lampCol.value.copy(start.lamp); gi.K.value.copy(start.K); pipe.dens.value = start.dens; pipe.dof.value = start.dof; priorLight = null;
       if(bedTint.value!==1 || api.relit){ bedTint.value = 1; api.relit = false; ctx.world.relight(); }
       pin.pin(null); start.fish(); start.random(); ctx.fish.touch(); api.look(...start.cam);
       ctx.water.reset(); api.calib(false); api.gauge(null); api.only(null); api.view('final'); ctx.lamps.reset(); api.clearGI();
@@ -119,9 +119,13 @@ export function installDebug(ctx){
       return [(1+v.x)*F.res.value.x/2,(1-v.y)*F.res.value.y/2];
     },
     pose(c){
-      if(c.light || blueOn){ blueOn = c.light==='blue';                        // 没写灯光的机位一律回到日光，不沿用上一个机位的蓝光
-        ctx.lampCol.value.setRGB(...(c.light==='blue' ? [0.025,0.12,1] : [1,1,1]));
-        api.set({ room:ctx.def.room.k*(c.light==='blue' ? 0.06 : 1), blue:c.light==='blue' ? 1 : 0 });
+      if(c.light || priorLight){                         // 蓝光、白光量测机位离开后，恢复开场的日光预设
+        if(c.light){
+          priorLight ??= ctx.light.state();
+          ctx.light.reset();
+          ctx.lampCol.value.setRGB(...(c.light==='blue' ? [0.025,0.12,1] : [1,1,1]));
+          api.set({ room:ctx.def.room.k*(c.light==='blue' ? 0.06 : 1), blue:c.light==='blue' ? 1 : 0 });
+        } else { ctx.light.set(priorLight); priorLight = null; }
         gi.restart();
       }
       if(c.set) api.set(c.set);

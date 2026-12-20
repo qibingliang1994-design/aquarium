@@ -16,7 +16,7 @@ from slot import hold
 SETTLE, PEAKS = 260, dict(violet=(415,15),royal=(450,20),blue=(470,25),green=(525,33),red=(660,20))
 # 中、左、右三段对应 lamps.js 的次序 0、1、2。最后一帧固定帧号：软影与玻璃管的抖动网点逐帧不同，不对齐的话两张图比的是两套噪点
 APPLY = """async ([s,n])=>{ const d=__dt, w=window; d.F.room.value=0;
-  if(d.light){ d.light.set({ master:1, zones:[1,1,1], fluor:1, screen:null, ...s, ch:{ ...Object.fromEntries(d.light.channels.map(k=>[k,k==='white'?1:0])), ...(s.ch??{}) } });
+  if(d.light){ d.light.set({ day:0, tint:[1,1,1], master:1, zones:[1,1,1], fluor:1, screen:null, ...s, ch:{ ...Object.fromEntries(d.light.channels.map(k=>[k,k==='white'?1:0])), ...(s.ch??{}) } });
     if(w.__plain) d.F.see.forEach((r,i)=>r.value.set(+(i===0),+(i===1),+(i===2))); }
   else { const K=w.K0??=d.gi.K.value.clone(), C=w.C0??=d.lampCol.value.clone(), c=s.ch??{}, z=s.zones??[1,1,1], T=w.__table;
     d.F.lamp.value=s.master??1; d.gi.K.value.set(K.x*z[1],K.y*z[0],K.z*z[2]);

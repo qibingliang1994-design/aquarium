@@ -25,6 +25,7 @@ import { installDebug } from './debug.js';
 import { createFeed } from './feed.js';
 import { pickFields, readStore, withSaved } from './store.js';
 import { createUI } from './ui.js';
+import { PRESETS, kindOf, toState } from './light/presets.js';
 import { createLight } from './light/rig.js';
 import { keepFrame } from './frame.js';
 import { warm } from './warm.js';
@@ -81,6 +82,7 @@ async function boot(){
 
   // 存档只记与预设不同的；验收页面不读存档、不建界面
   const LISTS = { rock:SCENE.rocks, wood:SCENE.wood, prop:SCENE.props, coral:SCENE.corals }, preset = new Map(Object.entries(LISTS).flatMap(([k,l])=>(l ?? []).map((o,i)=>[o.id ?? `${k}-${i}`, pickFields(o)])));
+  if(bare) light.set(toState(PRESETS[kindOf(light.channels)].day, light.channels));
   const ui = bare ? null : createUI({ def, preset, camera, controls, dom:renderer.domElement, tank, world, light, lamps, renderer, gi, feed, fish, pipe });
   const clock = { t:20, manual:q.has('manual'), last:performance.now() };
   // 换气回调给的是鱼心，水波从吻端上方散开。

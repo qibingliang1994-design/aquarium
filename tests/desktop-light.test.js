@@ -98,6 +98,16 @@ suite('灯光预设与存档', ()=>{
 suite('灯光控制器', ()=>{
   const make = (saved, at=new Date(2026,11,19,15,0,0), channels=REEF) => { const log = [], clock = { at }, light = { channels, set:s=>log.push(s) }, d = createDirector({ light, saved:cleanSaved(saved, channels), now:()=>clock.at }); return { d, log, clock, last:()=>log.at(-1) }; };
   it('开场直接到位，不从别的灯渐变过来', ()=>{ const { last } = make({ mode:'preset', preset:'night' }); expect(last().ch).toMatchObject({ white:0, moon:1 }); });
+  it('日光压低室内光，礁缸白光偏冷；调光保留日光，换灯和作息平滑退出', ()=>{
+    const { d, last } = make({ mode:'preset', preset:'day', room:1, tint:[1,1,1] });
+    expect(last()).toMatchObject({ day:1, room:0.19, ch:{ white:1, royal:0 } });
+    expect(last().tint[0]).toBeLessThan(last().tint[2]);
+    expect(make({}, undefined, FRESH).last()).toMatchObject({ room:0.25, tint:[1,1,1] });
+    d.tune({ master:0.7 }); expect(make(d.saved).last()).toEqual(last());
+    d.pick('night'); d.update(0.75); expect(last().day).toBeCloseTo(0.5);
+    d.update(1); expect(last()).toMatchObject({ day:0, room:0.035, tint:[1,1,1] });
+    d.pick('day'); d.update(2); d.follow(true); d.update(2); expect(last()).toMatchObject({ day:0, room:1 });
+  });
   it('换预设约一秒半到位，中途单调；滑杆当帧到位', ()=>{
     const { d, last } = make({}); d.pick('deep'); let prev = 1; for(let i=0;i<120;i++){ d.update(1/60); expect(last().ch.white).toBeLessThanOrEqual(prev+1e-12); prev = last().ch.white; }
     expect(last().ch).toMatchObject(PRESETS.reef.deep.ch); d.tune({ ch:{ royal:0.25 } }); d.update(1/60); expect(last().ch.royal).toBe(0.25); expect(d.saved.mode).toBe('custom'); expect(d.saved.ch.violet).toBe(PRESETS.reef.deep.ch.violet);

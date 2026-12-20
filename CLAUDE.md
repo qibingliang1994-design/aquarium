@@ -20,7 +20,8 @@ Architecture log: a structural change gets an entry appended to the volume match
 
 ```bash
 npm run serve     # node _serve.cjs → http://127.0.0.1:8791/, raw source, no-cache (three comes from the CDN importmap)
-npm run dev       # Vite dev server
+npm run dev       # desktop tank (WebGPU) → http://127.0.0.1:5195/ ; needs the gitignored desktop assets
+npm run dev:web   # WebGL app, Vite dev server
 npm run lint      # ESLint, correctness rules only
 npm run typecheck # tsc -p jsconfig.json — only files with `// @ts-check`
 npm test          # Vitest, tests/**/*.test.js, Node environment

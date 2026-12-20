@@ -25,4 +25,6 @@ Browser globals are stubbed per test with `vi.stubGlobal` (`localStorage`, `addE
 
 ## Running unbundled
 
+`npm run dev` at the repo root starts the desktop tank (`desktop/vite.config.mjs`, port 5195); the WebGL app is `npm run dev:web`. `npm run build`, `preview`, `serve` and the Pages deployment still target the WebGL app, because the 1.5 GB desktop assets are not in Git.
+
 `npm run serve` serves `index.html` and `src/` unbundled; bare `three` imports resolve through the `<script type="importmap">` in `index.html`, which points at the jsDelivr CDN (needs network). Vite ignores that importmap path and bundles the local `three` dependency. If you change the Three.js version, update both `package.json` and the importmap.

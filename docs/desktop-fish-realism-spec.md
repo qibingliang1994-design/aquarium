@@ -2,7 +2,7 @@
 
 > 文档定位：主规格 [desktop-tank-realism-spec.md](desktop-tank-realism-spec.md) 的 **Phase 4 专项**（v1.1，2026-12-17）。
 > 适用范围：`desktop/` 的九个室内缸。网页版（`src/`）的鱼不动。
-> 状态（2026-12-19）：**鱼类优化暂停，未签收**。22 种鱼已全部上缸并做完[终验](desktop-phase4/final.md)，但负责人认为质量离理想状态还差得较多，第三轮审片也没有达标。以下是各批的历史进度。样板和第一批已签收。[第二批七种鱼的重制与复验](desktop-phase4/batch2.md)记录了最新读数、出处、未判项和复审状态。[第三批珊瑚礁缸六种鱼](desktop-phase4/batch3.md)已完成实机对照，黄金吊转身和五种鱼的侧线计数仍需复核。[第四批锦鲤与双尾琉金](desktop-phase4/batch4.md)已完成 11 尾实机对照，琉金侧线鳞数仍缺。5.4 节按时间保留原始结果。旧 T6.2 豁免不能直接用于更换鱼单后的场景。
+> 状态（2026-12-19）：**鱼类优化暂停，未签收**。22 种鱼已全部上缸并做完[终验](desktop-phase4/final.md)，但负责人认为质量离理想状态还差得较多，第三轮审片也没有达标。以下是各批的历史进度。样板和第一批已签收。[第二批七种鱼的重制与复验](desktop-phase4/batch2.md)记录了最新读数、出处、未判项和复审状态。[第三批珊瑚礁缸六种鱼](desktop-phase4/batch3.md)已完成实机对照，黄金吊转身和五种鱼的侧线计数仍需复核。[第四批锦鲤与双尾琉金](desktop-phase4/batch4.md)已完成 11 尾实机对照，琉金侧线鳞数仍缺。5.4 节按时间保留原始结果。旧 T6.2 豁免不能直接用于更换鱼单后的场景。新一轮架构级重构规格与 Phase 0 门禁见 [desktop-fish-realism-v2-spec.md](desktop-fish-realism-v2-spec.md)（本文保留为 Phase 4 v1.1 历史基准）。
 > v1.1 改动：按审查方意见补上总分算法和 B3 / B6 / B7 / B8 的判法；F5.3 加网点指标；4.1 节加嘴、腹、背、尾柄机位；5.1 节写明 AI 补绘贴图的用法。没有放宽任何阈值。
 > 相关：[运行与构建](../desktop/README.md) · [Phase 3 报告](desktop-phase3/README.md) · [鱼的数据与模型管线](reference/fish-pipeline.md) · [设计红线](../DESIGN.md)
 

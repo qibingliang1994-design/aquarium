@@ -2,14 +2,13 @@
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { float, vec2, vec3, positionWorld, mix, smoothstep, texture } from 'three/tsl';
 import { TH, HX } from '../dims.js';
-import { F } from '../frame.js';
 
 /** @param {import('../scenes/schema.js').SceneDef} def */
 export function backdrop(def){
   const B = def.backdrop, t = smoothstep(0, 1, positionWorld.y.div(TH).clamp(0,1)), albedo = mix(vec3(...B.bottom), vec3(...B.top), t);
   if(B.kind==='screen'){                                              // 磨砂亚克力后面的灯板：中上部最亮，四周自然衰减
     const x = positionWorld.x.div(HX), y = positionWorld.y.div(TH).sub(0.64).div(0.80), glow = float(1.04).div(x.mul(x).mul(0.42).add(y.mul(y).mul(0.62)).add(1));
-    return { albedo, rough:float(0.8), emissive:glow.mul(B.glow ?? 0.8).mul(F.lamp) };
+    return { albedo, rough:float(0.8), emissive:glow.mul(B.glow ?? 0.8), source:/** @type {const} */ ('screen') };
   }
   if(B.kind==='ink'){                                                 // 画心装在后玻璃外侧：纸绢吃光，没有高光
     const q = vec2(positionWorld.x.div(HX*2).add(0.5), positionWorld.y.div(TH));

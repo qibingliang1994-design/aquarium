@@ -2,7 +2,7 @@
  * G-buffer 材质：只写几何与材质属性，光照统一在 lighting.js 里做一次
  *   gAlb  rgba8   sqrt(albedo) · AO
  *   gNor  rgba16f 世界法线 · 粗糙度（已含法线方差的高光防锯齿）
- *   gMat  rgba8   透射率（叶片 1-厚度）· 金属度 / 荧光色相 · 荧光强度（1/255 留给动态遮挡）· 编号（入射面 ×8 + 镜像面）/ 64，鱼鳍这类逐帧镂空的膜再加 1/255（读编号的地方都取整，不受影响；只有 TAA 认它）
+ *   gMat  rgba8   透射率（叶片 1-厚度）· 金属度 / 荧光色相 / 光源种类 · 荧光强度（1/255 留给动态遮挡）· 编号（入射面 ×8 + 镜像面）/ 64，鱼鳍这类逐帧镂空的膜再加 1/255（读编号的地方都取整，不受影响；只有 TAA 认它）
  *   gVel  rg16f   屏幕速度（uv）
  * 缸内物件（interior）按 optics.js 搬到视位置；缸外物件（exterior）走普通投影
  * ================================================================ */
@@ -71,6 +71,8 @@ export class TankMaterial extends NodeMaterial {
   }
 }
 
+/** 光源种类，写在发光面用不到的金属度通道里。发光面只存与亮度无关的图样（反照率 × emissive），灯色与亮度到着色时再乘；不写种类的（量具底板）图样就是亮度 */
+export const SOURCE = { lamp:1, screen:0.5 };
 /**
  * @param {object} o
  * @param {boolean} [o.interior]
@@ -80,12 +82,13 @@ export class TankMaterial extends NodeMaterial {
  * @param {any} [o.slick] 布尔节点：裹着黏液的鱼皮，折射率和水几乎一样，水下只有极弱的界面反射
  * @param {any} [o.film] 布尔节点：这里是逐帧抖动的半透明膜，TAA 先取邻域均值再积累
  * @param {any} [o.normal] 世界法线节点；缺省用几何法线
+ * @param {any} [o.emissive] 发光图样；source 是它属于哪种光源 @param {'lamp'|'screen'|null} [o.source]
  * @param {any} [o.albOut] albedo 由带副作用的 Fn 求出时，MRT 里改读它写好的变量，避免整段重算
  * @param {(t:any)=>any} [o.sway] 实例变换前的模型空间位移
  * @param {(p:any)=>any} [o.limitSway] 对摆动后的模型顶点施加约束，两帧共用
  */
 export function gMaterial({ interior=true, albedo, alpha=null, shade=alpha, normal=null, rough=float(0.6), ao=float(1), cavity=float(0.5),
-  trans=float(0), metal=float(0), albOut=null, sway=null, limitSway=p=>p, position=null, prevPosition=null, twoSided=interior, mask=null, film=null, slick=null, emissive=null, fluor=null, fluorK=1 }){
+  trans=float(0), metal=float(0), albOut=null, sway=null, limitSway=p=>p, position=null, prevPosition=null, twoSided=interior, mask=null, film=null, slick=null, emissive=null, source=null, fluor=null, fluorK=1 }){
   const m = new TankMaterial();
   m.lights = false; m.fog = false; m.side = twoSided ? DoubleSide : FrontSide;
   // ---- 顶点 ----
@@ -127,13 +130,15 @@ export function gMaterial({ interior=true, albedo, alpha=null, shade=alpha, norm
   // 静物显式跳过 1 级，避免 RGBA8 存储时将略高于 1.5 的弱荧光向下取成动态标记。
   const signal = prevPosition || sway ? max(1/255, strength) : fluor ? select(strength.lessThan(1.5/255), 0, max(2/255, strength)) : 0;
   m.mrtNode = mrt({
-    gAlb: vec4(sqrt(max(albOut ?? albedo, 0)), ao),
-    gNor: vec4(N, emissive ? emissive.add(2) : sqrt(r2).clamp(0.02,1)),                     // 自发光只给灯具：w > 2 表示发光面
-    gMat: vec4(trans, fluor ? hueOf(fluorC) : metal, signal, id),  // b = 荧光强度；有荧光时 g 存色相（珊瑚没有金属度）
+    gAlb: vec4(sqrt(max(interior && !emissive ? seen(albOut ?? albedo) : albOut ?? albedo, 0)), ao),
+    gNor: vec4(N, emissive ? emissive.add(2) : sqrt(r2).clamp(0.02,1)),                     // 自发光只给灯具：w ≥ 2 表示发光面，多出来的是图样
+    gMat: vec4(trans, fluor ? hueOf(fluorC) : source ? float(SOURCE[source]) : metal, signal, id),  // b = 荧光强度；有荧光时 g 存色相（珊瑚没有金属度）
     gVel: vec4(ndc, 0, 1),
   });
   return m;
 }
+/** 底色在当前灯光下的样子：水草灯的窄带红绿蓝让红更红、绿更绿 */
+const seen = a => { const c = vec3(a).toVar(); return vec3(...F.see.map(r=>dot(r, c))); };
 const hueOf = c => { const mx = max(max(c.r,c.g),c.b), mn = min(min(c.r,c.g),c.b), d = max(mx.sub(mn), 1e-4); return select(mx.equal(c.r), c.g.sub(c.b).div(d), select(mx.equal(c.g), c.b.sub(c.r).div(d).add(2), c.r.sub(c.g).div(d).add(4))).div(6).add(1).fract(); };
 // r187 按 MRT 节点 ID 缓存渲染上下文，逐帧创建会让缓存无限增长。
 export const gMRT = mrt({ gAlb:vec4(0), gNor:vec4(0), gMat:vec4(0), gVel:vec4(0) });

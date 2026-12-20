@@ -1,6 +1,7 @@
 /* window.__dt：验收协议的驱动接口（定格、机位、通道剥离、像素回读、GPU 计时） */
 import { Vector3, Box3, RenderTarget, RGBAFormat, UnsignedByteType, NearestFilter } from 'three/webgpu';
 import { giCodeRead } from './gi.js';
+import { createMeter } from './light/meter.js';
 import { attribute, mrt, select, uv, vec3, vec4, positionWorld, sqrt, uniform, wgslFn } from 'three/tsl';
 import { gMRT } from './gbuffer.js';
 import { HX, HZ, HD, IOR, TH, WY, FLOOR_Y, WALL_Z } from './dims.js';
@@ -33,6 +34,7 @@ export const isBackStrip = o=>isPlane(o,HX*2,TH-WY) && Math.abs(o.position.z+HZ)
 /** 鱼群对象里各种鱼共用、模拟不改的部分：不存不退 */
 const SHARED = new Set(['spec','shape','space','obstacles','spawnObstacles','hosts']);
 export function installDebug(ctx){
+  let meter = /** @type {ReturnType<typeof createMeter>|null} */ (null);
   const { renderer, camera, controls, pipe, clock, gi } = ctx;
   const { scene, tank, exterior, rig } = ctx;
   const isLamp = o=>o.parent===exterior && isLampPlane(o), cosmetic = hasSand(ctx.def), bedTint = uniform(1); let dimmable = false;
@@ -49,18 +51,18 @@ export function installDebug(ctx){
   };
   let blueOn = false, shotRT = /** @type {any} */ (null), start = /** @type {any} */ (null);
   const pin = createPin(ctx), copySets = new Map(), ids = new Map();                                  // 标注用的材质副本跨次复用，不用每次重新编译
-  const snap = v => v?.clone ? v.clone() : v, put = (u,v)=>{ if(u.value?.copy) u.value.copy(v); else u.value = v; };
+  const snap = u => Array.isArray(u) ? u.map(snap) : u.value?.clone ? u.value.clone() : u.value, put = (u,v)=>{ if(Array.isArray(u)) u.forEach((x,i)=>put(x,v[i])); else if(u.value?.copy) u.value.copy(v); else u.value = v; };
   const api = {
     ...ctx, F, VIEWS, swapFish:createSwap(ctx), hasSand:cosmetic, dims:{ HX, HZ, HD, IOR, WY },
     /** 记下开场状态，供 reset() 退回；页面一就绪就调。记完自己先退一次：新开的页与退回的页从同一个起点出发 */
     mark(){
-      start = { F:Object.entries(F).filter(([k])=>!['pane','mirror'].includes(k)).map(([k,u])=>[k,snap(u.value)]), t:clock.t, lamp:ctx.lampCol.value.clone(), K:gi.K.value.clone(), dens:pipe.dens.value, dof:pipe.dof.value,
+      start = { F:Object.entries(F).filter(([k])=>!['pane','mirror'].includes(k)).map(([k,u])=>[k,snap(u)]), t:clock.t, light:ctx.light.state(), lamp:ctx.lampCol.value.clone(), K:gi.K.value.clone(), dens:pipe.dens.value, dof:pipe.dof.value,
         cam:[camera.position.toArray(), controls.target.toArray(), camera.fov], fish:keepState(ctx.fish.schools.flatMap(s=>[s.sim, s.view]), SHARED), random:tapeRandom() };
       api.reset();
     },
     /** 退回 mark() 时的状态：同一页接着跑下一条验收，与新开一页结果相同，省掉重新加载 */
     reset(){
-      pipe.skip.clear(); for(const [k,v] of start.F) put(F[k],v);
+      pipe.skip.clear(); ctx.light.set(start.light); for(const [k,v] of start.F) put(F[k],v);       // 先退灯的状态，再退 uniform：工具直接改过的也一并还原
       clock.t = start.t; ctx.lampCol.value.copy(start.lamp); gi.K.value.copy(start.K); pipe.dens.value = start.dens; pipe.dof.value = start.dof; blueOn = false;
       if(bedTint.value!==1 || api.relit){ bedTint.value = 1; api.relit = false; ctx.world.relight(); }
       pin.pin(null); start.fish(); start.random(); ctx.fish.touch(); api.look(...start.cam);
@@ -125,6 +127,8 @@ export function installDebug(ctx){
       if(c.set) api.set(c.set);
       api.look(c.pos,c.tgt,c.fov);
     },
+    /** 测光探头在 p 处的读数：直射、间接照度与 PPFD。与界面上的探头同一套代码 */
+    meter(p){ meter ??= createMeter({ ...ctx, dom:renderer.domElement, onReading(){} }); return meter.read(p); },
     async wave(){
       const t = ctx.water.wave, { width:w, height:h } = t.image;
       const a = await renderer.backend.copyTextureToBuffer(t,0,0,w,h,0);

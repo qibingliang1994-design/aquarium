@@ -25,7 +25,7 @@ export function buildEnv(renderer, hdr){
   return rt.texture;
 }
 
-export function createPipeline(renderer, { scene, interior, images, exterior, camera, lamps, lampCol, gi, water, env, yaw, floor }){
+export function createPipeline(renderer, { scene, interior, images, exterior, camera, lamps, gi, water, env, yaw, floor }){
   const g = new RenderTarget(1, 1, { count:4, minFilter:NearestFilter, magFilter:NearestFilter, generateMipmaps:false, type:UnsignedByteType, format:RGBAFormat });
   ['gAlb','gNor','gMat','gVel'].forEach((n,i)=>{ g.textures[i].name = n; });
   g.textures[1].type = HalfFloatType; g.textures[3].type = HalfFloatType; g.textures[3].format = RGFormat;
@@ -37,14 +37,14 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
 
   const tA = texture(g.textures[0]), tN = texture(g.textures[1]), tM = texture(g.textures[2]), tVel = texture(g.textures[3]), tD = texture(g.depthTexture);
   const fT = texture(floor), eT = texture(env), eS = sampler(eT), cT = texture(water.caustic), cS = sampler(cT), tW = texture(water.wave), wS = sampler(tW);
-  const [l0,l1,l2] = lamps.lamps, T = lamps.lamps.map(l=>texture(l.rt.depthTexture)), col = lampCol.mul(lamps.intensity).mul(F.lamp);
+  const [l0,l1,l2] = lamps.lamps, T = lamps.lamps.map(l=>texture(l.rt.depthTexture)), lamp = { K:lamps.K, lampCol:lamps.light, face:lamps.face, screen:lamps.screen };
   const px = screenCoordinate.xy, suv = px.div(F.res);
 
   const reset = uniform(1), pxPerUnit = uniform(1), dof = createDof({ hist, tD, reset, post, pxPerUnit }), tS = texture(dof.rt.texture), exposure = uniform(1);
   // ---- 光照 ----
   const light = new NodeMaterial(); light.blending = NoBlending; light.depthTest = light.depthWrite = false;
   const d0 = lightFn({ uv:suv, px, tA, tN, tM, tD, ivp:F.ivpj, cam:F.cam, frame:F.frame, P0:l0.pos, P1:l1.pos, P2:l2.pos, M0:l0.mat, M1:l1.mat, M2:l2.mat, T0:T[0], T1:T[1], T2:T[2],
-    K:gi.K, lampCol:col, LS:lamps.emitter, cT, cS, eT, eS, fT, sh:gi.sh, room:F.room, yaw, kDirect:F.direct, kGI:F.gi, kCau:F.caustic, blue:F.blue, tW, wS, lampOn:F.lamp, tP:texture(bloomRT.texture), pvp:F.pvp, res:F.res, seen:reset.oneMinus(), kP:exposure.reciprocal() }).toVar();
+    ...lamp, LS:lamps.emitter, cT, cS, eT, eS, fT, sh:gi.sh, room:F.room, yaw, kDirect:F.direct, kGI:F.gi, kCau:F.caustic, blue:F.blue, tW, wS, tP:texture(bloomRT.texture), pvp:F.pvp, res:F.res, seen:reset.oneMinus(), kP:exposure.reciprocal() }).toVar();
   const liveWater = uniform(1);
   light.fragmentNode = mrt({ direct:d0, ind:indFn(d0.w, liveWater) });
   const qLight = new QuadMesh(light);
@@ -52,15 +52,15 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
   // ---- 半分辨率 ----
   const hres = F.res.mul(0.5).floor(), huv = px.div(hres), dens = uniform(0.020);
   const qSS = post(ssgiFn({ uvh:huv, px, tD, tN, tL:texture(lit.textures[0]), tI:texture(lit.textures[1]), tM, ivp:F.ivpj, cam:F.cam, fwd:F.fwd, res:F.res, frame:F.frame, pxPerUnit }));
-  const qVol = post(volFn({ uvh:huv, px, tD, tM, ivp:F.ivpj, cam:F.cam, res:F.res, frame:F.frame, P0:l0.pos, P1:l1.pos, M0:l0.mat, M1:l1.mat, T0:T[0], T1:T[1], K:gi.K, lampCol:col, cT, cS, sh:gi.sh, dens, kDirect:F.direct, kCau:F.caustic }));
+  const qVol = post(volFn({ uvh:huv, px, tD, tM, ivp:F.ivpj, cam:F.cam, res:F.res, frame:F.frame, P0:l0.pos, P1:l1.pos, M0:l0.mat, M1:l1.mat, T0:T[0], T1:T[1], K:lamps.K, lampCol:lamps.light, cT, cS, sh:gi.sh, dens, kDirect:F.direct, kCau:F.caustic }));
 
   // ---- 合成 / 界面 / TAA ----
   const view = uniform(0), odd = uniform(0), tL = texture(lit.textures[0]);
   // 合成读取上一帧 face.a，之后界面通道才写入本帧。移动机位、切镜和调试视图均从头采样。
   const stable = trackBackground(), retain = uniform(0), tF = texture(face.texture), tI = texture(lit.textures[1]);
-  const qComp = post(compFn({ tLast:tF, retain, frame:F.frame, uv:suv, px, tA, tN, tM, tD, tL, tI, tG:texture(ss.texture), tV:texture(vol.texture), lS:sampler(tL), ivp:F.ivpj, cam:F.cam, res:F.res, kSS:F.ssgi, sh:gi.sh, eT, eS, fT, room:F.room, yaw, view, lampCol:col, tW, wS, lampOn:F.lamp }));
+  const qComp = post(compFn({ tLast:tF, retain, frame:F.frame, uv:suv, px, tA, tN, tM, tD, tL, tI, tG:texture(ss.texture), tV:texture(vol.texture), lS:sampler(tL), ivp:F.ivpj, cam:F.cam, res:F.res, kSS:F.ssgi, sh:gi.sh, eT, eS, fT, room:F.room, yaw, view, ...lamp, tW, wS }));
   const tC = texture(comp.texture);
-  const qFace = post(faceFn({ uv:suv, px, tC, cS:sampler(tC), tM, tD, tW, tN, ivp:F.ivpj, cam:F.cam, res:F.res, sh:gi.sh, eT, eS, fT, room:F.room, yaw, lampCol, lampK:F.lamp.mul(14), view, vpj:F.vpj, frame:F.frame, tO0:texture(dof.focus[0].texture), tO1:texture(dof.focus[1].texture), odd, nf:dof.nf, coc:vec2(dof.k, dof.scale) }));
+  const qFace = post(faceFn({ uv:suv, px, tC, cS:sampler(tC), tM, tD, tW, tN, ivp:F.ivpj, cam:F.cam, res:F.res, sh:gi.sh, eT, eS, fT, room:F.room, yaw, ...lamp, view, vpj:F.vpj, frame:F.frame, tO0:texture(dof.focus[0].texture), tO1:texture(dof.focus[1].texture), odd, nf:dof.nf, coc:vec2(dof.k, dof.scale) }));
   void wS;
   const tH = hist.map(h=>texture(h.texture));
   const qTAA = [0,1].map(i=>post(taaFn({ tI, tL, uv:suv, px, tC:tF, tH:tH[1-i], hS:sampler(tH[1-i]), tVel, tM, tD, res:F.res, reset, par:F.par, jitter:F.jitter })));
@@ -112,7 +112,7 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
     render(time, { target=null, jitter=true }={}){
       renderer.getDrawingBufferSize(size); if(size.x!==w || size.y!==h) resize(size.x, size.y);
       advanceFrame(camera, w, h, time, { jitter });
-      retain.value = stable(lampCol.value, reset.value || !jitter || view.value) ? 1 : 0;
+      retain.value = stable(lamps.color.value, reset.value || !jitter || view.value, lamps.K.value) ? 1 : 0;
       pxPerUnit.value = h/(2*Math.tan(camera.fov*Math.PI/360));
       renderer.autoClear = true; renderer.getClearColor(_c);
       interior.visible = exterior.visible = true;

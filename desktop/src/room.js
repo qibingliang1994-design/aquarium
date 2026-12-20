@@ -11,8 +11,8 @@ import { shellKit } from './shells/kit.js';
 export const ROOM_ENV = { name:'lythwood_room', sat:0.55, gain:[0.830,1.015,1.275] };
 export const ROOM_SURFACES = ['wood_floor', 'painted_plaster_wall'];
 /** @param {import('./shells/index.js').Shell} shell */
-export function buildRoom(def, surfaces, lampCol, shell){
-  const k = shellKit({ def, lampCol, surfaces });
+export function buildRoom(def, surfaces, shell){
+  const k = shellKit({ def, surfaces });
   const ws = planar(surfaces.painted_plaster_wall, positionWorld.xy, 7.5, 0.8), fs = planar(surfaces.wood_floor, positionWorld.zx, 7.7);
   k.add(new PlaneGeometry(40,14), gMaterial({ interior:false, ...ws, albedo:mix(ws.albedo, vec3(0.60,0.565,0.485), 0.65) }), 0, FLOOR_Y+7, WALL_Z);
   const fl = k.add(new PlaneGeometry(40,30), gMaterial({ interior:false, ...fs, albedo:fs.albedo.mul(0.62) }), 0, FLOOR_Y, WALL_Z+15); fl.rotation.x = -Math.PI/2;

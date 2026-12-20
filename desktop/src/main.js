@@ -1,5 +1,5 @@
 /* 桌面标杆入口：加载资产 → 搭场景 → 帧循环。验收工具通过 window.__dt 驱动（见 debug.js） */
-import { WebGPURenderer, Scene, PerspectiveCamera, WebGPUCoordinateSystem, NoToneMapping, LinearSRGBColorSpace, Color } from 'three/webgpu';
+import { WebGPURenderer, Scene, PerspectiveCamera, WebGPUCoordinateSystem, NoToneMapping, LinearSRGBColorSpace } from 'three/webgpu';
 import { uniform, renderGroup } from 'three/tsl';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadModel, loadFishAsset, loadSurface, loadHDRI, loadMossBase, compress } from './assets.js';
@@ -25,7 +25,8 @@ import { installDebug } from './debug.js';
 import { createFeed } from './feed.js';
 import { pickFields, readStore, withSaved } from './store.js';
 import { createUI } from './ui.js';
-import { F, keepFrame } from './frame.js';
+import { createLight } from './light/rig.js';
+import { keepFrame } from './frame.js';
 import { warm } from './warm.js';
 
 const msg = /** @type {HTMLElement} */ (document.getElementById('msg')), q = new URLSearchParams(location.search);
@@ -58,9 +59,9 @@ async function boot(){
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(...def.cam.tgt); controls.enableDamping = true; controls.minDistance = 0.4; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI*0.56; controls.minAzimuthAngle = -1.25; controls.maxAzimuthAngle = 1.25; controls.update();        // 缸背靠墙，不绕到后面
 
-  const lampCol = uniform(new Color(...def.lamp.col)).setGroup(renderGroup), yaw = uniform(def.room.yaw).setGroup(renderGroup);
-  const lamps = createLamps(renderer), water = createWater(renderer, def.air);
-  const exterior = buildRoom(def, lib.surfaces, lampCol, shell); lamps.intensity.value *= def.lamp.k;
+  const yaw = uniform(def.room.yaw).setGroup(renderGroup);
+  const lamps = createLamps(renderer, { col:def.lamp.col }), light = createLight({ def, lamps }), water = createWater(renderer, def.air);
+  const exterior = buildRoom(def, lib.surfaces, shell); lamps.intensity.value *= def.lamp.k;
   const tank = buildAquascape(def, lib, shell, SCENE);
   const calib = buildCalib(); exterior.add(calib);
   scene.add(exterior, tank.group);
@@ -72,16 +73,15 @@ async function boot(){
   const images = createImages(tank.group); scene.add(images.root);
   const t2 = performance.now();
   const table = envTable(hdr.image), env = buildEnv(renderer, hdr);
-  const gi = createGI(renderer, { vox, env:table, lamps, lampCol, yaw });
-  F.room.value = def.room.k; F.blue.value = def.lamp.blue ?? 0;
-  const pipe = createPipeline(renderer, { scene, interior:tank.group, images, exterior, camera, lamps, lampCol, gi, water, env, yaw, floor:lib.surfaces.wood_floor.alb }), world = createWorld({ tank, images, lamps, gi, fish, pipe });
+  const gi = createGI(renderer, { vox, env:table, lamps, yaw });
+  const pipe = createPipeline(renderer, { scene, interior:tank.group, images, exterior, camera, lamps, gi, water, env, yaw, floor:lib.surfaces.wood_floor.alb }), world = createWorld({ tank, images, lamps, gi, fish, pipe });
   pipe.dens.value = def.water.haze;
   const exposure = def.exposure; pipe.exposure.value = exposure;
   addEventListener('resize', ()=>{ renderer.setSize(...size(), !q.has('w')); fit(); });
 
   // 存档只记与预设不同的；验收页面不读存档、不建界面
   const LISTS = { rock:SCENE.rocks, wood:SCENE.wood, prop:SCENE.props, coral:SCENE.corals }, preset = new Map(Object.entries(LISTS).flatMap(([k,l])=>(l ?? []).map((o,i)=>[o.id ?? `${k}-${i}`, pickFields(o)])));
-  const ui = bare ? null : createUI({ def, preset, camera, controls, dom:renderer.domElement, tank, world, lampCol, feed, fish });
+  const ui = bare ? null : createUI({ def, preset, camera, controls, dom:renderer.domElement, tank, world, light, lamps, renderer, gi, feed, fish });
   const clock = { t:20, manual:q.has('manual'), last:performance.now() };
   // 换气回调给的是鱼心，水波从吻端上方散开。
   const onGulp = p=>{
@@ -100,7 +100,7 @@ async function boot(){
   const t3 = performance.now(); await say('正在编译着色器…');
   if(!q.has('nowarm')){ const back = keepFrame(); images.showAll(feed.mesh.visible = true); await warm(renderer, ()=>pipe.render(clock.t)); images.showAll(feed.mesh.visible = false); back(); lamps.reset(); gi.restart(); water.reset(); pipe.cut(); }
   const t4 = performance.now();
-  installDebug({ def, ui, feed, world, exposure, renderer, scene, camera, controls, pipe, gi, lamps, water, calibGroup:calib, rig, gauge, tank, fish, fishes, bc, images, exterior, clock, frame, env:table, yaw, lampCol, load:{ assets:t1-t0, build:t2-t1, setup:t3-t2, compile:t4-t3 } });
+  installDebug({ def, ui, feed, world, exposure, renderer, scene, camera, controls, pipe, gi, lamps, water, calibGroup:calib, rig, gauge, tank, fish, fishes, bc, images, exterior, clock, frame, env:table, yaw, light, lampCol:lamps.color, load:{ assets:t1-t0, build:t2-t1, setup:t3-t2, compile:t4-t3 } });
   clock.last = performance.now();
   if(!clock.manual) renderer.setAnimationLoop(()=>{ const n = performance.now(), dt = Math.min((n-clock.last)/1000, 0.05); clock.last = n; frame(dt); });
   else frame(1/60);

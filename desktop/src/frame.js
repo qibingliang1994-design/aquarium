@@ -2,7 +2,7 @@
  * 每帧共享的 uniform（renderGroup：每次 render 调用前更新，所以同一帧里可以换入射面 / 镜像面重画）
  * 速度向量、抖动、上一帧相机都从这里走，所有 pass 读同一份
  * ================================================================ */
-import { Matrix4, Vector2, Vector3 } from 'three/webgpu';
+import { Matrix4, Vector2, Vector3, Vector4 } from 'three/webgpu';
 import { uniform, renderGroup } from 'three/tsl';
 
 const u = (v, type) => uniform(v, type).setGroup(renderGroup);
@@ -26,7 +26,9 @@ export const F = {
   par:   u(0),                      // 镜头这一帧平移造成的远近视差上限（像素）：TAA 用它分清“鱼在动”和“镜头在动”
   lamp:  u(1),                      // 缸灯亮度 0..1
   room:  u(1),                      // 室内环境光亮度 0..1
-  blue:  u(0),                      // 蓝光通道强度：珊瑚荧光只由它激发
+  blue:  u(0),                      // 缸灯的蓝光里有多少能激发荧光（超出白光参考的那部分，light/rig.js 算）
+  see:   [u(new Vector3(1,0,0)), u(new Vector3(0,1,0)), u(new Vector3(0,0,1))],   // 缸内底色在当前灯光下的 3×3 修正（按行），白光时为单位矩阵，light/rig.js 的 shiftOf 算
+  screen:u(new Vector4(1,1,1,0)),   // 背光屏灯色；w = 0 跟着 lamp 明暗，1 独立
   flow:  u(1),                      // 水流强度（草的摆幅）
   // 诊断开关（验收协议用）
   sandTint:u(new Vector3(1,1,1)),   // 化妆砂反照率倍率：验收用白砂 / 黑砂对照量反弹（改后要 __dt.world.relight()）
@@ -36,23 +38,21 @@ export const F = {
 
 /** 记下全部 uniform，返回退回去的函数。逐物件的两个不算 */
 export function keepFrame(){
-  const kept = Object.entries(F).filter(([k])=>k!=='pane' && k!=='mirror').map(([,n])=>[n, n.value?.clone ? n.value.clone() : n.value]);
+  const kept = Object.entries(F).filter(([k])=>k!=='pane' && k!=='mirror').flatMap(([,n])=>n).map(n=>[n, n.value?.clone ? n.value.clone() : n.value]);
   return () => { for(const [n,v] of kept) if(n.value?.copy) n.value.copy(v); else n.value = v; };
 }
 
 /** 只给定机位、稳定照明的背景复用采样。阻尼停下后矩阵仍有双精度尾差。
  * 始终和本轮首帧比，避免连续微移每帧都过关。灯光变化控制在亮度编码的 1/4 级内。 */
 export function trackBackground(){
-  const base = new Matrix4(), tint = new Vector3();
-  let lamp, room;
-  return (color, clear)=>{
-    const a = F.vp.value.elements, b = base.elements;
-    let keep = !clear && Math.abs(F.lamp.value-lamp)<1/1024 && Math.abs(F.room.value-room)<1/1024 &&
-      Math.max(Math.abs(color.r-tint.x), Math.abs(color.g-tint.y), Math.abs(color.b-tint.z))<1/1024;
+  const base = new Matrix4();
+  let was = /** @type {number[]} */ ([]);
+  return (color, clear, K)=>{
+    const a = F.vp.value.elements, b = base.elements, s = F.screen.value, now = [F.lamp.value, F.room.value, F.blue.value, s.x, s.y, s.z, s.w, color.r, color.g, color.b, K?.x ?? 1, K?.y ?? 1, K?.z ?? 1];
+    let keep = !clear && now.every((v,i)=>Math.abs(v-was[i])<1/1024);
     for(let i=0;keep && i<16;i++) keep = Math.abs(a[i]-b[i])<=2**-23*Math.max(1,Math.abs(a[i]),Math.abs(b[i]));
     if(!keep){
-      base.copy(F.vp.value); tint.set(color.r,color.g,color.b);
-      lamp = F.lamp.value; room = F.room.value;
+      base.copy(F.vp.value); was = now;
     }
     return keep;
   };

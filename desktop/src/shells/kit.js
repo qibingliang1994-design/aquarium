@@ -6,7 +6,6 @@ import { HW, HD, TH, GLASS, FLOOR_Y, HX, HZ, WY } from '../dims.js';
 import { gMaterial } from '../gbuffer.js';
 import { planar } from '../surface.js';
 import { LAMP_Y, LAYER } from '../lamps.js';
-import { F } from '../frame.js';
 import { backdrop } from './backdrop.js';
 
 /** 盒体按法线选投影平面；grain='v' 时木纹竖走。倒角面取最近的主平面，不会拉伸 */
@@ -15,7 +14,7 @@ export const boxST = (grain='h') => Fn(()=>{
   return grain==='v' ? st.yx : st;
 })();
 
-export function shellKit({ def, lampCol, surfaces }){
+export function shellKit({ def, surfaces }){
   const g = new Group(); g.name = 'exterior';
   const add = (geo, mat, x=0, y=0, z=0) => { const m = new Mesh(geo, mat); m.position.set(x,y,z); m.frustumCulled = false; g.add(m); return m; };
   const box = (mat,w,h,d,x,y,z,r=0.006) => add(new RoundedBoxGeometry(w,h,d,3,Math.min(r,w/2.1,h/2.1,d/2.1)), mat, x,y,z);
@@ -25,7 +24,7 @@ export function shellKit({ def, lampCol, surfaces }){
   /** 门后、柜内的遮光暗腔：本来就该是黑的，验收死黑时不算主体 */
   const cavity = (...a) => { const m = plain(...a); m.userData.cavity = true; return m; };
   return {
-    g, add, box, surface, plain, cavity, def, lampCol,
+    g, add, box, surface, plain, cavity, def,
     /** 柜体：顶板 + 深色内身（直接落地，含内凹踢脚）+ 门板 */
     cabinet({ body, top:board=body, dark=cavity([0.012,0.012,0.013],0.8), doors=4, over=0.08, kick=0.2 }){
       const CW = HW*2+over*2, CD = HD*2+over*2-0.02, top = -0.02, h = top-FLOOR_Y;
@@ -35,7 +34,7 @@ export function shellKit({ def, lampCol, surfaces }){
     },
     /** LED 灯条：铝壳 + 下沿发光面。legs 架在缸沿，wires 从天花吊下 */
     lamp(shell, { mount='legs', w=4.02, d=0.34, h=0.075 }={}){
-      const led = gMaterial({ interior:false, albedo:lampCol.sqrt(), rough:float(0.4), emissive:F.lamp.mul(14) }), L = [box(shell, w, h, d, 0, LAMP_Y+h/2+0.008, 0.02, 0.02)], p = add(new PlaneGeometry(3.9,0.22), led, 0, LAMP_Y+0.006, 0.02); p.rotation.x = Math.PI/2; L.push(p);
+      const led = gMaterial({ interior:false, albedo:vec3(1), rough:float(0.4), emissive:float(14), source:'lamp' }), L = [box(shell, w, h, d, 0, LAMP_Y+h/2+0.008, 0.02, 0.02)], p = add(new PlaneGeometry(3.9,0.22), led, 0, LAMP_Y+0.006, 0.02); p.rotation.x = Math.PI/2; L.push(p);
       if(mount==='legs'){
         // 支脚：灯壳两端的弯臂落到缸沿夹座，夹座咬住玻璃 / 边框
         for(const sx of [-1,1]) for(const sz of [-1,1]){ const x = sx*(HW+0.004), z = sz*0.12+0.02; L.push(box(shell, HW-w/2+0.30, 0.026, 0.05, sx*(w/2-0.12+(HW-w/2+0.12)/2), LAMP_Y+0.045, z, 0.008)); L.push(box(shell, 0.026, LAMP_Y-TH+0.06, 0.05, x, (LAMP_Y+TH)/2+0.01, z, 0.008)); }

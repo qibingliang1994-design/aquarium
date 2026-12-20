@@ -1,6 +1,6 @@
 # 桌面标杆（WebGPU + TSL）
 
-高规格桌面端，九个室内缸都在这里：经典混养、荷兰草缸、珊瑚礁、岩组、苔石山、悠然、灰色山脉、锦鲤石庭、江南园林。规格见 [desktop-tank-realism-spec.md](../docs/desktop-tank-realism-spec.md)，验收见 [Phase 0 报告](../docs/desktop-poc-phase0/README.md) 与 [Phase 3 报告](../docs/desktop-phase3/README.md)（九缸已落地，进度与缺口见规格 5.1 节）。鱼类重构是 Phase 4 专项，规格见 [desktop-fish-realism-spec.md](../docs/desktop-fish-realism-spec.md)，做鱼的流程与选项见 [scripts/fish/HANDBOOK.md](scripts/fish/HANDBOOK.md)。three 与 vite 用仓库根目录的依赖，鱼群模拟和底层工具直接引用 `../src/`。
+高规格桌面端，九个室内缸都在这里：经典混养、荷兰草缸、珊瑚礁、岩组、苔石山、悠然、灰色山脉、锦鲤石庭、江南园林。规格见 [desktop-tank-realism-spec.md](../docs/desktop-tank-realism-spec.md)，验收见 [Phase 0 报告](../docs/desktop-poc-phase0/README.md) 与 [Phase 3 报告](../docs/desktop-phase3/README.md)（九缸已落地，进度与缺口见规格 5.1 节）。鱼类重构是 Phase 4 专项，规格见 [desktop-fish-realism-spec.md](../docs/desktop-fish-realism-spec.md)，做鱼的流程与选项见 [scripts/fish/HANDBOOK.md](scripts/fish/HANDBOOK.md)。专业缸灯（通道调光、光周期、测光）见 [desktop-lighting-spec.md](../docs/desktop-lighting-spec.md)，九缸已实施，[总验](../docs/desktop-lighting/README.md)通过，待最终签收。three 与 vite 用仓库根目录的依赖，鱼群模拟和底层工具直接引用 `../src/`。
 
 ## 运行
 
@@ -30,6 +30,7 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 | `shells/` `room.js` | 六种缸型（缸框、柜、灯、水里的固定件）、缸背、室内 |
 | `aquascape.js` `build/` | 按布局建底床、石木、珊瑚、水草、苔藓，并给出避障实体、洞和海葵位置 |
 | `fish.js` `fish/` | 鱼群视图、零穿模碰撞、花纹；小丑鱼守海葵 |
+| `light/` | 缸灯：`rig.js` 灯状态的唯一写入口（改灯只走 `light.set`，不直接写 uniform）、`spectrum.js` 光谱、`presets.js` 预设与存档清洗、`schedule.js` 光周期、`director.js` 控制器、`panel.js` 面板、`dock.js` 面板打开时给它让位、`probe.js` `photometry.js` `meter.js` 测光 |
 | `ui.js` `editor.js` `pick.js` `store.js` `feed.js` | 界面、编辑、折射拾取、存档（`aquarium.desktop.v1`）、喂食 |
 | `debug.js` | `window.__dt`：机位、定格、通道剥离、计时、退回开场状态（`fish/rewind.js`）、热换鱼素材（`fish/swap.js`） |
 
@@ -56,6 +57,7 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 | 检查鱼游开后的历史残留 | `python -X utf8 tools/fishmove.py ../.tmp/鱼后背景 --scene ashy --id goby --history --fresh`（桌面服务默认 5195），十档各测一次静止背景重露。`exposed` 是上帧含运动且当前 3×3 速度全零的像素数，`missed` 是未从第 1 帧重积的数量。另报 `slow` 与 `slowMissed`，指九宫格有运动、最大速度低于 0.25 px/帧且上一档下界超过该最大速度两倍的候选点及漏清数。静止重露合计无样本或两类任一漏清返回非零，仍须按 F5.3 另查边缘残影 ≤ 4 px 和网点 ≤ 6 级。JSON 的 `ghost` 和 `noise` 保留原始精度，判定前不取整。加 `--pair` 会按相同抖动相位再走一遍无鱼画面，报 `nofish`（无鱼也有的差异）、`synced`（对同步无鱼）和 `fishTrail`（同时不同于冻结与同步两张无鱼图，才算鱼留下的）。这三项只作归因，不顶替 `ghost` | 4K，保留参照图和 JSON |
 | 一种鱼做完，交审片材料 | `python -X utf8 tools/fishclip.py <目录> --id cardinal`（鳑鲏加 `--scene ashy`）跟拍一条鱼，录巡航、急转、抢食各 3 秒；四视角与通道图用 `fishshot.py --kinds side,top,front,backlit --views albedo,normal,roughness,transmission` 拍（规格 4.2） | 1080p60 视频，每种约 1 分钟 |
 | 改完一处 | `python -X utf8 tools/check.py quick [场景]` | 一缸约 28 秒（合并开页前 51 秒），九缸约 1.9 分钟 |
+| 动过灯光 | `python -X utf8 tools/lighting.py --scene reef`（`--only L2.1,L4.1` 只跑几条，`--save-ref` / `--ref 目录` 比默认画面）；`python -X utf8 tools/lightpanel.py --scene reef` 操作面板，`--day` 另走完 60 秒预览 | 灯光条款 L1–L5，约 1.5 分钟；面板约 30 秒。两个都要先开着页面服务（`--port`） |
 | 一批改动做完 | `python -X utf8 tools/check.py full`，哪条过期跑哪条 | 一缸约 1 分钟，九缸全跑约 5.3 分钟 |
 | 改动可能拖慢渲染，先摸底 | `python -X utf8 tools/check.py perf --top 3 [场景]`，只测最慢的 3 个机位，不记缓存 | 一缸约 20 秒，独占显卡 |
 | 定稿 | `python -X utf8 tools/check.py perf` | 独占显卡，逐缸跑场景机位和各鱼种的八个特写 |
@@ -118,6 +120,7 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 | ADA 四缸 · T5.1 | 三盏等距吊灯的倒影有空间周期 | 波面法线通过；反射的空间峰 ≤ 0.98（实测 0.928），时间上没有循环与重放 |
 | 苔石山 · T5.3 | 镜头前的光柱晃动 | 只有 `cam_wood_root/p1` 未过；直射漏光严格为 0；亮度差 < 2.0/255（三轮实测 1.19–1.27） |
 | 灰色山脉 · T5.3 | 半精度取整 | 只有 `cam_hero/wood` 未过；漏光 ≤ 2⁻²⁴；亮度差仍 < 1/255 |
+| 锦鲤石庭、江南园林 · L2.1 | 橙红的鱼太饱和，单开绿灯时红反射表达不出来，依据见[水草灯对照](../docs/desktop-lighting/plant.md#检查) | 只有鱼未过；相加只少不多，且 ≥ 0.979（实测 0.983 / 0.980）；关掉窄带底色修正后各部位回到 ±1.5%；灯色对得上通道表 |
 | 经典混养 · T6.2 | 斜 45° 固定段 P99 比配齐鱼的旧版高 1 级，主要来自气泡柱与水面（[依据](../docs/desktop-phase4/t62-flicker.md)） | 旧版鱼单配齐、无替身；只有斜 45° 两个固定段未过；跳变率 < 1%；新版 P99 ≤ 8 |
 | 荷兰草缸 · T6.2 | 木根固定段跳变率超过 1% 的绝对上限，但只有旧版的一半 | 旧版鱼单配齐、无替身；只有木根两个固定段未过；跳变率 ≤ 1.6% / 1.5%，新版 P99 ≤ 51 / 50，且都不高于旧版 |
 

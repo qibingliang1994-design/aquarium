@@ -15,7 +15,7 @@
  * @property {string} name
  * @property {'classic'|'rimless'|'reef'|'zen'|'ming'|'ada'} shell 缸型，对应 shells/<shell>.js
  * @property {number} seed
- * @property {{ col:V3, k:number, blue?:number }} lamp col 线性灯色，k 亮度倍率，blue 蓝光通道强度（0..1，珊瑚荧光由它激发）
+ * @property {{ col:V3, k:number }} lamp col 白通道的线性灯色，k 亮度倍率。其余通道见 light/rig.js
  * @property {{ k:number, yaw:number }} room 室内环境光倍率与 HDRI 朝向（0..1 圈）
  * @property {number} exposure
  * @property {{ sigma:V3, haze:number, scatter?:V3 }} water 每单位消光系数与散射浓度；scatter 散射色（可选，缺省中性）

@@ -67,7 +67,22 @@ def flicker_segments(d, limit):
     return None
 
 
-RULES = {f.__name__:f for f in (no_table,lamp_reflection,regions,flicker_segments)}
+def saturated_fish(d, limit):
+    """L2.1：只有鱼未过，且是单开相加偏少（偏多意味着光算重了）；关掉窄带底色修正后，同一块要回到条款以内，证明误差只来自那项修正"""
+    v, tol = d['data'], limit['clause']
+    bad = {k for k,r in v['sum'].items() if not abs(r-1)<=tol}
+    if bad!={'fish'}:
+        return '未过的部位不只是鱼：'+'，'.join(sorted(bad))
+    if not limit['fish']<=v['sum']['fish']<1:
+        return f"鱼 {v['sum']['fish']:.4f} 不在已知范围 {limit['fish']}–1 内"
+    if not (v['plain'] and all(abs(r-1)<=tol for r in v['plain'].values()) and 'fish' in v['plain']):
+        return '关掉窄带底色修正后仍不可加，误差另有来源'
+    if not (v['duv'] and max(v['duv'].values())<=limit['duv']):
+        return '灯色与通道表不符'
+    return None
+
+
+RULES = {f.__name__:f for f in (no_table,lamp_reflection,regions,flicker_segments,saturated_fish)}
 
 
 def load(path=Path(__file__).with_name('waivers.json')):

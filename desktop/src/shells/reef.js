@@ -4,7 +4,6 @@ import { BoxGeometry, BufferGeometry, CatmullRomCurve3, CylinderGeometry, Float3
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { float, vec3, positionWorld, mix, normalWorldGeometry, normalize, smoothstep, wgslFn } from 'three/tsl';
 import { FLOOR_Y, GLASS, HD, HW, HX, HZ, TH, WY } from '../dims.js';
-import { F } from '../frame.js';
 import { gMaterial } from '../gbuffer.js';
 import { LAMP_Y, LAYER } from '../lamps.js';
 
@@ -12,12 +11,12 @@ export const surfaces = ['lacquer_white', 'metal_brushed_dark'];
 const PANEL = 1.90, GAP = 1.02, POST_Z = -HD-0.05;                // 两只灯盘的长度与中心距；立柱贴在后玻璃外
 
 /** 灯盘发光面：两排灯珠蓝白相间，漫射罩后面仍看得出颗粒 */
-function ledFace(lampCol){
+function ledFace(){
   const p = positionWorld, cell = p.xz.div(0.075).fract().sub(0.5), bead = smoothstep(0.40, 0.12, cell.length()), odd = p.x.div(0.075).floor().add(p.z.div(0.075).floor()).mod(2);
-  return gMaterial({ interior:false, rough:float(0.4), albedo:mix(vec3(0.30,0.36,0.50), mix(vec3(1,1,1), vec3(0.42,0.60,1), odd), bead).mul(lampCol.sqrt()), emissive:F.lamp.mul(mix(float(5), float(14), bead)) });
+  return gMaterial({ interior:false, rough:float(0.4), albedo:mix(vec3(0.30,0.36,0.50), mix(vec3(1,1,1), vec3(0.42,0.60,1), odd), bead), emissive:mix(float(5), float(14), bead), source:'lamp' });
 }
 function lamps(k, alu){
-  const led = ledFace(k.lampCol), L = [], push = m => { L.push(m); return m; };
+  const led = ledFace(), L = [], push = m => { L.push(m); return m; };
   for(const s of [-1,1]){
     const x = s*GAP;
     push(k.box(alu, PANEL, 0.062, 0.40, x, LAMP_Y+0.045, 0.02, 0.018));                                                // 灯体

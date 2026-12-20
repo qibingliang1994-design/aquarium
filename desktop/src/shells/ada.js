@@ -36,7 +36,7 @@ function lightBox(k, alu){
 
 /** 三盏方形吊灯：铝壳、内凹的灯珠面、下沿裙边、钢丝与一根电源线吊到天花 */
 function pendants(k, alu){
-  const W = 1.14, D = 0.66, H = 0.085, led = gMaterial({ interior:false, albedo:k.lampCol.sqrt(), rough:float(0.4), emissive:F.lamp.mul(14) });
+  const W = 1.14, D = 0.66, H = 0.085, led = gMaterial({ interior:false, albedo:vec3(1), rough:float(0.4), emissive:float(14), source:'lamp' });
   const dark = k.plain([0.030,0.031,0.033], 0.55), steel = k.plain([0.42,0.42,0.43], 0.30, { metal:float(0.9) }), wire = new CylinderGeometry(0.0032,0.0032,10,6), cord = new CylinderGeometry(0.0075,0.0075,10,8), nut = new CylinderGeometry(0.016,0.018,0.045,16), L = [], y0 = LAMP_Y+0.010;
   for(const x of [-1.38,0,1.38]){
     L.push(k.box(alu, W, H, D, x, y0+H/2, 0.02, 0.016), k.box(dark, W-0.05, 0.006, D-0.05, x, y0-0.001, 0.02, 0.002), k.box(alu, 0.30, 0.040, 0.24, x, y0+H+0.018, 0.02, 0.010));

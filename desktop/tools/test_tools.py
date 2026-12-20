@@ -343,7 +343,7 @@ class Waivers(unittest.TestCase):
                 self.assertEqual(self.kind(scene,clause,d),'new')
 
     def test_table(self):
-        self.assertEqual(sorted(self.table),sorted([(s,c) for s in ('iwagumi','donha','yururi','ashy') for c in ('T1.2','T5.1')]+[('donha','T5.3'),('ashy','T5.3'),('classic','T6.2'),('planted','T6.2')]))
+        self.assertEqual(sorted(self.table),sorted([(s,c) for s in ('iwagumi','donha','yururi','ashy') for c in ('T1.2','T5.1')]+[('donha','T5.3'),('ashy','T5.3'),('classic','T6.2'),('planted','T6.2'),('pond','L2.1'),('garden','L2.1')]))
         for w in self.table.values():
             for f in w['evidence']:
                 self.assertTrue((waivers.ROOT/f.split('#')[0]).is_file(),f)
@@ -363,6 +363,13 @@ class Waivers(unittest.TestCase):
         self.broken('donha','T5.3',self.donha,漏光=at('cam_wood_root/p1',leak=1e-9),亮度超界=at('cam_wood_root/p1',difference255=2.01),别处也未过=at('cam_wood_root/rockHi',passed=False),
             没取到样=at('cam_wood_root/p1',samples=0),没有焦散=at('cam_wood_root/p1',light255=0.),缺漏光数据=lambda d:d['regions']['cam_wood_root/p1'].pop('leak'))
         self.broken('ashy','T5.3',self.ashy,漏光超过一个最小单位=at('cam_hero/wood',leak=1.2e-7),亮度超原门槛=at('cam_hero/wood',difference255=1.),别处漏光=at('cam_hero/rockHi',passed=False))
+
+    def test_saturated_fish(self):
+        d = dict(data=dict(sum=dict(fish=.9797,plant=1.0041),plain=dict(fish=1.,plant=1.),duv=dict(red=2e-5)),passed=False)           # 2026-12-20 garden
+        at = lambda k,**v: lambda d: d['data'][k].update(v)
+        self.broken('garden','L2.1',d,差得更多=at('sum',fish=.97),光算重了=at('sum',fish=1.02),别处也未过=at('sum',plant=1.02),关掉修正仍不可加=at('plain',fish=.98),
+            没有对照=lambda d:d['data'].pop('plain'),对照没量到鱼=lambda d:d['data']['plain'].pop('fish'),灯色不符=at('duv',red=.01),非有限值=at('sum',fish=float('nan')),报错=lambda d:d.update(errors=['x']))
+        self.assertEqual(self.kind('planted','L2.1',d),'new')
 
     def test_flicker_segments(self):
         at = lambda k,**v: lambda d: d['segments'][k]['current'].update(v)

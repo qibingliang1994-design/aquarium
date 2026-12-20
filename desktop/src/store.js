@@ -1,9 +1,11 @@
-/* 存档：每个场景存改动过的硬景（不存整份布局，预设更新后没动过的物件跟着更新），另存灯光偏好。读写失败只影响存档，不影响画面 */
+/* 存档：每个场景存改动过的硬景（不存整份布局，预设更新后没动过的物件跟着更新），另按缸存灯光。读写失败只影响存档，不影响画面 */
 const KEY = 'aquarium.desktop.v1', LISTS = { rock:'rocks', wood:'wood', prop:'props', coral:'corals' };
 const FIELDS = ['x','z','y','s','rot','base','dir','roll'];
 const num = v => typeof v==='number' && Number.isFinite(v), ok = v => num(v) || Array.isArray(v) && v.length===3 && v.every(num);
 
-export function readStore(store=globalThis.localStorage){ try { const d = JSON.parse(store?.getItem(KEY) ?? 'null'); return d && typeof d==='object' ? { light:d.light ?? null, scenes:d.scenes ?? {} } : { light:null, scenes:{} }; } catch { return { light:null, scenes:{} }; } }
+const dict = v => v && typeof v==='object' && !Array.isArray(v) ? v : {};
+/** light 旧版全局预设名，lamps 按缸存的灯光（内容由 light/presets.js 的 cleanSaved 清洗） */
+export function readStore(store=globalThis.localStorage){ let d = null; try { d = JSON.parse(store?.getItem(KEY) ?? 'null'); } catch { d = null; } const o = dict(d); return { light:typeof o.light==='string' ? o.light : null, scenes:dict(o.scenes), lamps:dict(o.lamps) }; }
 /** @returns {boolean} 是否写成功 */
 export function writeStore(data, store=globalThis.localStorage){ try { store.setItem(KEY, JSON.stringify(data)); return true; } catch { return false; } }
 /** 一件物件里允许存的字段 */

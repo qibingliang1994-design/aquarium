@@ -9,7 +9,7 @@ const SAND = { a:'gravel_floor_02', size:0.62, tint:[1.29,1.24,1.17], gamma:0.9 
 /** @type {import('./schema.js').SceneDef} */
 export default {
   id:'reef', name:'珊瑚礁', shell:'reef', seed:11, edge:{ w:0.016, col:[0.018,0.018,0.020] },
-  lamp:{ col:[0.90,0.96,1.0], k:1.22, blue:0 }, room:{ k:0.55, yaw:0.47 }, exposure:2.5,
+  lamp:{ col:[0.90,0.96,1.0], k:1.22 }, room:{ k:0.55, yaw:0.47 }, exposure:2.5,
   water:{ sigma:[0.10,0.030,0.020], haze:0.012, scatter:[0.70,1.0,1.6] },
   backdrop:{ kind:'film', bottom:[0.010,0.035,0.070], top:[0.030,0.085,0.140] },
   bed:{

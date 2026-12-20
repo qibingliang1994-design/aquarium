@@ -1,0 +1,40 @@
+/* 灯光预设与存档清洗（纯数据、纯函数）。预设 id 的 day / dusk / night 与旧存档一致，含义不变 */
+import { makePlan } from './schedule.js';
+
+const num = v => typeof v==='number' && Number.isFinite(v), unit = v => num(v) ? Math.max(0, Math.min(1, v)) : null;
+/** @typedef {{ name:string, ch:Record<string,number>, master?:number, room:number, tint?:number[] }} Preset */
+/** @type {Record<string,Preset>} */
+const COMMON = {
+  day:  { name:'日光', ch:{ white:1 }, room:1 },
+  dusk: { name:'黄昏', ch:{ white:1 }, master:0.45, room:0.30, tint:[1,0.80,0.58] },
+  night:{ name:'夜灯', ch:{ moon:1 }, room:0.035 },
+};
+/** @type {Record<'reef'|'fresh', Record<string,Preset>>} */
+export const PRESETS = {
+  reef: { day:COMMON.day, coral:{ name:'珊瑚', ch:{ white:0.55, blue:0.35, royal:0.50, violet:0.30 }, room:0.45 }, deep:{ name:'深海蓝', ch:{ white:0.03, blue:0.35, royal:1, violet:0.80 }, room:0.06 }, dusk:COMMON.dusk, night:COMMON.night },
+  fresh:{ day:COMMON.day, plant:{ name:'水草', ch:{ white:0.30, red:0.90, green:0.84, blue:0.51 }, room:0.40 }, dusk:COMMON.dusk, night:COMMON.night },
+};
+const LOOK = {
+  reef: { noon:{ white:0.8, blue:0.30, royal:0.40, violet:0.25 }, dawn:{ white:0.03, blue:0.18, royal:0.45, violet:0.35 } },
+  fresh:{ noon:{ white:1, red:0.07, green:0.05, blue:0.1 }, dawn:{ white:0.22, red:0.064, green:0, blue:0 }, dawnTint:[1,0.80,0.58] },
+};
+export const DEFAULT_TIMES = { on:'10:00', off:'20:00', ramp:60, moon:120 };
+export const kindOf = channels => channels.includes('royal') ? 'reef' : 'fresh';
+/** @param {'reef'|'fresh'} kind @param {typeof DEFAULT_TIMES} [times] */
+export const planFor = (kind, times=DEFAULT_TIMES) => makePlan(times, LOOK[kind]);
+
+/** 预设 / 存档 → 交给灯的完整状态 @param {Partial<Preset>&{ zones?:number[] }} p @param {string[]} channels */
+export const toState = (p, channels) => ({ master:p.master ?? 1, zones:p.zones ?? [1,1,1], ch:Object.fromEntries(channels.map(c=>[c, p.ch?.[c] ?? 0])), room:p.room ?? 1, tint:p.tint ?? [1,1,1] });
+
+/** 一口缸的灯光存档：mode = preset 用预设，custom 用自己调的通道，plan 跟随本地时间
+ * @typedef {{ mode:'preset'|'custom'|'plan', preset:string, ch:Record<string,number>, master:number, zones:number[], room:number, tint:number[], times:typeof DEFAULT_TIMES }} Saved */
+/** 清洗存档。认不出的通道、预设、时间一律回默认；old 是旧版全局的预设名 @param {any} raw @param {string[]} channels @param {string|null} [old] @returns {Saved} */
+export function cleanSaved(raw, channels, old=null){
+  const set = PRESETS[kindOf(channels)], d = raw && typeof raw==='object' ? raw : {}, own = k => typeof k==='string' && Object.hasOwn(set, k), preset = own(d.preset) ? d.preset : own(old) ? /** @type {string} */ (old) : 'day';
+  const base = toState(set[preset], channels), t = d.times && typeof d.times==='object' ? d.times : {}, times = { ...DEFAULT_TIMES };
+  for(const k of ['on','off']) if(typeof t[k]==='string' && /^\d{1,2}:\d{2}$/.test(t[k])) times[k] = t[k];
+  if(num(t.ramp)) times.ramp = Math.max(5, Math.min(240, t.ramp)); if(num(t.moon)) times.moon = Math.max(0, Math.min(600, t.moon));
+  if(!planFor(kindOf(channels), times).length){ times.on = DEFAULT_TIMES.on; times.off = DEFAULT_TIMES.off; }
+  return { mode:['preset','custom','plan'].includes(d.mode) ? d.mode : 'preset', preset, ch:Object.fromEntries(channels.map(c=>[c, unit(d.ch?.[c]) ?? base.ch[c]])), master:unit(d.master) ?? base.master,
+    zones:Array.isArray(d.zones) && d.zones.length===3 ? d.zones.map(v=>unit(v) ?? 1) : [1,1,1], room:unit(d.room) ?? base.room, tint:Array.isArray(d.tint) && d.tint.length===3 ? d.tint.map(v=>unit(v) ?? 1) : base.tint, times };
+}

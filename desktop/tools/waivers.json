@@ -21,5 +21,9 @@
  { "clause":"T6.2", "scenes":["planted"], "rule":"flicker_segments",
   "reason":"旧版配齐同样的鱼后，木根固定段新版 P99 51 / 50，低于旧版 74 / 71；跳变率 1.56% / 1.45% 超过 1% 的绝对上限，旧版是 3.3% / 2.9%。用户 2026-12-19 同意登记，按现值封顶，且不得高于旧版",
   "evidence":["docs/desktop-phase4/t62-flicker.md","docs/desktop-phase4/final.md"],
-  "limits":{ "requireMatchedFish":true, "segments":{ "cam_wood_root-fixed-60":51, "cam_wood_root-fixed-180":50 }, "jump":{ "cam_wood_root-fixed-60":0.016, "cam_wood_root-fixed-180":0.015 } } }
+  "limits":{ "requireMatchedFish":true, "segments":{ "cam_wood_root-fixed-60":51, "cam_wood_root-fixed-180":50 }, "jump":{ "cam_wood_root-fixed-60":0.016, "cam_wood_root-fixed-180":0.015 } } },
+ { "clause":"L2.1", "scenes":["pond","garden"], "rule":"saturated_fish",
+  "reason":"橙红的鱼底色极饱和，单开绿灯时灯色的红分量是 0，该有的红反射表达不出来，混开才有；各通道单开相加因此少 1.7% / 2.0%。关掉窄带底色修正即恢复。负责人 2026-12-20 同意登记",
+  "evidence":["docs/desktop-lighting/plant.md#检查"],
+  "limits":{ "clause":0.015, "fish":0.979, "duv":0.0055 } }
 ]

@@ -48,7 +48,9 @@ export function patternOffset(P, vid, { shift=0.5 }, a){
  * @param {any} a @param {any} u @param {any} i */
 export function coatUV(a, u, i){
   if(!a.meta.coats) return u;
-  const n = a.meta.coats.length, [cols,rows] = coatGrid(a.meta), k = i.add(0.5).floor().mod(n);
+  const n = a.meta.coats.length, [cols,rows] = coatGrid(a.meta), slot = i.add(0.5).floor().mod(n);
+  // 同一海葵的两尾隔三格配色，避免把仅差一道背部断带的个体配在一起。
+  const k = a.meta.studio && a.name==='fish_clown' ? slot.div(2).floor().add(slot.mod(2).mul(3)) : slot;
   if(a.meta.coatBodyHeight){
     // 躯干占原图最上方的整行。其下的眼和鳍全部取第一列，法线仍用原 UV。
     const own = u.y.lessThan(a.meta.coatBodyHeight/a.nor.image.height).and(k.greaterThan(0));
@@ -72,9 +74,9 @@ export function realMesh(spec, m, state){
   const isFin = smoothstep(0.5,0.9,part).mul(smoothstep(5.5,5.1,part)), eye = smoothstep(5.4,5.6,part), body = isFin.add(eye).oneMinus(), N0 = normalize(normalWorldGeometry), V = normalize(F.cam.sub(positionWorld));
   const push = patternOffset(P, varying(id), K, m).mul(body);
   // ---- 虹膜在角膜后面：视线斜进去时，看到的是偏开的一点 ----
-  const Vn = max(abs(dot(V, N0)), 0.35), slip = vec2(dot(V, along(el.x, N0)), dot(V, along(el.y, N0))).div(Vn).mul(el.z.mul(-0.22)), span = m.meta.studio ? vec2(...m.meta.eyeRect).div(2.24) : (m.meta.eyeRect ?? [160])[0]/2.24;
-  // 独立模型有实际下凹的瞳孔，斜视位移已由几何产生。
-  const spot = (m.meta.studio ? el.xy : el.xy.add(slip)).sub(sin(D.xz).mul(0.34)), held = spot.mul(clamp(float(0.97).div(max(length(spot), 1e-3)), 0, 1)).sub(el.xy);                            // 取样点不许滑出虹膜
+  const Vn = max(abs(dot(V, N0)), 0.35), slip = vec2(dot(V, along(el.x, N0)), dot(V, along(el.y, N0))).div(Vn).mul(el.z.mul(m.meta.studio ? -0.16 : -0.22)), span = m.meta.studio ? vec2(...m.meta.eyeRect).div(2.24) : (m.meta.eyeRect ?? [160])[0]/2.24;
+  // 独立模型的虹膜贴在角膜下方约 0.2 个眼半径处，前房里的水样液把它折向视线一侧：按实际眼眶深度取 0.16（旧扫描眼是 0.22）。
+  const spot = el.xy.add(slip).sub(sin(D.xz).mul(0.34)), held = spot.mul(clamp(float(0.97).div(max(length(spot), 1e-3)), 0, 1)).sub(el.xy);                            // 取样点不许滑出虹膜
   const u = uv().add(push.add(vec2(held.x, held.y.negate()).mul(span).mul(eye)).div(vec2(size.width, size.height)));
   const coat = coatUV(m, u, varying(id));
   // 远景每像素覆盖多片鳞片，按投影足迹选取颜色与厚度的预滤层。微距保持原有细节。
@@ -96,18 +98,26 @@ export function realMesh(spec, m, state){
   const g = orm.b.mul(K.silver).mul(m.meta.studio && K.neon ? smoothstep(0.25,0.7,orm.b).mul(0.83).add(0.17) : 1), nv = viewCos(angel ? N0 : N), tint = sqrt(clamp(base.div(max(lum(base), 0.02)), 0.2, 3)), film = mix(vec3(1), filmAt(nv, angel ? orm.g.mul(0.08).add(0.51) : orm.g.mul(0.12).add(0.60)).mul(1.5), filmStrength);
   let D0 = base.mul(g.mul(0.62).oneMinus()).mul(slit.mul(0.35).oneMinus()), S0 = tint.mul(film).mul(g.mul(nv.oneMinus().mul(0.35).add(0.65)).mul(0.58)), Nn = N, R0 = orm.g;
   if(K.neon){                                                                     // 霓虹线（宝莲灯一类）：成叠的反光片朝上倾，把上方的灯光折向侧面 → 横着看和从上往下看都亮（野外俯拍就是一条亮青线），转身或从下往上看就暗；斜看光程变短，青色转成紫蓝。底下垫着黑色素，几乎没有漫反射
-    const nm = mix(smoothstep(0.60, 0.88, tex.b.sub(tex.r).div(max(tex.b, 1e-3))).mul(smoothstep(0.55, 0.85, orm.b)),clamp(orm.b.sub(0.20).div(0.72),0,1).mul(smoothstep(0.01,0.3,tex.b.sub(tex.r))),distant).mul(body), face = clamp(dot(normalize(N0.add(vec3(0,0.75,0))), V).div(0.80), 0, 1), hue = mix(vec3(0.16,0.10,0.78), mix(vec3(0.01,0.22,0.90), vec3(0.00,0.58,0.88), smoothstep(0.70, 0.96, face)), smoothstep(0.25, 0.72, face));
+    // 独立图集的晶层只按反光层通道认（非蓝带区封顶 0.48）：颜色图是有损色度编码，拿蓝红差当掩膜会把编码块放大成交界上的方格。
+    const nm = mix((m.meta.studio ? float(1) : smoothstep(0.60, 0.88, tex.b.sub(tex.r).div(max(tex.b, 1e-3)))).mul(smoothstep(0.55, 0.85, orm.b)),clamp(orm.b.sub(0.10).div(0.42),0,1).mul(smoothstep(0.0,0.13,tex.b.sub(tex.r))),distant).mul(body), face = clamp(dot(normalize(N0.add(vec3(0,0.75,0))), V).div(0.80), 0, 1), hue = mix(vec3(0.16,0.10,0.78), mix(vec3(0.01,0.22,0.90), vec3(0.00,0.58,0.88), smoothstep(0.70, 0.96, face)), smoothstep(0.25, 0.72, face));
     const lum0 = clamp(L.mul(2.6), 0.15, 1.15).mul(smoothstep(0.12, m.meta.studio ? 0.58 : 0.85, face).mul(0.85).add(0.15));
-    const crystal = m.meta.studio ? mix(vec3(0.032,0.008,1.0),vec3(0.004,0.90,0.84),smoothstep(0.56,0.95,face)) : hue;
-    D0 = mix(D0, base.mul(m.meta.studio ? 0.035 : 0.10), nm); S0 = mix(S0, mix(crystal, tex.rgb.mul(1.2), m.meta.studio ? 0.035 : 0.40).mul(lum0).mul(smoothstep(-0.55, 0.05, V.y).mul(0.82).add(0.18)).mul(distant.mul(-0.09).add(m.meta.studio ? 0.55 : 0.28).mul(K.neon)), nm); Nn = normalize(N.add(vec3(0, 0.60, 0).mul(nm).mul(smoothstep(-0.35, 0.15, V.y)))); R0 = mix(R0, float(0.60), nm);
+    // 远景里蓝带只有两三个像素宽，和红区、白腹的预滤样本混在一起会洗成淡紫灰。
+    // 远处按晶层的侧视主反射色（青蓝）着色并补足被邻色稀释的能量，仍是受光的窄带反射，没有自发光。
+    const crystal = m.meta.studio ? mix(mix(vec3(0.032,0.008,1.0),vec3(0.004,0.90,0.84),smoothstep(0.56,0.95,face)),vec3(0.0,0.46,1.0),distant.mul(0.7)) : hue;
+    D0 = mix(D0, base.mul(m.meta.studio ? 0.035 : 0.10), nm); S0 = mix(S0, mix(crystal, tex.rgb.mul(1.2), m.meta.studio ? 0.035 : 0.40).mul(lum0).mul(smoothstep(-0.55, 0.05, V.y).mul(0.82).add(0.18)).mul(distant.mul(m.meta.studio ? 0.30 : -0.09).add(m.meta.studio ? 0.55 : 0.28).mul(K.neon)), nm); Nn = normalize(N.add(vec3(0, 0.60, 0).mul(nm).mul(smoothstep(-0.35, 0.15, V.y)))); R0 = mix(R0, float(0.60), nm);
   }
   const skin = split(D0, S0);
   // 瞳孔后方几乎不返光，只留角膜界面的弱反射，虹膜保留各物种的颜色与高光。
   // 远景虹膜只剩数个像素，按瞳孔投影的像素宽度积分内环，避免细纹与高光穿透暗腔。
-  const radius = length(spot), pixel = max(length(dFdx(spot)),length(dFdy(spot)));
+  // 新眼：瞳孔缘朝吻端略尖、背侧略平，与建模脚本的 pear() 同式，不再是同心圆。
+  const v2 = !!m.meta.eyeV2, reach = length(spot), aim = spot.div(max(reach,1e-3)), fore = max(aim.x,0), top = max(aim.y,0);
+  const radius = v2 ? reach.div(clamp(float(0.74).sub(reach).div(0.17),0,1).mul(fore.mul(fore).mul(fore).mul(0.15).sub(top.mul(top).mul(0.05))).add(1)) : reach, pixel = max(length(dFdx(spot)),length(dFdy(spot)));
   const width = clamp(pixel.mul(0.65),0.016,0.46);
-  const pupilRadius = float(K.neon ? 0.53 : 0.556);
-  const iris = m.meta.studio && (K.neon || spec.id==='clown') ? smoothstep(pupilRadius.sub(width),pupilRadius.add(width),radius) : orm.r, orbit = smoothstep(0.02, 0.45, el.z), ball = split(base.mul(mix(float(0.3), float(0.85), orbit)).mul(mix(float(0.22), float(1), iris)), mix(vec3(0.004), tint.mul(m.meta.studio && K.neon ? 0.15 : K.iris), iris).mul(orbit));
+  const pupilRadius = float(v2 ? 0.52 : K.neon ? 0.53 : 0.556);
+  const iris = v2 || (m.meta.studio && (K.neon || spec.id==='clown')) ? smoothstep(pupilRadius.sub(width),pupilRadius.add(width),radius) : orm.r, orbit = v2 ? smoothstep(-0.2, 0.3, el.z) : smoothstep(0.02, 0.45, el.z);
+  // 新眼的虹膜不再整圈压暗，只留眶缘薄唇下的窄影。反光来自贴图里零散的鸟嘌呤亮点，虹膜本身不是一片光面。
+  const ball = v2 ? split(base.mul(mix(float(0.62), float(0.95), orbit)).mul(mix(float(0.22), float(1), iris)), mix(vec3(0.004), tint.mul(orm.b.mul(0.30).add(K.neon ? 0.10 : K.iris)), iris).mul(orbit))
+    : split(base.mul(mix(float(0.3), float(0.85), orbit)).mul(mix(float(0.22), float(1), iris)), mix(vec3(0.004), tint.mul(m.meta.studio && K.neon ? 0.15 : K.iris), iris).mul(orbit));
   // 红鼻尾斑、熊猫鼠背斑会吸光。膜和鳍条本身的覆盖率至多 0.50，超过的部分来自色素。
   // 只在深色斑块上抑制透光，白斑和透明鳍条仍按厚度通道着色。
   const film1 = K.darkFins ? mix(orm.r, float(1), isFin.mul(smoothstep(0.50, 0.95, tex.a)).mul(smoothstep(0.04, 0.14, L).oneMinus())) : orm.r;
@@ -133,14 +143,15 @@ export function realMesh(spec, m, state){
   }
   // 瞳孔是通向暗腔的开口。只让外层角膜返光，开口本身没有第二层介质高光。
   const pupil = jaw ? eye.mul(smoothstep(0.02,0.5,iris).oneMinus()) : float(0);
-  const live = jaw ? select(cavity, vec3(0.014,0.003,0.004), surface.mul(pupil.oneMinus())) : surface;
+  // 口腔内壁是暗的粉褐黏膜。薄体鱼透光强，旧的偏红底色会被照成一道平涂红槽。
+  const live = jaw ? select(cavity, K.neon ? vec3(0.006,0.0028,0.003) : vec3(0.014,0.003,0.004), surface.mul(pupil.oneMinus())) : surface;
   // RGBA8 的透射通道给样板保留一个编码级。厚组织即使完全遮光也不会跳回旧鱼皮分支。
   const transmission = jaw ? film1.oneMinus().mul(spec.id==='cardinal' ? 0.34 : 0.12).add(1/255) : film1.oneMinus().mul(0.75);
   const mat = gMaterial({
     position:placed(now), prevPosition:run(4, F.ptime, F.pcam).element(0), normal:normalize(mix(Nn, N0.mul(side), gray)),
     film:jaw ? null : isFin.greaterThan(0.5).and(tex.a.lessThan(0.98)), slick:eye.lessThan(0.5), alpha:jaw ? mix(tex.a,float(1),eye) : mix(film0.mul(shell).sub(dither).add(0.5), float(1), eye).mul(bare).sub(bare.oneMinus()), shade:jaw ? select(varying(det.w).lessThan(0),float(0),tex.a.mul(bare)) : mix(film0.sub(ign(screenCoordinate.xy)).add(0.5), float(1), eye).mul(bare).sub(bare.oneMinus()), ao:mix(pupil.oneMinus().mul(slit.mul(0.35).oneMinus().mul(mix(float(1), orbit.mul(0.5).add(0.5), eye))), float(1), gray),
     albedo:mix(live, vec3(0.18), gray), metal:mix(skin.metal.mul(bareFin.oneMinus()), jaw ? ball.metal.mul(iris) : ball.metal, eye).mul(K0),
-    rough:mix(mix(R0, mix(float(jaw ? 0.48 : 0.07), float(K.irisRough), iris), eye), float(1), gray), trans:eye.oneMinus().mul(transmission).mul(K0),
+    rough:mix(mix(R0, mix(float(jaw ? 0.48 : 0.07), v2 ? orm.g : float(K.irisRough), iris), eye), float(1), gray), trans:eye.oneMinus().mul(transmission).mul(K0),
   });
   const mesh = meshOf(m.geometry, ['position','normal','uv','_fin','_piv','_detail','_eye'], mat, spec.count);
   if(jaw){
@@ -148,35 +159,41 @@ export function realMesh(spec, m, state){
     // 仅近端肌鞘覆盖的鳍条和皮肤融合。沿图集的鳍条方向逐渐减小过渡距离。
     const caudal = abs(part.sub(3)).lessThan(0.5);
     const rootDepth = m.meta.studio ? varying(inst.element(instanceIndex.mul(8)).w).mul(select(caudal,0.004,0.012)).mul(smoothstep(0.79,0.91,uv().y).oneMinus()).mul(isFin) : float(0);
-    // 小丑鱼的两面尾鞘各分一半光学厚度，另两种鱼的尾膜只有一个双面曲面。
+    // 两侧鳍叶各分一半光学厚度，合起来保持原有透光率。
     const tetra = spec.id==='cardinal' && m.meta.studio;
     let tintFin = base, filmAlpha = tex.a;
     if(tetra || angel){
       const t = clamp(uv().y.mul(2048).sub(1528).div(496),0,1);
       // 从尾骨末端沿体轴量距离，避免短鳍条先褪色而露出截面。
       const reach = P.x.negate().add(0.5).div(m.meta.sl).sub(1).sub(orm.r.mul(0.03));
-      const root = smoothstep(0.015,angel ? 0.135 : 0.103,reach).oneMinus();
+      // 背腹两肩先透光，中间的承力鳍条沿尾骨向后延伸。
+      const root = smoothstep(0.018,angel ? 0.15 : 0.12,reach.add(P.y.mul(P.y).mul(angel ? 9 : 24))).oneMinus();
       if(tetra){
-        tintFin = select(caudal,mix(base.mul(0.72),vec3(0.46,0.019,0.012),root),base.mul(0.72));
-        filmAlpha = tex.a.mul(0.86);
+        tintFin = select(caudal,mix(base.mul(0.72),vec3(0.36,0.016,0.011),root),base.mul(0.72));
+        // 两叶在斜视时会分开投影，只加强承力鳍条，条间膜保持清透。
+        const ray = smoothstep(0.12,0.33,tex.a).mul(smoothstep(0.26,0.52,orm.r));
+        filmAlpha = select(caudal,mix(tex.a.mul(0.86),float(0.66),ray),tex.a.mul(0.86));
       }else{
         // 背、臀鳍沿展向延续本尾鱼的色带。胸鳍根部透出鳃盖本色。
         const s = clamp(P.x.negate().add(0.5).div(m.meta.sl).sub(t.mul(0.18)),0,1);
-        const border = vec2(s.mul(3900).add(48).div(4096),select(part.lessThan(1.5),32/2048,752/2048));
-        const ink = smoothstep(0.018,0.18,lum(texture(m.alb,coatUV(m,border,varying(id))).rgb)).oneMinus()
-          .mul(smoothstep(0.08,0.88,t).oneMinus()).mul(select(part.lessThan(2.5),1,0));
+        // 背鳍取背中线（图集第 752 行），臀鳍取腹缝旁一行。原先两者取反，背鳍读到的是色带不跨越的腹缝，带子只剩一道淡影。
+        const row = select(part.lessThan(1.5),752/2048,1380/2048), tap = d => lum(texture(m.alb,coatUV(m,vec2(s.add(d).mul(3900).add(48).div(4096),row),varying(id))).rgb);
+        // 体侧色带边缘是锐利的，原样搬进鳍膜就是一块硬边暗块。沿体轴三点平均，带缘在鳍里羽化成烟色。
+        const ink = smoothstep(0.03,0.22,tap(-0.016).add(tap(0)).add(tap(0.016)).div(3)).oneMinus()
+          .mul(smoothstep(0.45,1.0,t).oneMinus().mul(0.78).add(0.22)).mul(select(part.lessThan(2.5),1,0)).mul(smoothstep(0.006,0.03,tex.a));   // 色带一直延到背、臀鳍外段，全景里大鳍才有可读的结构。色素长在鳍膜里，本处没有膜（覆盖率近 0）就没有带，否则 finoptics 的玻璃参照会被体表行的取样染成不透明
         const pec = abs(part.sub(4)).lessThan(0.5);
-        tintFin = select(caudal,mix(base,vec3(0.014,0.012,0.010),root),base.mul(ink.mul(0.92).oneMinus()).mul(select(pec,0.62,1)));
+        tintFin = select(caudal,mix(base,vec3(0.115,0.122,0.118),root),base.mul(ink.mul(0.92).oneMinus()).mul(select(pec,0.62,1)));
         // 尾鳍承力条的截面比背、臀鳍更厚，保持条间薄膜的透光率。
         const ray = smoothstep(0.19,0.43,tex.a).mul(smoothstep(0.11,0.32,orm.r));
-        filmAlpha = select(caudal,mix(tex.a,float(1),ray.mul(0.35)),mix(tex.a,float(0.88),ink).mul(select(pec,0.39,1)));
+        filmAlpha = select(caudal,mix(tex.a,float(1),ray.mul(0.35)),mix(tex.a,float(0.62),ink).mul(select(pec,0.39,1)));   // 色带处是半透明的烟色，不是不透光的黑片
       }
-      filmAlpha = select(caudal,mix(filmAlpha,float(0.992),root),filmAlpha);
+      filmAlpha = select(caudal,sqrt(filmAlpha.oneMinus().mul(root.oneMinus())).oneMinus(),filmAlpha);
     }else if(m.meta.studio){
-      const root = smoothstep(0.5-m.meta.sl-0.125,0.5-m.meta.sl-0.054,P.x).mul(smoothstep(0.86,0.948,uv().y).oneMinus());
+      // 鳍根由实到透的界线按高度收成外凸的弧：中轴最靠后，背腹两肩提前变薄，侧看不再是一道竖直的袜口。
+      const root = smoothstep(0.5-m.meta.sl-0.125,0.5-m.meta.sl-0.054,P.x.sub(P.y.mul(P.y).mul(14))).mul(smoothstep(0.86,0.948,uv().y).oneMinus());
       filmAlpha = select(caudal,sqrt(tex.a.oneMinus().mul(root.oneMinus())).oneMinus(),tex.a);
     }
-    mesh.forward = { position:placed(now), rootDepth, color:mix(m.meta.studio ? tintFin : base.mul(smoothstep(0.55,1,tex.a).mul(0.61).oneMinus()),vec3(0.18),gray), alpha:filmAlpha.mul(bare), thickness:m.meta.studio ? orm.r : float(0), eye, normal:normalize(mix(N,N0,gray)) };
+    mesh.forward = { position:placed(now), rootDepth, color:mix(m.meta.studio ? tintFin : base.mul(smoothstep(0.55,1,tex.a).mul(0.61).oneMinus()),vec3(0.18),gray), alpha:select(eye.greaterThan(0.5),smoothstep(0.97,0.80,length(el.xy)),filmAlpha.mul(bare)), thickness:m.meta.studio ? orm.r : float(0), eye, normal:normalize(mix(N,N0,m.meta.studio ? max(gray,eye) : gray)) };   // 独立模型的角膜是光滑穹顶，不带虹膜浮雕的法线。角膜的 alpha 槽改传外缘渐隐：角膜从眼睑薄唇下穿出的那一圈不带硬边（第 38 批 4K 特写的眼缘阶梯锯齿）
   }
   mesh.fishPart = part;            // 标签复用 P.w，避免再传一次 _fin 超过 WebGPU 的 16 个插值槽
   mesh.fishSilver = orm.b;          // 调试标签复用实际采样的反光层，避免拿调色后的金属度猜

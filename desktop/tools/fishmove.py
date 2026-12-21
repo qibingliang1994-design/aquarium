@@ -3,12 +3,12 @@
   网点  鱼身范围内（行进中 − 参照）去掉缓变部分后的均方根，8 位灰阶
   残影  鱼身轮廓之外、行进中与底图不同的地方，离轮廓最远几个像素（只算 ≥ 6 像素的连片）
 速度按这种鱼最高速的比例给。抖动图案和某些速度会共振，所以要扫一串速度看最差的，不能只测一个"""
-import argparse, json, os, pathlib, sys
+import argparse, json, pathlib, sys
 from types import SimpleNamespace
 import numpy as np
 from PIL import Image
 from playwright.sync_api import sync_playwright
-from driver import ROOT, Run, unpack
+from driver import ROOT, Run, fish_v2, unpack
 from live import browser
 from slot import hold
 from waivers import ghosts, species
@@ -102,7 +102,7 @@ def main():
     r = Run(SimpleNamespace(out=str(ROOT/'.tmp/check/fishmove'), scene=a.scene, port=a.port, size=a.size, query={'fish':a.fish or f'{a.id}:2'}), ['fishmove'])
     with sync_playwright() as p:
         b = browser(p, r, hold.index, a.fresh); r.open(b); r.pose('cam_hero'); speeds = [float(v) for v in a.speeds.split(',')]; empty = {}
-        if os.environ.get('AQ_FISH_V2')=='1' and a.id in ('cardinal','clown','angelfish'):
+        if fish_v2(a.id) and a.id in ('cardinal','clown','angelfish'):
             if not r.ev('id=>__dt.fishes.some(a=>a.name==="fish_"+id && a.meta.slice>0)',a.id):
                 b.close(False)
                 return '未载入样板资产'
@@ -129,7 +129,7 @@ def main():
             rows.append(dict(speed=v, px=round(m['px'],2), noise=noise, p99=round(top,1), ghost=ghost, **extra)); print(rows[-1], flush=True)
             strip = np.concatenate([A,B,np.clip(128+(A-B)*3,0,255)],0).astype('u1'); Image.fromarray(strip).save(out/f'{a.id}-{v:g}.png')
         supplement = []
-        if os.environ.get('AQ_FISH_V2')=='1' and a.history and a.pair and not a.bad and not any(q['slow'] for q in rows):
+        if fish_v2(a.id) and a.history and a.pair and not a.bad and not any(q['slow'] for q in rows):
             supplement = slow_history(r,a,speeds)
             (out/f'{a.id}-history.json').write_text(json.dumps(supplement,indent=1),'utf8')
         r.ev("()=>{ for(const o of __dt.tank.group.children) if(/^(bubble|mote)$/.test(o.name)) o.visible=true; }"); b.close(not r.errors)
@@ -137,9 +137,9 @@ def main():
     if a.pair: print('归因：无鱼也有', max(r['nofish'] for r in rows), '鱼留下', max(r['fishTrail'] for r in rows), '像素')
     if log := dict.fromkeys(r.errors): print('\n'.join(log)[:3000])
     if a.history:
-        err = history_failures(rows,supplement,os.environ.get('AQ_FISH_V2')=='1' and not a.bad)
+        err = history_failures(rows,supplement,fish_v2(a.id) and not a.bad)
         if err: return err
-    if os.environ.get('AQ_FISH_V2')=='1':
+    if fish_v2(a.id):
         if r.errors or not (a.history and a.pair and a.size=='3840x2160' and speeds==[i/10 for i in range(1,11)]):
             return 'V2.2 需要无错误的 4K --pair --history 完整十速'
         failed = slice_failures(rows)

@@ -3,7 +3,8 @@
 需要 Blender 5.3（环境变量 BLENDER 可改路径）、Python 3.11+、numpy、Pillow。中间产物在 .tmp/fish/<鱼种>，每种约 1 分钟"""
 import argparse, hashlib, importlib, io, json, os, shutil, subprocess, sys
 from pathlib import Path
-from common import HERE, OUT, RAW, cfg
+from common import HERE, OUT, RAW, TMP, cfg
+from tempfile import mkdtemp
 
 BLENDER = os.environ.get('BLENDER', r'D:\Blender\blender-5.3.0-windows-x64\blender.exe')
 
@@ -32,9 +33,25 @@ def stale(name):
     return not all(f.exists() for f in need) or min(f.stat().st_mtime for f in need)<max(f.stat().st_mtime for f in [*(HERE/f for f in scripts), HERE/'species'/f'{name}.json'])
 
 
+def build_studio(name, force):
+    """默认的三种独立鱼不入 Git，新工作区也要随 assets:fish 生成。"""
+    d = OUT/'studio'/f'fish_{name}'
+    files = [d/f for f in (f'fish_{name}.gltf', f'fish_{name}.bin', 'alb.webp', 'nor.jpg', 'orm.jpg')]
+    mesh = 'clown_studio.py' if name=='clown' else 'tropical_studio.py'
+    scripts = [HERE/f for f in (mesh, f'{name}_maps.py', 'studio_mesh.py', 'clown_mesh.mjs', 'eyemap.py', 'orbit.py', 'objnoise.py')]
+    if not force and all(f.exists() for f in files) and min(f.stat().st_mtime for f in files)>=max(f.stat().st_mtime for f in scripts):
+        return
+    run([PY, '-X', 'utf8', HERE/f'{name}_maps.py'], f'{name} 独立图集')
+    TMP.mkdir(parents=True, exist_ok=True)
+    source = Path(mkdtemp(prefix=f'{name}-', dir=TMP))/f'{name}.blend'
+    args = [] if name=='clown' else [name]
+    run([BLENDER, '-b', '--factory-startup', '--python-exit-code', '1', '-P', HERE/mesh, '--', *args, source], f'{name} 独立模型')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument('names', nargs='*'); ap.add_argument('--force', action='store_true'); a = ap.parse_args()
     for n in a.names or sorted(p.stem for p in (HERE/'species').glob('*.json')):
+        if n in ('cardinal','clown','angelfish'): build_studio(n,a.force)
         if not a.force and not stale(n): print(n, '已是最新'); continue
         C = cfg(n)
         raw = RAW/C['photo']['file'] if 'photo' in C else RAW/C['scan']/'raw'

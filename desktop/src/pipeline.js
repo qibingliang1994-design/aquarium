@@ -42,12 +42,11 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
   const [l0,l1,l2] = lamps.lamps, T = lamps.lamps.map(l=>texture(l.rt.depthTexture)), lamp = { K:lamps.K, lampCol:lamps.light, face:lamps.face, screen:lamps.screen };
   const view = uniform(0), px = screenCoordinate.xy, suv = px.div(F.res);
 
-  const reset = uniform(1), pxPerUnit = uniform(1), dof = createDof({ hist, tF:texture(face.texture), tD, reset, post, pxPerUnit }), tS = texture(dof.rt.texture), baseExposure = uniform(1), toneOn = uniform(1);
+  const reset = uniform(1), pxPerUnit = uniform(1), fishSSS = uniform(1), hasFilm = uniform(0), dof = createDof({ hist, tF:texture(face.texture), tD, reset, post, pxPerUnit, hasFilm }), tS = texture(dof.rt.texture), baseExposure = uniform(1), toneOn = uniform(1);
   // 日光给白砂、草冠留高光余量。诊断原图不参与，亮度金字塔和玻璃共用同一曝光。
   const exposure = baseExposure.mul(mix(1, 0.8, F.day.mul(toneOn)));
   // ---- 光照 ----
   const light = new NodeMaterial(); light.blending = NoBlending; light.depthTest = light.depthWrite = false;
-  const fishSSS = uniform(1), hasFilm = uniform(0);
   const d0 = lightFn({ view, fishSSS, hasFilm, tFilm:tS, uv:suv, px, tA, tN, tM, tD, ivp:F.ivpj, cam:F.cam, frame:F.frame, P0:l0.pos, P1:l1.pos, P2:l2.pos, M0:l0.mat, M1:l1.mat, M2:l2.mat, T0:T[0], T1:T[1], T2:T[2],
     ...lamp, LS:lamps.emitter, cT, cS, eT, eS, fT, sh:gi.sh, room:F.room, yaw, kDirect:F.direct, kGI:F.gi, kCau:F.caustic, blue:F.blue, tW, wS, tP:texture(bloomRT.texture), pvp:F.pvp, res:F.res, seen:reset.oneMinus(), kP:exposure.reciprocal() }).toVar();
   const liveWater = uniform(1);

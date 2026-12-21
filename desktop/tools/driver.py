@@ -128,6 +128,11 @@ def unpack(r, dtype='<f2', channels=4):
     return a[:, :w*channels].reshape(h,w,channels).astype('f')
 
 
+def fish_v2(id):
+    """鱼类量具与桌面默认模型一致，显式设置仍可复测旧版。"""
+    return os.getenv('AQ_FISH_V2', '1' if id in ('cardinal','clown','angelfish') else '0')=='1'
+
+
 class Run:
     def __init__(self, args, order):
         self.args = args
@@ -154,7 +159,9 @@ class Run:
         if self.pg and not live:
             self.pg.close()
         query = dict(scene=self.args.scene, w=self.w, h=self.h, **getattr(self.args,'query',{}))
-        if os.environ.get('AQ_FISH_V2')=='1':
+        if os.environ.get('AQ_FISH_V2')=='0':
+            query.setdefault('fishV2',0)
+        elif os.environ.get('AQ_FISH_V2')=='1':
             query.setdefault('fishV2',1)
             if os.environ.get('AQ_SCULPT')=='1': query.setdefault('sculpt',1)
         if mode != 'official':

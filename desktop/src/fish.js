@@ -47,6 +47,8 @@ export async function createFish(counts, scene, { rngSeed=40, assets={} }={}){
     schools:world.schools, OBST:world.obstacles, space:world.space, meshes:views.map(v=>v.mesh),
     /** env 可选：{ fear, sleep, excite, appetite, current, pellets, feeder, lure } */
     update(dt, time, env){ world.step(dt, time, env); upload(); },
+    /** 独立样板鱼间接触：最近一步的推开统计，overlap() 量当前姿态的最深交叠（调试与验收探针用，不改状态） */
+    get contact(){ return world.contact; }, overlap:()=>world.overlap(),
     /** 实例数组被外面改写过（验收退回开场位置），通知上传 */
     touch:upload,
     /** 编辑后重算碰撞。只动矩阵时约 10 ms 内同步完成；新几何体在 Worker 里算，期间沿用旧场。返回是否生效（被更新的一次取代则为 false） */

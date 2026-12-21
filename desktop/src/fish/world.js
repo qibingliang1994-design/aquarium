@@ -18,6 +18,7 @@ import { createField, missing, prepare, prepareSync } from './field.js';
 import { clearance, poseShape, resolve } from './body.js';
 import { sizes } from './species.js';
 import { fitHull, pushSchoolPellet } from './pellet-contact.js';
+import { fitCapsules, schoolContact } from './school-contact.js';
 /** 底床颗粒高出高度场的厚度：鱼落在颗粒上，不是陷进去 */
 const GRAIN = 0.010;
 
@@ -27,6 +28,19 @@ const dummy = new Object3D(), ahead = new Vector3(), p0 = new Vector3(), side = 
 const PIVOT = [1.5,-1.5,0.75,-0.75,0,-1.5,1.5,-0.75,0.75];
 const push = { n:new Vector3(), hit:false, k:1 };
 const clamp = (v,a,b) => v<a ? a : v>b ? b : v;
+const UP = new Vector3(0,1,0);
+/** 独立样板的动作补充（只作用于 studio 资产，默认的 Phase 4 鱼不经过这里）。共用步态按速度和转向连续混合，三处读起来像木偶：
+ *  巡游时躯干和胸鳍几乎不动；转向时弯体又慢又浅，像直棍整体转；受惊只改节奏，没有 C 形起动，整群同一帧同向。
+ *  amp / flap：不贴底时尾摆与胸鳍划幅的下限。gain / limit / rate：转向弯体的增益、上限（× 1/体长）与响应速率（1/s）。
+ *  delay：受惊后逐条错开的最长反应延迟（秒）。curl / kick：C 形弯体与反向甩尾各占多久。bend：起动弯体。
+ *  turn：起动转角范围（弧度）。speed：起动速度（× 最大速度）。level：受惊时压平竖直速度的速率。lean：转体侧倾（弧度）。 */
+const MOVE = {
+  cardinal:{ amp:0.16, flap:0, gain:0.6, limit:1.3, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0 },
+  clown:{ amp:0.30, flap:0.38, gain:0.5, limit:1.1, rate:8, delay:0.12, curl:0.10, kick:0.22, bend:1.1, turn:[0.7,1.6], speed:1.3, level:2, lean:0.15 },
+  angelfish:{ amp:0, flap:0.45, gain:0.45, limit:1.0, rate:6, delay:0.15, curl:0.18, kick:0.34, bend:0.85, turn:[0.9,1.8], speed:1.15, level:2, lean:0.38 },
+};
+/** 逐条、逐次受惊的确定性随机数，不占用模拟的随机序列，回放一致 */
+const chance = (i,n,k) => { const v = Math.sin(i*12.9898+n*78.233+k*37.719)*43758.5453; return v-Math.floor(v); };
 
 /** 家鱼：这些种认定一株海葵，两条一对守着，平时不离开，喂食才放远，受惊缩回触手丛 */
 export const HOME_FISH = new Set(['clown']);
@@ -40,6 +54,9 @@ export class FishState {
     this.inst = new Float32Array(cap*STRIDE); this.ok = new Uint8Array(cap); this.stuck = new Uint16Array(cap); this.yaw = new Float32Array(cap); this.bank = new Float32Array(cap); this.smv = Array.from({ length:cap }, ()=>new Vector3());
     /** 合法位置被新硬景占掉后的去处 @type {(Vector3|null)[]} */ this.goal = new Array(cap).fill(null); /** @type {{ c:Vector3, r:number }[]} */ this.hosts = [];
     this.press = new Float32Array(cap);
+    /** 独立样板的受惊起动：计时（秒，负数 = 还在反应延迟里）、转向侧、受惊次数、是否已平静、附加侧倾 */
+    /** @type {any} */ this.contact = null;
+    this.studio = false; this.flee = new Float32Array(cap).fill(9); this.turnSide = new Int8Array(cap).fill(1); this.scares = new Uint16Array(cap); this.calm = new Uint8Array(cap).fill(1); this.lean = new Float32Array(cap);
     this.phase = new Float32Array(cap*3); this.space = /** @type {any} */ (null); this.stat = { hits:0, frozen:0, maxCorr:0 };
     const r = makeRng(cap*977+31); for(let i=0;i<cap;i++){ this.phase[i*3] = r()*0.8; this.phase[i*3+1] = r()*0.8; this.phase[i*3+2] = 1; }
   }
@@ -55,7 +72,7 @@ export class FishState {
       const slope = (this.space.ground(p.x+ahead.x*run,p.z+ahead.z*run)-y)/run;
       ahead.y += (clamp(slope,-0.35,0.35)-ahead.y)*w;
     }
-    dummy.position.copy(p); dummy.lookAt(ahead.add(p)); dummy.rotateZ(sim.bank[i]*0.5); if(this.gait) dummy.rotateY(-Math.PI/2);
+    dummy.position.copy(p); dummy.lookAt(ahead.add(p)); dummy.rotateZ(sim.bank[i]*0.5+this.lean[i]); if(this.gait) dummy.rotateY(-Math.PI/2);
     const C = sim.cling?.[i]; if(!C) return;
     // 长鱼若一直头朝玻璃，吻尖会先抵住，鱼心到不了吸附点。最后一个体长内逐渐转腹，离开沿用原收权。
     const length = this.spec.L*sim.growth[i];
@@ -85,7 +102,8 @@ export class FishState {
       if(!pellet) continue;
       // 大型缓游鱼靠近饵料时主动对准吻端，保留下一步原有转速与碰撞约束。
       if(spec.id==='angelfish'){
-        dir.subVectors(pellet.p,sim.pos[i]).normalize();
+        // 朝吻端对准而不是鱼心：鱼心冲向饵料时颗粒停在侧腹，吻端越过它，永远进不了口（第 39 批 planted 投喂窗口零吞咽）
+        dir.subVectors(pellet.p,nose).normalize();
         sim.vel[i].lerp(dir.multiplyScalar(Math.min(spec.maxSpeed,nose.distanceTo(pellet.p)*3)),1-Math.exp(-dt*10));
       }else if(this.hull){
         // 小浮料的可吞范围只剩吻前一点，快速掠过时吸流追不上。进嘴前对准并减到半速以内。
@@ -156,6 +174,7 @@ export class FishState {
     const { space:S, shape:sh, spec } = this, p = sim.pos[i], v = sim.vel[i], a = this.inst, o = i*STRIDE, scale = this.k*sim.growth[i], C = sim.cling?.[i];
     const bite = biteEnvelope(sim.biteT[i]), still = sim.still[i] || (C && C.w>0.5) ? 1 : 0;
     this.gait?.step(i, dt, sim.spd[i]/spec.L, sim.yawRate[i], ctx.fear ?? 0, bite, still, (1+0.4*ctx.excite)*(1-0.45*(ctx.sleep ?? 0)));
+    if(this.studio) this.lively(sim, i, dt, ctx.fear ?? 0, still);
     this.orient(sim, i, ctx.time, dt); const P = this.shapeAt(sim, i, scale), breathing = !!(sim.breath && sim.breath[i].mode);
     p0.set(a[o], a[o+1], a[o+2]); push.n.set(0,0,0); push.hit = false; push.k = scale;
     if(!this.ok[i]){                                        // 被新放下的硬景压住：以不超过常速 1.5 倍游到空位，途中一旦脱离立即恢复正常
@@ -213,6 +232,36 @@ export class FishState {
     if(S.field.count && !still && sim.thread[i]?.mode!==2) this.steer(S.field, v, p, scale, spec, i, dt);
     this.write(sim, i, scale);
   }
+  /** 独立样板的动作补充：改的是步态量和下一步的速度，之后照常摆姿态、做整鱼碰撞，零穿模的归纳不变 */
+  lively(sim, i, dt, fear, still){
+    const M = MOVE[this.spec.id], G = this.gait; if(!M || !G || dt<=0) return;
+    const len = G.swim.length, v = sim.vel[i];
+    if(!still){
+      if(G.amp[i]<M.amp) G.amp[i] += (M.amp-G.amp[i])*Math.min(1,dt*6);
+      if(G.flapAmp[i]<M.flap) G.flapAmp[i] += (M.flap-G.flapAmp[i])*Math.min(1,dt*4);
+    }
+    const want = clamp(-sim.yawRate[i]*M.gain,-M.limit,M.limit)/len;
+    if(Math.abs(want)>Math.abs(G.bend[i])) G.bend[i] += (want-G.bend[i])*Math.min(1,dt*M.rate);
+    if(fear>0.1 && this.calm[i] && !still){
+      const n = ++this.scares[i]; this.calm[i] = 0;
+      this.flee[i] = -M.delay*chance(i,n,0); this.turnSide[i] = chance(i,n,1)<0.5 ? -1 : 1;
+    }else if(fear<0.05) this.calm[i] = 1;
+    // 小型群游鱼受惊是水平窜散，不成排竖直上浮
+    const t0 = this.flee[i], end = M.curl+M.kick;
+    if(fear>0.1 || t0<1.5) v.y *= Math.exp(-dt*M.level);
+    if(t0>=end){ this.lean[i] *= Math.exp(-dt*6); if(t0<1.5) this.flee[i] = t0+dt; return; }
+    const t = this.flee[i] = t0+dt; if(t<0) return;
+    const S = this.turnSide[i], n = this.scares[i];
+    // C 形起动：先朝转向一侧急弯，再反向甩尾；弯体到位的那一刻换向加速
+    G.bend[i] += ((t<M.curl ? -S*M.bend : S*M.bend*0.7)/len-G.bend[i])*Math.min(1,dt*45);
+    G.amp[i] = Math.max(G.amp[i],1.2);
+    this.lean[i] = S*M.lean*Math.sin(Math.PI*Math.min(t/end,1));
+    if(t0<M.curl && t>=M.curl){
+      dir.copy(sim.smv[i]).setY(0); if(dir.lengthSq()<1e-6) dir.set(1,0,0);
+      dir.normalize().applyAxisAngle(UP,S*(M.turn[0]+(M.turn[1]-M.turn[0])*chance(i,n,2)));
+      v.copy(dir).multiplyScalar(this.spec.maxSpeed*M.speed); v.y = (chance(i,n,3)-0.5)*0.2*this.spec.maxSpeed;
+    }
+  }
   /** 头尾同时顶住两面时平移可能无解。从上一帧朝向向切线试转，保留本帧步态，逐次复判整鱼。 */
   turnClear(sim, i, dt, time, scale, cap){
     const { spec, space:S, shape:sh } = this, h = this.smv[i], p = sim.pos[i];
@@ -262,58 +311,6 @@ export class FishState {
   bite(i){ this.phase[i*3+2] = 0; }
 }
 
-// 追同一颗饵料时鱼心仍相距很远，邻鱼的尾巴却能扫过小丑的脸。
-// 沿用避障的球串，先把当前姿态的交叠分开，再由新位置判吻端接触。只处理涉及新鱼的配对。
-function schoolContact(schools, space){
-  const fish = schools.flatMap(s=>Array.from({ length:s.spec.count }, (_,i)=>({
-    s, i, o:i*STRIDE, p:s.pos[i], P:new Float32Array(s.view.shape.n*4), ready:false,
-  })));
-  const active = fish.filter(a=>a.s.view.hull), normal = new Vector3(), delta = new Vector3();
-  function pose(a){
-    if(a.ready) return;
-    const { inst:f, shape } = a.s.view, o = a.o;
-    poseShape(shape, q1.fromArray(f,o+4), f[o+3], f[o+8], f[o+9], f[o+10], a.P);
-    a.ready = true;
-  }
-  function move(a, step){
-    const { p, s, o, P } = a, { shape, inst } = s.view;
-    g.copy(p).addScaledVector(normal, step);
-    push.k = inst[o+3]; push.n.set(0,0,0);
-    if(resolve(space,shape,P,g,true,push)){
-      p.copy(g).toArray(inst,o);
-      const v = s.vel[a.i], speed = v.dot(normal);
-      if(speed*step<0) v.addScaledVector(normal,-speed);
-    }
-  }
-  return ()=>{
-    for(const a of fish) a.ready = false;
-    for(let k=0;k<4;k++){
-      let hit = false;
-      for(const a of active) for(const b of fish){
-        if(a.s===b.s && a.i>=b.i) continue;
-        const A = a.s.view, B = b.s.view, r = A.shape.R*A.inst[a.o+3]+B.shape.R*B.inst[b.o+3];
-        if(a.p.distanceToSquared(b.p)>r*r) continue;
-        pose(a); pose(b);
-        let depth = 0;
-        for(let i=0;i<a.P.length;i+=4) for(let j=0;j<b.P.length;j+=4){
-          const h = a.P[i+3]+b.P[j+3];
-          delta.subVectors(a.p,b.p);
-          delta.x += a.P[i]-b.P[j]; delta.y += a.P[i+1]-b.P[j+1]; delta.z += a.P[i+2]-b.P[j+2];
-          const d = delta.lengthSq();
-          if(d>=h*h || h-Math.sqrt(d)<=depth) continue;
-          depth = h-Math.sqrt(d); normal.copy(delta).normalize();
-          if(!d) normal.set(0,0,1);
-        }
-        if(depth<=1e-5) continue;
-        hit = true;
-        if(normal.dot(delta.subVectors(a.p,b.p))<0) normal.negate();
-        move(a,depth*0.5); move(b,-depth*0.5);
-      }
-      if(!hit) break;
-    }
-  };
-}
-
 /**
  * @param {{ spec:any, shape:import('./body.js').Shape, k:number, swim?:any, clips?:any }[]} kinds spec.count 已定
  * @param {{ ground:(x:number,z:number)=>number, solids?:import('./field.js').Solid[], bounds?:import('../../../src/scenes/tank-bounds.js').TankBounds, passages?:any[], hosts?:{ c:Vector3, r:number }[], rngSeed?:number }} o solids 的距离场必须已备好（prepare / prepareSync）
@@ -329,17 +326,21 @@ export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS,
     // 换气用鱼心寻位，默认只留 0.35 个体高。珍珠马甲仰头时吻端比这个位置还高约 0.2 个全长。碰撞仍取真实水面。
     const waterY = b.waterY-(kd.spec.gulpOffset ?? 0)*kd.spec.L;
     const state = new FishState(kd.spec, kd.shape, kd), sim = new FishSim(kd.spec, field.spheres, { growth:kd.spec.cv ? sizes(kd.spec) : undefined, swim:b.swim, yCeil:b.yCeil, waterY, glass:b.glassInner }); sim.thrust = state.gait?.thrust ?? null; state.space = space; if(home) state.hosts = hosts;
-    state.forage = slice && kd.spec.bottomRest;
+    state.forage = slice && kd.spec.bottomRest; state.studio = !!(kd.meta?.studio && state.jaw);
+    /** 鱼间接触用的胶囊外形，三种独立样板都有（见 school-contact.js） */ state.contact = state.studio && kd.geometry ? fitCapsules(kd.geometry, kd.swim) : null;
     /** 小丑鱼与神仙鱼推开饵料用的侧影厚度图 */ state.hull = kd.meta?.studio && (kd.spec.id==='clown' || kd.spec.id==='angelfish') && kd.geometry ? fitHull(kd.geometry, kd.swim) : null;
     for(let i=0;i<kd.spec.count;i++) state.settle(sim, i, rng);
     schools.push({ spec:kd.spec, sim, view:state, get pos(){ return sim.pos; }, get vel(){ return sim.vel; } });
   }
   const grid = createFishGrid(0.7, b.grid), feeder = { consume:()=>false }; let holes = passages, gen = 0;
   const hulls = schools.filter(s=>s.view.hull), open = (p,r) => Math.abs(p.x)<=half.x-r && Math.abs(p.z)<=half.z-r && p.y<=space.top-r && p.y>=floor(p.x,p.z)+r;
-  const separate = hulls.length ? schoolContact(schools, space) : null;
+  const separate = schools.some(s=>s.view.studio) ? schoolContact(schools, space) : null; let touch = { pairs:0, depth:0, first:0 };
+  let feeding = false;
   const apply = list => { floor.refresh(); field.set(list, mk); for(const s of schools) s.view.recheck(s.sim, rng); };
   return {
     schools, space, obstacles:field.spheres, setPassages(list){ holes = list; },
+    /** 独立样板鱼间接触：最近一步推开的配对数与剩余交叠；overlap() 量当前姿态（实机探针与单测用） */
+    get contact(){ return touch; }, overlap:()=>separate?.measure() ?? null,
     /** env：可选的缸况（fear / sleep / excite / appetite / current / pellets / feeder / lure …），字段同主应用 ctx */
     step(dt, time, env=null){
       const d = Math.min(dt, 0.05), ctx = { obstacles:field.spheres, passages:holes, pellets:[], feeder, excite:0, time, schools, current:slice ? 0.032+0.012*Math.sin(time*0.31) : 0, appetite:1, fear:0, sleep:0, grid, ...env };
@@ -348,11 +349,16 @@ export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS,
         const a = s.view.inst;
         for(let o=0;o<a.length;o+=STRIDE) a.copyWithin(o+HALF, o, o+HALF);
         const hunting = s.view.jaw && ctx.pellets.length;
+        // 开始投喂时同一海葵的一尾先追，另一尾稍后跟进。只在第一帧错峰，保留已有吞咽冷却。
+        if(hunting && !feeding && s.view.studio && s.spec.id==='clown'){
+          for(let i=1;i<s.spec.count;i+=2) s.sim.gulpCool[i] = Math.max(s.sim.gulpCool[i],0.55+0.35*chance(i,0,1));
+        }
         s.sim.step(d, hunting ? { ...ctx, feeder } : ctx, s.view, s);
         if(hunting && !separate) s.view.feed(s,ctx,d);
       }
+      feeding = ctx.pellets.length>0;
       if(separate){
-        separate();
+        touch = separate(d);
         if(ctx.pellets.length) for(const s of schools) if(s.view.jaw) s.view.feed(s,ctx,d);
       }
       for(const { view, spec } of hulls) for(const pel of ctx.pellets){

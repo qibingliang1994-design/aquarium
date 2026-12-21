@@ -16,7 +16,8 @@ const loc = new Vector3(), best = new Vector3(), at = new Vector3(), q = new Qua
 /** @param {any} geo 头朝 +X、侧向 z 的鱼网格，带 _fin 部位编号 @param {any} swim @returns {Hull} */
 export function fitHull(geo, swim){
   const P = geo.attributes.position, F = geo.attributes._fin, I = geo.index, c = CELL*swim.length, part = i => Math.round(F.getX(i));
-  const keep = i => part(i)<=3 || part(i)>=6; let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, R = 0;
+  // 眼球与角膜（部位 6）不计入侧影：它只比头侧高出不到百分之一体长，已在 SKIN 余量内。计入时吞咽会随眼球鼓不鼓而变。
+  const keep = i => part(i)<=3 || part(i)>6; let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, R = 0;
   for(let i=0;i<P.count;i++) if(keep(i)){ const x = P.getX(i), y = P.getY(i); x0 = Math.min(x0,x); x1 = Math.max(x1,x); y0 = Math.min(y0,y); y1 = Math.max(y1,y); R = Math.max(R, Math.hypot(x,y,P.getZ(i))); }
   const nx = Math.floor((x1-x0)/c)+1, ny = Math.floor((y1-y0)/c)+1, w = new Float32Array(nx*ny).fill(-1), n = I ? I.count : P.count, v = [0,0,0];
   // 每个三角形按外接矩形铺满，宁厚勿漏

@@ -18,7 +18,9 @@ def asset_needs(scenes, node='node', script=DESK/'tools/scene-assets.mjs'):
 
 def owner(path):
     """资产相对路径 → 所属目录（models/x、textures/y）；全局共享的给 None"""
-    p = path.split('/'); return '/'.join(p[:2]) if p[0] in KINDS and len(p)>2 else None
+    p = path.split('/')
+    if p[:2]==['models','studio'] and len(p)>3: return '/'.join(p[:3])
+    return '/'.join(p[:2]) if p[0] in KINDS and len(p)>2 else None
 
 
 def asset_lines(assets, need):

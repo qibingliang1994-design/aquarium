@@ -8,6 +8,7 @@ import { FLUOR, giCodeRead } from './gi.js';
 import { SCENE } from './scenes/index.js';
 import { panelsOf } from './shells/panels.js';
 import { coc } from './dof.js';
+import { FISH_V2 } from './fish/version.js';
 
 const f = v => { const s = String(v); return /[.e]/.test(s) ? s : `${s}.0`; };
 const EDGE = { w:0.012, col:[0.34,0.37,0.37], ...SCENE.edge };
@@ -35,7 +36,7 @@ const LAMP_SEEN = 0.16;                                                         
 const WAVE_SEEN = 0.32;
 fn sliceSkin( mt: vec4f ) -> bool {
   let idr = mt.w * 255.0;
-  return ${new URLSearchParams(globalThis.location?.search).get('fishV2')==='1'} && idr - round( idr * ${f(64/255)} ) * ${f(255/64)} < -0.507 && mt.x > 0.0;
+  return ${FISH_V2} && idr - round( idr * ${f(64/255)} ) * ${f(255/64)} < -0.507 && mt.x > 0.0;
 }
 fn transmission( mt: vec4f ) -> f32 {
   return select( mt.x, max( 0.0, mt.x - 1.0 / 255.0 ), sliceSkin( mt ) );
@@ -311,9 +312,12 @@ export const membraneFn = wgslFn(/* wgsl */`fn membrane( P: vec3f, N: vec3f, tin
   let nn = select( -N, N, dot( N, V ) >= 0.0 );
   let R = reflect( -V, nn ); let nv = abs( dot( V, nn ) );
   let len = distance( mirrorP( P, mir ), e.xyz );
-  let a = select( alpha, fresnelD( clamp( nv, 0.0, 1.0 ), NW / 1.376 ), eye > 0.5 );
+  // 眼的湿润光学面：角膜之后紧贴高折射率的球形晶状体，界面按 1.54 对水取菲涅尔（正视约 0.5%，掠视升高）。
+  // 角膜的 alpha 槽是外缘渐隐（0–1）：从眼睑薄唇下穿出的那一圈反射率收到 0，遮挡边上没有亮暗台阶。
+  let rim = select( 1.0, alpha, eye > 0.5 );
+  let a = select( alpha, fresnelD( clamp( nv, 0.0, 1.0 ), NW / 1.54 ) * rim, eye > 0.5 );
   let tau = -log( max( 1.0 - a * visible, 0.0001 ) );
-  var color = giE( P, nn, sh ) * kGI * tint * 0.31831;
+  var color = giE( P, nn, sh ) * kGI * tint * 0.31831; var glint = vec3f( 0.0 );
   for( var j = 0; j < 3; j++ ){
     let L = select( select( P0, P1, j == 1 ), P2, j == 2 );
     let q = lampGeom( P, L ); let nl = dot( nn, q.xyz );
@@ -323,9 +327,19 @@ export const membraneFn = wgslFn(/* wgsl */`fn membrane( P: vec3f, N: vec3f, tin
     // 含肌肉的鳍根主要接收同侧光，过渡到薄膜后才透出背面的灯光。
     let through = 1.0 - thickness * ( 1.0 - smoothstep( -0.35, 0.35, nl ) );
     color += E * tint * ( 0.12 + 0.88 * abs( nl ) ) * through * 0.31831;
+    // 三段顶灯在湿润角膜上的高光：一个锐利的镜面核，外面裹一圈被水面波纹打散成碎闪的灯珠像（约 ±20° 的瓣）。
+    // 灯珠的辐亮度远高于它照出的漫射面，弱界面上只有它看得见。两处系数都是观感标定，不是实测值：
+    // 界面反射率在 1.54 对水的基础上放大 4 倍（鱼类角膜的多层虹彩斜入射时远强于裸界面）；
+    // 碎闪瓣取能量守恒均值的 3 倍，介于均值与单颗灯珠像的峰值之间。
+    if( eye > 0.5 && nl > 0.0 ){
+      let Hh = normalize( q.xyz + V );
+      glint += E * 0.021 * ( nl * ggx( nl, max( nv, 0.05 ), max( dot( nn, Hh ), 0.0 ), max( dot( V, Hh ), 0.0 ), 0.06, vec3f( 1.0 ), 7.5 ) + 8.1 * pow( max( dot( R, q.xyz ), 0.0 ), 48.0 ) );
+    }
   }
   if( eye > 0.5 ){
-    color = giE( P, R, sh ) * kGI * 0.16 + lampSeen( vec3f( 0.0 ), P, R ) * kDirect * 2.8;
+    // 其余方向只映出缸内环境。两项都随灯光与间接光归零；视线正对瞳孔时反射方向水平，瞳孔心保持漆黑。
+    // 环境反射按裸角膜对水的界面（1.376）计，不用高光那套放大过的反射率：放大后瞳孔心会被缸内环境垫亮，V3.2 超线（实测 0.095）。
+    color = ( giE( P, R, sh ) * kGI * 0.16 * fresnelD( clamp( nv, 0.0, 1.0 ), NW / 1.376 ) + glint ) * rim / max( a, 1e-4 );
   }
   let radiance = vec4f( color * exp( -SIG * len ) * tau, tau );
   let moments = vec4f( tau * ( 1.0 - z ), tau * len, 0.0, 0.0 );
@@ -495,7 +509,7 @@ export const ssgiFn = wgslFn(/* wgsl */`fn ssgi( uvh: vec2f, px: vec2f, tD: text
 
 /** 写了 water.scatter 的缸（海水）：环境内散射取各向平均辐亮度 c0 / 4π，按各通道散射系数着色（短波散得多；蓝光灯是 450 nm 窄带，比宽带蓝通道的重心 480 nm 再多散 (480/450)^4.3 ≈ 1.32 倍）；没写的沿用旧式，着色器逐字不变 */
 const SCAT = SCENE.water.scatter;
-const seaPhase = SCAT && new URLSearchParams(globalThis.location?.search).get('fishV2')==='1';
+const seaPhase = SCAT && FISH_V2;
 // 礁缸全水体。纯海水与悬浮粒子分别归一化，返回相对各向均匀散射的权重。
 // Morel 的 550 nm 纯海水系数换成场景单位。粒子用 Petzold 平均余弦的 HG 近似。
 const seawater = wgsl(/* wgsl */`fn seaPhase( cosine: f32 ) -> f32 {

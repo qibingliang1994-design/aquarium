@@ -1,10 +1,12 @@
 """神仙鱼、宝莲灯的独立解剖控制笼。Blender -b -P tropical_studio.py -- 物种 输出.blend"""
 import sys
 from pathlib import Path
-from math import pi, cos, sin
+from math import pi, cos, sin, exp
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import studio_mesh
+import orbit
+from eyemap import pear
 
 species,output = sys.argv[sys.argv.index('--')+1:]
 source = Path(output).resolve()
@@ -16,12 +18,14 @@ scene,skin,glass = studio_mesh.setup(dst,species)
 parts = []
 # 实拍标点单位 SL。半宽是设计估值，颊部、眼眶和口腔另行嵌入。
 sl = .759 if angel else .787
-eye,rad,depth,height = (.209,.059,.069,.079) if angel else (.095,.0495,.047,.024)
+eye,rad,depth,height = (.209,.059,.069,.079) if angel else (.095,.0495,.045,.024)
+# 眼睛开口占用的截面列。宝莲灯眼大头短，上下各多让一列；神仙鱼的眼偏上，只向背侧多让一列。
+c0,c1 = (1,6) if angel else (1,7)
 outline = [(0,1),(.25,.88),(.52,.68),(.78,.45),(.937,.24),(1,.02),(.963,-.21),(.85,-.46),(.60,-.72),(.32,-.91),(0,-1)]
 outline += [(-y,z) for y,z in outline[-2:0:-1]]
 def X(s): return .5-s*sl
 
-def patch(title,rows,kind,pivot,loop=False,flip=False):
+def patch(title,rows,kind,pivot,loop=False,flip=False,levels=2):
     n = len(rows[0])
     pts = sum(rows,[])
     faces = []
@@ -29,18 +33,18 @@ def patch(title,rows,kind,pivot,loop=False,flip=False):
         for i in range(n if loop else n-1):
             a,b = j*n+i,j*n+(i+1)%n
             faces.append([a,b,b+n,a+n])
-    studio_mesh.grid(scene,skin,glass,parts,outline,title,pts,faces,n,kind,pivot,False,2,flip)
+    studio_mesh.grid(scene,skin,glass,parts,outline,title,pts,faces,n,kind,pivot,False,levels,flip)
 
 # 从尾骨至吻端，每列分别标出半宽、背线、腹线。鳃盖后缘三列折入鳃缝。
 if angel:
-    stations = [(1,.006,.081,-.082),(.966,.016,.093,-.093),(.899,.029,.138,-.145),
+    stations = [(.995,.0010,.094,-.096),(.955,.0065,.097,-.098),(.899,.026,.138,-.145),
         (.805,.043,.25,-.335),(.672,.059,.354,-.477),(.54,.077,.371,-.43),
         (.444,.083,.332,-.382),(.394,.081,.314,-.376),(.381,.074,.308,-.371),
         (.376,.085,.304,-.369),(.359,.086,.296,-.364),(.322,.083,.275,-.339),
         (.266,.079,.247,-.292),(.209,.073,.212,-.234),(.15,.063,.152,-.18),
         (.088,.049,.091,-.125),(.064,.044,.057,-.088)]
 else:
-    stations = [(1,.005,.039,-.041),(.94,.016,.052,-.054),(.839,.025,.068,-.071),
+    stations = [(.99,.0010,.045,-.047),(.935,.0075,.047,-.049),(.839,.025,.068,-.071),
         (.70,.037,.093,-.096),(.59,.049,.127,-.126),(.477,.061,.151,-.158),
         (.35,.067,.155,-.162),(.25,.063,.147,-.151),(.238,.058,.146,-.15),
         (.231,.066,.144,-.149),(.221,.068,.143,-.147),(.198,.064,.139,-.141),
@@ -52,12 +56,12 @@ n = len(outline)
 mouth = [(.017,.035,.037,-.033,.013),(.004,.034,.031,-.008,.018),(0,.030,.023,.008,.015),
          (.003,.027,.016,.010,.015),(.011,.026,.018,.006,.012),(.029,.024,.021,-.002,.007),
          (.049,.021,.024,-.004,.003),(.066,.014,.019,.001,0)]
-# 尾骨末端向上下两束尾鳍条张开。保留原有头部和鳃盖站号。
-fork = (1.021,.001,.066,-.068) if angel else (1.022,.001,.032,-.034)
+# 中轴伸进两侧鳍叶，背腹肩部提前收束，封口藏在两叶之间。
+fork = (1.015,.0003,.076,-.078) if angel else (1.01,.0003,.036,-.038)
 for i,(s,w,h,l,sweep) in enumerate([(*p,0) for p in [fork]+stations]+mouth,-1):
     for j,(a,b) in enumerate(outline):
         x = X(s+sweep*a*a)
-        if i<2: x -= sl*(.011,.006,.002)[i+1]*sin(pi*b)**2
+        if i<2: x += sl*(.032,.024,.008)[i+1]*b*b
         y = a*w
         z = (h+l+(h-l)*b)*.5
         if i>=17:
@@ -74,38 +78,55 @@ for i,(s,w,h,l,sweep) in enumerate([(*p,0) for p in [fork]+stations]+mouth,-1):
                     (jaw,lift,0,-1 if i>=20 else 1,slit,0,0,0)))
 for j in range(len(stations)+len(mouth)):
     for i in range(n):
-        if 12<=j<16 and (2<=i<6 or 14<=i<18): continue
+        if 12<=j<16 and (c0<=i<c1 or n-c1<=i<n-c0): continue
         a,b = j*n+i,j*n+(i+1)%n
         faces.append([a,b,b+n,a+n])
 for j in range(n//2): faces.append(list(dict.fromkeys((j,j+1,(-j-1)%n,(-j)%n))))
 faces.append(list(range(len(pts)-n,len(pts))))
+# 颅面：各站的半宽、背线、腹线沿体轴连成光滑曲面，截面按高度取轮廓半宽。眼眶各环逐点落在这张面上。
+_s = [p[0] for p in stations]
+wide,back,belly = [orbit.spline(_s,[p[k] for p in stations]) for k in (1,2,3)]
+half = orbit.spline([b for a,b in outline[:11]],[a for a,b in outline[:11]])
+column = orbit.spline([b for a,b in outline[:11]],range(11))
+def section(x,z):
+    s = (.5-x)/sl
+    h,l = back(s),belly(s)
+    return s,max(-1,min(1,(2*z/sl-h-l)/(h-l)))
+def skull(x,z):
+    s,b = section(x,z)
+    return sl*max(0,half(b))*wide(s)
+socket = orbit.Socket(skull,X(eye),sl*height,sl*rad)
 for side in (-1,1):
-    border = [(i,2) for i in range(11,15)]+[(15,j) for j in range(2,6)]
-    border += [(i,6) for i in range(15,11,-1)]+[(11,j) for j in range(6,2,-1)]
+    border = [(i,c0) for i in range(11,15)]+[(15,j) for j in range(c0,c1)]
+    border += [(i,c1) for i in range(15,11,-1)]+[(11,j) for j in range(c1,c0,-1)]
     outer = [(i+1)*n+(side*j)%n for i,j in border]
-    def orbit(u,v,d):
-        return (X(eye-rad*u),side*sl*(depth+rad*(d-.22*u-.13*v)),sl*(height+rad*v))
-    for r,d in [(1.32,-.035),(1.16,.08),(1.06,.14),(.99,.13),(.93,-.24),(.78,-.61)]:
+    # 皮肤从开口边界沿颅面收到眼睑，只在最后一小段折成薄唇；眶底是虹膜后面的浅封底，不再伸向口腔。
+    # 口角前下方的边界点带下颌权重，沿辐条向眼睑递减，张口时皮肤连续拉开。
+    jaw = [pts[k][2][0] for k in outer]
+    for ring in socket.skin([(pts[k][0][0],abs(pts[k][0][1]),pts[k][0][2]) for k in outer],side):
         inner = []
-        for j in range(16):
-            t = .75*pi-j*pi/8
-            u,v = r*cos(t),r*sin(t)
+        for (p,t),w in zip(ring,jaw):
+            s,b = section(p[0],p[2])
             inner.append(len(pts))
-            pts.append((orbit(u,v,d),(48+3900*(eye-rad*u),752+side*((1.28 if angel else 1.32)*720/pi-70*v)),(0,0,0,1,0,0,0,0)))
-        faces.extend([[outer[j-1],outer[j],inner[j],inner[j-1]] for j in range(16)])
+            pts.append((p,(48+3900*s,752+side*72*column(b)),(w*t,0,0,1,0,0,0,0)))
+        faces.extend([[outer[j-1],outer[j],inner[j],inner[j-1]] for j in range(len(outer))])
         outer = inner
     faces.append(inner)
-    for name,rings in [('Iris',[(1.08,-.11),(1,.16),(.9,.3),(.63,.37),(.5,.33),(.43,-.04),(.1,-.18)]),
-                       ('Cornea',[(1.11,.17),(1.06,.32),(.92,.49),(.68,.62),(.4,.71),(.07,.74)])]:
+    # 虹膜略收在薄唇后面，角膜是连续曲率的穹顶，两者与眼睑同随颅面的弧度。瞳孔朝吻端略尖。
+    for name,rings in [('Iris',orbit.IRIS),('Cornea',orbit.cornea())]:
         rows = []
         for r,d in rings:
             row = []
-            for j in range(24):
-                u,v = r*cos(j*pi/12),r*sin(j*pi/12)
-                row.append((orbit(u,v,d),(3808+228.57*u,1776-228.57*v),
-                            (-1 if name=='Cornea' else 0,0,0,0,0,u,v,max(.01,1-r*r)**.5)))
+            for j in range(48):
+                c,sn = cos(j*pi/24),sin(j*pi/24)
+                k = r*pear(c,sn,r) if name=='Iris' else r
+                u,v = k*c,k*sn
+                row.append((socket.at(u,v,d,side),(3808+228.57*u,1776-228.57*v),
+                            (-1 if name=='Cornea' else 0,0,0,0,0,u,v,max(.01,1-k*k)**.5)))
             rows.append(row)
-        patch(name+str(side),rows,6,orbit(0,0,0),True,side>0)
+        # 虹膜是近平盘、角膜是光滑穹顶。两眼原先每圈 24 段细分两级共 2 万面，占全鱼四成；第 38 批降为一级（每圈 48 段），4K 特写瞳孔缘与角膜外廓露出折角。
+        # 第 39 批每圈 48 段细分一级（96 段，与两级细分同样圆），径向不加密，两眼约 1 万面。
+        patch(name+str(side),rows,6,socket.at(0,0,0,side),True,side>0,1)
 used = sorted(set(k for f in faces for k in f))
 index = {k:i for i,k in enumerate(used)}
 studio_mesh.grid(scene,skin,glass,parts,outline,'Body and buccal cavity',[pts[k] for k in used],
@@ -121,7 +142,10 @@ def fin(title,kind,rays,side=0):
             h = sin(pi*t)
             y = .002*h*cos(6*pi*a)
             if kind==3:
-                y = .0015*h*cos(4*pi*a)
+                # 鳍条埋入尾柄两侧，在鳞片消退处展开，再向鳍尖合拢。
+                s -= .035
+                width = .00055+.009*exp(-((s+t*(u-s)-.995)/.058)**2)
+                y = side*width*(.48+.52*sin(pi*a))+.0015*h*cos(4*pi*a)
             if kind==4:
                 y += side*((.069 if angel else .05)+.058*t+.02*h*sin(pi*a))
             if kind==5:
@@ -132,7 +156,7 @@ def fin(title,kind,rays,side=0):
             p = (X(s+t*(u-s)+bend),sl*y,sl*(z+t*(v-z)))
             row.append((p,(32+(148 if stream else 3456)*a,1528+496*t),(0,0,1-(1-t)**3 if kind==4 else t,0,0,0,0,0)))
         rows.append(row)
-    patch(title+str(side),rows,kind,rows[0][len(rays)//2][0])
+    patch(title+str(side),rows,kind,rows[0][len(rays)//2][0],flip=kind==3 and side<0)
 
 if angel:
     fin('Dorsal',1,[(.377,.277,.369,.363),(.426,.294,.472,.49),(.48,.312,.574,.632),
@@ -153,18 +177,19 @@ else:
     fin('Adipose',1,[(.802,.066,.836,.111),(.83,.06,.893,.108),(.858,.055,.881,.063)])
     fin('Anal',2,[(.605,-.112,.63,-.192),(.649,-.103,.704,-.186),(.718,-.084,.786,-.149),
                   (.775,-.073,.853,-.128),(.841,-.062,.869,-.073)])
-    tail = [(.94,.041,1.059,.103),(.95,.032,1.185,.151),(.96,.022,1.271,.167),
+    # 鳍根前移后张开上下缘首条鳍条，避免鳍尖的角三角形在弯身时压扁翻面。
+    tail = [(.94,.041,1.059,.114),(.95,.032,1.185,.151),(.96,.022,1.271,.167),
             (.97,.013,1.234,.086),(.976,0,1.118,0),(.97,-.013,1.23,-.078),
-            (.96,-.022,1.271,-.16),(.95,-.032,1.16,-.14),(.94,-.041,1.058,-.102)]
+            (.96,-.022,1.271,-.16),(.95,-.032,1.16,-.14),(.94,-.041,1.058,-.111)]
     pec = [(.244,-.016,.41,.005),(.248,-.029,.462,-.032),(.252,-.038,.439,-.082),(.258,-.05,.371,-.098)]
     pel = [(.45,-.121,.535,-.207),(.47,-.129,.586,-.203),(.5,-.137,.601,-.168)]
-fin('Caudal',3,tail)
 for side in (-1,1):
+    fin('Caudal',3,tail,side)
     fin('Pectoral',4,pec,side)
     fin('Pelvic',5,pel,side)
 swim = dict(snout=.5,length=1,env=[.01,-.05,.12] if angel else [.015,-.07,.16],
             amp=.45 if angel else .6,pect_rest=.25 if angel else .2,freq=2.6 if angel else 4.2)
 swim['lambda'] = 1.1 if angel else 1
 meta = dict(swim=swim,sl=sl,eye=[rad*sl]*2,ppl=3900/sl*(.9375 if angel else .5),
-            eyeRect=[480,448] if angel else [256,256],coats=[species+str(i) for i in range(6)])
-studio_mesh.export(parts,source,dst,species,meta)
+            eyeRect=[480,448] if angel else [256,256],eyeV2=True,coats=[species+str(i) for i in range(6)])
+studio_mesh.export(parts,source,dst,species,meta,(X(eye),sl*height,sl*rad))

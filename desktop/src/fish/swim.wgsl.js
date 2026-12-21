@@ -55,7 +55,9 @@ export const photoV = wgslFn(/* wgsl */`fn photoV( pos: vec3f, nor: vec3f, fin: 
     if( part == 4.0 ){
       let inside = clamp( sd * bend * len * 1.9, -1.0, 1.0 );
       let brake = smoothstep( 0.42, 0.86, sw.w );
-      let stroke = 0.5 - 0.5 * cos( 6.2831853 * fs.x - w * 1.18 + sd * ( 0.48 + action.z * ( 0.23 + 0.25 * brake ) ) );
+      // 独立样板的小丑鱼、宝莲灯左右胸鳍交替划水（相差约半拍），神仙鱼仍近于同拍。
+      let apart = select( 0.48 + action.z * 0.23, 1.45, action.z > 0.5 && action.x < 1.5 );
+      let stroke = 0.5 - 0.5 * cos( 6.2831853 * fs.x - w * 1.18 + sd * ( apart + action.z * 0.25 * brake ) );
       an = sd * w * ( e.w + sw.w + 0.22 * max( inside, 0.0 ) + fs.y * ( 1.0 - inside * 0.65 ) * stroke );
       // 独立样板转弯时内鳍兜水，外鳍顺流收拢。刹车回划从鳍根传至外缘。
       if( action.z > 0.5 ){
@@ -70,7 +72,9 @@ export const photoV = wgslFn(/* wgsl */`fn photoV( pos: vec3f, nor: vec3f, fin: 
       // 与体轴波同向传播，鳍条远端相对局部体轴继续滞后。
       let phase = select( 6.2831853 * cyc - span * 2.4 + p.x * 7.0,
                           6.2831853 * ( ( A.x - p.x ) / ( len * A.z ) - cyc ) + span * 1.25, action.z > 0.5 );
-      p.z += len * span * span * ( 0.009 + 0.014 * amp + 0.012 * abs( bend ) ) * sin( phase );
+      // 独立样板的长鳍在水里是软的：悬停时外缘也有看得见的柔波（约 2.5% 体长），摆尾、转弯时更大。旧幅度不到 1% 体长，成片里约一个像素。再大（试过 4%）波面坡度过 45°，fincheck 判鳍面逐帧翻折，玻璃参照也被斜面遮掉过半。
+      let soft = select( 0.009 + 0.014 * amp + 0.012 * abs( bend ), 0.026 + 0.014 * amp + 0.012 * min( abs( bend ) * len, 1.5 ), action.z > 0.5 );
+      p.z += len * span * span * soft * sin( phase );
     }
     if( det.w > 0.0 ){
       let inhale = 0.5 + 0.5 * sin( 4.2 * t + seed * 3.1 + 1.28 );

@@ -8,6 +8,8 @@ import numpy as np
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import studio_mesh
+import orbit
+from eyemap import pear
 
 dst = Path(__file__).resolve().parents[2]/'public/assets/models/studio/fish_clown'
 source = Path(sys.argv[sys.argv.index('--')+1]).resolve()
@@ -110,15 +112,13 @@ def grid(name, rows, part=0, pivot=(0,0,0), loop=False, cap=False, levels=2, fli
             border = [(i,1) for i in range(9,13)]+[(13,j) for j in range(1,5)]
             border += [(i,5) for i in range(13,9,-1)]+[(9,j) for j in range(5,1,-1)]
             outer = [i*n+(side*j)%n for i,j in border]
-            for radius,depth in [(1.49,-.001),(1.26,.003),(1.10,.006),(1.0,.006),(.94,-.007),(.78,-.020)]:
+            # 皮肤沿颅面收到眼睑，只在最后一小段折成薄唇，眶底是虹膜后的浅封底（构型见 orbit.py）。
+            # 图集坐标取各点在体表的真实位置，鳞纹连续铺到眼睑，不再有按固定平面展开的斜切环。
+            for ring in socket.skin([(pts[k][0][0],abs(pts[k][0][1]),pts[k][0][2]) for k in outer],side):
                 inner = []
-                for j in range(16):
-                    a = .75*pi-j*pi/8
-                    u,v = radius*cos(a),radius*sin(a)
+                for q,_ in ring:
                     inner.append(len(pts))
-                    p,_,attr = body((.381+.028*u,side*(.063+depth-.006*u-.009*v),.063+.028*v))
-                    # 眼眶向内折时将每圈按半径连续展开，避免眼窝反向覆盖眼睑。
-                    pts.append((p,(643-130*u,752+side*(216-65*v)),attr))
+                    pts.append(body(q))
                 for j in range(16):
                     faces.append([outer[j-1],outer[j],inner[j],inner[j-1]])
                 outer = inner
@@ -163,6 +163,19 @@ stations = [
     (.452,.029,.031,-.005,0),(.431,.019,.026,-.009,0),(.424,.012,.019,.001,0)]
 outline = [(0,1),(.36,.94),(.67,.75),(.88,.53),(.98,.28),(1,.04),(.985,-.19),(.89,-.47),(.72,-.72),(.43,-.93),(0,-1)]
 outline += [(-y,z) for y,z in outline[-2:0:-1]]
+# 颅面：各站半宽、背线、腹线沿体轴连成光滑曲面，含颊部在眼后下方的那道浅收。眼眶各环逐点落在这张面上。
+_x = [p[0] for p in stations[:14]]
+wide,back,belly = [orbit.spline(_x,[p[k] for p in stations[:14]]) for k in (1,2,3)]
+half = orbit.spline([b for a,b in outline[:11]],[a for a,b in outline[:11]])
+def skull(x,z):
+    top,low = back(x),belly(x)
+    b = max(-1,min(1,(2*z-top-low)/(top-low)))
+    return max(0,half(b))*wide(x)*(1-.13*exp(-((x-.264)/.036)**2-(z/.081)**2))
+socket = orbit.Socket(skull,.381,.063,.028)
+EYE_SEG = 48
+# 躯干控制笼细分两级（第 38 批三级，躯干 12.5 万面、全鱼 9.4 万面，礁缸 4K 三个机位超出 +0.8 ms）。
+# 控制笼已有 24 站 × 20 点，两级后侧影与颊唇在常规特写下仍圆顺，全鱼约 4.2 万面，与另两种样板同一量级。
+LEVELS = 2
 rows = []
 for i,(x,w,top,low,sweep) in enumerate(stations):
     row = []
@@ -171,8 +184,9 @@ for i,(x,w,top,low,sweep) in enumerate(stations):
         y = a*w
         if i<3:
             # 尾柄沿中轴渐伸入尾膜，两肩收短，避免垂直闸切。
-            x0 = x-(.023,.015,.006)[i]*a*a
-            if i==0: x0 -= .009*a**4
+            # 侧看收成外凸的圆弧（按高度取抛物线），厚度同步收薄成贴着鳍基的肉楔，不留平直的袜口。
+            x0 = x-(.040,.021,.007)[i]*(1-b*b)
+            y *= (.5,.7,.9)[i]
         else:
             x0 = x
         if 7<=i<=10:
@@ -186,25 +200,26 @@ for i,(x,w,top,low,sweep) in enumerate(stations):
         u = 48+5000*(.5-x) if i<3 else uv[0] if i<14 else (202,161,126,94,70,53,42,32,23,14)[i-14]
         row.append((pt,(u,752+(j if j<=10 else j-20)*72),weights))
     rows.append(row)
-grid('Body and buccal cavity',rows,loop=True,cap=True,levels=3)
+grid('Body and buccal cavity',rows,loop=True,cap=True,levels=LEVELS)
 
 for side in (-1,1):
     # 软组织眼眶、内凹瞳孔与虹膜、独立角膜。眼中心朝吻端略偏。
-    pivot = (.381,side*.063,.063)
-    for title,rings in [
-        ('Iris',[(1.08,-.004),(1.01,.005),(.92,.009),(.65,.011),(.54,.011),(.49,.009),(.43,-.001),(.34,-.005),(.06,-.006)]),
-        ('Cornea',[(1.11,.005),(1.07,.011),(.94,.014),(.7,.018),(.42,.021),(.08,.022)])]:
+    # 虹膜略收在薄唇后面，角膜是连续曲率的穹顶，与眼睑同随颅面的弧度。瞳孔朝吻端略尖，不与虹膜同心。
+    pivot = socket.at(0,0,0,side)
+    for title,rings in [('Iris',orbit.IRIS),('Cornea',orbit.cornea())]:
         rows = []
         for r,depth in rings:
             row = []
-            for j in range(24):
-                a = 2*pi*j/24
-                u,v = r*cos(a),r*sin(a)
-                p = (.381+.028*u,side*(.063+depth-.006*u-.009*v),.063+.028*v)
-                row.append((p,(3808+228.57*u,1776-228.57*v),
-                           (-1 if title=='Cornea' else 0,0,0,0,0,u,v,max(.01,1-r*r)**.5)))
+            for j in range(EYE_SEG):
+                a = 2*pi*j/EYE_SEG
+                k = r*pear(cos(a),sin(a),r) if title=='Iris' else r
+                u,v = k*cos(a),k*sin(a)
+                row.append((socket.at(u,v,depth,side),(3808+228.57*u,1776-228.57*v),
+                           (-1 if title=='Cornea' else 0,0,0,0,0,u,v,max(.01,1-k*k)**.5)))
             rows.append(row)
-        grid(title+str(side),rows,6,pivot,loop=True,flip=side>0)
+        # 虹膜是眶缘下的近平盘，瞳孔缘由着色器解析绘制。第 38 批每圈 24 段细一级（48 段），4K 特写里瞳孔缘和角膜外廓露出折角与锯齿；
+        # 第 39 批每圈 48 段仍细一级（96 段，与旧的两级细分同样圆），径向不加密，面数只比第 38 批多一倍、比两级细分少一半。
+        grid(title+str(side),rows,6,pivot,loop=True,levels=1,flip=side>0)   # 角膜是光滑穹顶，细分一级（每圈 48 段）已无棱
 
 
 def fan(title,kind,root,edge,side=0):
@@ -251,6 +266,6 @@ for side in (-1,1):
         [(.157,-.211),(.113,-.236),(.047,-.22),(.090,-.178)],side)
 
 meta = dict(swim={'snout':.5,'length':1,'env':[.013,-.055,.155],'amp':.59,'pect_rest':.24,'lambda':1.04,'freq':3.9},
-            sl=.78,eye=[.028,.028],ppl=4688,eyeRect=[480,448],
-            coats=['完整三带','脊线分离','右断带','断带橙心','脊线分离橙心','双侧橙心'])
+            sl=.78,eye=[.028,.028],ppl=4688,eyeRect=[480,448],eyeV2=True,
+            coats=['完整三带','中带背断','中尾背断','三带背断','缺尾带','右侧碎带'])
 studio_mesh.export(parts,source,dst,'clown',meta)

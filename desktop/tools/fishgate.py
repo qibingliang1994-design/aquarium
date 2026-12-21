@@ -9,12 +9,12 @@
   vary   F4.1  体长、体高比、色调逐条不同，花纹型另查展开贴图两两相关性
   --bad 同一把尺子量故意做坏的情形，每条都必须抓住（阈值标定用）
 结果写 .tmp/fish/<鱼种>/gate.json，图在 .tmp/fish/<鱼种>/gate/。只看数据就能判的条款在 scripts/fish/measure.py，动态的在 fishmove.py"""
-import argparse, json, os, sys
+import argparse, json, sys
 from types import SimpleNamespace
 import numpy as np
 from PIL import Image
 from playwright.sync_api import sync_playwright
-from driver import ROOT, Run, lum, unpack
+from driver import ROOT, Run, fish_v2, lum, unpack
 from live import browser
 from slot import hold
 from waivers import same_surface, species
@@ -135,7 +135,7 @@ def nearest_body(body, points):
 class Gate:
     def __init__(self, r, id, scene, bad):
         self.r, self.id, self.scene, self.bad, self.rows = r, id, scene, bad, []
-        self.slice = os.environ.get('AQ_FISH_V2')=='1'
+        self.slice = fish_v2(id)
         self.out = r.out/id if self.slice else ROOT/f'.tmp/fish/{id}/gate'
         self.out.mkdir(parents=True, exist_ok=True)
         self.ev = r.ev

@@ -25,26 +25,33 @@ const cocCode = /* wgsl */`fn cocOf( z: f32, focus: f32, nf: vec2f, k: f32, px: 
 }`;
 export const coc = wgslFn(cocCode);
 // 正数 3 以上编码前向层的反深度。按同一深度建粗瓦片及逐像素弥散圆。
-const filmDepth = wgslFn(`fn depthAt( tD: texture_depth_2d, tF: texture_2d<f32>, p: vec2i ) -> f32 {
-  let z = textureLoad( tD, p, 0 ); let tag = textureLoad( tF, p, 0 ).a;
-  return min( z, 1.0 - max( tag - 3.0, 0.0 ) / 128.0 );
-}`);
-const tileFn = wgslFn(/* wgsl */`fn tileMax( tF: texture_2d<f32>, px: vec2f, tD: texture_depth_2d, res: vec2f, nf: vec2f, tO: texture_2d<f32>, k: f32, scale: f32 ) -> vec4f {
-  let o = vec2i( px ) * ${TILE}; let f = textureLoad( tO, vec2i( 0 ), 0 ).r; let mx = vec2i( res ) - 1; var m = 0.0;
-  for( var y = 0; y < 4; y++ ){ for( var x = 0; x < 4; x++ ){ m = max( m, abs( cocOf( depthAt( tD, tF, min( o + vec2i( x, y ) * 4 + 2, mx ) ), f, nf, k, scale ) ) ); } }
-  return vec4f( m, 0.0, 0.0, 1.0 );
-}`, [coc,filmDepth]);
+// 界面图是整张 4K 半精度纹理，逐像素九抽它的代价在微距大虚化机位上约 0.4 ms。瓦片通道本来就要读它，
+// 顺手把“这一块里有没有膜”记进 g：与深度同一套 4×4 稀疏样点（16 抽，第 38 批的 8×8 共 64 抽在礁缸微距机位多花约 0.1 ms），
+// 漏掉的细膜由逐像素通道的九块邻域兜住；逐像素通道只在周围九块有膜时才读界面图。没有前向层的帧两处都不读。
+const tileFn = wgslFn(/* wgsl */`fn tileMax( tF: texture_2d<f32>, px: vec2f, tD: texture_depth_2d, res: vec2f, nf: vec2f, tO: texture_2d<f32>, k: f32, scale: f32, film: f32 ) -> vec4f {
+  let o = vec2i( px ) * ${TILE}; let f = textureLoad( tO, vec2i( 0 ), 0 ).r; let mx = vec2i( res ) - 1; var m = 0.0; var g = 0.0;
+  if( film < 0.5 ){
+    for( var y = 0; y < 4; y++ ){ for( var x = 0; x < 4; x++ ){ m = max( m, abs( cocOf( textureLoad( tD, min( o + vec2i( x, y ) * 4 + 2, mx ), 0 ), f, nf, k, scale ) ) ); } }
+    return vec4f( m, 0.0, 0.0, 1.0 );
+  }
+  for( var y = 0; y < 4; y++ ){ for( var x = 0; x < 4; x++ ){
+    let p = min( o + vec2i( x, y ) * 4 + 2, mx ); let tag = textureLoad( tF, p, 0 ).a; g = max( g, step( 3.0, tag ) );
+    m = max( m, abs( cocOf( min( textureLoad( tD, p, 0 ), 1.0 - max( tag - 3.0, 0.0 ) / 128.0 ), f, nf, k, scale ) ) );
+  } }
+  return vec4f( m, g, 0.0, 1.0 );
+}`, [coc]);
 /* 逐像素弥散圆。轮廓上的像素已被 TAA 混进了前景色，却可能带着背景的深度：一律按九宫格里最近的那个算，否则前景色会被当成远景糊开，叶缘外多出一圈重影 */
 const mapFn = wgslFn(/* wgsl */`fn cocMap( tF: texture_2d<f32>, px: vec2f, tD: texture_depth_2d, tT: texture_2d<f32>, tO: texture_2d<f32>, res: vec2f, nf: vec2f, k: f32, scale: f32 ) -> vec4f {
-  let ip = vec2i( px ); let tm = vec2i( textureDimensions( tT ) ) - 1; let tc = ip / ${TILE}; var R = 0.0;
-  for( var y = -1; y <= 1; y++ ){ for( var x = -1; x <= 1; x++ ){ R = max( R, textureLoad( tT, clamp( tc + vec2i( x, y ), vec2i( 0 ), tm ), 0 ).r ); } }
+  let ip = vec2i( px ); let tm = vec2i( textureDimensions( tT ) ) - 1; let tc = ip / ${TILE}; var R = 0.0; var film = 0.0;
+  for( var y = -1; y <= 1; y++ ){ for( var x = -1; x <= 1; x++ ){ let t = textureLoad( tT, clamp( tc + vec2i( x, y ), vec2i( 0 ), tm ), 0 ).rg; R = max( R, t.x ); film = max( film, t.y ); } }
   if( R < 0.6 ){ return vec4f( 0.0 ); } let mx = vec2i( res ) - 1; var z = 1.0;
-  // 膜深度随标签单调递减。九个样本只需对最大的标签解码一次。
-  var tag = 0.0;
-  for( var y = -1; y <= 1; y++ ){ for( var x = -1; x <= 1; x++ ){ let p = clamp( ip + vec2i( x, y ), vec2i( 0 ), mx );
-    z = min( z, textureLoad( tD, p, 0 ) ); tag = max( tag, textureLoad( tF, p, 0 ).a );
-  } }
-  z = min( z, 1.0 - max( tag - 3.0, 0.0 ) / 128.0 );
+  for( var y = -1; y <= 1; y++ ){ for( var x = -1; x <= 1; x++ ){ z = min( z, textureLoad( tD, clamp( ip + vec2i( x, y ), vec2i( 0 ), mx ), 0 ) ); } }
+  if( film > 0.5 ){
+    // 膜深度随标签单调递减。九个样本只需对最大的标签解码一次。
+    var tag = 0.0;
+    for( var y = -1; y <= 1; y++ ){ for( var x = -1; x <= 1; x++ ){ tag = max( tag, textureLoad( tF, clamp( ip + vec2i( x, y ), vec2i( 0 ), mx ), 0 ).a ); } }
+    z = min( z, 1.0 - max( tag - 3.0, 0.0 ) / 128.0 );
+  }
   return vec4f( cocOf( z, textureLoad( tO, vec2i( 0 ), 0 ).r, nf, k, scale ), R, 0.0, 1.0 );
 }`, [coc]);
 const dofFn = wgslFn(/* wgsl */`fn dof( px: vec2f, tC: texture_2d<f32>, tM: texture_2d<f32>, res: vec2f ) -> vec4f {
@@ -60,12 +67,12 @@ const dofFn = wgslFn(/* wgsl */`fn dof( px: vec2f, tC: texture_2d<f32>, tM: text
   let a = clamp( fw, 0.0, 1.0 ); return vec4f( mix( c / w, fc / max( fw, 1e-5 ), a ), 1.0 );
 }`);
 
-/** @param {{ hist:any[], tF:any, tD:any, reset:any, post:(n:any)=>any, pxPerUnit:any }} o hist = 两张 TAA 结果 */
-export function createDof({ hist, tF, tD, reset, post, pxPerUnit }){
+/** @param {{ hist:any[], tF:any, tD:any, reset:any, post:(n:any)=>any, pxPerUnit:any, hasFilm:any }} o hist = 两张 TAA 结果；hasFilm = 本帧有没有前向鳍膜 */
+export function createDof({ hist, tF, tD, reset, post, pxPerUnit, hasFilm }){
   const opt = { type:HalfFloatType, format:RGBAFormat, depthBuffer:false, generateMipmaps:false }, near = { ...opt, minFilter:NearestFilter, magFilter:NearestFilter };
   const rt = new RenderTarget(1, 1, { ...opt, minFilter:LinearFilter, magFilter:LinearFilter }), tile = new RenderTarget(1, 1, near), map = new RenderTarget(1, 1, { ...near, format:RGFormat }), foc = [new RenderTarget(1, 1, near), new RenderTarget(1, 1, near)];
   const px = screenCoordinate.xy, nf = uniform(new Vector2(0.05, 40)), amount = uniform(1), live = uniform(1), aim = uniform(0), k = pxPerUnit.mul(APERTURE*0.5).mul(amount).mul(live), scale = F.res.y.div(2160), tO = foc.map(t=>texture(t.texture)), tH = hist.map(t=>texture(t.texture));
-  const qF = [0,1].map(i=>post(focusFn({ tD, res:F.res, nf, tP:tO[1-i], reset, aim }))), qT = tO.map(t=>post(tileFn({ tF, px, tD, res:F.res, nf, tO:t, k, scale })));
+  const qF = [0,1].map(i=>post(focusFn({ tD, res:F.res, nf, tP:tO[1-i], reset, aim }))), qT = tO.map(t=>post(tileFn({ tF, px, tD, res:F.res, nf, tO:t, k, scale, film:hasFilm })));
   const qM = tO.map(t=>post(mapFn({ tF, px, tD, tT:texture(tile.texture), tO:t, res:F.res, nf, k, scale }))), qD = tH.map(t=>post(dofFn({ px, tC:t, tM:texture(map.texture), res:F.res })));
   return {
     map,

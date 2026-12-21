@@ -142,7 +142,7 @@ def check_parts(parts, graph, exported=None):
             raise ValueError(f'角膜 {side} 穿入虹膜')
 
 
-def export(parts,source,dst,species,meta):
+def export(parts,source,dst,species,meta,eye=(.381,.063,.028)):
     bpy.context.view_layer.update()
     graph = bpy.context.evaluated_depsgraph_get()
     check_parts(parts, graph)
@@ -190,7 +190,7 @@ def export(parts,source,dst,species,meta):
     # 保留所有动画权重，按简化后实际使用的顶点重新紧凑排列。
     # 简化器只处理不透明段，避免透明鳍的包围盒改变误差归一化。
     opaque_count = max(indices[:opaque])+1
-    result = subprocess.run(['node',str(Path(__file__).with_name('clown_mesh.mjs')),str(opaque_count),species],
+    result = subprocess.run(['node',str(Path(__file__).with_name('clown_mesh.mjs')),str(opaque_count),species,*map(str,eye)],
                             input=data[:opaque_count].tobytes()+np.array(indices[:opaque],dtype='<u4').tobytes(),
                             stdout=subprocess.PIPE,check=True)
     surface = np.frombuffer(result.stdout,dtype='<u4')

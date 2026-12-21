@@ -61,7 +61,9 @@ describe('饵料与新公子小丑的接触', () => {
     }
     w.step(1/60,1);
     const [a,b] = w.schools;
-    expect(a.pos[0].distanceTo(b.pos[0])).toBeGreaterThanOrEqual(0.30);
+    // 第 39 批起按胶囊外形求最深交叠，推开方向可以带侧向分量，不再要求沿体轴拉满 0.30
+    expect(w.overlap().depth).toBeLessThanOrEqual(0);
+    expect(a.pos[0].distanceTo(b.pos[0])).toBeGreaterThan(0.2);
     for(const s of w.schools){
       expect(new Vector3().fromArray(s.view.inst).distanceTo(s.pos[0])).toBeLessThan(1e-6);
       expect(s.view.inst[16]).toBeCloseTo(s===a ? 0 : 0.24);
@@ -135,5 +137,41 @@ describe('饵料与新公子小丑的接触', () => {
     expect(deep).toBeLessThanOrEqual(1e-4); expect(eat).toBeGreaterThan(0);
     const p = feed.pellets[0]; expect(p).toBeTruthy(); let hit = false; for(let i=0;i<now.length;i+=4) hit ||= Math.hypot(now[i]-p.p.x, now[i+1]-p.p.y, now[i+2]-p.p.z)<1e-6; expect(hit).toBe(true);
   });
+  it('成对小丑只在开餐时错峰，持续投喂不重置等待，也不缩短已有冷却', () => {
+    const w = world(true), { gulpCool } = w.schools[0].sim;
+    const env = { pellets:[{ p:new Vector3(0,2,0), r:0.001 }] };
+    gulpCool.fill(0); gulpCool[3] = 2;
+    w.step(1/60,0,env);
+    expect(gulpCool[0]).toBe(0);
+    expect(gulpCool[1]).toBeGreaterThan(0);
+    expect(gulpCool[3]).toBeCloseTo(2-1/60);
+    const left = gulpCool[1];
+    w.step(1/60,1/60,env);
+    expect(gulpCool[1]).toBeCloseTo(left-1/60);
+  });
   it('旧小丑不启用', () => { expect(world(false).schools[0].view.hull).toBeNull(); expect(world(true, false).schools[0].view.hull).toBeNull(); });
+});
+
+describe('独立样板鱼间硬接触（第 39 批）', () => {
+  const swim = { snout:0.5, length:1, freq:3, lambda:1.1, amp:0.45, env:[0.01,-0.05,0.12] };
+  /** 高扁菱形：体长 1、高 1.1、厚 0.12，近似神仙鱼连背臀鳍的侧影 */
+  const deep = () => { const g = new SphereGeometry(0.5, 64, 40).scale(1, 1.1, 0.12); g.setAttribute('_fin', new BufferAttribute(new Float32Array(g.attributes.position.count*3), 3)); return g; };
+  const slim = () => { const g = new SphereGeometry(0.5, 48, 24).scale(1, 0.3, 0.14); g.setAttribute('_fin', new BufferAttribute(new Float32Array(g.attributes.position.count*3), 3)); return g; };
+  it('小鱼横穿高身鱼背侧，以及同种 studio 鱼叠成一摞，一步内全部分开', () => {
+    const big = deep(), small = slim();
+    const w = createWorld([
+      { spec:{ ...speciesOf('angelfish'), count:1, slice:true }, meta:{ studio:true }, geometry:big, swim, shape:photoShape(big, swim), k:0.14 },
+      { spec:{ ...speciesOf('cardinal'), count:3, slice:true }, meta:{ studio:true }, geometry:small, swim, shape:photoShape(small, swim), k:0.04 },
+      { spec:{ ...speciesOf('rummy'), count:1, slice:false }, meta:{}, geometry:small, swim, shape:photoShape(small, swim), k:0.045 },
+    ], { ground:()=>0.2 });
+    const put = (s,i,x,y,z) => { s.sim.step = () => {}; s.pos[i].set(x,y,z); s.view.inst.set([x,y,z,s.view.k*s.sim.growth[i],0,0,0,1], i*32); };
+    const [angel, card, rummy] = w.schools;
+    put(angel,0,0,1,0);
+    for(let i=0;i<3;i++) put(card,i,0.5,1,0.004*i);                      // 三尾同一位置叠放
+    put(rummy,0,0.01,1.05,0.003);                                       // 从神仙鱼背上半身穿过，横向球串只包躯干中段时漏掉
+    expect(w.overlap().depth).toBeGreaterThan(0);
+    w.step(1/60,1);
+    expect(w.overlap().depth).toBeLessThanOrEqual(1e-6);
+    expect(w.contact.pairs).toBeGreaterThan(0);
+  });
 });

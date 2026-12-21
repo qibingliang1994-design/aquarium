@@ -5,8 +5,13 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import sys
 import numpy as np
 from PIL import Image
+
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import objnoise
+import eyemap
 
 DST = Path(__file__).resolve().parents[2]/'public/assets/models/studio/fish_cardinal'
 W,H = 2048,1024
@@ -63,6 +68,18 @@ def bake():
         return (f-f.mean())/f.std()
 
     broad,patch,skin,fine,glint = [grain(*n)[wrap] for n in ((10,12),(30,44),(90,130),(240,400),(480,1000))]
+    # 吻端周长收窄，图集空间的颗粒贴上去会被拉成朝口裂汇聚的放射纹。头部改在体表三维坐标取样。
+    girth = np.interp(s[0],[0,.04,.1,.2,.35,.5,.65,.8,.9,1.04],[.018,.036,.054,.062,.064,.058,.044,.029,.021,.013]).astype('f')[None]
+    S,Hh,Zz = [np.broadcast_to(v,(1504,4096)).astype('f') for v in (s,h,girth*np.sin(a))]
+    headNoise = fade((.26-S)*9)
+    patch,skin,fine,glint = [objnoise.blend(f,S,Hh,Zz,cell,seed,headNoise)
+                             for f,cell,seed in ((patch,.024,21),(skin,.0080,22),(fine,.0028,23),(glint,.0012,24))]
+    # 色素细胞原是图集格点上的圆点，吻端会被拉成短线。吻部改用体表坐标里的圆斑。
+    snoutDots = [fade((objnoise.noise3(S[:,:500],Hh[:,:500],Zz[:,:500],cell,seed)-1.55)*5) for cell,seed in ((.0045,31),(.0060,32))]
+    def local(disc, k):
+        out = disc*fade((S-.095)*60)
+        out[:,:500] = np.maximum(out[:,:500],snoutDots[k]*(1-fade((S[:,:500]-.095)*60)))
+        return out.astype('f')
 
     def dots(size, small, large):
         """抖动网格上的色素细胞。每格一粒且不越格，返回圆点与逐格随机数。"""
@@ -73,8 +90,9 @@ def bake():
         d = np.hypot(x%size-cx,wrap[:,None]%size-cy)
         return fade((r[j,i]-d)/1.4+.5).astype('f'),rng.random((n,m)).astype('f')[j,i]
 
-    cells = [dots(16,1.5,3.1),dots(20,2.1,4.2)]
-    flecks = [dots(12,1.6,3.6),dots(16,2,4.4)]
+    # 色素点至少跨两个成品纹素，微距下才是圆点而不是方块。
+    cells = [(local(d,0),c) for d,c in (dots(18,2.4,4.2),dots(24,3.0,5.6))]
+    flecks = [(local(d,1),c) for d,c in (dots(16,2.6,5.0),dots(24,3.2,6.2))]
 
     # 覆瓦鳞：整周 36 行，前一片的圆弧后缘压住后一片，露出的部分接近菱形。
     row = b*0+(a+np.pi)*18/np.pi+.05*patch+.012*skin
@@ -112,7 +130,7 @@ def bake():
     rear = fade((s-.52)*6)*fade((1.0-s)*14)
     muscle = fade(chevron*1.5-.35)*rear*fade((h-low)*60)
     relief = plate*flank*1.15+.05*rings+.05*fine*face+.09*skin*face+.05*fine
-    relief -= 1.5*groove+.6*pre+.5*lateral+.35*socket-.16*muscle
+    relief -= 1.5*groove+.6*pre+.5*lateral+.10*socket-.16*muscle
     nor[:1504] = normals(relief)
 
     # 组织厚度按截面弦长估算，脊柱与内脏囊较厚，后半身、尾柄和鳃盖游离缘透光。
@@ -145,7 +163,8 @@ def bake():
         return out
 
     # 每尾独立的个体噪声。不用平移旧场，平移会在图集横向首尾处留下竖缝。
-    own = [[grain(*n)[wrap] for n in ((10,12),(30,44),(90,130))] for _ in range(6)]
+    own = [[objnoise.blend(grain(*n)[wrap],S,Hh,Zz,cell,40+3*i+j,headNoise) if j else grain(*n)[wrap]
+            for j,(n,cell) in enumerate((((10,12),0),((30,44),.024),((90,130),.0080)))] for i in range(6)]
 
     def paint(k):
         pixels,layers = alb.copy(),orm.copy()
@@ -190,7 +209,8 @@ def bake():
 
         # 边缘由单个反光细胞的进退组成，上缘比下缘散。
         loose = np.where(h>axis,1.5,1)
-        neon = fade(.5-(band+(.0008*fine+.0007*glint)*loose)/(.0036*loose))
+        # 边缘起伏只用跨数个纹素的颗粒，过渡带放宽：两像素一格的噪声缩半后就是蓝红交界上的方块。
+        neon = fade(.5-(band+(.0011*fine+.0006*skin)*loose)/(.0058*loose))
         halo = fade(1-np.maximum(band,0)/.020)*fade((s-.125)*35)*fade((.93-s)*16)
 
         # 底色：背部橄榄褐并以黑色素勾鳞缘，腹部银白带粉。
@@ -225,9 +245,10 @@ def bake():
         color = mix(color,[190,158,172],.62*cheek*(.75+.18*mid))
         snout = fade((.085-s)*18)*fade((h+.030)*25)
         color = mix(color,[70,82,92],.62*snout)
-        color = mix(color,[34,31,32],.50*fade((.016-s)*80))
-        color = mix(color,[104,116,124],.75*fade((.049-orbit)*110))
-        color = mix(color,[30,28,30],.55*socket)
+        color = mix(color,[34,31,32],.34*fade((.020-s)*45))
+        # 眶缘皮肤延续头部本色，只在贴眼球处略透出银膜并留一道窄影，不再画一圈灰框。
+        color = mix(color,[150,156,160],.22*fade((.052-orbit)*140))
+        color = mix(color,[30,28,30],.22*socket)
 
         # 带上方的黑色素衬底，后半身下缘也有一条细暗边。
         # 断口、暗窗和分叉处露出同一层衬底。
@@ -240,7 +261,7 @@ def bake():
         color = mix(color,[183,172,204],.62*violet*(1-neon))
         # 反光片逐粒偏青或偏蓝，上缘深蓝，中下部青色。红色分量压低，供着色器识别。
         level = np.clip((h-axis)/np.maximum(span,.004),-1.2,1.2)
-        shine = 1+.075*glint+.05*fine+.03*grit+.025*mid+.16*tone-.16*rim
+        shine = 1+.02*glint+.07*fine+.03*grit+.025*mid+.16*tone-.16*rim
         blue = np.stack([12+6*fade(-level),150-70*fade(level*1.2)+28*fade(-level*1.3)+9*fine+5*mid,222-14*fade(level)-4*fade(-level)+5*grit],-1)
         color = mix(color,blue*np.clip(shine,.45,1.22)[...,None],neon)
 
@@ -257,17 +278,24 @@ def bake():
             density = density*fade((h+.105+.06*fade((s-.55)*6))*24)
             color = mix(color,[30,19,22],.70*disc*(chance<density)*(1-.86*neon))
         # 臀鳍基上方成串黑点连成的暗纹，以及背中线深色纵纹。
-        anal = np.exp(-((ventral-.021-.002*mid)/np.maximum(.0062+.0016*grit,.002))**2)*fade((s-.60)*9)*fade((.875-s)*16)
-        color = mix(color,[42,10,14],np.clip(anal*(.50+.26*fine),0,.8))
+        # 臀鳍基上方只留一道很淡的深红晕。原先成串黑点连成的暗纹在成片里像一行字迹。
+        anal = np.exp(-((ventral-.021-.002*mid)/.011)**2)*fade((s-.60)*9)*fade((.875-s)*16)
+        color = mix(color,[120,12,16],np.clip(anal*(.16+.05*mid),0,.3))
         color = mix(color,[42,33,27],.50*np.exp(-(b/.13)**2)*fade((s-.10)*12)*(1-.5*tail))
         color *= (1-.16*groove-.10*pre+.035*grit*face+.022*fine)[...,None]
 
         pale = fade((floor-h)*55)*fade((s-.09+.006*mid)*9)*(1-red)
-        silver = .07+.10*plate*flank+.40*pale+.34*cheek+.14*snout+.42*violet+.10*red*thin
+        # 前颊、鳃盖和腹部是成片的鸟嘌呤银膜。非蓝带区封顶 0.48，着色器按 0.55 以上认蓝带晶层。
+        jaw = fade((.15-s)*14)*fade((.012-h)*28)*fade((s-.02)*60)
+        silver = np.minimum(.07+.10*plate*flank+.62*pale+.56*cheek+.26*snout+.40*jaw+.42*violet+.10*red*thin,.48)
         silver = np.maximum(silver*(1-.8*navy),.50*stray)
         silver = silver*(1-neon)+np.clip(.95+.025*glint,.88,1)*neon
-        rough = .33-.05*plate*flank+.025*rim+.05*groove-.05*pale-.04*cheek+.016*grit+.014*fine
+        rough = .33-.05*plate*flank+.025*rim+.05*groove-.10*pale-.09*cheek-.07*jaw+.016*grit+.014*fine
         rough = rough*(1-neon)+(.24+.030*glint)*neon
+        # 肉鞘最后 2% SL 是包着尾鳍根的薄缘：反光和高光收掉，侧光下不在鞘缘亮出一圈细边。
+        edge = fade((s-1.0)*45)
+        silver = silver*(1-.85*edge)
+        rough = rough+.25*edge
         write(np.s_[:1504,:],color,thick+.05*neon+.04*red,np.clip(rough,.18,.6),silver,1,pixels,layers)
         return shrink(pixels,layers)
 
@@ -298,32 +326,27 @@ def bake():
     cx,cy = [(r+(16-2*r)*rng.random((n,m)))[j,i] for _ in range(2)]
     speck = fade((r[j,i]-np.hypot(x%16-cx,y%16-cy))/1.4+.5)*(rng.random((n,m))[j,i]<.16+.14*t)
     speck = speck*np.exp(-((np.abs(off)-.14)/.13)**2)
-    root = fade((.46-t)*2.4)**1.6
-    tint = np.stack(np.broadcast_arrays(176+14*t+3*cloud,184+10*t+3*cloud,184+8*t),-1)
-    tint = mix(tint,[226,226,214],np.clip(bone,0,1))
-    tint = mix(tint,[178,34,24],root*(.42+.40*bone))
+    # 红尾基沿鳍条比条间膜伸得远一点，羽状淡出，不在一条等高线上齐齐断开。
+    root = fade((.42-t+.07*bone)*2.4)**1.6
+    # 膜近无色：偏冷、比鳍条暗。第 38 批膜底偏乳白、根部覆盖率偏高，尾鳍根部一圈白雾带、各鳍外缘带晕（N2 P0）。
+    tint = np.stack(np.broadcast_arrays(132+10*t+3*cloud,142+8*t+3*cloud,146+6*t),-1)
+    tint = mix(tint,[214,214,204],np.clip(bone,0,1))
+    tint = mix(tint,[178,34,24],root*(.55+.35*bone))
     tint = mix(tint,[38,30,32],.8*speck)
     trim = fade((t+.008*cloud+.012*ray+.006*streak-.968)*33)
-    cover = .085+.055*(1-t)+.012*cloud+.010*streak+.50*bone*(1-.36*np.clip(t,0,1))+root*(.13+.16*bone)+.24*speck
+    # 鳍根处十几根鳍条挤在一起，按原覆盖率叠加就是一条白带：根部压低鳍条覆盖率，红色由色素给出。
+    gather = .35+.65*fade((t-.10)*5)
+    cover = .038+.022*(1-t)+.008*cloud+.006*streak+bone*(.36-.16*np.clip(t,0,1))*gather+root*(.10+.12*bone)+.22*speck
     box = np.s_[1504:,:3520]
     write(box,tint,.30-.16*t+.40*bone+.14*root,.34-.05*ray+.02*streak,0,np.clip(cover,0,.94)*(1-trim))
     nor[box] = normals(bone*2.0+.12*streak-.10*nodes*ray)
 
-    # 虹膜：上下两弧青蓝反光，前后端偏暗，瞳孔外一圈细银环。
-    y,x = np.ogrid[-272:272,-288:288]
-    r = np.hypot(x,y)/228.57
-    ang = np.arctan2(y,x)
-    ring = fade((r-.515)*34)*(1-fade((r-.86)*8))
-    hair = np.sin(151*ang+r*9)*.06+np.sin(67*ang-r*13)*.06
-    foil = np.asarray(Image.fromarray(rng.normal(size=(68,72)).astype('f')).resize((576,544),Image.Resampling.BICUBIC))
-    arc = fade(np.abs(np.sin(ang))*1.7-.32)
-    iris = mix(np.zeros(r.shape+(3,),'f')+np.array([44,58,66],'f'),[34,150,196],arc)
-    iris = mix(iris,[70,176,186],arc*fade(foil*.7))
-    iris = mix(iris,[190,196,178],np.exp(-((r-.565)/.026)**2)*.85)
-    iris = mix(iris,[20,24,32],fade((r-.80)*9)*.8)
+    # 虹膜：银灰底，背侧一道与体侧蓝带相接的青蓝结构色弧，腹侧偏银，瞳孔缘细金环。画法见 eyemap.py。
+    rgb,pupil,rough,silver,lift = eyemap.paint(grain,[164,172,176],[26,30,38],[176,174,150],[172,184,188],
+        melanin=.06,dorsal=.10,crescent=([24,128,180],.80))
     box = np.s_[1504:,3520:]
-    write(box,iris*(ring*(1+hair+.09*foil))[...,None]+3,fade((r-.515)*34),.36,.02)
-    nor[box] = normals((hair+.10*foil)*ring*.24)
+    write(box,rgb,pupil,rough,silver)
+    nor[box] = normals(lift*.03)
 
     # 两列三行。六格只读共享场，分线程绘制，编码也互不依赖。
     colors,materials = Image.new('RGBA',(2*W,3*H)),Image.new('RGB',(2*W,3*H))

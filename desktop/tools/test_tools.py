@@ -217,6 +217,12 @@ class Assets(unittest.TestCase):
     def changed(self, need=None, before=None):
         return [s for s,k in self.keys(need).items() if k!=(before or self.before)[s]]
 
+    def test_default_studio_fish(self):
+        for scene, fish in [('classic','cardinal'), ('reef','clown'), ('planted','angelfish')]:
+            before = self.keys()
+            self.put(self.assets/f'models/studio/fish_{fish}/a.bin','改过')
+            self.assertEqual(self.changed(before=before),[scene])
+
     def test_reef_only(self):
         mine = self.need['reef']-set().union(*(v for s,v in self.need.items() if s!='reef'))
         self.assertIn('models/coral_anemone',mine)

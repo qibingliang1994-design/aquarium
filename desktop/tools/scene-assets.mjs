@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import process from 'node:process';
 import { URL, fileURLToPath } from 'node:url';
 import { sceneAssets } from '../src/library.js';
+import { fishModelDir } from '../src/fish/version.js';
 import { ROOM_ENV, ROOM_SURFACES } from '../src/room.js';
 import { SCENES } from '../src/scenes/index.js';
 import { SHELLS } from '../src/shells/index.js';
@@ -14,8 +15,8 @@ export const SHARED = ['hdris', 'models/moss_base', ...tex(ROOM_SURFACES)];
 
 /** @param {any} def @param {{ surfaces:string[] }} shell */
 export function dirsOf(def, shell){
-  const need = sceneAssets(def), dirs = [...SHARED, ...[...need.models, ...need.fish].map(n=>`models/${n}`), ...tex([...need.surfaces, ...shell.surfaces])];
-  if(dirs.some(d=>!/^(hdris|(models|textures)\/[\w-]+)$/.test(d))) throw new Error(`认不出的资产名：${dirs.join(' ')}`);
+  const need = sceneAssets(def), dirs = [...SHARED, ...[...need.models, ...need.fish.map(fishModelDir)].map(n=>`models/${n}`), ...tex([...need.surfaces, ...shell.surfaces])];
+  if(dirs.some(d=>!/^(hdris|(models|textures)\/[\w-]+|models\/studio\/fish_\w+)$/.test(d))) throw new Error(`认不出的资产名：${dirs.join(' ')}`);
   return [...new Set(dirs)].sort();
 }
 

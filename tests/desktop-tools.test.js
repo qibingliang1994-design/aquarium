@@ -9,9 +9,23 @@ import { gMaterial } from '../desktop/src/gbuffer.js';
 import { hasEmission, hasSand, isBackStrip, isLampPlane } from '../desktop/src/debug.js';
 import { HX, HZ, TH, WY } from '../desktop/src/dims.js';
 import { LAMP_Y } from '../desktop/src/lamps.js';
-import { SCENES } from '../desktop/src/scenes/index.js';
+import { SCENES, SCENE_NAMES } from '../desktop/src/scenes/index.js';
+import { gymScene } from '../desktop/src/scenes/gym.js';
+import { sceneAssets } from '../desktop/src/library.js';
 import { controls, meshTest } from '../desktop/tools/capsule.js';
 import { SHARED, dirsOf, exportNeeds, strayLoads } from '../desktop/tools/scene-assets.mjs';
+
+it('开发缸不进菜单和正式验收，造景零模型，单鱼只依赖自己的模型',()=>{
+  for(const id of ['gym_optics','gym_fish']){
+    expect(SCENES).not.toHaveProperty(id);
+    expect(SCENE_NAMES).not.toHaveProperty(id);
+    const def = gymScene(id,'clown'), assets = sceneAssets(def);
+    expect(assets.models).toEqual([]);
+    expect(assets.fish).toEqual(id==='gym_optics' ? [] : ['fish_clown']);
+    expect(def.fish).toEqual(id==='gym_optics' ? {} : { clown:1 });
+  }
+  expect(()=>sceneAssets(gymScene('gym_fish','typo'))).toThrow(/没有这种鱼/);
+});
 
 it('未出现在相机内的非灯具也要识别发光编码，粗糙度为 1 不是灯',()=>{
   const albedo = vec3(.5);

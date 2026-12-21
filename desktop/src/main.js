@@ -11,7 +11,7 @@ import { createGI, envTable } from './gi.js';
 import { voxelize, fillBelow } from './voxelize.js';
 import { buildRoom, ROOM_ENV, ROOM_SURFACES } from './room.js';
 import { loadShell } from './shells/index.js';
-import { SCENE } from './scenes/index.js';
+import { GYM, SCENE } from './scenes/index.js';
 import { assetInfo, sceneAssets } from './library.js';
 import { createParticles } from './particles.js';
 import { createWorld } from './world.js';
@@ -35,6 +35,8 @@ const msg = /** @type {HTMLElement} */ (document.getElementById('msg')), q = new
 const say = text => { msg.textContent = text; return new Promise(done=>{ setTimeout(done, 100); requestAnimationFrame(()=>setTimeout(done, 0)); }); };
 
 async function boot(){
+  const gym = import.meta.env.DEV && GYM ? await import('./build/gym.js') : null;
+  if(gym && fishOverride()) throw new Error('测试缸请用 ?scene=gym_fish&species=鱼种，不能覆盖鱼单');
   if(!navigator.gpu) throw new Error('这台设备不支持 WebGPU，桌面标杆无法运行');
   const renderer = new WebGPURenderer({ antialias:false, powerPreference:'high-performance', trackTimestamp:q.has('perf'), requiredLimits:{ maxColorAttachmentBytesPerSample:40 } });
   renderer.toneMapping = NoToneMapping; renderer.outputColorSpace = LinearSRGBColorSpace;          // 色调映射在最后一个 pass 里自己做
@@ -43,14 +45,16 @@ async function boot(){
   renderer.setSize(...size(), !q.has('w')); await renderer.init(); installBatch(renderer);
   document.getElementById('app')?.append(renderer.domElement);
 
-  const t0 = performance.now(), bare = q.has('manual') || q.has('perf'), def = bare ? SCENE : withSaved(SCENE, readStore().scenes[SCENE.id]), shell = await loadShell(def.shell), need = sceneAssets(def), surfNames = [...new Set([...need.surfaces, ...ROOM_SURFACES, ...shell.surfaces])];
+  const t0 = performance.now(), bare = !!gym || q.has('manual') || q.has('perf'), def = bare ? SCENE : withSaved(SCENE, readStore().scenes[SCENE.id]), shell = await loadShell(def.shell), need = sceneAssets(def), surfNames = [...new Set([...need.surfaces, ...ROOM_SURFACES, ...shell.surfaces])];
   const [models, surfs, hdr, mossBase, fishes] = await Promise.all([
-    Promise.all(need.models.map(n=>{ const i = assetInfo(n); return loadModel(n, { leaf:i.role==='leaf', lod:i.lod, coral:i.role==='coral' || n.startsWith('coral_rock'), vdown:i.vdown, moss:need.hosts.get(n), passage:n==='prop_bridge' }); })), Promise.all(surfNames.map(loadSurface)), loadHDRI(ROOM_ENV), [...need.hosts.values()].includes('moss') || Object.values(def.styles ?? {}).some(o=>o.moss) ? loadMossBase() : null,
+    Promise.all(need.models.map(n=>{ const i = assetInfo(n); return loadModel(n, { leaf:i.role==='leaf', lod:i.lod, coral:i.role==='coral' || n.startsWith('coral_rock'), vdown:i.vdown, moss:need.hosts.get(n), passage:n==='prop_bridge' }); })),
+    gym ? surfNames.map(gym.surface) : Promise.all(surfNames.map(loadSurface)), gym ? gym.environment() : loadHDRI(ROOM_ENV),
+    [...need.hosts.values()].includes('moss') || Object.values(def.styles ?? {}).some(o=>o.moss) ? loadMossBase() : null,
     Promise.all((fishOverride() ? fishModels(fishOverride()) : need.fish).map(loadFishAsset))
   ]);
   await say('正在搭缸…');
-  const bc = q.has('rgba8') ? null : createCompressor(renderer);
-  for(const a of [...models, ...surfs, ...fishes, ...(mossBase ? [mossBase] : [])]) compress(a, bc);
+  const bc = q.has('rgba8') || (gym && !fishes.length) ? null : createCompressor(renderer);
+  for(const a of [...models, ...(gym ? [] : surfs), ...fishes, ...(mossBase ? [mossBase] : [])]) compress(a, bc);
   const lib = { models:Object.fromEntries(models.map(a=>[a.name,a])), surfaces:Object.fromEntries(surfs.map(a=>[a.name,a])), mossBase };
   const t1 = performance.now();
   const scene = new Scene(), camera = new PerspectiveCamera(30, 1, 0.05, 40);
@@ -63,13 +67,15 @@ async function boot(){
   const yaw = uniform(def.room.yaw).setGroup(renderGroup);
   const lamps = createLamps(renderer, { col:def.lamp.col }), light = createLight({ def, lamps }), water = createWater(renderer, def.air);
   const exterior = buildRoom(def, lib.surfaces, shell); lamps.intensity.value *= def.lamp.k;
-  const tank = buildAquascape(def, lib, shell, SCENE);
+  const tank = buildAquascape(def, lib, shell, SCENE, gym?.flatBed);
+  if(gym && def.id==='gym_optics') gym.addOpticsRig(tank.group, exterior);
   const calib = buildCalib(); exterior.add(calib);
   scene.add(exterior, tank.group);
   const vox = voxelize(tank.voxParts()); fillBelow(vox, tank.bedY, tank.bedAlbedo);
   const fish = await createFish(def.fish, { ground:tank.bedY, vox, solids:tank.solids(), passages:tank.passages(), hosts:tank.hosts() }, { assets:Object.fromEntries(fishes.map(a=>[a.name,a])) });
   const rig = buildPenumbraRig(), gauge = bare ? buildGauge() : []; tank.group.add(...rig, ...gauge);
-  for(const m of [...fish.meshes, ...createParticles({ air:def.air, bedY:tank.bedY, seed:def.seed })]) tank.group.add(m);
+  const particles = gym ? [] : createParticles({ air:def.air, bedY:tank.bedY, seed:def.seed });
+  for(const m of [...fish.meshes, ...particles]) tank.group.add(m);
   const studio = fishes.some(a=>a.meta?.studio);
   const feed = createFeed({ bedY:tank.bedY, ripple:water.ripple, studio }); tank.group.add(feed.mesh);
   const images = createImages(tank.group); scene.add(images.root);
@@ -85,7 +91,8 @@ async function boot(){
   const LISTS = { rock:SCENE.rocks, wood:SCENE.wood, prop:SCENE.props, coral:SCENE.corals }, preset = new Map(Object.entries(LISTS).flatMap(([k,l])=>(l ?? []).map((o,i)=>[o.id ?? `${k}-${i}`, pickFields(o)])));
   if(bare) light.set(toState(PRESETS[kindOf(light.channels)].day, light.channels));
   const ui = bare ? null : createUI({ def, preset, camera, controls, dom:renderer.domElement, tank, world, light, lamps, renderer, gi, feed, fish, pipe });
-  const clock = { t:20, manual:q.has('manual'), last:performance.now() };
+  const freeze = gym && q.get('freeze')==='1';
+  const clock = { t:20, manual:q.has('manual') || !!freeze, last:performance.now() };
   // 换气回调给的是鱼心，水波从吻端上方散开。
   const onGulp = p=>{
     for(const { pos, spec, sim } of fish.schools){
@@ -104,9 +111,13 @@ async function boot(){
   if(!q.has('nowarm')){ const back = keepFrame(); images.showAll(feed.mesh.visible = true); await warm(renderer, ()=>pipe.render(clock.t)); images.showAll(feed.mesh.visible = false); back(); lamps.reset(); gi.restart(); water.reset(); pipe.cut(); }
   const t4 = performance.now();
   installDebug({ def, ui, feed, world, exposure, renderer, scene, camera, controls, pipe, gi, lamps, water, calibGroup:calib, rig, gauge, tank, fish, fishes, bc, images, exterior, clock, frame, env:table, yaw, light, lampCol:lamps.color, load:{ assets:t1-t0, build:t2-t1, setup:t3-t2, compile:t4-t3 } });
+  if(clock.manual || gym){
+    frame(1/60);
+    if(gym && def.id==='gym_fish') gym.showFish(window.__dt);
+    if(freeze) for(let i=0;i<4;i++) window.__dt.still(200+i);
+  }
   clock.last = performance.now();
   if(!clock.manual) renderer.setAnimationLoop(()=>{ const n = performance.now(), dt = Math.min((n-clock.last)/1000, 0.05); clock.last = n; frame(dt); });
-  else frame(1/60);
   window.__dtReady = true;
   // 第一帧真正画完才撤提示，否则先露出一块黑
   const first = pipe.render; if(clock.manual) msg.classList.add('done'); else pipe.render = (...a) => { pipe.render = first; first(...a); renderer.backend.device.queue.onSubmittedWorkDone().then(()=>msg.classList.add('done')); };

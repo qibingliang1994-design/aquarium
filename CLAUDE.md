@@ -12,7 +12,7 @@ Current constraints after the r187 upgrade (`docs/架构迁移与Agent交接.md`
 
 `src/main.js` is the composition root. Modules receive dependencies as explicit parameters rather than importing shared mutable state.
 
-`desktop/` is a separate WebGPU + TSL sub-project; start from [desktop/README.md](desktop/README.md). It imports pure logic from `src/` but never the other way round, because the WebGL app stays the shipped product. Verify it with `python -X utf8 desktop/tools/check.py quick|full|perf`: exit 1 means a *new* failure; known structural exceptions live in `desktop/tools/waivers.json` and are re-checked against raw data on every run (`--strict` = original all-green rule). A clause threshold is not loosened to get green.
+`desktop/` is a separate WebGPU + TSL sub-project. It imports pure logic from `src/` but never the other way round. Follow the [desktop review workflow](desktop/README.md#开发与验收流程). Iterate with `npm --prefix desktop run smoke` for optics or append `-- clown` for a single fish. Check one affected tank with `-- --scene reef` before expanding coverage. Reserve `python -X utf8 desktop/tools/check.py quick|full|perf|flicker` for targeted integration checks and sign-off. Keep thresholds and the evidence checks in `desktop/tools/waivers.json` intact.
 
 Architecture log: a structural change gets an entry appended to the volume matching its main subject in `docs/architecture/NN-*.md`, plus one summary line at the top of "最近 10 条关键变更" in `ARCHITECTURE.md`. That digest stays at 10 lines, newest first; each addition drops the oldest, which then lives only in its volume.
 

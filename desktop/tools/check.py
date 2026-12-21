@@ -1,5 +1,6 @@
 """一条命令验收。自动打快照、起服务、并行排队，没改到的缸直接用上次结果。
-  python tools/check.py quick [场景...]          改完就跑：只跑改到的缸，四机位拼图 + 与上次的差异 + T6.1（公共代码改动只跑三口代表缸）
+  日常改动先用 npm run smoke 取一帧。这里仅做真实缸专项复核和定稿验收。
+  python tools/check.py quick [场景...]          多机位复核：四机位拼图 + 与上次的差异 + T6.1（公共代码改动只跑三口代表缸）
   python tools/check.py full [场景...]           定稿：全部条款 + 鱼群穿模，哪条过期跑哪条
   python tools/check.py perf [场景...]           4K 正式循环，独占显卡；也只跑过期的
   python tools/check.py perf --top 3             改完先摸底：每缸只测上次最慢的 3 个机位；不记缓存，不能当定稿结论

@@ -17,4 +17,6 @@ export const SCENE_NAMES = { classic:'经典混养', planted:'荷兰草缸', ree
 /** @param {string} id */
 export const loadScene = async id => (await SCENES[Object.hasOwn(SCENES, id) ? id : 'classic']()).default;
 /** 当前场景。着色器源码在模块载入时就要用到它的水色，所以这里顶层等待 */
-export const SCENE = await loadScene(typeof location==='undefined' ? 'classic' : new URLSearchParams(location.search).get('scene') ?? 'classic');
+const query = new URLSearchParams(globalThis.location?.search), id = query.get('scene') ?? 'classic';
+export const GYM = import.meta.env?.DEV && (id==='gym_optics' || id==='gym_fish');
+export const SCENE = GYM ? (await import('./gym.js')).gymScene(id, query.get('species') ?? undefined) : await loadScene(id);

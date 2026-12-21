@@ -15,7 +15,7 @@ import { buildMoss } from './build/moss.js';
 import { buildPlants } from './build/plants.js';
 
 /** @param {import('./scenes/schema.js').SceneDef} def @param {{ models:Record<string,any>, surfaces:Record<string,any> }} lib */
-export function buildAquascape(def, lib, shell, preset=def){
+export function buildAquascape(def, lib, shell, preset=def, makeBed=buildBed){
   // 先按预设播种，再把存档当作一批编辑结算。否则碰撞重试会改变后面每一株的随机数。
   const saved = [];
   if(def!==preset) for(const key of ['rocks','wood','props','corals']) def[key]?.forEach((o,i)=>{
@@ -26,7 +26,7 @@ export function buildAquascape(def, lib, shell, preset=def){
   /** 统一登记：几何 + 材质，或现成的 InstancedMesh */
   const add = (x, mat, m, name) => { const o = x.isObject3D ? x : new Mesh(x, mat); o.matrixAutoUpdate = false; if(m){ o.matrix.copy(m); o.matrixWorld.copy(m); } o.frustumCulled = false; o.name = name; if(name==='rockLo') o.layers.disableAll(); group.add(o); return o; };
   const ctx = { def, terrain, lib, rng:mulberry(def.seed), add, stats, occ:/** @type {any} */ (null), pebbles:/** @type {number[][]} */ ([]) };
-  const bed = buildBed(ctx), hard = buildHardscape(ctx), solids = () => hard.list.flatMap(e=>e.solid);
+  const bed = makeBed(ctx), hard = buildHardscape(ctx), solids = () => hard.list.flatMap(e=>e.solid);
   ctx.occ = buildOccupancy(solids()); ctx.pebbles = hard.get('pebbles')?.spheres() ?? [];
   const moss = buildMoss(ctx, hard), plants = buildPlants(ctx, solids());
   const settle = () => { bed.refresh(); for(const o of hard.list) o.place(); plants.refresh(solids()); };

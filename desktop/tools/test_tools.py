@@ -424,6 +424,44 @@ class Waivers(unittest.TestCase):
 
 @unittest.skipUnless(sys.platform=='win32' and has('numpy','PIL','playwright'),'流程编排依赖 msvcrt 与 playwright')
 class Flow(unittest.TestCase):
+    def test_smoke_chart(self):
+        import numpy as np
+        import smoke
+        pic = np.zeros((540,960,3),'u1')
+        for i,x in enumerate((313,380,447,513,580,647)):
+            pic[240:264,x-10:x+10] = 55+i*30
+            if not i%2:
+                pic[175:195,x-10:x+10,i//2] = 200
+        pic[90:98,750:780] = pic[122:130,765:795] = 180
+        smoke.check_frame(pic)
+        smoke.check_chart(pic)
+        with self.assertRaisesRegex(ValueError,'明暗'):
+            smoke.check_frame(pic*0)
+        with self.assertRaisesRegex(ValueError,'色卡'):
+            smoke.check_chart(pic[:,:,::-1])
+        straight = pic.copy()
+        straight[122:130] = pic[90:98]
+        with self.assertRaisesRegex(ValueError,'折射'):
+            smoke.check_chart(straight)
+        pic[240:264] = 255
+        with self.assertRaisesRegex(ValueError,'灰阶'):
+            smoke.check_chart(pic)
+
+    def test_smoke_missing_subject(self):
+        import numpy as np
+        import smoke
+        r = mock.Mock()
+        r.args.scene, r.args.species = 'gym_fish','clown'
+        r.meta, r.errors = {}, []
+        r.ev.return_value = [['clown',1]]
+        r.screen.return_value = np.arange(1200,dtype='u1').reshape(20,20,3)
+        with self.assertRaisesRegex(ValueError,'空缸'):
+            smoke.capture(r)
+        r.args.scene = 'gym_optics'
+        r.hdr.return_value = np.ones((8,8,4))
+        with mock.patch.object(smoke,'check_chart'), self.assertRaisesRegex(ValueError,'焦散'):
+            smoke.capture(r)
+
     def test_dorsal_streamer(self):
         # 一条长丝横过背鳍上方，两层之间有水。不能把另一层的亮点计入主鳍。
         import numpy as np

@@ -8,7 +8,8 @@ import numpy as np
 from PIL import Image
 import finoptics as fo
 
-H, W = 640, 900
+# 只减横向重复，保留纵向噪声样本。鳍内有 5 个完整的 34 px 周期，频谱至少需要 4 个。
+H, W = 640, 204
 
 
 def scene():
@@ -17,7 +18,7 @@ def scene():
     line = np.where((x//17)%2, 243., 75.)
     back = np.broadcast_to(line[None,:,None],(H,W,3)).astype('u1').copy()
     parts = np.zeros((H,W),'u1')
-    parts[40:600,60:840] = 3
+    parts[40:-40,16:-16] = 3
     y = np.arange(H)[:,None]+.12*x[None]
     rays = np.exp(-((y%40-20)/3)**2)
     return back, parts, rays
@@ -103,7 +104,7 @@ class FinTests(unittest.TestCase):
         self.assertEqual(self.judged(target={**self.shots['target'],'real':False})[0]['verdict'],'insufficient')
 
     def test_bad_glass_is_no_reference(self):
-        glass = {**self.shots['target'],'film':lay(self.back,self.parts,.02+.5*(np.arange(W)>300))}
+        glass = {**self.shots['target'],'film':lay(self.back,self.parts,.02+.5*(np.arange(W)>W//3))}
         result, checks = self.judged(glass=glass)
         self.assertEqual(result['verdict'],'insufficient')
 

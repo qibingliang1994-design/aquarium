@@ -41,7 +41,7 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 
 日光、水草、珊瑚和作息白天按场景基础曝光的 80% 输出（中式两缸 1.84，其余 2.0），镜头杂散光取画面均值的 0.5%，AgX 前减缓暗部反差。跟随主灯的背光板按原光量的 72% 输出，独立调节仍用全量程。晨昏过渡时这些参数随灯渐变。验收页开场也用日光，通道量测用未滤色的白光基准。
 
-复测时用 `verify.py` 跑 T6.1，并用 `lighting.py --save-ref` 另存九缸全机位。与旧参照比较会出现预期差异，保留原图，后续用 `--ref` 对照同版日光。具体命令见下方开发与验收流程。
+正式复测整套日光基准时用 `verify.py` 跑 T6.1，并用 `lighting.py --save-ref` 另存九缸全机位。与旧参照比较会出现预期差异，保留原图，后续用 `--ref` 对照同版日光。具体命令见下方开发与验收流程。
 
 ## 容易踩的坑
 
@@ -55,26 +55,46 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 
 ## 开发与验收流程
 
-流程按一个事实定：显卡出帧很快，时间都花在反复开页、串行等待和把画面搬出显存上。2026-12-16 统计过一次：主对话 12.5 小时里 65% 在等测试，写代码只占 15%。渲染 80 帧只要 0.4 秒，打开一次页面却要 9–13 秒（2026-12-17 给加载提速后约 5–8 秒），所以同一口缸的检查都挤在一张页面里跑。
+日常只回答一个问题，**坐在屏幕前能否看到这次修改改善了鱼缸**。先看正常速度、正常距离下的画面。只为解释具体破绽再做微距、通道剥离或精确量测。一次改动选下面一行即可。
 
-| 什么时候 | 跑什么 | 用时 |
+| 现在要看什么 | 在 desktop 目录运行 | 看完就能决定什么 |
 | --- | --- | --- |
-| 正在调一处，边改边看 | `shoot.py`、`fishshot.py`、`fishmove.py`（走常驻页面，见下） | 没改代码约 2.6 秒，改了代码约 9 秒 |
-| 正在调一种鱼 | `python -X utf8 tools/fishshot.py <目录> --ids cardinal --fish cardinal:2 --kinds side,mouth,tail,belly --make --sheet` | 合成加四个机位，宝莲灯约 7 秒、鳑鲏约 12 秒 |
-| 一种鱼做完，量数据 | `python -X utf8 scripts/fish/measure.py cardinal bitterling --sheet`：只读网格与贴图，对照扫描 / 照片与文献（F2.1、F2.2 鳍条与膜厚、F3.1、F3.2、F3.4） | 不开页面，几秒一种 |
-| 一种鱼做完，量渲染 | `python -X utf8 tools/fishgate.py cardinal`（鳑鲏加 `--scene ashy`）：灰鱼对灰球、关灯与减半、转身色变、眼睛视差、白底黑底鳍缘、贴玻璃、最大弯曲、个体差异（F2.2、F2.3、F3.3、F4.1、F4.2、F5.1、F5.2）。`--only light,rim` 只跑几项；`--bad` 用同一把尺子量故意做坏的版本，每条都必须抓住 | 结果与图在 `.tmp/fish/<种>/gate.json`、`gate/` |
+| L0 光照、折射、水面、曝光、通用着色器 | `npm run smoke` | 校准缸中灰阶、色卡、跨水线标柱、焦散是否正常 |
+| L0 一种鱼的造型、贴图、透明鳍 | `npm run smoke -- clown` | 单鱼侧面是否可见、轮廓和材质是否自然。可换 `cardinal`、`angelfish` 等鱼种 ID |
+| L1 一批改动已完成，或涉及造景、遮挡、鱼群 | `npm run smoke -- --scene reef` | 选受影响的一口真实缸，看主机位中是否融入环境。加 `--motion` 看半秒内三帧的变化 |
+| L1 界面或操作 | `npm run dev` 后打开真实缸，操作改过的控件 | 检查实际玻璃背景、输入和布局。只改界面无需跑鱼和光学 |
+| L2 定稿或明确的高风险改动 | 按下方索引选择 `check.py` 的真实缸检查 | 只跑相关专项。整版签收再汇总九缸画面、4K 性能和抗闪烁 |
+
+**怎么审。** 画面正常就继续开发。发现问题只记场景、视角或动作、看见的破绽，修后回看同一镜头。改尾鳍先看目标鱼，改抢食直接在原缸复现，改灯光先看色卡再看受影响的缸。无需每次重测所有鱼、做十档速度扫描、提交全套剥离图或安排独立打分。三帧拼图只用于扫视，判断穿插、抖动、拖尾要回看片段或连续帧。正式签收的阈值、历史评分、许可和安全检查保持原样。
+
+**怎么跑。** Windows 下安装仓库根目录的 npm 依赖，Python 需要 numpy、Pillow、Playwright，机器上需要支持 WebGPU 的 Chrome。PowerShell 用 `npm.cmd`。工具复用 5195 上的 Vite，没有时自动临时启动。调试页和显卡排队沿用下方常驻机制，追加 `--fresh` 可强制新开。输出在 `../.tmp/smoke/<目标>/<时间>/`。先看 `view.png`，同一 URL、机位与 GPU 下对比上次成功帧，任一通道差值超过 8 的像素计为变化，有变化才生成左旧右新的 `compare.jpg`。变化比例仅供定位。另有 `metadata.json` 和按需生成的 `motion.png`。失败返回非零，预览不读写正式验收缓存。
+
+**测试缸只限开发服务。** `npm run dev` 后可打开[光学校准缸](http://127.0.0.1:5195/?scene=gym_optics)或[单鱼缸](http://127.0.0.1:5195/?scene=gym_fish&species=angelfish)，追加 `&freeze=1` 定格。两个缸共用无框缸、常量色室内材质和程序化环境。光学缸无需生成桌面资产。单鱼缸只需指定鱼的成品，默认宝莲灯，交互时原地摆尾。鱼的贴图压缩、实际灯光、水波、折射、GI、TAA 和景深保留。L0 取图锁定 960×540，定姿渲染四帧后读取成片和线性缓冲，再关焦散或隐藏鱼做对照。L1 用真实资产、主机位和 32 帧模拟。测试缸不进九缸菜单、正式构建或验收缓存，不能据此判断最终色调、群游、抗闪烁和性能。
+
+流程借鉴 [Unreal Engine 的快速冒烟和内容压力测试分工](https://dev.epicgames.com/documentation/en-us/unreal-engine/automation-test-framework-in-unreal-engine)与 [Unity 的固定场景、相机和参考图测试示例](https://github.com/Unity-Technologies/Graphics-Test-Framework-Examples/blob/master/Assets/Tests/GraphicTest.cs)。这里把可见变化交给人判断，自动阻断仅用于明确的技术故障。
+
+### 真实缸复核与专项诊断索引
+
+按问题选用。下表各项相互独立，耗时沿用早期实测，随硬件和缓存状态变化。
+
+| 什么时候 | 跑什么 | 用时或输出 |
+| --- | --- | --- |
+| 需要指定相机或渲染通道 | `shoot.py`、`fishshot.py`、`fishmove.py`（走常驻页面，见下） | 没改代码约 2.6 秒，改了代码约 9 秒 |
+| 查鱼的特定角度 | `python -X utf8 tools/fishshot.py <目录> --ids cardinal --fish cardinal:2 --kinds side,mouth,tail,belly --make --sheet` | 合成加四个机位，宝莲灯约 7 秒、鳑鲏约 12 秒 |
+| 追查网格与贴图 | `python -X utf8 scripts/fish/measure.py cardinal bitterling --sheet`：只读网格与贴图，对照扫描 / 照片与文献（F2.1、F2.2 鳍条与膜厚、F3.1、F3.2、F3.4） | 不开页面，几秒一种 |
+| 定位渲染问题 | `python -X utf8 tools/fishgate.py cardinal`（鳑鲏加 `--scene ashy`）：灰鱼对灰球、关灯与减半、转身色变、眼睛视差、白底黑底鳍缘、贴玻璃、最大弯曲、个体差异（F2.2、F2.3、F3.3、F4.1、F4.2、F5.1、F5.2）。`--only light,rim` 只跑几项；`--bad` 用同一把尺子量故意做坏的版本，每条都必须抓住 | 结果与图在 `.tmp/fish/<种>/gate.json`、`gate/` |
 | 检查鱼游开后的历史残留 | `python -X utf8 tools/fishmove.py ../.tmp/鱼后背景 --scene ashy --id goby --history --fresh`（桌面服务默认 5195），十档各测一次静止背景重露。`exposed` 是上帧含运动且当前 3×3 速度全零的像素数，`missed` 是未从第 1 帧重积的数量。另报 `slow` 与 `slowMissed`，指九宫格有运动、最大速度低于 0.25 px/帧且上一档下界超过该最大速度两倍的候选点及漏清数。静止重露合计无样本或两类任一漏清返回非零，仍须按 F5.3 另查边缘残影 ≤ 4 px 和网点 ≤ 6 级。JSON 的 `ghost` 和 `noise` 保留原始精度，判定前不取整。加 `--pair` 会按相同抖动相位再走一遍无鱼画面，报 `nofish`（无鱼也有的差异）、`synced`（对同步无鱼）和 `fishTrail`（同时不同于冻结与同步两张无鱼图，才算鱼留下的）。这三项只作归因，不顶替 `ghost` | 4K，保留参照图和 JSON |
-| 一种鱼做完，交审片材料 | `python -X utf8 tools/fishclip.py <目录> --id cardinal`（鳑鲏加 `--scene ashy`）跟拍一条鱼，录巡航、急转、抢食各 3 秒；四视角与通道图用 `fishshot.py --kinds side,top,front,backlit --views albedo,normal,roughness,transmission` 拍（规格 4.2） | 1080p60 视频，每种约 1 分钟 |
-| 改完一处 | `python -X utf8 tools/check.py quick [场景]` | 一缸约 28 秒（合并开页前 51 秒），九缸约 1.9 分钟 |
-| 动过灯光 | `python -X utf8 tools/lighting.py --scene reef`（`--only L2.1,L4.1` 只跑几条，`--save-ref` / `--ref 目录` 比默认画面）；`python -X utf8 tools/lightpanel.py --scene reef` 操作面板，`--day` 另走完 60 秒预览 | 灯光条款 L1–L5，约 1.5 分钟；面板约 30 秒。两个都要先开着页面服务（`--port`） |
-| 一批改动做完 | `python -X utf8 tools/check.py full`，哪条过期跑哪条 | 一缸约 1 分钟，九缸全跑约 5.3 分钟 |
+| 需要连续动作或阶段审片 | `python -X utf8 tools/fishclip.py <目录> --id cardinal`（鳑鲏加 `--scene ashy`）跟拍一条鱼，录巡航、急转、抢食各 3 秒；四视角与通道图用 `fishshot.py --kinds side,top,front,backlit --views albedo,normal,roughness,transmission` 拍（规格 4.2） | 1080p60 视频，每种约 1 分钟 |
+| 多机位或裁切复核 | `python -X utf8 tools/check.py quick [场景]` | 一缸约 28 秒（合并开页前 51 秒），九缸约 1.9 分钟 |
+| 灯光或面板专项 | `python -X utf8 tools/lighting.py --scene reef`（`--only L2.1,L4.1` 只跑几条，`--save-ref` / `--ref 目录` 比默认画面）；`python -X utf8 tools/lightpanel.py --scene reef` 操作面板，`--day` 另走完 60 秒预览 | 灯光条款 L1–L5，约 1.5 分钟；面板约 30 秒。两个都要先开着页面服务（`--port`） |
+| 真实缸全条款签收 | `python -X utf8 tools/check.py full`，哪条过期跑哪条 | 一缸约 1 分钟，九缸全跑约 5.3 分钟 |
 | 改动可能拖慢渲染，先摸底 | `python -X utf8 tools/check.py perf --top 3 [场景]`，只测最慢的 3 个机位，不记缓存 | 一缸约 20 秒，独占显卡 |
 | 定稿 | `python -X utf8 tools/check.py perf` | 独占显卡，逐缸跑场景机位和各鱼种的八个特写 |
 | 动过 TAA、鱼、水草或颗粒，定稿时 | `python -X utf8 tools/check.py flicker` | 固定和环绕都逐组三帧算光流。日常定位可设 AQ_FLOW_STRIDE=5，抽样不记正式结果 |
 
 - `check.py` 自己打快照、起服务、三路并行，测试期间可以继续改源码。没改到的缸直接沿用上次结果：只改一口缸，其余八缸不重跑；只改注释，什么都不重跑。改公共代码时 `quick` 只跑经典、珊瑚礁、岩组三口代表缸，其余留给 `full`。
-- 资产也按缸算：改一件只有珊瑚礁用的珊瑚，只有珊瑚礁要重测；改室内 HDRI、地板、墙面、苔藓底层或鱼模型，九缸全部重测。名单由 `tools/scene-assets.mjs` 从 `sceneAssets(def)` 与缸型的 `surfaces` 导出。加载资产只走 `assets.js` 与 `main.js`：别处出现加载器、名单导不出或目录对不上，就退回按全部资产算；页面实际请求了名单外的资产，那次结果不记缓存并打印出来。
-- `quick` 在新开的页面上先取图，再退回开场状态跑全机位 T6.1，只开一次页。T6.1 与 `full` 里的是同一条，结果互相沿用。
+- 资产也按缸算：改一件只有珊瑚礁用的珊瑚，只有珊瑚礁要重测；改共享室内资产会影响九缸，改鱼模型只影响加载该模型的缸。名单由 `tools/scene-assets.mjs` 从 `sceneAssets(def)` 与缸型的 `surfaces` 导出。加载资产只走 `assets.js` 与 `main.js`：别处出现加载器、名单导不出或目录对不上，就退回按全部资产算；页面实际请求了名单外的资产，那次结果不记缓存并打印出来。
+- `quick` 保留为多机位复核，在新开的页面上先取图，再退回开场状态跑全机位 T6.1，只开一次页。T6.1 与 `full` 里的是同一条，结果互相沿用。
 - 汇总分三类：**通过**、**已知豁免（已核验边界）**、**新增未过 / 出错（阻断）**。默认只有第三类返回 1；加 `--strict` 按原始条款全绿才返回 0。`--plan` 会列出要跑的项和沿用结论的分类。
 - `quick` 给出四机位拼图 `.tmp/check/<场景>.jpg` 和每个机位变化的像素比例。变化是 0 的图不用看；不该变的机位变了，就是误伤。
 - 一次攒几处改动再测，别改一行测一遍。同一缸的多个机位写进一条命令，页面只开一次。
@@ -82,13 +102,13 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 - 完整的 `check.py perf` 自动给 `perf.py` 加 `--fish`。场景机位照常记录在 `data`，`fish.views` 按鱼种和规格 4.1 机位另记预热 60 帧后的 240 个间隔。用正常帧循环固定被拍个体，保留同伴，沿用中位 ≤ 12.0 ms、P95 ≤ 16.6 ms。`fish.textures` 按实载的 GPU 纹理去重，逐级计算包括末级压缩块的字节数，单缸上限 300 MB（十进制），不含驱动分配对齐。`--top` 只测原场景机位。
 - 性能开测前先看环境（`tools/quiet.py`，可单独运行）：显卡核心或显存带宽占用超过 15%、处理器占用超过 35%、当前供电方式下处理器限频、有 Blender / ffmpeg / Electron 等重负载进程，都会在约 3 秒内退出并写明原因；读不到数据也算不安静。测完再看一次，中途变忙同样作废。普通浏览器不按进程名拦，靠占用率兜底。`--allow-dirty-env` 可以硬跑看个大概，`perf.json` 里 `eligible` 恒为 `false`，`check.py` 不记缓存并归为阻断。
 - 性能默认只测正式循环。超标要查原因时，再用 `perf.py --modes official,manual,gpu`。
-- 派并行任务按文件划界；每个任务只跑自己缸的 `quick`，`full` 和 `perf` 由主代理最后统一跑一次。审查意见攒齐一轮再改。
+- 派并行任务按文件划界；每个任务只看自己的目标，合并后按风险统一复核。审查意见攒齐一轮再改。
 
 ### 常驻页面
 
 验收用的调试接口：`__dt.set({ plain:1 })` 把重做过的鱼换成 18% 灰素模（2 = 连鳍也拿掉）；`__dt.gauge('ball', { p, r })` / `__dt.gauge('card', { p, w, h, glow })` 放灰球或白 / 黑底板，`null` 收起，只在验收页（bare）有；`await __dt.posed(id, { amp, bend, cyc, flap, … })` 在显卡上按渲染同一段步态代码摆姿态，读回模型坐标的顶点。
 
-调试取图不用每次开浏览器：`tools/live.py` 让一个 Chrome 一直开着（端口 9333，`AQ_LIVE_PORT` 可改），各工具连上去接着用。
+`smoke` 与调试取图不用每次开浏览器：`tools/live.py` 让一个 Chrome 一直开着（端口 9333，`AQ_LIVE_PORT` 可改），各工具连上去接着用。
 
 | 改了什么 | 页面怎么办 |
 | --- | --- |
@@ -102,6 +122,8 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 - 鱼的合成脚本有 cv2 就用（`.tmp/stones/lib` 或系统里的），没有就走 numpy，慢一到两倍，结果只差舍入。
 
 ### 鱼类真实性 Phase 0
+
+以下用于复现阶段实验。日常制作从上方 L0 / L1 开始。
 
 [试制说明、复现与门禁](../docs/desktop-fish-phase0.md)。桌面版默认加载新版宝莲灯（经典混养）、公子小丑（珊瑚礁）和神仙鱼（荷兰草缸）。`npm run assets:fish` 同时生成这三种鱼的独立模型和贴图。正常启动无需鱼类参数。复测 Phase 4 加 `fishV2=0`，早期样板用 `fishV2=1`，显式指定新版用 `fishV2=1&sculpt=1`。用 `tools/fishslice.py` 查白模、光学四联、关 TAA/景深竖纹和姿态。常规取图跟随桌面默认值。复测原版时设 `AQ_FISH_V2=0`，独立样板专项验收（含 `fishslice.py`）同时设 `AQ_FISH_V2=1`、`AQ_SCULPT=1`。该模式下 `fishmove.py` 要求 4K 十速 `--pair --history`，另判自身残影 ≤2.5 px、网点 ≤3 级和重露漏清为零。主机位缺少缓动样本时，自动在另三处各补十速重露检查，原机位十速保持不变。投喂要求窗口内有实际吞咽、接触时张口、吻端到饵料表面间隙 ≤0.02 体长。性能输出增加几何字节与纹理加几何的总量。样板模式下 `fishgate.py --only eye,glass,bend` 在独立取证目录写结果，眼部读前向混合后的线性图，贴玻璃轮廓包含透明几何。用 `fishclip.py --breath` 单录定姿呼吸。
 

@@ -130,7 +130,8 @@ def unpack(r, dtype='<f2', channels=4):
 
 def fish_v2(id):
     """鱼类量具与桌面默认模型一致，显式设置仍可复测旧版。"""
-    return os.getenv('AQ_FISH_V2', '1' if id in ('cardinal','clown','angelfish') else '0')=='1'
+    if id in ('guppy','ranchu'): return True
+    return os.getenv('AQ_FISH_V2', '1' if id in ('cardinal','clown','angelfish','koi','gold') else '0')=='1'
 
 
 class Run:

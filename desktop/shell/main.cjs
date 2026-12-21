@@ -16,6 +16,13 @@ function local(url){
 app.whenReady().then(() => {
   protocol.handle('app', async req => {
     if(!local(req.url)) return new Response('forbidden', { status:403 });
+    // 仅开发壳提供本机琉金动作，固定文件名，不开放素材目录。
+    if(new URL(req.url).pathname==='/.assets-src/ryukin-motion.bin'){
+      if(app.isPackaged) return new Response(null, { status:204 });
+      const file = path.join(__dirname, '..', '.assets-src', 'ryukin-motion.bin');
+      try { return new Response(await require('node:fs/promises').readFile(file), { headers:{ 'Content-Type':'application/octet-stream' } }); }
+      catch(e){ if(e.code==='ENOENT') return new Response(null, { status:204 }); throw e; }
+    }
     const rel = decodeURIComponent(new URL(req.url).pathname), file = path.normalize(path.join(DIST, rel==='/' ? 'index.html' : rel));
     if(file!==DIST && !file.startsWith(DIST+path.sep)) return new Response('forbidden', { status:403 });   // 不许越出产物目录
     const response = await net.fetch(pathToFileURL(file).toString());

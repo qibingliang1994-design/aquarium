@@ -6,13 +6,18 @@ import { enhancePhotoGeometry } from '../../../src/fish/fish-parts.js';
 import { bakeFishPose } from '../../../src/fish/fish-pose.js';
 import { fitShape, photoShape } from './body.js';
 import { checkReal } from './check.js';
+import { loadRyukinMotion } from './ryukin-motion.js';
 
 const GLB = /** @type {Record<string,string>} */ (import.meta.glob('../../../public/fish-models/species/*.glb', { query:'?url', import:'default', eager:true })), gl = new GLTFLoader();
 
 const realFish = (spec, a) => { checkReal(spec, a); const swim = a.meta.swim; return { kind:'real', ...a, swim, shape:photoShape(a.geometry, swim), k:spec.L/swim.length }; };
 /** @param {any} spec 物种 @param {Record<string,any>} [assets] @returns {Promise<any>} photo：{ geometry, part, bodyMap, finMap, splitV, swim, shape, k }；koi：{ geometry, map, nor, orm, pose, slots, nb, shape, k, clips } */
 export async function loadFish(spec, assets={}){
-  if(!spec.legacy) return realFish(spec, assets[`fish_${spec.model}`]);
+  if(!spec.legacy){
+    const fish = realFish(spec, assets[`fish_${spec.model}`]);
+    if(spec.id==='gold' && fish.meta.studio && fish.meta.slice) fish.motion = await loadRyukinMotion(fish.geometry.attributes.position);
+    return fish;
+  }
   const url = GLB[`../../../public/${MODEL_FILES[spec.id]}`]; if(!url) throw new Error(`没有鱼模型：${spec.id}`);
   const g = await gl.loadAsync(url); let mesh = null; g.scene.traverse(o=>{ if(!mesh && o.isMesh && o.userData?.swim && o.geometry.attributes._fin) mesh = o; });
   return mesh ? photo(spec, mesh) : skinned(spec, g);

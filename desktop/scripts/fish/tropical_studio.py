@@ -1,4 +1,4 @@
-"""神仙鱼、宝莲灯的独立解剖控制笼。Blender -b -P tropical_studio.py -- 物种 输出.blend"""
+"""共用眼眶、口腔与鳃盖拓扑的独立控制笼。Blender -b -P tropical_studio.py -- 物种 输出.blend"""
 import sys
 from pathlib import Path
 from math import pi, cos, sin, exp
@@ -6,12 +6,14 @@ from math import pi, cos, sin, exp
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import studio_mesh
 import orbit
+import ornamental
 from eyemap import pear
 
 species,output = sys.argv[sys.argv.index('--')+1:]
 source = Path(output).resolve()
 if source.exists(): raise FileExistsError(source)
-if species not in ('angelfish','cardinal'): raise ValueError(species)
+ornament = species in ornamental.COATS
+if not ornament and species not in ('angelfish','cardinal'): raise ValueError(species)
 angel = species=='angelfish'
 dst = Path(__file__).resolve().parents[2]/'public/assets/models/studio'/('fish_'+species)
 scene,skin,glass = studio_mesh.setup(dst,species)
@@ -21,9 +23,23 @@ sl = .759 if angel else .787
 eye,rad,depth,height = (.209,.059,.069,.079) if angel else (.095,.0495,.045,.024)
 # 眼睛开口占用的截面列。宝莲灯眼大头短，上下各多让一列；神仙鱼的眼偏上，只向背侧多让一列。
 c0,c1 = (1,6) if angel else (1,7)
+if ornament:
+    ratio,eye,rad,height,c0,c1,freq,amp,wave = ornamental.FORM[species]
+    sl = 1/ratio
 outline = [(0,1),(.25,.88),(.52,.68),(.78,.45),(.937,.24),(1,.02),(.963,-.21),(.85,-.46),(.60,-.72),(.32,-.91),(0,-1)]
+if ornament:
+    outline = [(sin(j*pi/10),cos(j*pi/10)) for j in range(11)]
+    outline[-1] = (0,-1)
 outline += [(-y,z) for y,z in outline[-2:0:-1]]
 def X(s): return .5-s*sl
+
+def gold_cheek(s,b):
+    # 眼后到鳃盖前缘的颊垫。眼眶补片和头部控制笼沿同一条曲面过渡。
+    return .022*exp(-((s-.237+.04*b)/.079)**2-((b+.22)/.39)**2)
+
+def ranchu_pad(s,b):
+    # 颊垫在眼下隆起，额冠两侧向眼眶收拢。补片沿用同一截面。
+    return exp(-((s-.163)/.121)**2)*(.066*exp(-((b+.47)/.45)**2)+.065*exp(-((b-.69)/.34)**2))
 
 def patch(title,rows,kind,pivot,loop=False,flip=False,levels=2):
     n = len(rows[0])
@@ -33,10 +49,14 @@ def patch(title,rows,kind,pivot,loop=False,flip=False,levels=2):
         for i in range(n if loop else n-1):
             a,b = j*n+i,j*n+(i+1)%n
             faces.append([a,b,b+n,a+n])
+    if kind==0:
+        faces.extend([list(range(n-1,-1,-1)),list(range(len(pts)-n,len(pts)))])
     studio_mesh.grid(scene,skin,glass,parts,outline,title,pts,faces,n,kind,pivot,False,levels,flip)
 
 # 从尾骨至吻端，每列分别标出半宽、背线、腹线。鳃盖后缘三列折入鳃缝。
-if angel:
+if ornament:
+    stations = ornamental.STATIONS[species]
+elif angel:
     stations = [(.995,.0010,.094,-.096),(.955,.0065,.097,-.098),(.899,.026,.138,-.145),
         (.805,.043,.25,-.335),(.672,.059,.354,-.477),(.54,.077,.371,-.43),
         (.444,.083,.332,-.382),(.394,.081,.314,-.376),(.381,.074,.308,-.371),
@@ -58,18 +78,48 @@ mouth = [(.017,.035,.037,-.033,.013),(.004,.034,.031,-.008,.018),(0,.030,.023,.0
          (.049,.021,.024,-.004,.003),(.066,.014,.019,.001,0)]
 # 中轴伸进两侧鳍叶，背腹肩部提前收束，封口藏在两叶之间。
 fork = (1.015,.0003,.076,-.078) if angel else (1.01,.0003,.036,-.038)
+if ornament:
+    top,base = stations[0][2:]
+    fork = (1.01,.0003,top*.8,base*.8)
+    if species=='gold':
+        # 尾柄高于吻线，封口围绕尾柄自身的中点收束。
+        fork = (1.01,.0003,top-.017,base+.017)
 for i,(s,w,h,l,sweep) in enumerate([(*p,0) for p in [fork]+stations]+mouth,-1):
     for j,(a,b) in enumerate(outline):
         x = X(s+sweep*a*a)
         if i<2: x += sl*(.032,.024,.008)[i+1]*b*b
         y = a*w
         z = (h+l+(h-l)*b)*.5
+        if species=='ranchu' and i<17:
+            y += a*ranchu_pad(s,b)
+            z += .048*exp(-((s-.154)/.092)**2)*max(0,b)**3
         if i>=17:
-            z -= .005*a*a
-            if not angel: y *= .72
+            if species=='gold':
+                # 吻端略宽、唇缘薄，口角低于眼心。
+                y *= 1.72
+                z = 1.08*z-.049+.0026*a*a
+            elif species=='ranchu':
+                y *= 1.65
+                z = z-.048+.003*a*a
+            else:
+                z -= .005*a*a
+                if species in ('cardinal','guppy'): y *= .72
         # 鳃下缘向吻端收，鳃裂深处不动。
         g = max(0,1-1.6*b*b)*abs(a)
         if 7<=i<=10: x += sl*g*b*.009
+        if species=='ranchu' and 6<=i<=10:
+            # 让鳃盖下缘沿颊垫往吻部回收。
+            x += sl*.075*b*b*abs(a)*(.45,1,1,1,.65)[i-6]
+        if species=='gold':
+            # 肩部到腹部最宽，向背脊收成窄峰；在颅面与尾柄前退回原截面。
+            trunk = max(0,min(1,(s-.273)/.144,(.94-s)/.274))
+            y *= 1-trunk*(.30*b+.08*b*b)
+            if i<17: y += a*gold_cheek(s,b)
+            if 6<=i<=10:
+                # 鳃后缘沿颊部折入，额顶和腹线不跟着缩一圈。
+                g = max(0,1-2.2*(b+.13)**2)**2*abs(a)
+                y += a*g*(0,0,-.006,.006,.003)[i-6]
+                x += sl*(.075*b*b-.026*b)*abs(a)*(.45,1,1,1,.65)[i-6]
         lift = g*{9:1,10:.8,11:.24}.get(i,0)
         slit = g*{8:1,9:.35}.get(i,0)
         jaw = max(0,min(1,(x-.455)/.026))*max(0,min(1,.11-1.9*b))
@@ -94,7 +144,14 @@ def section(x,z):
     return s,max(-1,min(1,(2*z/sl-h-l)/(h-l)))
 def skull(x,z):
     s,b = section(x,z)
-    return sl*max(0,half(b))*wide(s)
+    w = max(0,half(b))*wide(s)
+    if species=='gold':
+        # 眼眶外侧的软组织随眶缘隆起，虹膜与角膜共用抬高后的颅面。
+        r2 = ((s-eye)**2+(z/sl-height-.032)**2)/rad**2
+        w += .037*exp(-.56*r2)+half(b)*gold_cheek(s,b)
+    elif species=='ranchu':
+        w += half(b)*ranchu_pad(s,b)+.029*exp(-.5*((s-eye)**2+(z/sl-height-.016)**2)/rad**2)
+    return sl*w
 socket = orbit.Socket(skull,X(eye),sl*height,sl*rad)
 for side in (-1,1):
     border = [(i,c0) for i in range(11,15)]+[(15,j) for j in range(c0,c1)]
@@ -113,7 +170,15 @@ for side in (-1,1):
         outer = inner
     faces.append(inner)
     # 虹膜略收在薄唇后面，角膜是连续曲率的穹顶，两者与眼睑同随颅面的弧度。瞳孔朝吻端略尖。
-    for name,rings in [('Iris',orbit.IRIS),('Cornea',orbit.cornea())]:
+    # 小眼的角膜在眶缘处收陡，避免贴着眼睑内坡。
+    cornea = orbit.cornea(.33,3.1) if species in ('koi','guppy') else orbit.cornea()
+    iris = orbit.IRIS
+    if species in ('gold','ranchu'):
+        # 中心圆润，靠瞳孔边缘收陡，高光随视角滑过角膜而非贴在眼眶上。
+        cornea = [(1,-.045),(.93,.014),(.80,.094),(.62,.21),(.46,.392),(.27,.553),(.08,.612)]
+        # 斜视时角膜后方仍有眼球体积。外圈折入眼睑，避免从眉弓穿出一条黑弧。
+        iris = [(1.05,-.34),(1,-.18),(.90,-.056),(.72,.053),(.57,.12),(.46,.13),(.38,.113),(.28,.105),(.06,.1)]
+    for name,rings in [('Iris',iris),('Cornea',cornea)]:
         rows = []
         for r,d in rings:
             row = []
@@ -132,6 +197,12 @@ index = {k:i for i,k in enumerate(used)}
 studio_mesh.grid(scene,skin,glass,parts,outline,'Body and buccal cavity',[pts[k] for k in used],
                  [[index[k] for k in f] for f in faces],n,0,(0,0,0),True,2,False)
 
+if species=='ranchu':
+    # 仅在额冠和颊垫上细分出软组织的分瓣，眼睑、口腔和鳃缝不受位移影响。
+    ornamental.wen(parts[-1][0],sl)
+if species=='koi':
+    ornamental.barbels(patch,sl)
+
 # 每根鳍条由基部和外缘两个标点定义，鳍膜沿展向弯曲。
 def fin(title,kind,rays,side=0):
     rows = []
@@ -146,19 +217,37 @@ def fin(title,kind,rays,side=0):
                 s -= .035
                 width = .00055+.009*exp(-((s+t*(u-s)-.995)/.058)**2)
                 y = side*width*(.48+.52*sin(pi*a))+.0015*h*cos(4*pi*a)
+                if species=='gold':
+                    # 上叶立起，下叶外展；两侧鳍尖轻微错开，静息时也能看到层次。
+                    y += side*t**1.55*(.072+.176*sin(.83*pi*a)+.036*sin(4*pi*a+2*t))
+                    v += .029*h+.041*side*t+.02*sin(5*pi*a)*t*t
+                    u -= .033*side*t*sin(pi*a)
+                elif species=='ranchu':
+                    y += side*t**1.3*(.232*(.4+.6*sin(pi*a))+.028*sin(4*pi*a+2*t))
+                    v += .024*side*t
             if kind==4:
-                y += side*((.069 if angel else .05)+.058*t+.02*h*sin(pi*a))
+                if ornament:
+                    y += side*(.88*wide(s)+(.07 if species=='guppy' else .112)*t+.024*h*sin(pi*a))
+                else:
+                    y += side*((.069 if angel else .05)+.058*t+.02*h*sin(pi*a))
             if kind==5:
                 y += side*(.016+.037*t)
             # 神仙腹鳍沿前缘延伸成丝，根部略宽，末梢向尾侧回弯。
             stream = angel and kind==5
             bend = -.056*h if stream else 0
             p = (X(s+t*(u-s)+bend),sl*y,sl*(z+t*(v-z)))
-            row.append((p,(32+(148 if stream else 3456)*a,1528+496*t),(0,0,1-(1-t)**3 if kind==4 else t,0,0,0,0,0)))
+            q = a
+            if species=='gold' and kind!=3:
+                # 小鳍取较窄的一束鳍条，避免每片鳍都重复整幅尾斑。
+                start,span = {1:(.01,.70),2:(.51,.46),4:(.23,.47),5:(.62,.37)}[kind]
+                q = start+span*a
+            row.append((p,(32+(148 if stream else 3456)*q,1528+496*t),(0,0,1-(1-t)**3 if kind==4 else t,0,0,0,0,0)))
         rows.append(row)
     patch(title+str(side),rows,kind,rows[0][len(rays)//2][0],flip=kind==3 and side<0)
 
-if angel:
+if ornament:
+    tail,pec,pel = ornamental.fins(species,fin)
+elif angel:
     fin('Dorsal',1,[(.377,.277,.369,.363),(.426,.294,.472,.49),(.48,.312,.574,.632),
         (.53,.321,.686,.72),(.577,.32,.812,.793),(.61,.316,.79,.709),(.66,.30,.79,.60),
         (.717,.257,.826,.49),(.784,.20,.882,.382),(.85,.147,.96,.283),(.894,.122,.92,.146)])
@@ -192,4 +281,8 @@ swim = dict(snout=.5,length=1,env=[.01,-.05,.12] if angel else [.015,-.07,.16],
 swim['lambda'] = 1.1 if angel else 1
 meta = dict(swim=swim,sl=sl,eye=[rad*sl]*2,ppl=3900/sl*(.9375 if angel else .5),
             eyeRect=[480,448] if angel else [256,256],eyeV2=True,coats=[species+str(i) for i in range(6)])
+if ornament:
+    swim.update(freq=freq,amp=amp)
+    swim['lambda'] = wave
+    meta.update(coats=ornamental.COATS[species],softFins=species in ('gold','guppy'))
 studio_mesh.export(parts,source,dst,species,meta,(X(eye),sl*height,sl*rad))

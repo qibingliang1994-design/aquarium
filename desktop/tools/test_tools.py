@@ -20,6 +20,14 @@ SCENES = ['classic','planted','reef','iwagumi','donha','yururi','ashy','pond','g
 
 
 class FishReferences(unittest.TestCase):
+    def test_studio_materials(self):
+        root = HERE.parent/'scripts/fish'
+        record = json.loads((root/'sources.json').read_text('utf8'))['generated']['studioMaterials']
+        for image in record['images'].values():
+            with self.subTest(material=image['file']):
+                self.assertTrue(image['prompts'])
+                self.assertEqual(hashlib.md5((root/image['file']).read_bytes()).hexdigest(),image['md5'])
+
     def test_generated_colors_have_source_and_alignment(self):
         root = HERE.parent/'scripts/fish'
         sources = json.loads((root/'sources.json').read_text('utf8'))
@@ -218,7 +226,8 @@ class Assets(unittest.TestCase):
         return [s for s,k in self.keys(need).items() if k!=(before or self.before)[s]]
 
     def test_default_studio_fish(self):
-        for scene, fish in [('classic','cardinal'), ('reef','clown'), ('planted','angelfish')]:
+        for scene, fish in [('classic','cardinal'), ('reef','clown'), ('planted','angelfish'),
+                            ('pond','koi'), ('garden','gold'), ('garden','ranchu'), ('yururi','guppy')]:
             before = self.keys()
             self.put(self.assets/f'models/studio/fish_{fish}/a.bin','改过')
             self.assertEqual(self.changed(before=before),[scene])

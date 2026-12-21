@@ -868,7 +868,50 @@
   }
  },
  "generated": {
-  "note": "AI 补绘：只用来补侧面照片里没有的面，不作为真鱼参照或验收证据。生成结果不可复现，原图随仓库保存在 refs/",
+  "studioMaterials": {
+   "model": "Nano Banana 3（Gemini App，经 agy-gemini-app）",
+   "date": "2026-12-21",
+   "license": "纯文本生成的材质样本，按生成服务条款使用，未引用第三方照片。",
+   "references": [],
+   "images": {
+    "koi-scales": {
+     "file": "refs/studio-koi-scales.jpg",
+     "md5": "86edb6cfc95c429966d18c832034d223",
+     "prompts": [
+      "Extreme macro flat PBR diffuse material scan, filling every pixel: the continuous silvery ivory WHITE SCALES of the flank of a live Japanese Nishikigoi koi carp. Very subtle cream and cool smoke grey variations and translucent peripheral edges with natural irregular pigment cells. No red markings, no spots. Aim for about 26 scales horizontally, 15 rows vertically. The head would be far to the left and tail far to the right. Each scale has a slightly translucent convex rounded free edge pointing to the RIGHT. Organic staggered rows run lengthwise from left to right. No hard outline, no graphic decorative pattern, this is a close up of live fish skin. Orthographic flat surface texture for UV mapping. Rectified planar material sample seen straight on, frame filled uniformly from edge to edge with the skin texture ONLY. Completely even diffuse soft cross-polarized flat light without highlights, without any illumination gradient, reflection, shadow or vignette. High resolution photorealistic natural detail, all in sharp focus. Seamless. No whole fish, no head, fins, eyes or fish silhouette, no background, no labels, no text, no ruler, no water, no frame."
+     ]
+    },
+    "ryukin-calico": {
+     "file": "refs/studio-ryukin-calico.jpg",
+     "md5": "f56a3fbe2293c598b812a89bfe4093b4",
+     "prompts": [
+      "A photographic macro diffuse albedo material for the full side of a calico Ryukin goldfish, UV unwrapped to a rectangle. EVERY PIXEL filled with live goldfish skin, edge to edge. No fish outline, head, fin, tail, eye, water or background. Real Japanese calico goldfish pigments, about 38 percent muted powder smoky blue pearlescent semi-transparent scales, 35 percent creamy milky pink white skin, scattered intense vermilion orange ragged islands of pigment (about 6 distinct patches, each one 3 to 6 scales across), unevenly sprinkled very deep black ink dots of varying size, 30 tiny spots and several larger black flecks. Each black spot is a flat irregular pigmented mark. Back upper edge slightly more blue and speckled, very bottom edge pales to off-white. Subtle nearly transparent scale edges, 16 scales horizontally by 16 scales vertically, their free curved margins point right. Natural photograph, soft diffuse cross-polarized illumination, NO cast shadows, NO directional highlights, no text, no graphic design, no outlines, no artificial repeating pattern."
+     ]
+    },
+    "gold-scales": {
+     "file": "refs/studio-gold-scales.jpg",
+     "md5": "7d398007057ac4eff43f1bd216291fd5",
+     "prompts": [
+      "Extreme macro flat PBR diffuse material scan of real rich orange-red metallic Chinese Ryukin goldfish scales. Every pixel is fine vermilion and tangerine fish scales overlapping, pale amber transparent edges, tiny underlying cells with some darker orange, natural varied pigments. Aim for about 23 scales horizontally and 15 rows vertically. No large patches. The head would be far to the left and tail far to the right. Each scale has a slightly translucent convex rounded free edge pointing to the RIGHT. Organic staggered rows run lengthwise from left to right. No hard outline, no graphic decorative pattern, this is a close up of live fish skin. Orthographic flat surface texture for UV mapping. Rectified planar material sample seen straight on, frame filled uniformly from edge to edge with the skin texture ONLY. Completely even diffuse soft cross-polarized flat light without highlights, without any illumination gradient, reflection, shadow or vignette. High resolution photorealistic natural detail, all in sharp focus. Seamless. No whole fish, no head, fins, eyes or fish silhouette, no background, no labels, no text, no ruler, no water, no frame."
+     ]
+    },
+    "ranchu-wen": {
+     "file": "refs/studio-ranchu-wen.jpg",
+     "md5": "b01312987e757e5b60e3a643634cb518",
+     "prompts": [
+      "Extreme macro PBR diffuse color texture of the natural surface of an orange-red Japanese ranchu goldfish crown (wen). Only the skin surface, soft tightly packed cushion-like rounded lobules of uneven sizes, delicate fine pores in orange tissue, subtle branching darker orange creases, small areas of translucent apricot, soft ceramic coral and persimmon red pigment, about 12 lobules across. Completely smooth and scaleless. No scales. Orthographic flat surface texture for UV mapping. Rectified planar material sample seen straight on, frame filled uniformly from edge to edge with the skin texture ONLY. Completely even diffuse soft cross-polarized flat light without highlights, without any illumination gradient, reflection, shadow or vignette. High resolution photorealistic natural detail, all in sharp focus. Seamless. No whole fish, no head, fins, eyes or fish silhouette, no background, no labels, no text, no ruler, no water, no frame."
+     ]
+    },
+    "fin": {
+     "file": "refs/studio-fin.jpg",
+     "md5": "99b334a44097af6fa884412675895e8e",
+     "prompts": [
+      "Photorealistic macro material texture for a fish fin UV atlas. Frame completely filled with a single unwrapped flat sheet of translucent pearl white orange decorative goldfish fin membrane. Extreme magnification of a thin translucent live fin, exactly 17 closely spaced bony flexible fin rays running vertically downward across the ENTIRE image, parallel from top to bottom, warm ivory peach colored, subtle orange pigment clusters and tiny fine branching blood vessels. Each ivory fin ray is thickest at the TOP, splits into 2 delicate vein-like rays halfway DOWN, with natural irregular thin evenly segmented joints along its length. Semi-transparent warm gray membranes between rays. The entire rectangular image from left to right and top to bottom filled by this translucent membrane and rays. NO silhouette, NO edge to the fin, NO underlying fish body, NO scales, no animal outline, no background, no writing. Flat cross-polarized light with a medium gray card behind the sheet, even tone and focus, no highlights or gradient. Orthographic flat material reference to use in a realistic game."
+     ]
+    }
+   }
+  },
+  "note": "Phase 4 补绘只补侧照缺失面。studioMaterials 为独立版的材质样本，均不作为真鱼参照或验收证据。生成结果不可复现，原图随仓库保存在 refs/",
   "cardinal": {
    "model": "Nano Banana 3（Gemini App，经 agy-gemini-app）",
    "date": "2026-12-17",

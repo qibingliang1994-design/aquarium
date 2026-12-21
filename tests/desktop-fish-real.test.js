@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { BufferAttribute, BufferGeometry } from 'three';
+import { BufferAttribute, BufferGeometry, Quaternion, Vector3 } from 'three';
 import { SPECIES as WEB } from '../src/entities/fish/species.js';
 import { REAL, SPECIES, fishModels, sizes, speciesOf } from '../desktop/src/fish/species.js';
 import { photoShape, specShape, spineAt } from '../desktop/src/fish/body.js';
-import { createWorld } from '../desktop/src/fish/world.js';
+import { createWorld, FishState } from '../desktop/src/fish/world.js';
 import { checkReal } from '../desktop/src/fish/check.js';
 import { sceneAssets } from '../desktop/src/library.js';
 import { SCENES } from '../desktop/src/scenes/index.js';
@@ -12,6 +12,102 @@ const geo = (names = ['position','normal','uv','_fin','_piv','_detail','_eye']) 
 const good = () => ({ alb:{}, nor:{}, orm:{}, geometry:geo(), meta:{ swim:{ snout:0.5, length:1 } } });
 
 describe('桌面版鱼种表', () => {
+  it('开阔缸内六尾琉金起游时正面留有间距，游向和初速一致', ()=>{
+    const spec = { ...speciesOf('gold'), slice:true };
+    const { sim } = createWorld([{ spec, shape:specShape(spec), k:1, meta:{studio:true}, swim:{ length:1, freq:2.12 } }], { ground:()=>0.2, rngSeed:42 }).schools[0];
+    for(const [i,p] of sim.pos.entries()){
+      expect(sim.vel[i].dot(sim.smv[i])).toBeCloseTo(sim.vel[i].length(),6);
+      for(const q of sim.pos.slice(0,i)) expect(Math.hypot(p.x-q.x,p.y-q.y)).toBeGreaterThan(spec.L);
+    }
+  });
+  it.each([['gold',2.12],['ranchu',1.85]])('%s 发力时头和背随半拍换侧，滑行收稳，不改变导航朝向', (id,freq)=>{
+    const spec = { ...speciesOf(id), count:1, slice:true };
+    const { sim, view } = createWorld([{ spec, shape:specShape(spec), k:1, meta:{ studio:true }, swim:{ length:1, freq } }], { ground:()=>0.2 }).schools[0];
+    sim.smv[0].set(0,0,1);
+    const sway = (phase,amp)=>{
+      view.gait.tail[0] = phase; view.gait.amp[0] = amp;
+      view.orient(sim,0,0); view.write(sim,0,1);
+      const q = new Quaternion().fromArray(view.inst,4);
+      return [new Vector3(1,0,0),new Vector3(0,1,0)].map(v=>v.applyQuaternion(q).x);
+    };
+    const left = sway(0.35,0.8), right = sway(0.85,0.8), glide = sway(0.35,0.1);
+    for(let i=0;i<2;i++){
+      expect(left[i]*right[i]).toBeLessThan(0);
+      expect(Math.abs(glide[i])).toBeLessThan(Math.abs(left[i])/4);
+    }
+    expect(sim.smv[0].toArray()).toEqual([0,0,1]);
+  });
+  it('琉金转弯时横漂受阻，保持前进速度，追食时让出控制', ()=>{
+    const spec = speciesOf('gold'), dt = 1/60;
+    const view = new FishState(spec, specShape(spec), { k:1, swim:{ length:1, freq:2.12 } });
+    const v = new Vector3(0.12,0,0.08), sim = { vel:[v], smv:[new Vector3(1,0,0)], thread:[], yawRate:[1.5] };
+    view.ryukin(sim,0,dt,{ pellets:[] },false);
+    expect(v.x).toBe(0.12);
+    expect(v.z).toBeLessThan(0.08);
+    const before = v.clone();
+    sim.yawRate[0] = 0;
+    view.gait.next[0] = -0.3;
+    view.ryukin(sim,0,dt,{ pellets:[{}] },false);
+    expect(v).toEqual(before);
+    expect(view.gait.thrust[0]).toBe(0);
+  });
+  it('琉金 B 只在开阔巡游时混入，保留历史帧，近壁和追食时让回原姿态', ()=>{
+    const spec = { ...speciesOf('gold'), slice:true, count:1 };
+    const { sim, view } = createWorld([{ spec, shape:specShape(spec), k:spec.L, meta:{ studio:true }, swim:{ length:1, freq:2.12 }, motion:true }], { ground:()=>0.2 }).schools[0];
+    sim.pos[0].set(0,1,0);
+    sim.smv[0].set(1,0,0);
+    sim.vel[0].set(0.4*spec.L,0,0);
+    const step = (pellets=[])=>view.ryukin(sim,0,1/60,{ pellets },false);
+    for(let j=0;j<60;j++) step();
+    const cruise = view.jaw[2];
+    expect(cruise).toBeGreaterThan(0.95);
+    step([{}]);
+    expect(view.jaw[3]).toBe(cruise);
+    expect(view.jaw[2]).toBeLessThan(cruise);
+    sim.pos[0].x = view.space.half.x-0.1*spec.L;
+    step();
+    expect(view.jaw[2]).toBe(0);
+  });
+  it.each([30,60])('琉金慢游时先摆尾再提速，收尾后仍能滑行（%i Hz）', hz=>{
+    const spec = { ...speciesOf('gold'), slice:true, count:1, wander:0 };
+    const world = createWorld([{ spec, shape:specShape(spec), k:1, meta:{ studio:true }, swim:{ length:1, freq:2.12 } }], { ground:()=>0.2 });
+    const { sim, view } = world.schools[0], g = view.gait;
+    sim.pos[0].set(0,1,0); sim.smv[0].set(1,0,0); sim.yaw[0] = Math.PI/2;
+    sim.vel[0].set(spec.L*0.28,0,0);
+    view.orient(sim,0,0); view.write(sim,0,1);
+    g.next[0] = 0.5;
+    const samples = [];
+    for(let j=0;j<hz*2;j++){
+      world.step(1/hz,j/hz,{ current:0 });
+      samples.push({ amp:g.amp[0], speed:sim.spd[0]/spec.L, x:sim.pos[0].x });
+    }
+    const peak = key=>samples.reduce((a,b)=>a[key]>b[key] ? a : b);
+    const stroke = peak('amp'), fast = peak('speed'), coast = samples[Math.round(1.45*hz)];
+    expect(fast.speed).toBeGreaterThan(0.45);
+    expect(stroke.x).toBeLessThan(fast.x);
+    expect(coast.amp).toBeLessThan(stroke.amp/3);
+    expect(coast.speed).toBeLessThan(fast.speed);
+    expect(coast.speed).toBeGreaterThan(fast.speed*0.6);
+    expect(coast.x).toBeGreaterThan(fast.x+spec.L*0.1);
+  });
+  it.each([['gold',2.12],['ranchu',1.85]])('%s 慢游时胸鳍主划，巡游时交给尾鳍，滑行时不强迫尾巴继续大摆', (id,freq)=>{
+    const spec = speciesOf(id), dt = 1/60;
+    const view = new FishState(spec, specShape(spec), { k:1, swim:{ length:1, freq } });
+    const g = view.gait, sim = { vel:[{}], yawRate:[0] };
+    g.next[0] = 10;
+    const run = (speed,steps)=>{
+      for(let j=0;j<steps;j++){
+        g.step(0,dt,speed,0,0,0,0);
+        view.lively(sim,0,dt,0,0);
+      }
+      return { tail:g.amp[0], pec:g.flapAmp[0] };
+    };
+    const slow = run(0.15,120), cruise = run(0.83,120);
+    expect(slow.pec).toBeGreaterThan(cruise.pec*1.5);
+    expect(cruise.tail).toBeGreaterThan(slow.tail*3);
+    g.glide[0] = 1;
+    expect(run(0.6,48).tail).toBeLessThan(slow.tail);
+  });
   it('网页版的鱼种原样沿用、顺序不变，新鱼接在后面', () => { expect(SPECIES.slice(0, WEB.length).map(s=>s.id)).toEqual(WEB.map(s=>s.id)); expect(new Set(SPECIES.map(s=>s.id)).size).toBe(SPECIES.length); });
   it('新鱼的尺寸按厘米写：体长不超过文献最大值，同种有个体差', () => {
     for(const s of REAL){ const max = s.max.of==='SL' ? s.max.v : s.max.v/s.ratio; expect(s.sl*(1+2*s.cv), s.name).toBeLessThanOrEqual(max); expect(s.ratio).toBeGreaterThan(1.1); expect(s.L).toBeCloseTo(s.sl*s.ratio/26, 5); expect(s.cv).toBeGreaterThan(0.03); expect(s.temp[0]).toBeLessThan(s.temp[1]); }
@@ -52,17 +148,17 @@ describe('桌面版鱼种表', () => {
     expect(minDot).toBeGreaterThanOrEqual(Math.cos(Math.PI/60)-1e-6);
   });
   const stock = {
-    classic:{ cardinal:24, swordtail:3, swordtailF:2, pearl:3, panda:6 },
-    planted:{ rummy:24, panda:6, angelfish:5 },
-    reef:{ clown:6, chromis:14, ytang:3, btang:3, bannerfish:2, mandarin:2 },
-    iwagumi:{ medaka:16, medakaF:12 },
-    donha:{ tanichthys:32 },
-    yururi:{ harlequin:20, stiphodon:3 },
-    ashy:{ bitterling:14, goby:3 },
+    classic:{ cardinal:24, pearl:3, panda:6 },
+    planted:{ angelfish:5, rummy:18 },
+    reef:{ clown:6, chromis:12, ytang:2, btang:2, mandarin:2 },
+    iwagumi:{ harlequin:24 },
+    donha:{ tanichthys:28 },
+    yururi:{ guppy:10 },
+    ashy:{ bitterling:12, panda:6 },
     pond:{ koi:5 },
-    garden:{ gold:6, bitterling:8 },
+    garden:{ gold:6, ranchu:2 },
   };
-  it.each(Object.keys(SCENES))('%s 放养与规格 2.2 一致，水温有交集，资产覆盖每种鱼', async id=>{
+  it.each(Object.keys(SCENES))('%s 放养与当前鱼单一致，水温有交集，资产覆盖每种鱼', async id=>{
     const def = (await SCENES[id]()).default;
     expect(def.fish).toEqual(stock[id]);
     const group = Object.keys(def.fish).map(speciesOf);
@@ -87,6 +183,16 @@ describe('重做过的鱼缺什么报什么', () => {
     expect(()=>checkReal(koi,fish)).not.toThrow();
     fish.orm.image = fish.nor.image;
     expect(()=>checkReal(koi,fish)).toThrow('图集尺寸');
+  });
+  it.each([['guppy',2],['ranchu',2],['koi',5],['gold',6]])('%s 独立花色每行两格，不多读空行', (id,n)=>{
+    const fish = good(), spec = speciesOf(id);
+    fish.meta.studio = true;
+    fish.meta.coats = Array.from({ length:n }, (_,i)=>String(i));
+    fish.nor.image = {width:2048,height:1024};
+    fish.orm.image = fish.alb.image = {width:4096,height:n===2 ? 1024 : 3072};
+    expect(()=>checkReal(spec,fish)).not.toThrow();
+    fish.orm.image = fish.alb.image = {width:4096,height:2048};
+    expect(()=>checkReal(spec,fish)).toThrow('图集尺寸');
   });
   it('青麒麟两套体纹共用法线，拒绝缺一格或错用六格尺寸', ()=>{
     const fish = good(), mandarin = speciesOf('mandarin');

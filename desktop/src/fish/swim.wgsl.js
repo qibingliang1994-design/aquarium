@@ -40,13 +40,19 @@ export const gazeV = wgslFn(/* wgsl */`fn gazeV( pv: vec3f, inst: ptr<storage, a
   return vec2f( fwd + sd * clamp( bend * len, -1.0, 1.0 ) * 0.3 * ( 1.0 - lw ), up );
 }`, [swim]);
 
+// 正式渲染与顶点回读共用动作档位。1 为普通鳍，2 为柔鳍，3 为琉金双尾。
+export function finMode(id, meta){
+  if(id==='gold' && meta.studio) return 3;
+  return id==='angelfish' || meta.softFins ? 2 : 1;
+}
+
 /** A = (吻端, 体长, 波长, 幅度)，e = (包络 c0 c1 c2, 胸鳍静止角)。部位编号见 photo-fish.js */
 export const photoV = wgslFn(/* wgsl */`fn photoV( pos: vec3f, nor: vec3f, fin: vec3f, pv: vec3f, det: vec4f, inst: ptr<storage, array<vec4<f32>>, read>, id: u32, half: u32, A: vec4f, e: vec4f, t: f32, cam: vec3f, action: vec3f ) -> mat3x3<f32> {
   let I0 = inst[ id * 8u + half ]; let q = inst[ id * 8u + half + 1u ]; let sw = inst[ id * 8u + half + 2u ]; let fs = inst[ id * 8u + half + 3u ];
   let len = A.y; let cyc = sw.x; let amp = sw.y * A.w; let bend = sw.z; let seed = f32( id );
   var p = pos; var n = nor; let part = floor( fin.x + 0.5 ); let w = fin.y; let piv = vec3f( pv.x, pv.z, -pv.y ); let has = dot( pv, pv ) > 1e-10; let sd = sign( piv.z );
   let br = pow( max( 0.5 + 0.5 * sin( 4.2 * t + seed * 3.1 ), 1e-4 ), 1.6 ); let breath = 0.004 * len;
-  var ax = vec3f( 0.0, 0.0, 1.0 ); var an = 0.0;
+  var ax = vec3f( 0.0, 0.0, 1.0 ); var an = 0.0; var lift = 0.0;
   if( part == 4.0 ){ ax = normalize( vec3f( 0.2, 1.0, 0.0 ) ); an = sd * w * ( e.w + sw.w + fs.y * ( 0.5 - 0.5 * cos( 6.2831853 * fs.x - w * 0.9 ) ) ); }   // 胸鳍：外缘鳍条比鳍基慢半拍
   else if( part == 5.0 ){ ax = vec3f( 1.0, 0.0, 0.0 ); an = -sd * w * ( mix( -0.12, 0.55, fs.w ) + 0.04 * sin( 4.4 * t + seed ) ); }
   else if( ( part == 1.0 || part == 2.0 ) && has ){ an = fin.z * ( 1.0 - fs.z ); }                                                              // 背鳍 / 臀鳍像折扇一样收拢
@@ -55,17 +61,25 @@ export const photoV = wgslFn(/* wgsl */`fn photoV( pos: vec3f, nor: vec3f, fin: 
     if( part == 4.0 ){
       let inside = clamp( sd * bend * len * 1.9, -1.0, 1.0 );
       let brake = smoothstep( 0.42, 0.86, sw.w );
-      // 独立样板的小丑鱼、宝莲灯左右胸鳍交替划水（相差约半拍），神仙鱼仍近于同拍。
-      let apart = select( 0.48 + action.z * 0.23, 1.45, action.z > 0.5 && action.x < 1.5 );
-      let stroke = 0.5 - 0.5 * cos( 6.2831853 * fs.x - w * 1.18 + sd * ( apart + action.z * 0.25 * brake ) );
-      an = sd * w * ( e.w + sw.w + 0.22 * max( inside, 0.0 ) + fs.y * ( 1.0 - inside * 0.65 ) * stroke );
-      // 独立样板转弯时内鳍兜水，外鳍顺流收拢。刹车回划从鳍根传至外缘。
-      if( action.z > 0.5 ){
-        let outside = max( -inside, 0.0 );
-        let cup = sin( 6.2831853 * fs.x - 1.85 * w + sd * 1.1 );
-        an = an * ( 1.0 - 0.62 * outside ) + sd * w * ( 0.13 * brake + 0.09 * abs( inside ) ) * cup;
-      }
       ax = normalize( vec3f( 0.2 + brake * 0.75, 1.0, -0.32 * brake ) );
+      if( action.x > 2.5 ){
+        // 胸鳍先向外抬平，随后下压回划。转弯时内侧撑开，外侧回收。
+        let beat = 6.2831853 * fs.x - w * 0.86 + sd * 0.32 + inside * 0.54;
+        let sweep = 0.5 - 0.5 * cos( beat );
+        an = sd * w * ( e.w + 0.65 * sw.w + 0.18 * inside + fs.y * sweep );
+        lift = -sd * w * ( 0.13 * brake + fs.y * ( 0.38 + 0.62 * sin( beat ) ) );
+      }else{
+        // 独立样板的小丑鱼、宝莲灯左右胸鳍交替划水（相差约半拍），神仙鱼仍近于同拍。
+        let apart = select( 0.48 + action.z * 0.23, 1.45, action.z > 0.5 && action.x < 1.5 );
+        let stroke = 0.5 - 0.5 * cos( 6.2831853 * fs.x - w * 1.18 + sd * ( apart + action.z * 0.25 * brake ) );
+        an = sd * w * ( e.w + sw.w + 0.22 * max( inside, 0.0 ) + fs.y * ( 1.0 - inside * 0.65 ) * stroke );
+        // 独立样板转弯时内鳍兜水，外鳍顺流收拢。刹车回划从鳍根传至外缘。
+        if( action.z > 0.5 ){
+          let outside = max( -inside, 0.0 );
+          let cup = sin( 6.2831853 * fs.x - 1.85 * w + sd * 1.1 );
+          an = an * ( 1.0 - 0.62 * outside ) + sd * w * ( 0.13 * brake + 0.09 * abs( inside ) ) * cup;
+        }
+      }
     }
     if( action.x > 1.5 && ( ( part >= 1.0 && part <= 3.0 ) || ( part == 5.0 && action.z > 0.5 ) ) && has ){
       let span = select( clamp( length( p - piv ) / ( len * 0.33 ), 0.0, 1.0 ), w, action.z > 0.5 );
@@ -74,7 +88,16 @@ export const photoV = wgslFn(/* wgsl */`fn photoV( pos: vec3f, nor: vec3f, fin: 
                           6.2831853 * ( ( A.x - p.x ) / ( len * A.z ) - cyc ) + span * 1.25, action.z > 0.5 );
       // 独立样板的长鳍在水里是软的：悬停时外缘也有看得见的柔波（约 2.5% 体长），摆尾、转弯时更大。旧幅度不到 1% 体长，成片里约一个像素。再大（试过 4%）波面坡度过 45°，fincheck 判鳍面逐帧翻折，玻璃参照也被斜面遮掉过半。
       let soft = select( 0.009 + 0.014 * amp + 0.012 * abs( bend ), 0.026 + 0.014 * amp + 0.012 * min( abs( bend ) * len, 1.5 ), action.z > 0.5 );
-      p.z += len * span * span * soft * sin( phase );
+      if( action.x > 2.5 && part == 3.0 ){
+        // 尾柄先行，两叶随水压张合。滑行时只留梢部的小幅余摆。
+        let drive = smoothstep( 0.03, 0.36, amp + 0.14 * abs( bend ) * len );
+        // 上缘长短鳍条相邻，按真实距离传播，避免同一高度处因展向权重突变而翻面。下叶回摆稍晚。
+        let reach = smoothstep( 0.04, 0.44, length( p.xy - piv.xy ) / len );
+        let lag = 6.2831853 * ( ( A.x - p.x ) / ( len * A.z ) - cyc ) + reach * ( 1.61 - 1.55 * ( p.y - piv.y ) / len );
+        p.z += len * reach * ( ( 0.007 + 0.045 * drive ) * sin( lag ) + sd * 0.016 * drive * cos( lag * 2.0 ) );
+      }else{
+        p.z += len * span * span * soft * sin( phase );
+      }
     }
     if( det.w > 0.0 ){
       let inhale = 0.5 + 0.5 * sin( 4.2 * t + seed * 3.1 + 1.28 );
@@ -85,6 +108,10 @@ export const photoV = wgslFn(/* wgsl */`fn photoV( pos: vec3f, nor: vec3f, fin: 
     }
   }
   if( an != 0.0 ){ p = piv + axRot( ax, an, p - piv ); n = axRot( ax, an, n ); }
+  if( lift != 0.0 ){
+    let X = vec3f( 1.0, 0.0, 0.0 );
+    p = piv + axRot( X, lift, p - piv ); n = axRot( X, lift, n );
+  }
   if( part == 3.0 && w < 0.0 ){ // 双尾负权重是左右收角，停游时两片靠拢；原单尾权重恒为 1
     let yaw = sd * w * ( 1.0 - clamp( amp * 1.5, 0.0, 1.0 ) ); let Y = vec3f( 0.0, 1.0, 0.0 );
     p = piv + axRot( Y, yaw, p - piv ); n = axRot( Y, yaw, n );

@@ -5,6 +5,7 @@ import argparse, hashlib, importlib, io, json, os, shutil, subprocess, sys
 from pathlib import Path
 from common import HERE, OUT, RAW, TMP, cfg
 from tempfile import mkdtemp
+from ornamental import COATS, material_keys
 
 BLENDER = os.environ.get('BLENDER', r'D:\Blender\blender-5.3.0-windows-x64\blender.exe')
 
@@ -34,14 +35,18 @@ def stale(name):
 
 
 def build_studio(name, force):
-    """默认的三种独立鱼不入 Git，新工作区也要随 assets:fish 生成。"""
+    """默认的独立鱼不入 Git，新工作区也要随 assets:fish 生成。"""
     d = OUT/'studio'/f'fish_{name}'
     files = [d/f for f in (f'fish_{name}.gltf', f'fish_{name}.bin', 'alb.webp', 'nor.jpg', 'orm.jpg')]
     mesh = 'clown_studio.py' if name=='clown' else 'tropical_studio.py'
-    scripts = [HERE/f for f in (mesh, f'{name}_maps.py', 'studio_mesh.py', 'clown_mesh.mjs', 'eyemap.py', 'orbit.py', 'objnoise.py')]
+    maps = 'ornamental_maps.py' if name in COATS else f'{name}_maps.py'
+    scripts = [HERE/f for f in (mesh, maps, 'studio_mesh.py', 'clown_mesh.mjs', 'eyemap.py', 'orbit.py', 'objnoise.py')]
+    if name in COATS:
+        scripts.append(HERE/'ornamental.py')
+        scripts.extend(HERE/'refs'/f'studio-{key}.jpg' for key in material_keys(name))
     if not force and all(f.exists() for f in files) and min(f.stat().st_mtime for f in files)>=max(f.stat().st_mtime for f in scripts):
         return
-    run([PY, '-X', 'utf8', HERE/f'{name}_maps.py'], f'{name} 独立图集')
+    run([PY, '-X', 'utf8', HERE/maps, *([name] if name in COATS else [])], f'{name} 独立图集')
     TMP.mkdir(parents=True, exist_ok=True)
     source = Path(mkdtemp(prefix=f'{name}-', dir=TMP))/f'{name}.blend'
     args = [] if name=='clown' else [name]
@@ -49,9 +54,15 @@ def build_studio(name, force):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument('names', nargs='*'); ap.add_argument('--force', action='store_true'); a = ap.parse_args()
-    for n in a.names or sorted(p.stem for p in (HERE/'species').glob('*.json')):
-        if n in ('cardinal','clown','angelfish'): build_studio(n,a.force)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument('names', nargs='*'); ap.add_argument('--force', action='store_true')
+    ap.add_argument('--legacy',action='store_true',help='构建旧版对照（仅有 Phase 4 配置的鱼种）')
+    a = ap.parse_args()
+    legacy = {p.stem for p in (HERE/'species').glob('*.json')}
+    for n in a.names or sorted(legacy if a.legacy else legacy.union(COATS)):
+        if not a.legacy and (n in COATS or n in ('cardinal','clown','angelfish')):
+            build_studio(n,a.force)
+            if n in COATS: continue
+        if n not in legacy: ap.error(f'没有旧版配置：{n}')
         if not a.force and not stale(n): print(n, '已是最新'); continue
         C = cfg(n)
         raw = RAW/C['photo']['file'] if 'photo' in C else RAW/C['scan']/'raw'

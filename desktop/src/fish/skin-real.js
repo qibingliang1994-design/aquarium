@@ -12,7 +12,9 @@ import { noise3 } from '../build/kit.js';
 import { STRIDE } from './world.js';
 import { coatGrid } from './check.js';
 import { lum, meshOf, placed, split, store, viewCos } from './skin.js';
-import { filmAt, gazeV, photoV } from './swim.wgsl.js';
+import { filmAt, finMode, gazeV, photoV } from './swim.wgsl.js';
+import { vertexIndex } from 'three/tsl';
+import { ryukinPose } from './ryukin-motion.js';
 
 const ign = p => fract(float(52.9829189).mul(fract(p.dot(vec2(0.06711056, 0.00583715)))));
 /** 个体随机数：序号取无理数倍的小数部分，相邻两条总是差得远 */
@@ -68,8 +70,14 @@ export function realMesh(spec, m, state){
   const fat = draw(id, 0.7548777, 0.13).sub(0.5).mul(2*K.deep).add(hen.mul(K.henFat)), wide = draw(id, 0.5698403, 0.71).sub(0.5).mul(2.6*K.deep), form = vec3(1, fat.add(1), wide.add(1));
   const det = attribute('_detail','vec4'), fin = attribute('_fin','vec3'), piv = attribute('_piv','vec3').mul(vec3(1, wide.add(1), fat.add(1)));
   const jaw = state.jaw ? store(state.jaw,state.cap) : null;
-  const action = half => jaw ? vec3(spec.id==='angelfish' ? 2 : 1, jaw.element(instanceIndex).element(half/4), m.meta.studio ? 1 : 0) : vec3(0);
-  const run = (half, t, cam) => photoV(positionGeometry.mul(form), normalGeometry, fin, select(fin.x.greaterThan(5.5), vec3(0), piv), det, inst, instanceIndex, uint(half), A, E, t, cam, action(half));
+  const action = half => jaw ? vec3(finMode(spec.id,m.meta), jaw.element(instanceIndex).element(half/4), m.meta.studio ? 1 : 0) : vec3(0);
+  const motion = m.motion ? store(m.motion,m.motion.length/4) : null;
+  const run = (half, t, cam) => {
+    const base = photoV(positionGeometry.mul(form), normalGeometry, fin, select(fin.x.greaterThan(5.5), vec3(0), piv), det, inst, instanceIndex, uint(half), A, E, t, cam, action(half));
+    if(!motion) return base;
+    const addr = instanceIndex.mul(8).add(half);
+    return ryukinPose(base,motion,vertexIndex,uint(m.geometry.attributes.position.count),t,id,jaw.element(instanceIndex).element(2+half/4),inst.element(addr.add(1)),inst.element(addr),form);
+  };
   const now = run(0, F.time, F.cam), ex = now.element(2), P = varying(vec4(positionGeometry, fin.x)), look = select(fin.x.greaterThan(5.5), gazeV(piv, inst, instanceIndex, A.y, F.time, F.cam, float(jaw ? 1 : 0)), vec2(0)), D = varying(vec4(look.x, det.y, look.y, ex.y)), el = varying(attribute('_eye','vec3')), part = P.w;
   const isFin = smoothstep(0.5,0.9,part).mul(smoothstep(5.5,5.1,part)), eye = smoothstep(5.4,5.6,part), body = isFin.add(eye).oneMinus(), N0 = normalize(normalWorldGeometry), V = normalize(F.cam.sub(positionWorld));
   const push = patternOffset(P, varying(id), K, m).mul(body);
@@ -190,7 +198,9 @@ export function realMesh(spec, m, state){
       filmAlpha = select(caudal,sqrt(filmAlpha.oneMinus().mul(root.oneMinus())).oneMinus(),filmAlpha);
     }else if(m.meta.studio){
       // 鳍根由实到透的界线按高度收成外凸的弧：中轴最靠后，背腹两肩提前变薄，侧看不再是一道竖直的袜口。
-      const root = smoothstep(0.5-m.meta.sl-0.125,0.5-m.meta.sl-0.054,P.x.sub(P.y.mul(P.y).mul(14))).mul(smoothstep(0.86,0.948,uv().y).oneMinus());
+      // 琉金尾柄上翘，按鳍基的实际高度计算，防止转身时中轴露出透光缝。
+      const dy = spec.id==='gold' ? P.y.sub(varying(attribute('_piv','vec3').z)) : P.y;
+      const root = smoothstep(0.5-m.meta.sl-0.125,0.5-m.meta.sl-0.054,P.x.sub(dy.mul(dy).mul(14))).mul(smoothstep(0.86,0.948,uv().y).oneMinus());
       filmAlpha = select(caudal,sqrt(tex.a.oneMinus().mul(root.oneMinus())).oneMinus(),tex.a);
     }
     mesh.forward = { position:placed(now), rootDepth, color:mix(m.meta.studio ? tintFin : base.mul(smoothstep(0.55,1,tex.a).mul(0.61).oneMinus()),vec3(0.18),gray), alpha:select(eye.greaterThan(0.5),smoothstep(0.97,0.80,length(el.xy)),filmAlpha.mul(bare)), thickness:m.meta.studio ? orm.r : float(0), eye, normal:normalize(mix(N,N0,m.meta.studio ? max(gray,eye) : gray)) };   // 独立模型的角膜是光滑穹顶，不带虹膜浮雕的法线。角膜的 alpha 槽改传外缘渐隐：角膜从眼睑薄唇下穿出的那一圈不带硬边（第 38 批 4K 特写的眼缘阶梯锯齿）

@@ -3,7 +3,7 @@ import { DoubleSide, HalfFloatType, Mesh, NodeMaterial, RenderTarget, StorageBuf
 import { Fn, float, instanceIndex, positionGeometry, storage, texture, uint, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { lum, store } from './skin.js';
 import { bodyRect, coatUV, patternOffset } from './skin-real.js';
-import { photoV } from './swim.wgsl.js';
+import { finMode, photoV } from './swim.wgsl.js';
 
 /** F4.1 把躯干按原始 UV 展开，以图集原分辨率读回应用个体花纹后的线性亮度，不含环境光与整条鱼的调色。 */
 export async function pattern(ctx, id, i){
@@ -30,7 +30,8 @@ export async function posed(ctx, id, { amp=0, bend=0, cyc=0, open=0.6, flap=0, f
   const g = a.geometry, n = g.attributes.position.count, w = a.meta.swim, wide = name => { const q = g.attributes[name], d = new Float32Array(n*4); for(let i=0;i<n;i++) for(let k=0;k<q.itemSize;k++) d[i*4+k] = q.getComponent(i,k); return store(d, n); };
   const half = [0,0,0,1, 0,0,0,1, cyc,amp,bend,open, flap,flapAmp,dorsal,pelvic], inst = store(new Float32Array([...half,...half]), 8), buf = new StorageBufferAttribute(new Float32Array(n*4), 4), out = storage(buf, 'vec4', n);
   const A = uniform(new Vector4(w.snout, w.length, w.lambda, w.amp)), E = uniform(new Vector4(...w.env, w.pect_rest)), [P,N,fin,piv,det] = ['position','normal','_fin','_piv','_detail'].map(wide), i = instanceIndex;
-  const node = Fn(()=>{ out.element(i).assign(vec4(photoV(P.element(i).xyz, N.element(i).xyz, fin.element(i).xyz, piv.element(i).xyz, det.element(i), inst, uint(0), uint(0), A, E, float(t), vec3(0,0,9), vec3(a.meta.slice ? (id==='angelfish' && !rigid ? 2 : 1) : 0,bite,a.meta.studio ? 1 : 0)).element(0), 1)); })().compute(n);
+  const mode = a.meta.slice ? (rigid ? 1 : finMode(id,a.meta)) : 0;
+  const node = Fn(()=>{ out.element(i).assign(vec4(photoV(P.element(i).xyz, N.element(i).xyz, fin.element(i).xyz, piv.element(i).xyz, det.element(i), inst, uint(0), uint(0), A, E, float(t), vec3(0,0,9), vec3(mode,bite,a.meta.studio ? 1 : 0)).element(0), 1)); })().compute(n);
   await ctx.renderer.computeAsync(node); const r = new Float32Array(await ctx.renderer.getArrayBufferAsync(buf)), pos = []; for(let k=0;k<n;k++) pos.push(r[k*4], r[k*4+1], r[k*4+2]);
   return { pos, index:Array.from(g.index.array), part:Array.from({ length:n }, (_,k)=>Math.round(g.attributes._fin.getX(k))) };
 }

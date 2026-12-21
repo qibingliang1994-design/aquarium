@@ -1,6 +1,6 @@
 /** 通常每格和法线图同大。长鳍鱼只在第一列放整图，后面每列放两个躯干。 */
 export function coatGrid({coats,coatBodyHeight,studio}){
-  if(studio) return [2,3];
+  if(studio) return [2,Math.ceil(coats.length/2)];
   return coatBodyHeight ? [1+Math.floor(coats.length/2),1] : [Math.min(coats.length,3),Math.ceil(coats.length/3)];
 }
 

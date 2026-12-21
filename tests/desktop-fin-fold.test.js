@@ -5,10 +5,10 @@ import { photoShape } from '../desktop/src/fish/body.js';
 import { createWorld } from '../desktop/src/fish/world.js';
 import { speciesOf } from '../desktop/src/fish/species.js';
 
-const file = id => new URL(`../desktop/public/assets/models/fish_${id}/fish_${id}.gltf`, import.meta.url);
+const file = (id, dir='') => new URL(`../desktop/public/assets/models/${dir}fish_${id}/fish_${id}.gltf`, import.meta.url);
 
-function geometry(id){
-  const model = file(id);
+function geometry(id, dir){
+  const model = file(id,dir);
   const doc = JSON.parse(fs.readFileSync(model, 'utf8')), bin = fs.readFileSync(new URL(doc.buffers[0].uri, model));
   const mesh = doc.meshes[0].primitives[0];
   function read(i){
@@ -16,7 +16,8 @@ function geometry(id){
     const Type = { 5123:Uint16Array, 5125:Uint32Array, 5126:Float32Array }[a.componentType];
     return new Type(bin.buffer, bin.byteOffset + view.byteOffset, a.count * (a.type==='SCALAR' ? 1 : 3));
   }
-  return {pos:read(mesh.attributes.POSITION), fin:read(mesh.attributes._FIN), piv:read(mesh.attributes._PIV), idx:read(mesh.indices), swim:doc.nodes[0].extras.swim};
+  const {swim,sl} = doc.nodes[0].extras;
+  return {pos:read(mesh.attributes.POSITION), fin:read(mesh.attributes._FIN), piv:read(mesh.attributes._PIV), idx:read(mesh.indices), swim, sl};
 }
 
 it('马夫鱼原照的胸鳍窄根对应躯干关节，鳍尖沿鱼身向后展开', ()=>{
@@ -73,6 +74,25 @@ it.skipIf(!fs.existsSync(file('koi')))('锦鲤腹中线 UV 在两边分开，顶
     for(let a=i;a<i+3;a++) gap = Math.max(gap,Math.abs(pos[a]-pos[a+3*cols]));
   }
   expect(gap).toBe(0);
+});
+
+it.skipIf(!fs.existsSync(file('gold','studio/')))('新版琉金额顶低于半峰高，正面腹宽大于背宽',()=>{
+  const {pos,fin,sl} = geometry('gold','studio/');
+  let forehead = 0, peak = 0, back = 0, belly = 0;
+  for(let i=0;i<pos.length;i+=3){
+    if(fin[i]!==0) continue;
+    // 以标准体长为单位，在肩腹段取距体轴相同高度的两条水平带。
+    const s = (0.5-pos[i])/sl, y = pos[i+1]/sl, w = Math.abs(pos[i+2]);
+    if(s<0.28) forehead = Math.max(forehead,y);
+    if(s<0.4 || s>0.65) continue;
+    peak = Math.max(peak,y);
+    if(Math.abs(y-0.2)<0.025) back = Math.max(back,w);
+    if(Math.abs(y+0.2)<0.025) belly = Math.max(belly,w);
+  }
+  expect(forehead).toBeGreaterThan(0);
+  expect(forehead).toBeLessThan(peak/2);
+  expect(back).toBeGreaterThan(0);
+  expect(belly).toBeGreaterThan(back);
 });
 
 it.skipIf(!fs.existsSync(file('gold')))('琉金两片尾鳍停游收拢时仍分居尾柄两侧',()=>{

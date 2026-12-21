@@ -34,6 +34,10 @@ node scripts/nano-banana.mjs call gemini_generate_image <参数.json>  # 生图 
 
 ## 三、本项目怎么用（鱼的补绘）
 
+独立版自 2026-12-21 起使用纯文本生成的材质样本。[ornamental_maps.py](../../desktop/scripts/fish/ornamental_maps.py) 按鱼身和鳍的 UV 提取局部明暗，构建鳞面、头瘤、鳍条和透光细节。五花琉金另从 `studio-ryukin-calico.jpg` 提取红色素分布与墨点，叠加在程序生成的鳞面上。鱼体、眼睛与绑定由程序生成。原图位于 `desktop/scripts/fish/refs/studio-*.jpg`，提示词和校验值登记在 `sources.json` 的 `generated.studioMaterials`。这些图仅用作美术素材，不能作为实物参照或验收依据。
+
+### Phase 4 照片路线
+
 规则以规格为准：[desktop-fish-realism-spec.md](../desktop-fish-realism-spec.md) 第 5.1 节“AI 补绘贴图的规则”。要点：
 
 1. **能补什么**：只补授权照片里看不到的面，按鱼类规格 §5.1 限于背面、腹面。侧面的花纹、鳞片、鳍条、眼睛必须来自照片或扫描。

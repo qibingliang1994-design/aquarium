@@ -61,7 +61,11 @@ def grid(scene,skin,glass,parts,outline,name,pts,faces,n,part,pivot,cap,levels,f
         for idx in face.loop_indices:
             u,v = pts[mesh.loops[idx].vertex_index][1]
             if seam and v>752: v -= 1440
-            if cap and max(face.vertices)<n:
+            if name.startswith('Barbel') and len(face.vertices)==n:
+                # 管口单独展开成圆盘，避免两端封面沿圆周压成一条线。
+                a = 2*pi*(mesh.loops[idx].vertex_index%n)/n
+                u,v = u+8*cos(a),1240+8*sin(a)
+            elif cap and max(face.vertices)<n:
                 k = mesh.loops[idx].vertex_index
                 u,v = 4025+8*outline[k][0],1112-360*outline[k][1]
             elif cap and len(face.vertices)==n:

@@ -35,6 +35,10 @@ const UP = new Vector3(0,1,0);
  *  delay：受惊后逐条错开的最长反应延迟（秒）。curl / kick：C 形弯体与反向甩尾各占多久。bend：起动弯体。
  *  turn：起动转角范围（弧度）。speed：起动速度（× 最大速度）。level：受惊时压平竖直速度的速率。lean：转体侧倾（弧度）。 */
 const MOVE = {
+  // 锦鲤用躯干带尾巡游。两种金鱼靠胸鳍稳姿，兰寿的短尾和厚身限制急转幅度。
+  koi:{ amp:0.31, flap:0.24, gain:0.62, limit:1.23, rate:5, delay:0.13, curl:0.16, kick:0.32, bend:1.12, turn:[0.73,1.55], speed:1.34, level:3, lean:0.09 },
+  gold:{ amp:0.08, flap:0.78, gain:0.40, limit:0.84, rate:6, delay:0.14, curl:0.15, kick:0.31, bend:0.78, turn:[0.66,1.28], speed:1.18, level:2, lean:0.2 },
+  ranchu:{ amp:0.12, flap:0.72, gain:0.34, limit:0.72, rate:5, delay:0.16, curl:0.18, kick:0.36, bend:0.64, turn:[0.55,1.15], speed:1.12, level:2, lean:0.16 },
   cardinal:{ amp:0.16, flap:0, gain:0.6, limit:1.3, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0 },
   clown:{ amp:0.30, flap:0.38, gain:0.5, limit:1.1, rate:8, delay:0.12, curl:0.10, kick:0.22, bend:1.1, turn:[0.7,1.6], speed:1.3, level:2, lean:0.15 },
   angelfish:{ amp:0, flap:0.45, gain:0.45, limit:1.0, rate:6, delay:0.15, curl:0.18, kick:0.34, bend:0.85, turn:[0.9,1.8], speed:1.15, level:2, lean:0.38 },
@@ -72,7 +76,15 @@ export class FishState {
       const slope = (this.space.ground(p.x+ahead.x*run,p.z+ahead.z*run)-y)/run;
       ahead.y += (clamp(slope,-0.35,0.35)-ahead.y)*w;
     }
-    dummy.position.copy(p); dummy.lookAt(ahead.add(p)); dummy.rotateZ(sim.bank[i]*0.5+this.lean[i]); if(this.gait) dummy.rotateY(-Math.PI/2);
+    dummy.position.copy(p); dummy.lookAt(ahead.add(p));
+    if(this.studio && (this.spec.id==='gold' || this.spec.id==='ranchu')){
+      // 尾柄横推时吻端反摆。兰寿短尾换侧时头摆更明显，圆背的横摇比琉金小。
+      const ranchu = this.spec.id==='ranchu';
+      const phase = 2*Math.PI*(0.61-this.gait.tail[i]), effort = Math.min(1,this.gait.amp[i]);
+      dummy.rotateY((ranchu ? 0.065 : 0.044)*effort*Math.sin(phase));
+      dummy.rotateZ((ranchu ? 0.078 : 0.15-0.05*effort)*effort*Math.sin(phase+0.75));
+    }
+    dummy.rotateZ(sim.bank[i]*0.5+this.lean[i]); if(this.gait) dummy.rotateY(-Math.PI/2);
     const C = sim.cling?.[i]; if(!C) return;
     // 长鱼若一直头朝玻璃，吻尖会先抵住，鱼心到不了吸附点。最后一个体长内逐渐转腹，离开沿用原收权。
     const length = this.spec.L*sim.growth[i];
@@ -145,9 +157,21 @@ export class FishState {
   /** 开场 / 入缸：原地推不出来就在活动范围里另找一处 */
   settle(sim, i, rng){
     const p = sim.pos[i], [y0,y1] = sim.spec.band, scale = this.k*sim.growth[i]; push.k = scale; if(this.hosts.length) this.spot(i, 0, p);
+    const gold = this.studio && this.spec.id==='gold';
+    if(gold){
+      // 沿缸长分散起游，保留各自的进深方向。
+      const h = sim.smv[i];
+      h.x += Math.sign(h.x)*0.65; h.normalize();
+      sim.yaw[i] = Math.atan2(h.x,h.z);
+      sim.vel[i].copy(h).multiplyScalar(this.spec.minSpeed*2);
+    }
     for(let t=0;t<400;t++){
       this.orient(sim, i, 0); const P = this.shapeAt(sim, i, scale);
-      if(resolve(this.space, this.shape, P, p, true, push, 40)){ this.ok[i] = 1; break; }
+      if(resolve(this.space, this.shape, P, p, true, push, 40)){
+        // 优先避开正面遮挡，造景拥挤时逐步放宽间距，整鱼碰撞始终保留。
+        const crowded = gold && t<24 && sim.pos.some((q,j)=>j<i && Math.hypot(p.x-q.x,(p.y-q.y)*0.75)<this.spec.L*(1.6-0.03*t));
+        if(!crowded){ this.ok[i] = 1; break; }
+      }
       p.set((rng()*2-1)*sim.lim.x*0.9, y0+(y1-y0)*rng(), (rng()*2-1)*sim.lim.z*0.9);
     }
     this.orient(sim, i, 0); this.write(sim, i, scale); this.inst.copyWithin(i*STRIDE+HALF, i*STRIDE, i*STRIDE+HALF);
@@ -174,6 +198,7 @@ export class FishState {
     const { space:S, shape:sh, spec } = this, p = sim.pos[i], v = sim.vel[i], a = this.inst, o = i*STRIDE, scale = this.k*sim.growth[i], C = sim.cling?.[i];
     const bite = biteEnvelope(sim.biteT[i]), still = sim.still[i] || (C && C.w>0.5) ? 1 : 0;
     this.gait?.step(i, dt, sim.spd[i]/spec.L, sim.yawRate[i], ctx.fear ?? 0, bite, still, (1+0.4*ctx.excite)*(1-0.45*(ctx.sleep ?? 0)));
+    if(this.studio && spec.id==='gold' && dt>0) this.ryukin(sim, i, dt, ctx, still || bite);
     if(this.studio) this.lively(sim, i, dt, ctx.fear ?? 0, still);
     this.orient(sim, i, ctx.time, dt); const P = this.shapeAt(sim, i, scale), breathing = !!(sim.breath && sim.breath[i].mode);
     p0.set(a[o], a[o+1], a[o+2]); push.n.set(0,0,0); push.hit = false; push.k = scale;
@@ -232,13 +257,55 @@ export class FishState {
     if(S.field.count && !still && sim.thread[i]?.mode!==2) this.steer(S.field, v, p, scale, spec, i, dt);
     this.write(sim, i, scale);
   }
+  /** 琉金平游：一拍发力后收尾，靠余速滑行。沿用步态的倒计时，过零后计本拍用时。 */
+  ryukin(sim, i, dt, ctx, busy){
+    const G = this.gait, v = sim.vel[i], h = sim.smv[i], forward = v.dot(h)/this.spec.L;
+    const free = !busy && !(ctx.fear>0.05 || this.flee[i]<1.5 || ctx.sleep>0.3 || ctx.pellets.length ||
+      ctx.lure?.k>0.02 || this.press[i] || sim.thread[i]?.mode);
+    if(this.motion){
+      // jaw.zw 存本帧、上帧的实拍权重。只在开阔水域巡游时叠加，近障仍用碰撞解算的姿态。
+      const { space:S, jaw } = this, p = sim.pos[i], j = i*4+2;
+      const room = Math.min(S.half.x-Math.abs(p.x), S.half.z-Math.abs(p.z), S.top-p.y,
+        (p.y-S.ground(p.x,p.z))/S.rise(p.x,p.z), S.field.dist(p.x,p.y,p.z))/(this.k*sim.growth[i]);
+      const target = free && this.ok[i] ? MathUtils.smoothstep(forward,0.08,0.24)*(1-MathUtils.smoothstep(Math.abs(sim.yawRate[i]),0.45,1.1)) : 0;
+      jaw[j+1] = jaw[j];
+      jaw[j] = Math.min(MathUtils.smoothstep(room,0.66,0.86), MathUtils.lerp(jaw[j], target, 1-Math.exp(-dt*(target>jaw[j] ? 5 : 15))));
+    }
+    if(free){
+      // 高背宽腹转弯时侧向吃水，只衰减横漂，不削掉沿身轴的余速。
+      side.set(h.z,0,-h.x);
+      v.addScaledVector(side,-v.dot(side)*(1-Math.exp(-dt*0.85)));
+      // 水流会把鱼拉回原地。开阔水域保留一部分纵向惯性，接近端壁时让位给转向。
+      if(ctx.current){
+        const room = sim.lim.x-Math.abs(sim.pos[i].x);
+        v.x += v.x*dt*0.75*MathUtils.smoothstep(room,0.55,1.1);
+      }
+    }
+    if(!free || Math.abs(sim.yawRate[i])>1 || forward<0.08){
+      G.next[i] = Math.max(G.next[i],0.45);
+      return;
+    }
+    G.next[i] -= dt;
+    const t = -G.next[i]; if(t<0) return;
+    if(t>=1.55){ G.next[i] = 0.8+G.rng()*1.9; return; }
+    // 尾摆先蓄力，推力稍后达到峰值。滑行阻力随前向速度减小，慢下来后由胸鳍稳姿。
+    const stroke = MathUtils.smoothstep(t,0,0.16)*(1-MathUtils.smoothstep(t,0.32,0.57));
+    const coast = MathUtils.smoothstep(t,0.57,0.85)*(1-MathUtils.smoothstep(t,1.2,1.55));
+    const drive = MathUtils.smoothstep(t,0.1,0.29)*(1-MathUtils.smoothstep(t,0.46,0.65));
+    G.thrust[i] = 1.15*drive*(1-MathUtils.smoothstep(forward,0.5,1))-coast*forward;
+    const k = 1-Math.exp(-dt*14);
+    G.amp[i] += ((0.98-G.amp[i])*stroke+(0.06-G.amp[i])*coast)*k;
+    G.freq[i] += ((1.26-G.freq[i])*stroke+(0.3-G.freq[i])*coast)*k;
+  }
   /** 独立样板的动作补充：改的是步态量和下一步的速度，之后照常摆姿态、做整鱼碰撞，零穿模的归纳不变 */
   lively(sim, i, dt, fear, still){
     const M = MOVE[this.spec.id], G = this.gait; if(!M || !G || dt<=0) return;
     const len = G.swim.length, v = sim.vel[i];
     if(!still){
       if(G.amp[i]<M.amp) G.amp[i] += (M.amp-G.amp[i])*Math.min(1,dt*6);
-      if(G.flapAmp[i]<M.flap) G.flapAmp[i] += (M.flap-G.flapAmp[i])*Math.min(1,dt*4);
+      // 两种金鱼悬停靠胸鳍扇水，巡游时收回。减速时在停下之前就开始撑鳍。
+      const flap = this.spec.id==='gold' || this.spec.id==='ranchu' ? M.flap*(1-MathUtils.smoothstep(G.spd[i]+0.2*G.acc[i],0.25,0.8)) : M.flap;
+      if(G.flapAmp[i]<flap) G.flapAmp[i] += (flap-G.flapAmp[i])*Math.min(1,dt*4);
     }
     const want = clamp(-sim.yawRate[i]*M.gain,-M.limit,M.limit)/len;
     if(Math.abs(want)>Math.abs(G.bend[i])) G.bend[i] += (want-G.bend[i])*Math.min(1,dt*M.rate);
@@ -327,7 +394,9 @@ export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS,
     const waterY = b.waterY-(kd.spec.gulpOffset ?? 0)*kd.spec.L;
     const state = new FishState(kd.spec, kd.shape, kd), sim = new FishSim(kd.spec, field.spheres, { growth:kd.spec.cv ? sizes(kd.spec) : undefined, swim:b.swim, yCeil:b.yCeil, waterY, glass:b.glassInner }); sim.thrust = state.gait?.thrust ?? null; state.space = space; if(home) state.hosts = hosts;
     state.forage = slice && kd.spec.bottomRest; state.studio = !!(kd.meta?.studio && state.jaw);
-    /** 鱼间接触用的胶囊外形，三种独立样板都有（见 school-contact.js） */ state.contact = state.studio && kd.geometry ? fitCapsules(kd.geometry, kd.swim) : null;
+    state.motion = !!kd.motion;
+    if(state.studio && kd.spec.id==='gold') state.gait.burst = 0; // 琉金单独安排推力，不叠加灯鱼的冲刺
+    /** 鱼间接触用的胶囊外形，独立模型共用（见 school-contact.js） */ state.contact = state.studio && kd.geometry ? fitCapsules(kd.geometry, kd.swim) : null;
     /** 小丑鱼与神仙鱼推开饵料用的侧影厚度图 */ state.hull = kd.meta?.studio && (kd.spec.id==='clown' || kd.spec.id==='angelfish') && kd.geometry ? fitHull(kd.geometry, kd.swim) : null;
     for(let i=0;i<kd.spec.count;i++) state.settle(sim, i, rng);
     schools.push({ spec:kd.spec, sim, view:state, get pos(){ return sim.pos; }, get vel(){ return sim.vel; } });

@@ -56,6 +56,6 @@ export default {
     { x:0.66, z:-0.62, rx:0.26, rz:0.16, n:600, h:0.12 }, { x:2.08, z:-0.10, rx:0.16, rz:0.22, n:350, h:0.11 }, { x:2.08, z:0.32, rx:0.13, rz:0.14, n:260, h:0.08 },
   ],
   air:null,
-  fish:{ bitterling:14, goby:3 },
+  fish:{ bitterling:12, panda:6 },
   cam:{ pos:[0,1.15,12.0], tgt:[0,1.02,0], fov:14 },
 };

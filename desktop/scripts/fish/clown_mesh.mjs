@@ -23,6 +23,10 @@ for (let i = 0; i < count; i++) {
     (x > 0.12 && x < 0.19 && y < 0.03) || data[j + 14] !== 0 || (jaw > 0 && jaw < 1);
   // 新控制笼的尾骨分叉和折回口腔都薄于简化误差可保证的间距。
   if (process.argv[3] !== 'clown' && (x < -0.25 || x > 0.447)) locked[i] = 1;
+  // 长尾琉金的尾骨更靠前，薄封口从体长的 95% 开始。
+  if (process.argv[3] === 'gold' && x < -0.14) locked[i] = 1;
+  // 锦鲤口须是独立细管，末梢直径接近简化误差。保留完整环线。
+  if (process.argv[3] === 'koi' && data[j + 8] === 0 && data[j + 16] === 0) locked[i] = 1;
   attributes.set(data.subarray(j + 3, j + 8), i * 5);
 }
 const [result, error] = mesh.simplifyWithAttributes(indices, data, stride, attributes, 5,

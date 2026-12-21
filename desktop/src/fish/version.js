@@ -5,6 +5,8 @@ const studio = query.has('sculpt') ? query.get('sculpt') === '1' : !query.has('f
 
 /** 页面加载和验收缓存共用同一条模型路径。 */
 export function fishModelDir(name){
+  // 新增鱼没有旧版。锦鲤和琉金保留 fishV2=0 的原模型对照。
+  if(['fish_ranchu','fish_guppy'].includes(name) || (FISH_V2 && ['fish_koi','fish_gold'].includes(name))) return 'studio/'+name;
   if(!FISH_V2 || !['fish_cardinal','fish_clown','fish_angelfish'].includes(name)) return name;
   return (studio ? 'studio/' : 'slice/')+name;
 }

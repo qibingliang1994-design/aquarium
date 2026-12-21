@@ -38,6 +38,7 @@ export async function createFish(counts, scene, { rngSeed=40, assets={} }={}){
     if(models[i].meta?.slice){
       spec.slice = true;
       if(spec.id==='angelfish'){ spec.wSep = 3.2; spec.wCoh = 0.25; }
+      if(spec.id==='gold' && models[i].meta.studio){ spec.wCoh = 0.18; spec.wAli = 0.3; }
     }
   });
   const world = createWorld(list.map((spec,i)=>({ spec, ...models[i] })), { ground, solids, bounds, passages, hosts, rngSeed });

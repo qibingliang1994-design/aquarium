@@ -55,6 +55,8 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 
 ## 开发与验收流程
 
+精修独立版鱼种时，参看[桌面鱼种精修指南](../docs/desktop-fish-iteration.md)。其中整理了琉金迭代时的实拍对照、常见破绽和同机位复查方法。
+
 日常只回答一个问题，**坐在屏幕前能否看到这次修改改善了鱼缸**。先看正常速度、正常距离下的画面。只为解释具体破绽再做微距、通道剥离或精确量测。一次改动选下面一行即可。
 
 | 现在要看什么 | 在 desktop 目录运行 | 看完就能决定什么 |
@@ -125,7 +127,17 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 
 以下用于复现阶段实验。日常制作从上方 L0 / L1 开始。
 
-[试制说明、复现与门禁](../docs/desktop-fish-phase0.md)。桌面版默认加载新版宝莲灯（经典混养）、公子小丑（珊瑚礁）和神仙鱼（荷兰草缸）。`npm run assets:fish` 同时生成这三种鱼的独立模型和贴图。正常启动无需鱼类参数。复测 Phase 4 加 `fishV2=0`，早期样板用 `fishV2=1`，显式指定新版用 `fishV2=1&sculpt=1`。用 `tools/fishslice.py` 查白模、光学四联、关 TAA/景深竖纹和姿态。常规取图跟随桌面默认值。复测原版时设 `AQ_FISH_V2=0`，独立样板专项验收（含 `fishslice.py`）同时设 `AQ_FISH_V2=1`、`AQ_SCULPT=1`。该模式下 `fishmove.py` 要求 4K 十速 `--pair --history`，另判自身残影 ≤2.5 px、网点 ≤3 级和重露漏清为零。主机位缺少缓动样本时，自动在另三处各补十速重露检查，原机位十速保持不变。投喂要求窗口内有实际吞咽、接触时张口、吻端到饵料表面间隙 ≤0.02 体长。性能输出增加几何字节与纹理加几何的总量。样板模式下 `fishgate.py --only eye,glass,bend` 在独立取证目录写结果，眼部读前向混合后的线性图，贴玻璃轮廓包含透明几何。用 `fishclip.py --breath` 单录定姿呼吸。
+[试制说明、复现与门禁](../docs/desktop-fish-phase0.md) · [九缸默认鱼单与重构批次](../docs/desktop-fish-realism-v2-spec.md#九缸默认鱼单)
+
+桌面版默认启用独立重建的宝莲灯、公子小丑、神仙鱼、锦鲤、琉金、兰寿和孔雀鱼。新工作区先生成资产。只更新中式两缸和悠然时，在 desktop 下执行 `npm run assets:fish -- koi gold ranchu guppy`。这四种鱼使用仓库内的程序化几何和图集，无需下载鱼模。源参数见 [ornamental.py](scripts/fish/ornamental.py)，花纹见 [ornamental_maps.py](scripts/fish/ornamental_maps.py)。五张 Nano Banana 3 材质样本随仓库保存，构建时离线提取鳞纹、鳍条、头瘤细节和五花琉金的色斑。三维体形与动作由程序生成。单独重建园林缸的六尾琉金用 `npm run assets:fish -- gold`。生成的 Blender 文件在仓库根目录的 `.tmp/fish/`，运行资产在 `desktop/public/assets/models/studio/`，均不入 Git。
+
+正常启动无需鱼类参数。加 `fishV2=0` 对照 Phase 4 模型，新工作区可用 `npm run assets:fish -- koi gold --legacy` 单独生成旧版锦鲤与琉金。兰寿与孔雀鱼只有独立版。原三种样板可用 `fishV2=1` 查看早期版本，`fishV2=1&sculpt=1` 显式指定独立版。
+
+**琉金 B 方案**保留程序化网格、贴图和自主导航。园林缸开阔水域巡游时混入实拍动作，急转、近障、追食、受惊时退回原步态。开发服务器与未打包桌面壳默认读取本机 `.assets-src/ryukin-motion.bin`，缺失或首帧与模型不匹配时沿用原步态。用 `?scene=garden&ryukinMotion=0` 同机位对照。仅在桌面目录下用 `python scripts/fish/ryukin_motion.py ../.tmp/amv2/run-gold/vertices.npy` 重烘动作，需要 NumPy 和当前琉金模型。
+
+本机动作来自 [Kaiju Goldfish USA](https://kaijugoldfishusa.com/) 的琉金实拍（本机 `.tmp/carp/swim/8.mp4`，从第 69 帧起隔帧取 46 帧），由 Meta [ActionMeshV2](https://huggingface.co/facebook/ActionMeshV2) 驱动项目网格。烘焙时剥离刚体位移和旋转，重算法线。该输出按 [FAIR 非商业研究许可](https://huggingface.co/facebook/ActionMeshV2/blob/main/LICENSE.txt) 仅用于非商业研究。源视频和动作文件均不随公开构建分发。
+
+用 `tools/fishslice.py` 查白模、光学四联、关 TAA/景深竖纹和姿态。常规取图跟随桌面默认值。复测原版时设 `AQ_FISH_V2=0`，独立样板专项验收（含 `fishslice.py`）同时设 `AQ_FISH_V2=1`、`AQ_SCULPT=1`。该模式下 `fishmove.py` 要求 4K 十速 `--pair --history`，另判自身残影 ≤2.5 px、网点 ≤3 级和重露漏清为零。主机位缺少缓动样本时，自动在另三处各补十速重露检查，原机位十速保持不变。投喂要求窗口内有实际吞咽、接触时张口、吻端到饵料表面间隙 ≤0.02 体长。性能输出增加几何字节与纹理加几何的总量。样板模式下 `fishgate.py --only eye,glass,bend` 在独立取证目录写结果，眼部读前向混合后的线性图，贴玻璃轮廓包含透明几何。用 `fishclip.py --breath` 单录定姿呼吸。
 
 公子小丑、神仙鱼、宝莲灯均有独立 Blender 试制版，场景分别为 `reef`、`planted`、`classic`。神仙鱼和宝莲灯按[独立重建说明](../docs/desktop-fish-phase0.md#神仙鱼和宝莲灯独立重建)生成。小丑鱼的生成方式见[纠偏实验](../docs/desktop-fish-phase0.md#独立小丑鱼试制)。礁缸默认使用海水与颗粒混合相函数。独立小丑与邻鱼按当帧姿态的球串分离，随后按原接触距离判吞咽。仅独立小丑的躯干和背、臀、尾鳍推开饵料。试制礁缸的浮料直径为 0.7–1 mm，沉底片保持原尺寸。接近浮料时小丑减速对准，侧向的颗粒沿口沿绕向吻前。小丑吸入的颗粒在 1/8 秒内保持原尺寸沿吻端进入口腔。建模脚本用 desktop 依赖中的 meshoptimizer 在离线导出时简化鱼体。请先在 desktop 下安装 npm 依赖，确保 Blender 进程能调用 node。眼眶和活动关节保留原顶点，写入运行时资产前重新检查简化后的面。建模脚本导出前检查躯干闭合、中性形态、分开与同时张颌掀鳃时的自交、胸腹鳍根、角膜穿插、尾鳍折返与两片尾鳍叶交叉。眼部量具同时保存成片和去前玻璃反射的线性读数，单独关闭体积散射仅用于归因。`fishclip.py --breath` 默认为侧面口部，另可指定 `--breath front` 或 `--breath belly`。鱼类门禁工具会补拍彩色俯视、仰视与正面，并在展开图上分别记录背腹中线的梯度和镜像差。前向鳍缘通过独立的部位标签取样，黑白底仍按原 2 像素范围验收。侧面固定机位的体侧、眼下色度记录在 `slice.json` 的 `colorPatches`，仅作观察。用 `fishslice.py 输出目录 --color` 检查 v2.1 白光下的输入输出色相、饱和度和粗糙度，追加 `--bad` 检查洗灰与单值反例。`fishslice.py` 另拍同机位背光 SSS 开关与透射层，神仙鱼记录每尾每帧最近邻距离的 P05。用 `python -X utf8 tools/finoptics.py sample 输出目录 --id clown` 采 4K 竖纹背板、玻璃、旧网点和糊膜对照。若旧鳍已近实心，保留原结果，在独立目录追加 `--old-half` 实拍旧管线半覆盖率反例。用 `fishslice.py --interfaces` 检查景深、水波、双镜像，以及前景鳍膜的位置和深度，用 `--steady` 记录青麒麟非砂面出生后连续五分钟的逐鱼结果。
 

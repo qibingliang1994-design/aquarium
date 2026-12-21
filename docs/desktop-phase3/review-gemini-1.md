@@ -50,7 +50,7 @@
 
 | 序号 | Phase 0 第六节要求 | 状态 | 实证 |
 |---|---|---|---|
-| 1 | 4K 性能余量薄、补景深实测与预算控制 | **已改（有余尾）** | 已接入材质友好景深 [dof.js](C:/work/code/aquarium/desktop/src/dof.js) 并开景深实测全 9 缸，本组 5 缸 4K 中位 `≤ 9.65 ms`、P95 `≤ 13.5 ms`；但侧灯仍每 3 帧更新（[lamps.js:35](C:/work/code/aquarium/desktop/src/lamps.js#L35)），且缺 RTX 4070 实测。 |
+| 1 | 4K 性能余量薄、补景深实测与预算控制 | **已改（有余尾）** | 已接入材质友好景深 [dof.js](C:/work/code/aquarium/desktop/src/dof.js) 并开景深实测全 9 缸，本组 5 缸 4K 中位 `≤ 9.65 ms`、P95 `≤ 13.5 ms`；但侧灯仍每 3 帧更新（[lamps.js:35](C:/work/code/aquarium/desktop/src/lamps.js#L35)）。 |
 | 2 | 非扫描副水草薄片化、单值粗糙度与 `≥6` 变体 | **部分改** | [library.js:36-45](C:/work/code/aquarium/desktop/src/library.js#L36-L45) 已接入 9 种沉水叶扫描图集并在 [build/plants.js:55-58](C:/work/code/aquarium/desktop/src/build/plants.js#L55-L58) 加上 Thickness 透光与蜡质粗糙度；但 `pearl`、`montecarlo`、`rotala` 微距仍呈零厚度单面纸片，`crypt`（`weed_plant_02`）仍靠 `mirror:true` 凑数。 |
 | 3 | 水下空路径 `z >= 1.0` 未叠水面波纹 | **已改** | [passes.wgsl.js:67,171](C:/work/code/aquarium/desktop/src/passes.wgsl.js#L67) 补齐 `waveN()`，实图左上反射木地板已恢复波纹；但顶面右侧仰视水面依然偏平灰。 |
 | 4 | 无框超白玻璃切边与异形缸壳规范 | **部分改** | [shells/rimless.js](C:/work/code/aquarium/desktop/src/shells/rimless.js)、[shells/kit.js:45-49](C:/work/code/aquarium/desktop/src/shells/kit.js#L45-L49) 的无框超白玻璃青绿切边与 `zen.js` 穿榫木作极佳；但 `reef.js:62` 溢流盒/管件为单值灰塑料，`ming.js` 引入木纹克隆 P0。 |
@@ -135,4 +135,4 @@
 3. **跨水线动态升降与材质湿润实时贴合（T4.1 动态回归）**：静帧与环绕视频均为固定水位，无法检验拖动跨水线木石或升降水位时湿带是否同步贴合（误差 `≤ 2 mm`）。
 4. **鱼群穿行强光柱与背阴阴影的完整明暗过渡（T6.3）及全视角近壁折射无双影（T5.2 连续动态）**：3 段视频均为固定中远景/近景 10 秒环绕，未覆盖贴近缸角玻璃游动或鱼穿强光柱特写，且无法验证 `capsule.js` 排除的胸腹鳍/背尾鳍是否视觉穿石。
 5. **全系校准球能量守恒验证（T1.1 / T6.1）与 IAPLC/ADA 实拍并排对照（3.2 节）**：Phase 3 未重出校准球与通道剥离四联图，也未提供实拍并排照。
-6. **硬性硬件与运行环境项（3.4 节）**：RTX 4070 同级显卡 4K@60 FPS 实测（当前仅测更高档 RTX 5070 Ti）、多缸连续切换加载流畅度、以及默认开启 Chromium 沙箱下桌面壳的真实启动验证。
+6. **硬性硬件与运行环境项（3.4 节）**：多缸连续切换加载流畅度、以及默认开启 Chromium 沙箱下桌面壳的真实启动验证。

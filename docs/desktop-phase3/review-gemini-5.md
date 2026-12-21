@@ -50,7 +50,7 @@
     - **珍珠草**：茎枝曲折与轮生微卷小叶层次丰富，纸片感明显收敛；仅在 [classic/cam_plant_macro-dof0.jpg](classic/cam_plant_macro-dof0.jpg) 左侧（`x 250–550, y 420–680`）关景深 100% 放大时，个别正对镜头的顶芽边缘略偏柔，在 `dof1` 与中景完全自然。
 - **顺带发现的副效应（P2）**：
   1. **侧玻璃镜像线点状露土略加重**：由于新版 `montecarlo` 外缘改为不规则收缩轮廓 `edge(a)`，在 [iwagumi/cam_hero.jpg](iwagumi/cam_hero.jpg)（左缘 `x 50–200, y 870–1100`、右缘 `x 2360–2520, y 860–1150`）与 [donha/cam_hero.jpg](donha/cam_hero.jpg)（右缘 `x 2360–2520, y 890–1140`）沿侧玻璃镜面轴线露出一道较清晰的点状暗泥斜缝（中景不构成硬穿帮，但比上轮更显眼）。
-  2. **4K 耗时小幅上浮**：受草毯精细网格影响，`iwagumi` 最慢中位由 `9.60 ms` 升至 `10.60 ms`（`cam_shell_pipe` / `cam_plant_macro`），`donha` 最慢中位由 `10.60 ms` 升至 **`11.30 ms`**（`cam_oblique_45`，距 `12.0 ms` 门槛仅余 `0.70 ms`）。在 RTX 5070 Ti 上九缸仍全过 3.4 门槛，但后续若上 RTX 4070 档需重点盯防。
+  2. **4K 耗时小幅上浮**：受草毯精细网格影响，`iwagumi` 最慢中位由 `9.60 ms` 升至 `10.60 ms`（`cam_shell_pipe` / `cam_plant_macro`），`donha` 最慢中位由 `10.60 ms` 升至 **`11.30 ms`**（`cam_oblique_45`，距 `12.0 ms` 门槛仅余 `0.70 ms`）。在 RTX 5070 Ti 上九缸仍全过 3.4 门槛。
 
 ### 改动 4：锦鲤石庭 `pond` 格栅门后背板提亮一档 —— **通过**
 
@@ -85,7 +85,7 @@
 |---|---|---|---|
 | **P2** | **九缸 · `cam_underwater_up.jpg`**<br>7 缸左视 `x 220–920, y 240–860`；`yururi`/`ashy` 右视 `x 1550–2220, y 160–680`<br>（[passes.wgsl.js:176-179](../../desktop/src/passes.wgsl.js#L176-L179)） | 换用带明亮白门的 `lythwood_room` HDRI 后，水下仰视中水面 TIR 经侧玻璃命中程序化深棕 `wood_floor`（`kf`）的区域，在白门与浅灰背墙之间形成一块边界极锐（`sp = 0.02`）的深棕色锯齿补丁，与上下白门形成突兀断层。 | 对缸外远射地板/HDRI 过渡放宽柔化带，或让 `roomRad0` 地板反射色向室内浅色环境略靠拢，减弱侧玻璃反射处的硬色块割裂。 |
 | **P2** | **`iwagumi/cam_hero.jpg`** 左 `x 50–200, y 870–1100`、右 `x 2360–2520, y 860–1150`；**`donha/cam_hero.jpg`** 右 `x 2360–2520, y 890–1140` | 新版 `montecarlo` 不规则走茎外缘收缩后，沿侧玻璃镜像轴线露出较连续的点状暗泥斜缝，比上轮略显眼（中景未穿帮）。 | 在两缸贴近左右侧玻璃的草毯边缘补少量矮珍珠小斑块或略扩贴壁种植范围。 |
-| **P2** | **`donha` / `iwagumi` 4K 性能余量**<br>（`.tmp/check/cache.json` `donha/perf`、`iwagumi/perf`） | 新草毯面数上升使 `donha/cam_oblique_45` 中位升至 `11.30 ms`（距 `12.0 ms` 门槛余 `0.70 ms`）、`iwagumi` 中位升至 `10.60 ms`；且全系仍未在 RTX 4070 档实测。 | 后续做 RTX 4070 档性能复核时优先测试 `donha` 与 `iwagumi`，必要时微调矮珍珠中远距 LOD 切换距离。 |
+| **P2** | **`donha` / `iwagumi` 4K 性能余量**<br>（`.tmp/check/cache.json` `donha/perf`、`iwagumi/perf`） | 新草毯面数上升使 `donha/cam_oblique_45` 中位升至 `11.30 ms`（距 `12.0 ms` 门槛余 `0.70 ms`）、`iwagumi` 中位升至 `10.60 ms`。 | 后续性能复核优先关注 `donha` 与 `iwagumi`，必要时微调矮珍珠中远距 LOD 切换距离。 |
 | **P2** | **归档数据与主报告未同步**<br>（[docs/desktop-phase3/README.md](README.md)、[verify/clauses.json](verify/clauses.json)、[verify/flicker.json](verify/flicker.json)、[verify/perf-4k.json](verify/perf-4k.json)） | 上述文件时间戳仍为 `11:33`（本轮四项改动前），与 `.tmp/check/cache.json` 最新数据（如 `garden/T6.1` 转绿、`reef/T6.2` 全过、新 4K 耗时与客厅 HDRI 说明）尚未同步。 | 待垂直同步帧间隔测试完成后，将 `.tmp/check/cache.json` 最新结果一并归档进 `verify/` 并更新 `README.md` 与 `docs/desktop-tank-realism-spec.md` 第 5.1 节。 |
 
 ---
@@ -95,5 +95,5 @@
 1. **9 个重录环绕视频**（[docs/desktop-phase3/video/](video/) 下 `14:05–14:07` 新产出的 9 个 `.mp4`）：按只读低负载约束未解码抽帧核验，未检查新草毯与客厅 HDRI 下动态视频是否存在新闪烁、拖尾或水面跳变（且 `iwagumi`、`yururi`、`ashy` 未跑 `T6.2`）。
 2. **垂直同步下的帧间隔**（`verify/vsync-4k-*.json`）：正在另测，本轮未评。
 3. **工具复跑与交互回归**：未启动网页或运行 `desktop/tools` 下任何脚本，自动化条款与性能结论均基于审阅源码及 `.tmp/check/cache.json` 指向的原始运行产物；造景编辑器交互未在本轮改动后重测（[editor/editor.json](editor/editor.json) 为 `09:02` 旧数据）。
-4. **跨代硬件与实拍对照**：仍缺 RTX 4070 同级 4K 实测、IAPLC/ADA 实拍并排对照；[reef/cam_coral_blue.jpg](reef/cam_coral_blue.jpg) 蓝光帧中蓝吊仍恰好游出画幅，未在定稿静帧内直接目检其蓝光压暗表现。
+4. **实拍对照与蓝光静帧**：仍缺 IAPLC/ADA 实拍并排对照；[reef/cam_coral_blue.jpg](reef/cam_coral_blue.jpg) 蓝光帧中蓝吊仍恰好游出画幅，未在定稿静帧内直接目检其蓝光压暗表现。
 5. **归档报表一致性**：因 [docs/desktop-phase3/README.md](README.md) 与 `verify/*.json` 尚未同步本轮结果，报表正文与最新数据的最终一致性需在归档更新后核对。

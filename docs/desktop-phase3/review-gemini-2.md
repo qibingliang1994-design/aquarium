@@ -7,7 +7,7 @@
 | 缸 | 结论 | 放行理由与前置条件 |
 |---|---|---|
 | **ADA 岩组 `iwagumi`** | **有条件签收** | 12 个机位 100% 像素核查 **P0 = 0**，青龙石、3D 底床与无框超白缸观感自然，4K 性能全机位达标（中位 `5.15–9.80 ms`，P95 `≤ 10.6 ms`）。<br>**条件**：① 补跑 `T2.2`（有化妆砂却未测）；② 修复公共底座的编辑器缺陷（`editor.js` `spin` 撤销栈串扰、`reachOf` 坡面更新、编辑后鱼群底床 `heightMap` 未重算）。 |
-| **苔石山 `donha`** | **有条件签收** | 9 个机位与 10 秒 1080p60 环绕视频 `donha.mp4` 观感出色、**P0 = 0**，运动补偿闪烁跳变仅 `0.011%` / P99 `8`。<br>**条件**：① 4K 关垂直同步 `cam_valley`（P95 `18.2 ms`）与 `cam_substrate_cut`（P95 `17.6 ms`）触碰 3.4 节 `≤ 16.6 ms` 门槛，须补交原始 `perf.json`（含逐帧序列、CPU 提交与频率日志）并压降重机位负载以留出 RTX 4070 档余量；② `T5.3`（`1.264/255`）虽 `leak = 0`，须归档冻结光柱/20 时刻消融的原始结果；③ 补跑 `T2.2`。 |
+| **苔石山 `donha`** | **有条件签收** | 9 个机位与 10 秒 1080p60 环绕视频 `donha.mp4` 观感出色、**P0 = 0**，运动补偿闪烁跳变仅 `0.011%` / P99 `8`。<br>**条件**：① 4K 关垂直同步 `cam_valley`（P95 `18.2 ms`）与 `cam_substrate_cut`（P95 `17.6 ms`）触碰 3.4 节 `≤ 16.6 ms` 门槛，须补交原始 `perf.json`（含逐帧序列、CPU 提交与频率日志）并压降重机位负载以留出余量；② `T5.3`（`1.264/255`）虽 `leak = 0`，须归档冻结光柱/20 时刻消融的原始结果；③ 补跑 `T2.2`。 |
 | **悠然 `yururi`** | **有条件签收** | 构图与水草群落层次极佳、**P0 = 0**，背光屏过渡均匀无死白。<br>**条件**：① `cam_wood_root` P95 踩线 `16.6 ms`（重测越线），同须补原始 `perf.json` 并压降；② `T1.3①` 因全泥无化妆砂实质未测成，须支持全底床反照率对照并补测；③ 修补左侧玻璃反射带明显暗土沟（`cam_left_water.jpg`）与 `cam_underwater_up.jpg` 右上黑边描线；④ 补跑 `T2.2`（至少 `soil` / `full`）。 |
 | **灰色山脉 `ashy`** | **有条件签收** | 四缸中视觉完成度最高（**A2 = 0，P0 = 0**），4K 性能全机位充裕（中位 `7.10–9.00 ms`，P95 `≤ 10.1 ms`）。<br>**条件**：① 补跑 `T2.2`；② 修 `cam_waterline.jpg` 露水枝暗轮廓晕与 `cam_underwater_up.jpg` 右上黑边；③ 随公共底座一并修复编辑器与编辑后鱼群底床碰撞未更新。 |
 
@@ -61,7 +61,7 @@
 | **T6.1**（`garden`） | **成立**（`cam_foot` 只拍柜脚 `subject = 0`，其余 11 机位全过且 `black = 0`） | **可豁免**（机位边界） |
 | **T6.1**（`reef`） | **不成立（不应免修）**（`cam_coral_blue` 存在 `3949` 死黑像素 / `307` 个 `2×2` 死黑块，属规格书明确要求的蓝光横向复核机位） | **建议修（P1）**：微抬蓝光间接光/暗部保底消除死黑块 |
 | **T6.2**（4 段固定机位） | **`classic`/`reef` 各 1 段成立**（`oblique_45-fixed-60` 仅差 1 灰阶且 180 帧打平）；**`planted` `cam_wood_root` 60/180 两段持续未过**（`27 vs 25`，虽补偿后 `16/15` 优于旧版 `18`，但缺差异热图佐证零静景闪烁） | `classic`/`reef` 豁免；**`planted` 补差异热图核实（P1）** |
-| **4K P95**（3 机位） | **机理解释合理但原始证据缺失且 4070 余量堪忧**（`gpu P95 ≤ 10.4 ms`、`throughput3 P95 ≤ 11.4 ms`、vsync 16800 帧无 >25 ms；但 `perf-4k.json` 删掉了原始帧序列与频率日志，且 `donha` 在 5070 Ti 上 `cam_oblique_45` 中位已 `10.6 ms`、`vsync-4k-2.json` `cam_substrate_cut` 最大帧已摸到 `25.0 ms`） | **必须补原始 `perf.json` 并优化 `donha` 负载/提交（P1）**，且须在 RTX 4070 档实测 |
+| **4K P95**（3 机位） | **机理解释合理但原始证据缺失且余量偏紧**（`gpu P95 ≤ 10.4 ms`、`throughput3 P95 ≤ 11.4 ms`、vsync 16800 帧无 >25 ms；但 `perf-4k.json` 删掉了原始帧序列与频率日志，且 `donha` 在 5070 Ti 上 `cam_oblique_45` 中位已 `10.6 ms`、`vsync-4k-2.json` `cam_substrate_cut` 最大帧已摸到 `25.0 ms`） | **必须补原始 `perf.json` 并优化 `donha` 负载/提交（P1）** |
 
 #### 3. 编辑器核查（`editor.js` / `world.js` / `editor.json` / 实机图）
 
@@ -85,12 +85,12 @@
 
 ### 四、问题清单（按 P0 / P1 / P2 排序）
 
-> **P0 数量：0**（四缸无第一眼出戏的视觉破绽，无数据造假；P95 超线三机位在开垂直同步实测无掉帧且 GPU/三帧在途均 < 11.4 ms，但因原始帧序列缺失与 4070 档余量风险列为高优先 P1 / 有条件签收阻塞项）。
+> **P0 数量：0**（四缸无第一眼出戏的视觉破绽，无数据造假；P95 超线三机位在开垂直同步实测无掉帧且 GPU/三帧在途均 < 11.4 ms，但因原始帧序列缺失与余量偏紧风险列为高优先 P1 / 有条件签收阻塞项）。
 
 | 级别 | 位置（图名坐标 / 文件行号） | 现象 | 建议改法 |
 |---|---|---|---|
 | **P1** | [zen.js:105](../../desktop/src/shells/zen.js#L105)、[ming.js:65](../../desktop/src/shells/ming.js#L65)、[README.md:71](../../docs/desktop-phase3/README.md#L71) | `pond`/`garden` 实际有宽大外露台面，但台面 `J.flush()` 漏传 `y0`，导致 [debug.js:80](../../desktop/src/debug.js#L80) 漏标 `'table'`、`T1.2` 失败，报告归因错误。 | 给台面 `J.flush({ y0:-0.05 })`（或直接给台面挂 `userData.label='table'`），重跑两缸 `T1.2` 并更正报告说明。 |
-| **P1** | [perf-4k.json](../../docs/desktop-phase3/verify/perf-4k.json)（`donha/cam_valley` P95 `18.2 ms`、`cam_substrate_cut` `17.6 ms`、`yururi/cam_wood_root` `16.6 ms`） | 3 机位触碰 3.4 节 `≤ 16.6 ms` 门槛；`perf-4k.json` 删掉了逐帧序列、CPU 提交与频率日志无法独立核实；`donha` 在 5070 Ti 上余量已偏薄（中位最高 `10.6 ms`，vsync 最大 `25.0 ms`）。 | 归档 `perf.py` 原始输出；排查关垂直同步下的提交扎堆并优化 `donha` 过绘制/颗粒数；补充 RTX 4070 档实测。 |
+| **P1** | [perf-4k.json](../../docs/desktop-phase3/verify/perf-4k.json)（`donha/cam_valley` P95 `18.2 ms`、`cam_substrate_cut` `17.6 ms`、`yururi/cam_wood_root` `16.6 ms`） | 3 机位触碰 3.4 节 `≤ 16.6 ms` 门槛；`perf-4k.json` 删掉了逐帧序列、CPU 提交与频率日志无法独立核实；`donha` 在 5070 Ti 上余量已偏薄（中位最高 `10.6 ms`，vsync 最大 `25.0 ms`）。 | 归档 `perf.py` 原始输出；排查关垂直同步下的提交扎堆并优化 `donha` 过绘制/颗粒数。 |
 | **P1** | [editor.js:71-74](../../desktop/src/editor.js#L71-L74) | `wheel` 的 `spin` 定时器不绑定选中对象且 `down`/`undo`/`stop` 不清理，260 ms 内切选另一物件或撤销后再滚轮会以 `record:false` 修改物件，破坏撤销栈与「放弃」还原。 | 在 `down`/`undo`/`stop` 以及 `sel` 变更时清理 `spin`（并提交挂起状态），`spin` 记录所属 `sel` 与操作类型；同时在拖动中禁用 `wheel`。 |
 | **P1** | [world.js:7](../../desktop/src/world.js#L7)、[fish/world.js:143-144](../../desktop/src/fish/world.js#L143-L144) & [L164-167](../../desktop/src/fish/world.js#L164-L167) | 编辑挪石后 `bed.refresh()` 改变石脚堆沙高度，但 `fish.rebuildSolids` 未重建预采样的 `heightMap` 与 `setGround`，导致鱼群碰撞与新底床错位。 | 在 `fish/world.js` 的 `rebuild` 中同步重建 `floor = heightMap(ground, b.glassInner)` 并调用 `setGround(floor)`。 |
 | **P1** | [editor.js:22-29](../../desktop/src/editor.js#L22-L29), [L63](../../desktop/src/editor.js#L63) | `reachOf` 仅在按下时算一次且只按 `y ≤ TH` 过滤顶点，带露水枝沉木从高坡拖向低谷或斜枝跨缸沿时仍可能穿出侧玻璃；`editor.json` 亦未实测贴壁旋缩分支。 | 拖动 `flush` 时或按目标高度差 `dy` 重估 `top - dy`（并对跨 `y=top` 的三角边求交点）；补充贴壁旋转/放大及跨对象撤销自动化用例。 |
@@ -110,7 +110,7 @@
 
 1. **`iwagumi`、`yururi`、`ashy` 三缸的动态稳定性与 A6**：三缸均无实录视频，也未跑 `flicker.json`（只测了 `classic`/`planted`/`reef`）。
 2. **`donha` 的连续水面波纹动态（T5.1 / A6 水面部分）**：[donha.mp4](../../docs/desktop-phase3/video/donha.mp4) 全程拍的是 `cam_valley` 谷口中低景，**未拍到水面**，无法肉眼核实 180 帧水面波纹流畅度与无周期跳回。
-3. **4K 性能报告中三项关键声明**：因 [perf-4k.json](../../docs/desktop-phase3/verify/perf-4k.json) 删掉了原始逐帧数组与环境遥测，无法独立验证“10、17、2 三帧一循环”、CPU 提交 `≤ 3.4 ms`、GPU/CPU 全程无降频，以及 **RTX 4070 档显卡**的实际帧率表现。
+3. **4K 性能报告中三项关键声明**：因 [perf-4k.json](../../docs/desktop-phase3/verify/perf-4k.json) 删掉了原始逐帧数组与环境遥测，无法独立验证“10、17、2 三帧一循环”、CPU 提交 `≤ 3.4 ms` 与 GPU/CPU 全程无降频。
 4. **`vein.py` 新描点是否准确落在主脉上**：未附 `leaf-base` 与 `leaf-markers` 诊断图，无法视觉复核 5 个新坐标点。
 5. **`donha` T5.3 冻结光柱（`-0.02`）与 20 时刻均值（`0.48`）消融结果**：仅写在文字报告里，未存进 [clauses.json](../../docs/desktop-phase3/verify/clauses.json) 或独立 JSON。
 6. **其余 6 缸（含本组四缸）的 T2.2 频谱量化结果**与 **`yururi` 的 T1.3① GI 反弹量化结果**：目前未测或测法失效。

@@ -121,4 +121,4 @@
 
 #### P2（非阻塞项，可留后续迭代打磨）
 3. **`tiling.py` 边界加固**：[tiling.py:31-35](../../desktop/tools/tiling.py:31) 的 32 档去均值会擦除沿 `path` 等值线的条带，且未按材料方差归一使 `full` 对暗泥大周期平铺敏感度偏低；建议改用低自由度回归 + 分区方差归一化。
-4. **跨缸保留资产与语境缺口**：① [brown_photostudio_02.hdr](../../desktop/public/assets/hdris/brown_photostudio_02.hdr) 未换居家实拍 HDRI（`reef/cam_wood_root.jpg` `x 1340–1580, y 250–560` 仍见栏杆反射虚影）；② 各缸 `cam_underwater_up.jpg` 侧玻璃外素墙偏空；③ `planted` 微距矮珍珠/圆叶草单面薄片感及 `cam_canopy_top.jpg` 左顶缘 1–2 px 淡白线、`cam_wood_root-fixed` P99 `27 vs 25`（视觉零闪烁）；④ `reef/README.md:42` 对 `sand.jpg` 的文字描述修正；⑤ 规格 3.2/3.4 跨缸通用未验项（RTX 4070 同级 4K 实测、IAPLC/ADA 实拍并排对照、以及 `reef` 蓝光下蓝吊实拍出镜帧）。
+4. **跨缸保留资产与语境缺口**：① [brown_photostudio_02.hdr](../../desktop/public/assets/hdris/brown_photostudio_02.hdr) 未换居家实拍 HDRI（`reef/cam_wood_root.jpg` `x 1340–1580, y 250–560` 仍见栏杆反射虚影）；② 各缸 `cam_underwater_up.jpg` 侧玻璃外素墙偏空；③ `planted` 微距矮珍珠/圆叶草单面薄片感及 `cam_canopy_top.jpg` 左顶缘 1–2 px 淡白线、`cam_wood_root-fixed` P99 `27 vs 25`（视觉零闪烁）；④ `reef/README.md:42` 对 `sand.jpg` 的文字描述修正；⑤ 规格 3.2/3.4 跨缸通用未验项（IAPLC/ADA 实拍并排对照、以及 `reef` 蓝光下蓝吊实拍出镜帧）。

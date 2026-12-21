@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import subprocess
 import threading
@@ -153,6 +154,9 @@ class Run:
         if self.pg and not live:
             self.pg.close()
         query = dict(scene=self.args.scene, w=self.w, h=self.h, **getattr(self.args,'query',{}))
+        if os.environ.get('AQ_FISH_V2')=='1':
+            query.setdefault('fishV2',1)
+            if os.environ.get('AQ_SCULPT')=='1': query.setdefault('sculpt',1)
         if mode != 'official':
             query['manual'] = 1
         if mode == 'gpu':

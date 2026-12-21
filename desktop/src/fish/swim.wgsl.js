@@ -16,9 +16,10 @@ fn fSlope( x: f32, cyc: f32, amp: f32, bend: f32, A: vec4f, e: vec4f ) -> f32 {
 }
 // 体轴弯成的弧线：沿弧长积分斜率 → 中线不伸长，截面只转不剪。返回 (x, z, 该处斜率)。碰撞用的同一算法在 body.js 的 spineAt
 fn fSpine( x: f32, cyc: f32, amp: f32, bend: f32, A: vec4f, e: vec4f ) -> vec3f {
-  var gx = array<f32, 5>( 0.0469101, 0.2307653, 0.5, 0.7692347, 0.9530899 ); var gw = array<f32, 5>( 0.1184634, 0.2393143, 0.2844444, 0.2393143, 0.1184634 );
+  // 展开同一组五点积分，避免每个顶点两套动态索引数组。
   let x0 = A.x - 0.35 * A.y; let h = x - x0; var c = vec2f( 0.0 );
-  for( var i = 0; i < 5; i++ ){ let m = fSlope( x0 + h * gx[ i ], cyc, amp, bend, A, e ); c += gw[ i ] * inverseSqrt( 1.0 + m * m ) * vec2f( 1.0, m ); }
+  ${[[0.0469101,0.1184634],[0.2307653,0.2393143],[0.5,0.2844444],[0.7692347,0.2393143],[0.9530899,0.1184634]].map(([x,w])=>
+    `{ let m = fSlope( x0 + h * ${x}, cyc, amp, bend, A, e ); c += ${w} * inverseSqrt( 1.0 + m * m ) * vec2f( 1.0, m ); }`).join('\n  ')}
   return vec3f( x0 + h * c.x, fWave( 0.35, cyc, amp, A, e ) + h * c.y, fSlope( x, cyc, amp, bend, A, e ) );
 }
 fn fHash( n: f32 ) -> f32 { return fract( sin( n * 12.9898 + 4.1414 ) * 43758.5453 ); }
@@ -30,15 +31,17 @@ fn gaze( id: f32, t: f32 ) -> vec2f {
 }`, [common]);
 
 /** 眼睛的注视方向（向前、向上，弧度）：眼眶不动，只挪瞳孔。规则同 photoV 里的部位 6 */
-export const gazeV = wgslFn(/* wgsl */`fn gazeV( pv: vec3f, inst: ptr<storage, array<vec4<f32>>, read>, id: u32, len: f32, t: f32, cam: vec3f ) -> vec2f {
+export const gazeV = wgslFn(/* wgsl */`fn gazeV( pv: vec3f, inst: ptr<storage, array<vec4<f32>>, read>, id: u32, len: f32, t: f32, cam: vec3f, natural: f32 ) -> vec2f {
   let I0 = inst[ id * 8u ]; let q = inst[ id * 8u + 1u ]; let bend = inst[ id * 8u + 2u ].z; let piv = vec3f( pv.x, pv.z, -pv.y ); let sd = sign( piv.z );
-  let g = gaze( f32( id ) * 7.13 + select( 3.7, 0.0, sd > 0.0 ), t ); let d = qRot( vec4f( -q.xyz, q.w ), cam - I0.xyz ) / I0.w - piv; let side = d.z * sd; let lw = smoothstep( 0.0, 0.35, side / max( length( d ), 1e-4 ) );
+  let g = gaze( f32( id ) * 7.13 + select( 3.7, 0.0, sd > 0.0 ), t );
+  if( natural > 0.5 ){ return vec2f( g.x * 0.56 + sd * clamp( bend * len, -1.0, 1.0 ) * 0.24, g.y * 0.26 ); }
+  let d = qRot( vec4f( -q.xyz, q.w ), cam - I0.xyz ) / I0.w - piv; let side = d.z * sd; let lw = smoothstep( 0.0, 0.35, side / max( length( d ), 1e-4 ) );
   let fwd = mix( g.x * 0.6, clamp( atan2( d.x, side ), -0.5, 0.5 ) + g.x * 0.12, lw ); let up = mix( g.y * 0.3, clamp( atan2( d.y, length( vec2f( d.x, side ) ) ), -0.4, 0.4 ) + g.y * 0.06, lw );
   return vec2f( fwd + sd * clamp( bend * len, -1.0, 1.0 ) * 0.3 * ( 1.0 - lw ), up );
 }`, [swim]);
 
 /** A = (吻端, 体长, 波长, 幅度)，e = (包络 c0 c1 c2, 胸鳍静止角)。部位编号见 photo-fish.js */
-export const photoV = wgslFn(/* wgsl */`fn photoV( pos: vec3f, nor: vec3f, fin: vec3f, pv: vec3f, det: vec4f, inst: ptr<storage, array<vec4<f32>>, read>, id: u32, half: u32, A: vec4f, e: vec4f, t: f32, cam: vec3f ) -> mat3x3<f32> {
+export const photoV = wgslFn(/* wgsl */`fn photoV( pos: vec3f, nor: vec3f, fin: vec3f, pv: vec3f, det: vec4f, inst: ptr<storage, array<vec4<f32>>, read>, id: u32, half: u32, A: vec4f, e: vec4f, t: f32, cam: vec3f, action: vec3f ) -> mat3x3<f32> {
   let I0 = inst[ id * 8u + half ]; let q = inst[ id * 8u + half + 1u ]; let sw = inst[ id * 8u + half + 2u ]; let fs = inst[ id * 8u + half + 3u ];
   let len = A.y; let cyc = sw.x; let amp = sw.y * A.w; let bend = sw.z; let seed = f32( id );
   var p = pos; var n = nor; let part = floor( fin.x + 0.5 ); let w = fin.y; let piv = vec3f( pv.x, pv.z, -pv.y ); let has = dot( pv, pv ) > 1e-10; let sd = sign( piv.z );
@@ -48,12 +51,41 @@ export const photoV = wgslFn(/* wgsl */`fn photoV( pos: vec3f, nor: vec3f, fin: 
   else if( part == 5.0 ){ ax = vec3f( 1.0, 0.0, 0.0 ); an = -sd * w * ( mix( -0.12, 0.55, fs.w ) + 0.04 * sin( 4.4 * t + seed ) ); }
   else if( ( part == 1.0 || part == 2.0 ) && has ){ an = fin.z * ( 1.0 - fs.z ); }                                                              // 背鳍 / 臀鳍像折扇一样收拢
   else if( part == 3.0 && has ){ an = fin.z * 0.22 * ( 1.0 - clamp( amp * 1.5, 0.0, 1.0 ) ); }
+  if( action.x > 0.5 ){
+    if( part == 4.0 ){
+      let inside = clamp( sd * bend * len * 1.9, -1.0, 1.0 );
+      let brake = smoothstep( 0.42, 0.86, sw.w );
+      let stroke = 0.5 - 0.5 * cos( 6.2831853 * fs.x - w * 1.18 + sd * ( 0.48 + action.z * ( 0.23 + 0.25 * brake ) ) );
+      an = sd * w * ( e.w + sw.w + 0.22 * max( inside, 0.0 ) + fs.y * ( 1.0 - inside * 0.65 ) * stroke );
+      // 独立样板转弯时内鳍兜水，外鳍顺流收拢。刹车回划从鳍根传至外缘。
+      if( action.z > 0.5 ){
+        let outside = max( -inside, 0.0 );
+        let cup = sin( 6.2831853 * fs.x - 1.85 * w + sd * 1.1 );
+        an = an * ( 1.0 - 0.62 * outside ) + sd * w * ( 0.13 * brake + 0.09 * abs( inside ) ) * cup;
+      }
+      ax = normalize( vec3f( 0.2 + brake * 0.75, 1.0, -0.32 * brake ) );
+    }
+    if( action.x > 1.5 && ( ( part >= 1.0 && part <= 3.0 ) || ( part == 5.0 && action.z > 0.5 ) ) && has ){
+      let span = select( clamp( length( p - piv ) / ( len * 0.33 ), 0.0, 1.0 ), w, action.z > 0.5 );
+      // 与体轴波同向传播，鳍条远端相对局部体轴继续滞后。
+      let phase = select( 6.2831853 * cyc - span * 2.4 + p.x * 7.0,
+                          6.2831853 * ( ( A.x - p.x ) / ( len * A.z ) - cyc ) + span * 1.25, action.z > 0.5 );
+      p.z += len * span * span * ( 0.009 + 0.014 * amp + 0.012 * abs( bend ) ) * sin( phase );
+    }
+    if( det.w > 0.0 ){
+      let inhale = 0.5 + 0.5 * sin( 4.2 * t + seed * 3.1 + 1.28 );
+      let hinge = vec3f( A.x - 0.045 * len, 0.0, 0.0 );
+      // 独立样板吸水时开口更明显，咬合时让位于吞咽，最大开角仍为 0.425 rad。
+      let angle = -det.w * ( ( 0.065 + 0.04 * action.z * ( 1.0 - action.y ) ) * inhale + 0.36 * action.y );
+      p = hinge + axRot( ax, angle, p - hinge ); n = axRot( ax, angle, n );
+    }
+  }
   if( an != 0.0 ){ p = piv + axRot( ax, an, p - piv ); n = axRot( ax, an, n ); }
   if( part == 3.0 && w < 0.0 ){ // 双尾负权重是左右收角，停游时两片靠拢；原单尾权重恒为 1
     let yaw = sd * w * ( 1.0 - clamp( amp * 1.5, 0.0, 1.0 ) ); let Y = vec3f( 0.0, 1.0, 0.0 );
     p = piv + axRot( Y, yaw, p - piv ); n = axRot( Y, yaw, n );
   }
-  if( part == 6.0 && has ){                                                                                                                  // 眼：各自扫视，转弯时瞟向弯内，看得见相机的那只眼看镜头
+  if( part == 6.0 && has && action.x < 0.5 ){                                                                                                                  // 眼：各自扫视，转弯时瞟向弯内，看得见相机的那只眼看镜头
     let g = gaze( seed * 7.13 + select( 3.7, 0.0, sd > 0.0 ), t ); let d = qRot( vec4f( -q.xyz, q.w ), cam - I0.xyz ) / I0.w - piv; let side = d.z * sd; let hz = length( vec2f( d.x, side ) );
     let lw = smoothstep( 0.0, 0.35, side / max( length( d ), 1e-4 ) );
     let fwd = mix( g.x * 0.6, clamp( atan2( d.x, side ), -0.65, 0.65 ) + g.x * 0.12, lw ); let up = mix( g.y * 0.3, clamp( atan2( d.y, hz ), -0.45, 0.45 ) + g.y * 0.06, lw );

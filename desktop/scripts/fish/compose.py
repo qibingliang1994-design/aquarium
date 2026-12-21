@@ -19,6 +19,14 @@ sc_ = float(S['sc']) if 'sc' in S else 1.0                                      
 tiles = {}                                                                                          # 名字 → (rgb 线性, 不透明度, 法线 ts, 厚度, 粗糙度, 反光)
 
 
+slice_ = '--slice' in argv()
+if slice_:
+    if name not in ('cardinal','clown','angelfish'): raise ValueError(name)
+    C.update(mesh=[128,64] if name=='cardinal' else [156,80], veil={}, finCell=0.009)
+    if name=='cardinal': C.update(tailEven=1,tailSkin=0.016,tailBlush=0.32)
+    OUT = OUT/'slice'
+
+
 def ts(h, k):
     """高度图（像素为单位）→ 切线空间法线，v 朝下"""
     dy, dx = np.gradient(h*k); return unit(np.stack([-dx, -dy, np.ones_like(h)], -1))
@@ -187,8 +195,23 @@ def join(a, e):
     w = wq[..., None] if a.ndim==3 else wq; a = a.copy(); a[:, a0:] = a[:, a0:]*(1-w)+e[:, :m_]*w; return cat(a, e[:, m_:])
 hold = lambda a: np.repeat(gauss(a[:, a0-60:a0].mean(1)[:, None].repeat(9, 1), 8)[:, 4:5], m_+ext, 1); fade_ = 1-sm(0.0, 0.8, np.concatenate([0*wq, np.broadcast_to(tl, (bh, ext))], 1)) if not skin_ else 1-sm(0.0, ext/ppl+skin_, x0-xe_)
 Lt_ = lum(tail); hpT = np.clip(gauss(Lt_/np.maximum(gauss(Lt_, 9), 1e-3)-1, 1.0), -0.6, 0.6)          # 尾基的粗糙度也跟着鳞片明暗起伏，不是一圈平的
-tiles['body'] = (join(rgb, tail), cat(np.ones((bh, bw)), np.broadcast_to(1-sm(0.40, 0.95, tl), (bh, ext))), unit(join(nrm, tn)), cat(np.ones((bh, bw)), thin_(XX)), join(rough, np.clip(hold(rough)-0.10*hpT, 0.2, 0.6)), join(guan, hold(guan)*fade_))
-if C.get('tailSkin'):                               # 鳍根在这一段里是实心的（见下），躯干只在最后一截淡掉，不会两层一起变透
+if slice_:
+    # 以两侧到中面的距离估算横向光程。腹腔与头骨额外遮光；薄背缘、尾柄保留透射。
+    width = 2*np.abs(pos[..., 1])
+    core = sm(0.01,0.065,width)*sm(-0.13,0.12,pos[..., 0])
+    thickness = 1-np.exp(-width*(20 if name=='cardinal' else 28)-core*1.7)
+    # 富色素的尾肌与吻端不能和透明鳍膜一样漏光。
+    thickness += (1-thickness)*((.74 if name=='cardinal' else .48)*sm(-.09,-.29,pos[...,0])+.6*sm(.38,.49,pos[...,0]))
+    rough = np.clip(0.32+(rough-0.37)*1.6, 0.13, 0.73)
+    if name=='clown':
+        orange = sm(0.06,0.25,rgb[...,0]-rgb[...,1])
+        rgb = rgb*(1+orange[...,None]*[0.42,-0.12,-0.28])
+tiles['body'] = (join(rgb, tail), cat(np.ones((bh, bw)), np.broadcast_to(1-sm(0.40, 0.95, tl), (bh, ext))), unit(join(nrm, tn)), cat(thickness if slice_ else np.ones((bh, bw)), thin_(XX)), join(rough, np.clip(hold(rough)-0.10*hpT, 0.2, 0.6)), join(guan, hold(guan)*fade_))
+if slice_:
+    arc = ((lastz[:,None]-cz)/hz)**2
+    tiles['body'][3][:,-ext:] = thickness[:,-1:]*(1-0.45*tl)
+    tiles['body'][1][:,-ext:] = sm(1,0.18,tl+0.43*arc-0.11*hpT[:,m_:])
+elif C.get('tailSkin'):                               # 鳍根在这一段里是实心的（见下），躯干只在最后一截淡掉，不会两层一起变透
     tiles['body'][1][:, -ext:] = sm(1, 0.45, tl-0.25*hpT[:, m_:])
 elif C.get('tailFeather'):                          # 躯干末环按实拍纹理渐隐，保留鳞甲和珠斑的边界
     tiles['body'][1][:, -ext:] = sm(1, 0, tl-tl*(1-tl)*np.clip(0.55+hpT[:, m_:], 0, 1))
@@ -363,7 +386,17 @@ if C.get('twinTail'):                                                           
     p[-er:, :, 1:] = [0, cz]+e_*np.sqrt(1-q_**2)
     n[-er:, :, :1] = -q_*(0.4 if skin_ else 1); n[-er:, :, 1:] = (p[-er:, :, 1:]-[0, cz])*(ext/ppl)/np.max(np.abs(e_), axis=0)**2
 U = np.concatenate([U, eu]); W = np.concatenate([W, np.repeat(W[-1:], er, 0)]); g0, g1 = C['gill']; gx = p[..., 0]; lat = sm(0.35, 0.8, np.abs(n[..., 1])); flap = sm(g0, g1+0.02, gx)*sm(-0.004, 0.006, gx-np.interp(p[..., 2], [q[1] for q in C['gillEdge']], [q[0] for q in C['gillEdge']]))*lat; slit = np.exp(-((gx-g1)/0.006)**2)*lat*C.get('slitGain', 1)
-add(p.reshape(-1, 3), n.reshape(-1, 3), np.stack([(U+bx)/AW, (W+by)/AH], -1).reshape(-1, 2), [0, 0, 0], [0, 0, 0], np.stack([flap, slit, np.ones_like(flap), 0*flap], -1).reshape(-1, 4), [0, 0, 0], quads(len(p), mc+1)); body_tris = len(IX[-1])
+jaw = 0*flap
+if slice_:
+    from anatomy import mouth, opercula, pad
+    for side_ in ('L','R'):
+        pivot = np.array(J['planes']['pectoral'+side_]['o'])
+        pivot[1] = abs(pivot[1])*(1 if side_=='L' else -1)
+        pad(p,n,pivot)
+    jaw = mouth(name, p, n, U, W, bx, by, AW, AH, add, quads)
+    opercula(C, p, n, U, W, bx, by, AW, AH, add, quads)
+    flap *= 0.15
+add(p.reshape(-1, 3), n.reshape(-1, 3), np.stack([(U+bx)/AW, (W+by)/AH], -1).reshape(-1, 2), [0, 0, 0], [0, 0, 0], np.stack([flap, slit, np.ones_like(flap), jaw], -1).reshape(-1, 4), [0, 0, 0], quads(len(p), mc+1)); body_tris = len(IX[-1])
 for b_ in C.get('barbels', []):                                                                      # 触须：{at:[x, z] 口角（侧面投影，左侧，右侧镜像）, dir:[dx, 向外, dz], len, r:[根, 梢], droop 往下垂多少（占长）}，全长单位。归躯干（部位 0），随头走；根埋进皮里一点
     for s_ in (1, -1):
         i_ = np.argmin(np.abs(P[:, :, 0].mean(1)-b_['at'][0])); ring_ = P[i_]; j_ = np.argmin(np.abs(ring_[:, 2]-b_['at'][1])+(np.sign(ring_[:, 1])!=s_)*9); o_ = P[i_, j_]-Ng[i_, j_]*b_['r'][0]*1.5
@@ -458,21 +491,33 @@ for k, pl in J['planes'].items():
         add(pp.reshape(-1, 3), nn.reshape(-1, 3), uv, np.stack([np.full(len(q), 4 if k.startswith('pect') else 5), 0.6+0.4*q, 0*q], -1), o, [0, 0, 0, 0], [0, 0, 0], quads(ny+1, nx+1, keep))
 # 眼球：扁椭球盖，轴向取该处头侧的法线；局部坐标写进 _EYE，着色器用它算虹膜视差
 for s, e in eyes.items():
-    sg = 1 if s=='L' else -1; sk, nb = rim[s]; sk = sk+np.array([e['x']-sk[0], 0, e['z']-sk[2]]); sk = sk-nb*((sk-rim[s][0])@nb); zf = np.array([0, 0, 1.]); ez = nb; ex = unit(np.cross(zf, ez)*sg); ey = np.cross(ez, ex)*sg; ex = ex*np.sign(ex[0]); ey = ey*np.sign(ey[2]); r = e['r']*1.06; dp = r*C['eye'].get('depth', 0.62); c0 = sk-ez*dp*np.sqrt(1-(1.01/1.06)**2); ra, se = 11, 36; th = np.linspace(0, np.radians(88), ra+1); ph = np.linspace(0, 2*np.pi, se+1); TH, PH = np.meshgrid(th, ph, indexing='ij'); lx, ly, lz = np.sin(TH)*np.cos(PH), np.sin(TH)*np.sin(PH), np.cos(TH)
+    sg = 1 if s=='L' else -1; sk, nb = rim[s]; sk = sk+np.array([e['x']-sk[0], 0, e['z']-sk[2]]); sk = sk-nb*((sk-rim[s][0])@nb); zf = np.array([0, 0, 1.]); ez = nb; ex = unit(np.cross(zf, ez)*sg); ey = np.cross(ez, ex)*sg; ex = ex*np.sign(ex[0]); ey = ey*np.sign(ey[2]); r = e['r']*1.06; dp = r*C['eye'].get('depth', 0.62); c0 = sk-ez*dp*np.sqrt(1-(1.01/1.06)**2); ra, se = (18, 64) if slice_ else (11, 36); th = np.linspace(0, np.radians(88), ra+1); ph = np.linspace(0, 2*np.pi, se+1); TH, PH = np.meshgrid(th, ph, indexing='ij'); lx, ly, lz = np.sin(TH)*np.cos(PH), np.sin(TH)*np.sin(PH), np.cos(TH)
     pp = c0+(lx*r)[..., None]*ex+(ly*r)[..., None]*ey+(lz*dp)[..., None]*ez; nn = (lx/r)[..., None]*ex+(ly/r)[..., None]*ey+(lz/dp)[..., None]*ez; x, y, w, h = rects[f'eye{s}']; tx, ty = lx, ly
     if e.get('rimAxis'):                                                                            # 抵消角膜顶点相对眼心的侧投影偏移，向边缘渐退，保留球面局部坐标
         shift = (c0+ez*dp-sk)/r; tx, ty = lx+lz*shift[0], ly+lz*shift[2]
+    if slice_:
+        # 独立穹顶与凹陷瞳孔。穹顶只进透明索引，不重复投影。
+        add((pp+ez*(0.12*r*lz[...,None])).reshape(-1,3), nn.reshape(-1,3), np.zeros((lx.size,2)), [6,1,0], c0, [0,0,0,-1], np.stack([lx,ly,lz],-1).reshape(-1,3), quads(ra+1,se+1))
+        px, py, pr, pe = e['pupil']
+        hole = sm(1.05,0.75,np.hypot((tx-px)/pr,(ty-py)/(pr*pe)))
+        pp -= (r*lz*(0.06+0.14*hole))[...,None]*ez
     uv = np.stack([(x+(tx*1.06/1.12+1)/2*w)/AW, (y+(1-ty*1.06/1.12)/2*h)/AH], -1); add(pp.reshape(-1, 3), nn.reshape(-1, 3), uv.reshape(-1, 2), [6, 1, 0], c0, [0, 0, 0, 0], np.stack([lx, ly, lz], -1).reshape(-1, 3), quads(ra+1, se+1))
 
 X, Nn, UVs, F3, PIV, D4, E3, idx = np.concatenate(VX), np.concatenate(VN), np.concatenate(VT), np.concatenate(FN), np.concatenate(PV), np.concatenate(DT), np.concatenate(EY), np.concatenate(IX)
 gl = lambda a: np.stack([a[:, 0], a[:, 2], -a[:, 1]], 1); X, Nn = gl(X), gl(Nn); t = X[idx]; fn = np.cross(t[:, 1]-t[:, 0], t[:, 2]-t[:, 0]); bad = (fn*Nn[idx].mean(1)).sum(1)<0; idx[bad] = idx[bad][:, [0, 2, 1]]; idx = idx[np.linalg.norm(fn, axis=1)>1e-12]
 used = np.unique(idx); re = np.zeros(len(X), int); re[used] = np.arange(len(used)); idx = re[idx]; X, Nn, UVs, F3, PIV, D4, E3 = (a[used] for a in (X, Nn, UVs, F3, PIV, D4, E3))
+if slice_:
+    part = F3[idx[:,0],0]
+    transparent = ((part>=1)&(part<=5))|(D4[idx[:,0],3]<0)
+    opaque = int((~transparent).sum()*3)
+    idx = np.concatenate([idx[~transparent],idx[transparent]])
 blob, views, accs, attrs = b'', [], [], {}
 for key, a, t in (('POSITION', X, 'VEC3'), ('NORMAL', Nn, 'VEC3'), ('TEXCOORD_0', UVs, 'VEC2'), ('_FIN', F3, 'VEC3'), ('_PIV', PIV, 'VEC3'), ('_DETAIL', D4, 'VEC4'), ('_EYE', E3, 'VEC3'), (None, idx.reshape(-1), 'SCALAR')):
     a = a.astype(np.float32 if key else np.uint16 if len(X)<65536 else np.uint32); b = a.tobytes(); b += b'\0'*(-len(b)%4); acc = dict(bufferView=len(views), componentType={'f':5126, 'u':5123 if a.dtype==np.uint16 else 5125}[a.dtype.kind], count=len(a), type=t); acc |= dict(min=a.min(0).tolist(), max=a.max(0).tolist()) if key=='POSITION' else {}; views.append(dict(buffer=0, byteOffset=len(blob), byteLength=len(b))); accs.append(acc); blob += b
     if key: attrs[key] = len(accs)-1
 w = C['swim']; meta = dict(swim=dict(snout=0.5, length=1.0, env=w['env'], amp=w['amp'], pect_rest=w['pect_rest'], **{'lambda':w['lambda'], 'freq':w['freq']}), sl=float(0.5-x0), eye=[eyes[s]['r'] for s in 'LR'], ppl=ppl, eyeRect=list(rects['eyeL'][2:]))
 if 'filament' in J['planes'].get('pelvicL', {}): meta['swim']['filament'] = True
+if slice_: meta['slice'] = opaque
 if name=='angelfish': meta['coatBodyHeight'] = bodyHeight
 if name in ('mandarin','pearl','angelfish','panda','bannerfish'): meta['coats'] = names
 elif C.get('coats'):
@@ -483,7 +528,7 @@ elif C.get('coats'):
         C['credit'] += f" {plan['name']}花色取自 {src['author']}（{src['license']}）{src['url']}。"
     C['credit'] += ' 实拍斑纹配准、分色并合成到鳞面，派生贴图按 CC BY-SA 4.0 发布 https://creativecommons.org/licenses/by-sa/4.0/'
 doc = dict(asset=dict(version='2.0', generator='desktop/scripts/fish', copyright=C['credit']), scene=0, scenes=[dict(nodes=[0])], nodes=[dict(mesh=0, name=f'fish_{name}', extras=meta)], meshes=[dict(name=f'fish_{name}', primitives=[dict(attributes=attrs, indices=len(accs)-1)])], accessors=accs, bufferViews=views, buffers=[dict(uri=f'fish_{name}.bin', byteLength=len(blob))])
-(dst/f'fish_{name}.bin').write_bytes(blob); (dst/f'fish_{name}.gltf').write_text(json.dumps(doc, ensure_ascii=False), 'utf8'); (work/'atlas.json').write_text(json.dumps(dict(size=[AW, AH], rects=rects)), 'utf8')
+(dst/f'fish_{name}.bin').write_bytes(blob); (dst/f'fish_{name}.gltf').write_text(json.dumps(doc, ensure_ascii=False), 'utf8'); ((dst if slice_ else work)/'atlas.json').write_text(json.dumps(dict(size=[AW, AH], rects=rects)), 'utf8')
 for j in jobs: j.result()
 height, width = atlas['alb'].shape[:2]
 print(f'颜色图集 {width}×{height}，{len(X)} 点 {len(idx)} 面（躯干 {body_tris}）', {f.name:f'{f.stat().st_size//1024} KB' for f in sorted(dst.iterdir())})

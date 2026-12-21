@@ -2,7 +2,7 @@
 import { Vector3, Box3, RenderTarget, RGBAFormat, UnsignedByteType, NearestFilter } from 'three/webgpu';
 import { giCodeRead } from './gi.js';
 import { createMeter } from './light/meter.js';
-import { attribute, mrt, select, uv, vec3, vec4, positionWorld, sqrt, uniform, wgslFn } from 'three/tsl';
+import { attribute, float, mrt, select, uv, vec3, vec4, positionWorld, sqrt, uniform, wgslFn } from 'three/tsl';
 import { gMRT } from './gbuffer.js';
 import { HX, HZ, HD, IOR, TH, WY, FLOOR_Y, WALL_Z } from './dims.js';
 import { LAMP_Y } from './lamps.js';
@@ -53,7 +53,7 @@ export function installDebug(ctx){
   const pin = createPin(ctx), copySets = new Map(), ids = new Map();                                  // 标注用的材质副本跨次复用，不用每次重新编译
   const snap = u => Array.isArray(u) ? u.map(snap) : u.value?.clone ? u.value.clone() : u.value, put = (u,v)=>{ if(Array.isArray(u)) u.forEach((x,i)=>put(x,v[i])); else if(u.value?.copy) u.value.copy(v); else u.value = v; };
   const api = {
-    ...ctx, F, VIEWS, swapFish:createSwap(ctx), hasSand:cosmetic, dims:{ HX, HZ, HD, IOR, WY },
+    ...ctx, F, VIEWS, warpPoint, swapFish:createSwap(ctx), hasSand:cosmetic, dims:{ HX, HZ, HD, IOR, WY },
     /** 记下开场状态，供 reset() 退回；页面一就绪就调。记完自己先退一次：新开的页与退回的页从同一个起点出发 */
     mark(){
       start = { F:Object.entries(F).filter(([k])=>!['pane','mirror'].includes(k)).map(([k,u])=>[k,snap(u)]), t:clock.t, light:ctx.light.state(), lamp:ctx.lampCol.value.clone(), K:gi.K.value.clone(), dens:pipe.dens.value, dof:pipe.dof.value,
@@ -99,7 +99,7 @@ export function installDebug(ctx){
     gauge(k, o){
       if(!ctx.gauge.length){ if(k) throw new Error('量具只在验收页（bare）有'); return; }
       const [ball,card] = ctx.gauge; ball.visible = k==='ball'; card.visible = k==='card'; const m = k==='ball' ? ball : card;
-      if(k){ m.position.set(...o.p); if(k==='ball') m.scale.setScalar(o.r); else { m.scale.set(o.w,o.h,1); m.userData.glow.value = o.glow; } m.updateMatrix(); ctx.images.refresh(v=>v===m); }
+      if(k){ m.position.set(...o.p); if(k==='ball') m.scale.setScalar(o.r); else { m.scale.set(o.w,o.h,1); m.userData.glow.value = o.glow; m.userData.stripes.value = o.stripes ? 1 : 0; } m.updateMatrix(); ctx.images.refresh(v=>v===m); }
       ctx.lamps.invalidate(); pipe.cut();
     },
     /** 一种鱼摆成指定姿态后的顶点（模型坐标），由显卡上的同一段步态代码算 */
@@ -168,12 +168,18 @@ export function installDebug(ctx){
       })];
       const id = uniform(0).onObjectUpdate(({ object })=>ids.get(object.userData.src ?? object) ?? 0);
       if(!copySets.has(same)) copySets.set(same,new Map());
-      const orig = new Map(), copies = copySets.get(same), g = pipe.targets.g;
+      const counts = new Map(), orig = new Map(), copies = copySets.get(same), g = pipe.targets.g;
       const change = o=>{
         if(!o.isMesh) return;
         const m = o.material;
+        // 贴玻璃量轮廓时按原几何覆盖重画鳍与角膜，不依赖被测成片的颜色差。
+        const silhouette = (fishUV==='silhouette' || fishUV==='parts') && o.userData.src?.forward;
+        if(silhouette) for(const run of o.drawn){
+          counts.set(run,run.count); run.count = o.geometry.index.count;
+        }
         if(copies.get(m)?.from!==m.mrtNode){ copies.get(m)?.c.dispose();
           const c = m.clone();
+          if(silhouette) c.alphaTestNode = float(1/255);
           if(ortho){
             // 正俯视整个底床，跳过透视与折射，深度仍按世界高度。
             c.vertexNode = vec4(positionWorld.x.div(HX),positionWorld.z.div(-HZ),positionWorld.y.mul(-0.5).add(1),1);
@@ -182,8 +188,8 @@ export function installDebug(ctx){
           const out = m.mrtNode.outputNodes;
           // 转身测色时按躯干 UV 对准同一片皮肤。鳍、眼用部位号剔除，其他标签仍用世界坐标。
           let xyz = irradiance ? probe(positionWorld,out.gNor.xyz,gi.sh) : positionWorld;
-          if(fishUV && o.geometry.hasAttribute('_fin')){
-            const part = attribute('_fin','vec3').x, silver = (o.userData.src ?? o).fishSilver;
+          if(fishUV && fishUV!=='silhouette' && o.geometry.hasAttribute('_fin')){
+            const fish = o.userData.src ?? o, part = fish.fishPart ?? attribute('_fin','vec3').x, silver = fish.fishSilver;
             // 正数是鳍和眼的部位号，躯干用非正数带回银层强度。
             xyz = vec3(uv(), fishUV==='silver' && silver ? select(part.equal(0),silver.negate(),part) : part);
           }
@@ -202,6 +208,7 @@ export function installDebug(ctx){
       } finally {
         renderer.setMRT(null); renderer.setRenderTarget(null);
         for(const [o,m] of orig) o.material = m;
+        for(const [run,count] of counts) run.count = count;
         tank.group.visible = exterior.visible = ctx.images.root.visible = true;
       }
     },

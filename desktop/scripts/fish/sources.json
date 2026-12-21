@@ -2135,5 +2135,89 @@
     "use": "以原始侧照体高比估算琉金体宽比，单列预测值。"
    }
   ]
+ },
+ "studioReferences": {
+  "note": "神仙鱼与宝莲灯的多源形态参照。仅目视、标点及归一化量测，未把照片或其像素作为资产。md5 对应实际查阅文件，含缩略图。",
+  "images": {
+   "cardinal-chucao1": {
+    "author": "CHUCAO",
+    "url": "https://commons.wikimedia.org/wiki/File:Cardinal_Paracheirodon_axelrodi_(1).jpg",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "md5": "4e2e2a182979f2f936bd25efdf49edaf"
+   },
+   "cardinal-chucao2": {
+    "author": "CHUCAO",
+    "url": "https://commons.wikimedia.org/wiki/File:Cardinal_Paracheirodon_axelrodi_(2).jpg",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "md5": "380471b22597d4ac736c09444c53a03a"
+   },
+   "cardinal-vis": {
+    "author": "LarsNikon (me)",
+    "url": "https://commons.wikimedia.org/wiki/File:Neontetra-vis.jpg",
+    "license": "Public domain",
+    "md5": "e4a91153c98aa7fbf08e789395dfe862"
+   },
+   "cardinal-grebstelis": {
+    "author": "Artūrs Grebstelis",
+    "url": "https://commons.wikimedia.org/wiki/File:Cardinal_tetras.jpg",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "md5": "cbc35e57997b1f035542ce0e73435b51"
+   },
+   "cardinal-lascorz-front": {
+    "author": "Juan R. Lascorz",
+    "url": "https://commons.wikimedia.org/wiki/File:02.Paracheirodon_axelrodi.JPG",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "md5": "b617cb1dbdf7710d3206204d1b97bc42"
+   },
+   "angelfish-botev": {
+    "author": "Botev",
+    "url": "https://commons.wikimedia.org/wiki/File:Pterophyllum_scalare_in_%C5%81%C3%B3d%C5%BA_Zoo.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "md5": "db6ab3d50a54e900394e754e2a2a4296"
+   },
+   "angelfish-versions": {
+    "author": "Versions111",
+    "url": "https://commons.wikimedia.org/wiki/File:Pterophyllum_scalare_03.jpg",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "md5": "fe28c4909f74b30013270a7c088037f5"
+   },
+   "angelfish-stjohn3": {
+    "author": "James St. John",
+    "url": "https://commons.wikimedia.org/wiki/File:Pterophyllum_scalare_(freshwater_angelfish)_3_(15533329809).jpg",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "md5": "64bb76372b6d432060e1ef578678dcdc"
+   },
+   "cardinal-freda": {
+    "author": "(c) Guilherme Cameis Freda, some rights reserved (CC BY-SA)",
+    "url": "https://www.inaturalist.org/photos/569242605",
+    "license": "cc-by-sa",
+    "md5": "0ba24a7069ad75094844f2320ae1a0c5"
+   },
+   "angelfish-inabinett-454": {
+    "author": "(c) Matthew Inabinett, some rights reserved (CC BY)",
+    "url": "https://www.inaturalist.org/photos/454580907",
+    "license": "cc-by",
+    "md5": "a3a18b86f71c052a5dd45833a391e2b6"
+   },
+   "angelfish-ametasoma-front": {
+    "author": "ametasoma (iNaturalist)",
+    "url": "https://www.inaturalist.org/photos/764234760",
+    "license": "cc0",
+    "md5": "f798572410280b62ab42112f4b6a92df"
+   },
+   "angelfish-dona-dorsal": {
+    "author": "(c) 許文俊, some rights reserved (CC BY-SA)",
+    "url": "https://www.inaturalist.org/photos/611829689",
+    "license": "cc-by-sa",
+    "md5": "611322e97064dd0516ce808fe9536cb6"
+   }
+  }
  }
 }

@@ -70,7 +70,8 @@ async function boot(){
   const fish = await createFish(def.fish, { ground:tank.bedY, vox, solids:tank.solids(), passages:tank.passages(), hosts:tank.hosts() }, { assets:Object.fromEntries(fishes.map(a=>[a.name,a])) });
   const rig = buildPenumbraRig(), gauge = bare ? buildGauge() : []; tank.group.add(...rig, ...gauge);
   for(const m of [...fish.meshes, ...createParticles({ air:def.air, bedY:tank.bedY, seed:def.seed })]) tank.group.add(m);
-  const feed = createFeed({ bedY:tank.bedY, ripple:water.ripple }); tank.group.add(feed.mesh);
+  const studio = fishes.some(a=>a.meta?.studio);
+  const feed = createFeed({ bedY:tank.bedY, ripple:water.ripple, studio }); tank.group.add(feed.mesh);
   const images = createImages(tank.group); scene.add(images.root);
   const t2 = performance.now();
   const table = envTable(hdr.image), env = buildEnv(renderer, hdr);
@@ -96,7 +97,7 @@ async function boot(){
   const frame = dt => {
     clock.t += dt; if(!clock.manual) controls.update(); ui?.update(dt); feed.update(dt, clock.t);
     const env = ui?.env() ?? { pellets:feed.pellets, feeder:feed };
-    env.onGulp = onGulp; fish.update(dt, clock.t, env); pipe.render(clock.t);
+    env.onGulp = onGulp; fish.update(dt, clock.t, env); if(studio) feed.sync(); pipe.render(clock.t);
   };
   // 编译时走的两帧不留痕迹：所有状态退回，正式第一帧与没编过时逐像素相同
   const t3 = performance.now(); await say('正在编译着色器…');

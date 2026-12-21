@@ -9,7 +9,7 @@
   vary   F4.1  体长、体高比、色调逐条不同，花纹型另查展开贴图两两相关性
   --bad 同一把尺子量故意做坏的情形，每条都必须抓住（阈值标定用）
 结果写 .tmp/fish/<鱼种>/gate.json，图在 .tmp/fish/<鱼种>/gate/。只看数据就能判的条款在 scripts/fish/measure.py，动态的在 fishmove.py"""
-import argparse, json, sys
+import argparse, json, os, sys
 from types import SimpleNamespace
 import numpy as np
 from PIL import Image
@@ -119,13 +119,31 @@ def pattern_scores(maps,valid=None):
     return across,sides
 
 
+def nearest_body(body, points):
+    """逐鳍点找最近体表顶点。等距时保持原 argmin 顺序，避免完整的鳍点×体表距离矩阵。"""
+    try:
+        from scipy.spatial import cKDTree
+    except ImportError:
+        return np.array([((body-p)**2).sum(1).argmin() for p in points])
+    dist, idx = cKDTree(body).query(points,k=2)
+    result = idx[:,0].copy()
+    for i in np.flatnonzero(dist[:,0]==dist[:,1]):
+        result[i] = ((body-points[i])**2).sum(1).argmin()
+    return result
+
+
 class Gate:
-    def __init__(self, r, id, scene, bad): self.r, self.id, self.scene, self.bad, self.rows = r, id, scene, bad, []; self.out = ROOT/f'.tmp/fish/{id}/gate'; self.out.mkdir(parents=True, exist_ok=True); self.ev = r.ev
+    def __init__(self, r, id, scene, bad):
+        self.r, self.id, self.scene, self.bad, self.rows = r, id, scene, bad, []
+        self.slice = os.environ.get('AQ_FISH_V2')=='1'
+        self.out = r.out/id if self.slice else ROOT/f'.tmp/fish/{id}/gate'
+        self.out.mkdir(parents=True, exist_ok=True)
+        self.ev = r.ev
     def row(self, code, name, value, want, ok, note='', **data): self.rows.append(dict(code=code, name=name, value=value, want=want, ok=None if ok is None else bool(ok), note=note, **data)); print('过 ' if ok else '——' if ok is None else '没过', code, name, value, f'（{want}）', note, flush=True)
     def save(self, name, a): Image.fromarray(np.clip(a,0,255).astype('u1')).save(self.out/f'{name}{"-bad" if self.bad else ""}.png')
     def shot(self, kind, **o): return self.ev('([k,i,o])=>__dt.fishShot(k,i,o)', [kind, self.id, {'amp':0.3, **o}])
     def hide(self): self.ev("()=>{ for(const q of __dt.fish.schools){ const B=q.view.inst; for(let o=0;o<B.length;o+=32) B[o+3]=B[o+19]=0; } __dt.fish.touch(); __dt.pipe.cut(); }")
-    def comp(self, n=12, mask=None):
+    def comp(self, n=12, mask=None, target='comp'):
         """合成后、色调映射前的线性图。只取灰球或灰鱼的包围矩形，保持采样数与像素位置不变。"""
         rect = None
         if mask is not None and mask.any():
@@ -134,7 +152,7 @@ class Gate:
         self.r.still(6,100); a = 0
         for i in range(n):
             self.ev('i=>__dt.still(200+i)', i)
-            a = a+self.r.hdr('comp',rect=rect)[...,:3]
+            a = a+self.r.hdr(target,rect=rect)[...,:3]
         if rect is None: return a/n
         x,y,w,h = rect
         out = np.zeros((*mask.shape,3),'f4')
@@ -143,7 +161,7 @@ class Gate:
     def gbuf(self):
         g = [unpack(self.ev('i=>__dt.pixels("g",i)', i), t) for i,t in ((1,'<f2'),(2,'u1'),(0,'u1'))]; return g[0], g[1]/255, (g[2]/255)**2
     def mask(self,name):
-        d = self.ev('__dt.labels()')
+        d = self.ev("__dt.labels(false,false,'silhouette')" if self.slice and name=='fish' else '__dt.labels()')
         return (np.array(d['labels'])==name)[unpack(d)[...,3].astype(int)]
     def fish(self): return self.mask('fish')
     @staticmethod
@@ -268,16 +286,73 @@ class Gate:
     def eye(self):
         s = self.shot('mouth', yaw=0, amp=0); g = self.ev("id=>{ const s=__dt.fish.schools.find(s=>s.spec.id===id), a=__dt.fishes.find(f=>f.name==='fish_'+s.spec.model), p=a.geometry.attributes._piv, f=a.geometry.attributes._fin; const P=[]; for(let i=0;i<p.count;i++) if(Math.round(f.getX(i))===6){ const v=[p.getX(i),p.getZ(i),-p.getY(i)]; if(!P.some(q=>q[2]*v[2]>0)) P.push(v); } return { P, r:a.meta.eye[0], k:s.view.k*s.sim.growth[0] }; }", self.id)
         c = next(p for p in g['P'] if p[2]>0); p0 = s['pin']['p']; at = [p0[0]+c[0]*g['k'], p0[1]+c[1]*g['k'], p0[2]+(c[2]+g['r']*0.5)*g['k']]; cam = np.array(s['pos']); tgt = np.array(at); D = cam-tgt; got = []; ims = []
-        for a in ((-5,5) if not self.bad else (5,5)):
-            t = np.radians(a); v = np.array([D[0]*np.cos(t)+D[2]*np.sin(t), D[1], -D[0]*np.sin(t)+D[2]*np.cos(t)]); self.ev('([p,t,f])=>__dt.look(p,t,f)', [(tgt+v).tolist(), tgt.tolist(), s['fov']*0.35]); L = lum(self.comp(10)); x,y = self.r.project(at,1); x2,_ = self.r.project([at[0]+g['r']*g['k'],at[1],at[2]],1); R = abs(x2-x); Y,X = np.mgrid[0:L.shape[0],0:L.shape[1]]; d = np.hypot(X-x,Y-y)/R; e = d<0.9; iris = np.median(L[(d>0.6)&(d<0.85)]); pup = e&(d<0.75)&(L<iris*0.45); sp = blur(L,max(1,R*0.03)); top = e&(sp>=np.percentile(sp[e],98)); cen = lambda z: np.array([(X[z].mean()-x)/R,(Y[z].mean()-y)/R]); got.append((cen(pup),cen(top),float(L[pup].mean()/iris),R)); im = self.screen(32); i,j,h = int(y),int(x),int(R*1.4); ims.append(cv2.resize(im[max(i-h,0):i+h,max(j-h,0):j+h].astype('u1'),(600,600)))
-        self.save('eye', np.concatenate(ims,1)); dp, dh = (float(np.linalg.norm(got[1][k]-got[0][k])) for k in (0,1)); self.row('F2.3', '镜头平移 10°，瞳孔相对眼球挪动（眼半径）', round(dp,3), '≥ 0.03 ◇', dp>=0.03); self.row('F2.3', '镜头平移 10°，高光相对眼球挪动（眼半径）', round(dh,3), '≥ 0.03 ◇', dh>=0.03, f'瞳孔亮度是虹膜的 {got[0][2]*100:.0f}%')
+        # 同机位只剥离正面玻璃反射，保留透过率、水体、角膜与成片对照。
+        readings, dry, reflectance = [], [], []
+        angle = 15 if self.slice else 5
+        for a in ((-angle,angle) if not self.bad else (angle,angle)):
+            t = np.radians(a); v = np.array([D[0]*np.cos(t)+D[2]*np.sin(t), D[1], -D[0]*np.sin(t)+D[2]*np.cos(t)])
+            self.ev('([p,t,f,warp])=>__dt.look(p,warp?__dt.warpPoint(t,p,1):t,f)', [(tgt+v).tolist(), tgt.tolist(), s['fov']*0.35,self.slice])
+            full = L = lum(self.comp(10,target='dof' if self.slice else 'comp'))
+            if self.slice:
+                try:
+                    self.ev('()=>{__dt.pipe.glassReflection.value=0;__dt.pipe.cut()}')
+                    L = lum(self.comp(10,target='dof'))
+                    density = self.ev('()=>__dt.pipe.dens.value')
+                    try:
+                        self.ev('()=>{__dt.pipe.dens.value=0;__dt.pipe.cut()}')
+                        isolated = lum(self.comp(10,target='dof'))
+                    finally:
+                        self.ev('v=>{__dt.pipe.dens.value=v}',density)
+                finally:
+                    self.ev('()=>{__dt.pipe.glassReflection.value=1;__dt.pipe.cut()}')
+            x,y = self.r.project(at,1); x2,_ = self.r.project([at[0]+g['r']*g['k'],at[1],at[2]],1); R = abs(x2-x); Y,X = np.mgrid[0:L.shape[0],0:L.shape[1]]; d = np.hypot(X-x,Y-y)/R; e = d<0.9; iris = np.median(L[(d>0.6)&(d<0.85)]); pup = e&(d<0.75)&(L<iris*0.45); sp = blur(L,max(1,R*0.03)); top = e&(sp>=np.percentile(sp[e],98)); cen = lambda z: np.array([(X[z].mean()-x)/R,(Y[z].mean()-y)/R])
+            # 固定取眼心 0.2 半径，避免只选暗像素导致越亮的瞳孔越容易被漏掉。
+            core = d<0.2 if self.slice else pup
+            if self.slice:
+                # 输入反照率按 gAlb 的平方编码解码，沿用亮度比同一虹膜环带。
+                alb = unpack(self.ev('__dt.pixels("g",0)'),'u1')[...,:3]
+                ring = alb[(d>0.6)&(d<0.85)]
+                reflectance.append(float(lum((ring/255)**2).max()))
+                dry.append([float(isolated[core].mean()),float(np.median(isolated[(d>0.6)&(d<0.85)]))])
+                readings.append([float(full[core].mean()),float(np.median(full[(d>0.6)&(d<0.85)])),float(L[core].mean()),float(iris)])
+            center = cen(pup) if pup.any() else np.full(2,np.nan)
+            got.append((center,cen(top),float(L[core].mean()/iris),R))
+            im = self.screen(32); i,j,h = int(y),int(x),int(R*1.4); ims.append(cv2.resize(im[max(i-h,0):i+h,max(j-h,0):j+h].astype('u1'),(600,600)))
+        self.save('eye', np.concatenate(ims,1)); dp, dh = (float(np.linalg.norm(got[1][k]-got[0][k])) for k in (0,1))
+        if self.slice:
+            self.row('V3.2','成片瞳孔、虹膜，去反射瞳孔、虹膜',readings,'只作记录',None)
+            self.row('V3.2','另关体积散射的瞳孔、虹膜',dry,'仅归因，不参与门禁',None)
+            self.row('V3.2','±15° 虹膜环带最大线性反照率',reflectance,'≤ 0.80',all(0<=v<=.80 for v in reflectance))
+            ratios = [v[2] for v in got]
+            if not np.isfinite([*ratios,dh]).all():
+                self.row('V3.2','±15° 眼部掩膜',None,'瞳孔与虹膜均有样本',False)
+                return
+            self.row('V3.2','±15° 去前玻璃反射后瞳孔 / 虹膜线性亮度',ratios,'≤ 0.08 ◇',all(0<=v<=.08 for v in ratios))
+            if np.isfinite(dp):
+                self.row('V3.2','瞳孔与高光位移（眼半径）',[dp,dh],'只作记录',None)
+            else:
+                self.row('V3.2','瞳孔位移缺样',None,'两侧均能分离瞳孔',False)
+            return
+        self.row('F2.3', '镜头平移 10°，瞳孔相对眼球挪动（眼半径）', round(dp,3), '≥ 0.03 ◇', dp>=0.03); self.row('F2.3', '镜头平移 10°，高光相对眼球挪动（眼半径）', round(dh,3), '≥ 0.03 ◇', dh>=0.03, f'瞳孔亮度是虹膜的 {got[0][2]*100:.0f}%')
 
     # ---------------- 轮廓 ----------------
     def rim(self):
         s = self.shot('side', at=[0,1.15,0.3], amp=0); L = s['L']; res = []; pics = []
         for g in (1.0, 0.002):
             self.ev("([p,w,g])=>__dt.gauge('card',{p,w:w*2.2,h:w*1.4,glow:g})", [[0,1.15,0.3-L*0.45], L, g]); im = self.screen(64); self.hide(); bg = self.screen(24); self.shot('side', at=[0,1.15,0.3], amp=0); res.append((im@np.array([.299,.587,.114],'f4'), bg@np.array([.299,.587,.114],'f4'))); pics.append(im)
-        self.ev('()=>__dt.gauge(null)'); (W,W0),(B,B0) = res; a = 1-(W-B)/np.maximum(W0-B0,1); self.r.still(3); _,gm,_ = self.gbuf(); fin = self.fish()&self.film(gm); thin = (a>0.04)&(cv2.dilate(fin.astype('u1'),np.ones((7,7),'u1'))>0)&~(cv2.erode((self.fish()&~self.film(gm)).astype('u1'),np.ones((3,3),'u1'))>0);          # 只查鳍：躯干的轮廓本来就比底色暗
+        self.ev('()=>__dt.gauge(null)'); (W,W0),(B,B0) = res; a = 1-(W-B)/np.maximum(W0-B0,1); self.r.still(3)
+        if self.slice:
+            # 前向鳍不写延迟材质位。重画全网格的部位标签，排除角膜和躯干。
+            labels = self.ev("__dt.labels(false,false,'parts')")
+            pos = unpack(labels)
+            fish = (np.array(labels['labels'])=='fish')[pos[...,3].astype(int)]
+            fin = fish&(pos[...,2]>=1)&(pos[...,2]<=5)
+            if not fin.any(): raise ValueError('缺少前向鳍标签')
+        else:
+            _,gm,_ = self.gbuf()
+            fish = self.fish()
+            fin = fish&self.film(gm)
+        thin = (a>0.04)&(cv2.dilate(fin.astype('u1'),np.ones((7,7),'u1'))>0)&~(cv2.erode((fish&~fin).astype('u1'),np.ones((3,3),'u1'))>0);          # 只查鳍：躯干的轮廓本来就比底色暗
         self.save('rim', np.concatenate(pics,0)); out = []
         if self.bad: d = cv2.distanceTransform((a>0.04).astype('u1'),cv2.DIST_L2,5); W = np.where((d>0)&(d<2)&thin, W*0.6, W); B = np.where((d>0)&(d<2)&thin, B*0.6, B)
         for n,(im,bg,pic) in enumerate(((W,W0,pics[0]),(B,B0,pics[1]))): v,bad = rim_dark(im,bg,thin); out.append(round(v,2)); pics[n] = np.where(cv2.dilate(bad.astype('u1'),np.ones((3,3),'u1'))[...,None]>0, [255,0,255], pic)
@@ -299,9 +374,17 @@ class Gate:
             """反例：旧的侧向剪切弯法（中线被拉长、眼球跟着剪），再把身体吹胖 8%"""
             X = R.copy(); s = (sw['snout']-X[:,0])/sw['length']; e = sw['env']; X[:,2] += a*sw['amp']*(e[0]+e[1]*s+e[2]*s*s)*np.sin(2*np.pi*(s/sw['lambda']-c))+0.5*b*((s-0.35)*sw['length'])**2; X[:,1:] *= 1.08; return X
         top = self.ev("""async id=>{ const d=__dt, s=d.fish.schools.find(s=>s.spec.id===id), B=s.view.inst, n=s.spec.count, P=[]; d.pin(null); let mb=0, ma=0; for(let k=0;k<3600;k++){ d.clock.t+=1/60; d.fish.update(1/60,d.clock.t,{pellets:[],fear:k%900<120?1:0}); for(let i=0;i<n;i++){ const o=i*32, a=B[o+9], b=B[o+10]; mb=Math.max(mb,Math.abs(b)); ma=Math.max(ma,a); P.push([Math.abs(b)*0.65+a*0.3,a,b,B[o+8]%1,B[o+13]]); if(P.length>4000){ P.sort((x,y)=>y[0]-x[0]); P.length=12; } } } P.sort((x,y)=>y[0]-x[0]); return { mb, ma, P:P.slice(0,12) }; }""", self.id); k = 1
-        get = lambda **o: (lambda q: (np.array(q['pos']).reshape(-1,3),np.array(q['index']).reshape(-1,3),np.array(q['part'])))(self.ev('([i,o])=>__dt.posed(i,o)', [self.id,o])); R,F,pt = get(); body = F[pt[F[:,0]]==0]; vol = lambda X: abs(np.einsum('ij,ij->i',X[body[:,0]],np.cross(X[body[:,1]],X[body[:,2]])).sum()/6); e = np.unique(np.sort(np.concatenate([body[:,[0,1]],body[:,[1,2]],body[:,[2,0]]]),1),axis=0); d0 = R[e[:,0]]-R[e[:,1]]; L0 = np.linalg.norm(d0,axis=1); al = (np.abs(d0[:,0])>0.9*L0)&(L0>2e-3); dv, st, ey, pen = [], [], [], []; eyes = np.flatnonzero(pt==6); E0 = [R[eyes[R[eyes,2]*s>0]] for s in (1,-1)]
+        # 拓扑不随姿态变化。细分鱼有数十万索引，逐帧经 Playwright 拆成对象会淹没 GPU 计算时间。
+        def get(**o):
+            data = self.ev('async ([i,o])=>JSON.stringify((await __dt.posed(i,o)).pos)', [self.id,o])
+            return np.asarray(json.loads(data)).reshape(-1,3)
+        rest_mesh = json.loads(self.ev('async i=>JSON.stringify(await __dt.posed(i))',self.id))
+        R = np.asarray(rest_mesh['pos']).reshape(-1,3)
+        F = np.asarray(rest_mesh['index']).reshape(-1,3)
+        pt = np.asarray(rest_mesh['part'])
+        body = F[pt[F[:,0]]==0]; vol = lambda X: abs(np.einsum('ij,ij->i',X[body[:,0]],np.cross(X[body[:,1]],X[body[:,2]])).sum()/6); e = np.unique(np.sort(np.concatenate([body[:,[0,1]],body[:,[1,2]],body[:,[2,0]]]),1),axis=0); d0 = R[e[:,0]]-R[e[:,1]]; L0 = np.linalg.norm(d0,axis=1); al = (np.abs(d0[:,0])>0.9*L0)&(L0>2e-3); dv, st, ey, pen = [], [], [], []; eyes = np.flatnonzero(pt==6); E0 = [R[eyes[R[eyes,2]*s>0]] for s in (1,-1)]
         for _,a,b,c,fl in top['P']:
-            X,_,_ = get(amp=a*k, bend=b*k, cyc=c)
+            X = get(amp=a*k, bend=b*k, cyc=c)
             if self.bad: X = spoil(a, b, c)
             dv.append(abs(vol(X)/vol(R)-1)*100)
             # 盘形鱼只剪切未必超出拉伸上限。拉伸反例另沿体长放大 30%，其他反例不变。
@@ -309,9 +392,13 @@ class Gate:
             q = np.linalg.norm(skin[e[al,0]]-skin[e[al,1]],axis=1)/L0[al]; st += [float(np.percentile(q,0.5)),float(np.percentile(q,99.5))]
             for s,z in zip((1,-1),E0): i = eyes[R[eyes,2]*s>0]; u = X[i]-X[i].mean(0); w = z-z.mean(0); ey.append(float(np.abs(np.linalg.norm(u,axis=1)/np.maximum(np.linalg.norm(w,axis=1),1e-9)-1).max()*100))
         N = np.zeros_like(R); fn = np.cross(R[body[:,1]]-R[body[:,0]],R[body[:,2]]-R[body[:,0]]); [np.add.at(N,body[:,j],fn) for j in range(3)]; bi = np.unique(body); N = N[bi]/np.maximum(np.linalg.norm(N[bi],axis=1),1e-12)[:,None]
-        apart = lambda X,p: (lambda v: (lambda j: ((v-X[bi][j])*N[j]).sum(1))(((v[:,None]-X[bi][None])**2).sum(-1).argmin(1)))(X[pt==p]); rest = {p:apart(R,p) for p in (4,5)}; gap = {}
+        def apart(X,p):
+            v = X[pt==p]
+            j = nearest_body(X[bi],v)
+            return ((v-X[bi[j]])*N[j]).sum(1)
+        rest = {p:apart(R,p) for p in (4,5)}; gap = {}
         for fl in np.linspace(0,1,9):
-            X,_,_ = get(flap=float(fl), flapAmp=1.2, pelvic=float(fl), open=0.6)
+            X = get(flap=float(fl), flapAmp=1.2, pelvic=float(fl), open=0.6)
             if self.bad: X = X.copy(); f_ = np.isin(pt,(4,5)); X[f_,2] *= 0.3                          # 反例：偶鳍压进身体
             for p in (4,5): gap.setdefault(p,[]).append(apart(X,p))
         for p,g in gap.items(): out = rest[p]>0.003; pen.append(float(-np.minimum(np.min(g,0)[out],0).min()*100))          # 鳍根本来就埋在皮下（不留缝），只查平时露在外面的鳍面
@@ -380,6 +467,10 @@ def main():
         b = browser(p, r, hold.index, a.fresh); r.open(b); g = Gate(r, a.id, a.scene, a.bad); r.ev("()=>{ for(const o of __dt.tank.group.children) if(/^(bubble|mote)$/.test(o.name)) o.visible=false; }"); r.ev('__dt.step(90)')
         for k in a.only.split(','): getattr(g,k)()
         r.ev("()=>{ for(const o of __dt.tank.group.children) if(/^(bubble|mote)$/.test(o.name)) o.visible=true; __dt.pin(null); }"); b.close(not r.errors)
+    if g.slice:
+        (g.out/'gate.json').write_text(json.dumps(g.rows,ensure_ascii=False,indent=1,default=float),'utf8')
+        if r.errors: print(r.errors[:3])
+        return bool(r.errors) or any(q['ok'] is a.bad for q in g.rows)
     if not a.bad: exempt(a.id, g.rows)
     f = ROOT/f'.tmp/fish/{a.id}/gate{"-bad" if a.bad else ""}.json'; old = {(q['code'],q['name']):q for q in json.loads(f.read_text('utf8'))} if f.exists() and a.only!=','.join(ALL) else {}; f.write_text(json.dumps(list((old|{(q['code'],q['name']):q for q in g.rows}).values()), ensure_ascii=False, indent=1, default=float), 'utf8')
     if log := dict.fromkeys(r.errors): print('\n'.join(log)[:3000])

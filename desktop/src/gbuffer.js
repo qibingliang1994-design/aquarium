@@ -15,11 +15,11 @@ import { F } from './frame.js';
 import { OPTICS_WGSL } from './optics.js';
 
 export const opticsCode = wgsl(OPTICS_WGSL);
-const warpN = wgslFn('fn warpN( P: vec3f, cam: vec3f, p: f32, m: f32 ) -> vec3f { return warpP( mirrorP( P, m ), cam, p ); }', [opticsCode]);
+export const warpN = wgslFn('fn warpN( P: vec3f, cam: vec3f, p: f32, m: f32 ) -> vec3f { return warpP( mirrorP( P, m ), cam, p ); }', [opticsCode]);
 /** 静物且相机没动：上一帧的视位置就是这一帧的，不必再解一遍 */
 const warpPrev = wgslFn('fn warpPrev( P: vec3f, W: vec3f, cam: vec3f, pcam: vec3f, p: f32, m: f32 ) -> vec3f { if( all( cam == pcam ) ){ return W; } return warpP( mirrorP( P, m ), pcam, p ); }', [opticsCode]);
 /** 这个片元是不是从当前入射面、当前镜像面看到的：返回 1 保留 */
-const keepN = wgslFn(/* wgsl */`fn keepN( W: vec3f, P: vec3f, cam: vec3f, p: f32, m: f32, multi: f32 ) -> f32 {
+export const keepN = wgslFn(/* wgsl */`fn keepN( W: vec3f, P: vec3f, cam: vec3f, p: f32, m: f32, multi: f32 ) -> f32 {
   if( p < 0.5 ){                                                               // 水线以上那一段：不折射；视线先进了水体就不归它管
     if( P.y < BMAX.y ){ return 0.0; } let v = P - cam; let l = length( v ); let e = entryOf( cam, v / l );
     return select( 1.0, 0.0, e.w > 0.5 && distance( e.xyz, cam ) < l - 0.004 );

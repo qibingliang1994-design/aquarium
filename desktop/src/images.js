@@ -26,7 +26,7 @@ export function createImages(interior){
     return { s, cross:box.max.y>WY && o.name!=='film' };                       // 跨水线的在 [0,0] 里再画一次水上那段
   };
   /** 连续编号合成一段，一条鱼在这张像里看不见就不提交。编号不变，个体的长相与相位也就不变 */
-  const whole = (c, w) => { c.drawn.length = 0; c.drawn.push({ first:0, count:c.geometry.index.count, start:0, n:w.n }); };
+  const whole = (c, w) => { c.drawn.length = 0; c.drawn.push({ first:0, count:c.userData.src.opaque ?? c.geometry.index.count, start:0, n:w.n }); };
   const src = interior.children.map(o=>({ o, inst:/** @type {any} */ (o).isInstancedMesh, m:measure(o) }));
   const slots = Array.from({ length:MAX_IMAGES }, (_,k)=>{
     const slot = { pane:0, mirror:0, rect:/** @type {number[]|null} */ (null), items:/** @type {any[]} */ ([]) };
@@ -34,8 +34,8 @@ export function createImages(interior){
       const c = inst ? new InstancedMesh(o.geometry, o.material, o.count) : new Mesh(o.geometry, o.material);
       if(inst){ c.instanceMatrix.array = new Float32Array(0); c.instanceMatrix = o.instanceMatrix; }
       if(o.parts){ c.parts = o.parts; c.drawn = []; }
-      if(o.swarm){ c.drawn = []; whole(c, o.swarm); }
       c.matrixAutoUpdate = false; c.matrix = o.matrix; c.frustumCulled = false; c.name = o.name; c.layers.set(IMAGE_LAYER); c.renderOrder = k*10+(ORDER[o.name] ?? 6); c.userData = { slot, src:o };
+      if(o.swarm){ c.drawn = []; whole(c, o.swarm); }
       root.add(c); slot.items.push({ c, m });
     }
     return slot;
@@ -75,7 +75,7 @@ export function createImages(interior){
             }
             on = c.drawn.length>0; if(on && c.name==='grain') c.drawn.sort((a,b)=>a.far-b.far);
           } else if(on && c.drawn){
-            const { a, stride, n, R:far } = c.userData.src.swarm, count = c.geometry.index.count; let run = null; c.drawn.length = 0;
+            const { a, stride, n, R:far } = c.userData.src.swarm, count = c.userData.src.opaque ?? c.geometry.index.count; let run = null; c.drawn.length = 0;
             for(let i=0;i<n;i++){ const o = i*stride; one.center.set(a[o], a[o+1], a[o+2]); one.radius = a[o+3]*far; if(!fine(one)){ run = null; continue; } if(run) run.n++; else c.drawn.push(run = { first:0, count, start:i, n:1 }); }
             on = c.drawn.length>0;
           } else if(on) on = seen(M.s);

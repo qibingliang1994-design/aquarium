@@ -95,6 +95,14 @@ def fish_perf(r, n):
     for t in textures:
         t['bytes'] = texture_bytes(t['format'], t['width'], t['height'], t['levels'])
     total = sum(t['bytes'] for t in textures)
+    geometry = r.ev('''()=>{
+      const seen = new Set(); let bytes = 0;
+      for(const {geometry:g} of __dt.fish.meshes) for(const b of [g.index,...Object.values(g.attributes)]){
+        if(!b || seen.has(b)) continue;
+        seen.add(b); bytes += b.array.byteLength;
+      }
+      return bytes;
+    }''')
     views = {}
     for spec in r.ev('__dt.fishIds()'):
         for kind in ('side','front','backlit','glass','mouth','belly','top','tail'):
@@ -107,8 +115,8 @@ def fish_perf(r, n):
     r.ev('__dt.pin(null)')
     if not views or not textures:
         raise RuntimeError('没有取得鱼特写或鱼贴图')
-    return dict(views=views, textures=textures, bytes=total,
-                passed=total<=300_000_000 and all(v['gate34'] for v in views.values()))
+    return dict(views=views, textures=textures, bytes=total, geometryBytes=geometry, residentBytes=total+geometry,
+                passed=total+geometry<=300_000_000 and all(v['gate34'] for v in views.values()))
 
 
 def main():

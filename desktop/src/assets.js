@@ -49,7 +49,9 @@ export async function loadModel(name, { leaf=false, lod=false, coral=false, moss
 }
 /** 重做过的鱼：单个网格 + 三张图。v 朝下，图集不平铺 @param {string} name fish_<鱼种> */
 export async function loadFishAsset(name){
-  const d = `models/${name}/`, [g, alb, nor, orm] = await Promise.all([ gl.loadAsync(`${ROOT}${d}${name}.gltf`), tex(`${d}alb.webp`, { srgb:true }), tex(`${d}nor.jpg`), tex(`${d}orm.jpg`) ]);
+  const slice = new URLSearchParams(globalThis.location?.search).get('fishV2')==='1' && ['fish_cardinal','fish_clown','fish_angelfish'].includes(name);
+  const studio = slice && new URLSearchParams(globalThis.location?.search).get('sculpt')==='1';
+  const d = `models/${studio ? 'studio/' : slice ? 'slice/' : ''}${name}/`, [g, alb, nor, orm] = await Promise.all([ gl.loadAsync(`${ROOT}${d}${name}.gltf`), tex(`${d}alb.webp`, { srgb:true }), tex(`${d}nor.jpg`), tex(`${d}orm.jpg`) ]);
   alb.userData.film = true;                                                     // 不透明度是鳍膜的疏密，不是镂空轮廓
   let mesh = /** @type {any} */ (null); g.scene.traverse(o=>{ if(/** @type {any} */ (o).isMesh) mesh = o; }); return { name, geometry:mesh?.geometry, meta:mesh?.userData, alb, nor, orm };
 }

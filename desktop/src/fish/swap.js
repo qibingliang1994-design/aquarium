@@ -15,6 +15,7 @@ export function createSwap({ fish, fishes, bc }){
     if(!bc) return '没有贴图压缩'; const jobs = [];
     for(const name of names){
       const old = fishes.find(a=>a.name===name), i = fish.schools.findIndex(s=>!s.spec.legacy && `fish_${s.spec.model}`===name); if(!old || i<0) continue;          // 这一页没有这种鱼
+      if(old.meta.slice) return `${name} 前向索引需要重建`;
       const now = await loadFishAsset(name); checkReal(fish.schools[i].spec, now);
       if(!same(now.meta, old.meta)) return `${name} 步态或尺寸参数变了`;
       if(MAPS.some(k=>now[k].image.width!==old[k].image.width || now[k].image.height!==old[k].image.height)) return `${name} 图集尺寸变了`;

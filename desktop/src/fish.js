@@ -34,14 +34,21 @@ export async function createFish(counts, scene, { rngSeed=40, assets={} }={}){
   const list = SPECIES.filter(s=>want[s.id]>0).map(s=>({ ...s, count:want[s.id] }));
   const solids = vox ? withClearance(hard,vox) : hard;
   const [models] = await Promise.all([ Promise.all(list.map(spec=>loadFish(spec, assets))), prepare(solids) ]);
+  list.forEach((spec,i)=>{
+    if(models[i].meta?.slice){
+      spec.slice = true;
+      if(spec.id==='angelfish'){ spec.wSep = 3.2; spec.wCoh = 0.25; }
+    }
+  });
   const world = createWorld(list.map((spec,i)=>({ spec, ...models[i] })), { ground, solids, bounds, passages, hosts, rngSeed });
   const views = world.schools.map((s,i)=>({ koi:koiMesh, photo:photoMesh, real:realMesh })[models[i].kind](s.spec, models[i], s.view));
+  const upload = ()=>{ for(const v of views){ v.inst.value.needsUpdate = true; if(v.jaw) v.jaw.value.needsUpdate = true; } };
   return {
     schools:world.schools, OBST:world.obstacles, space:world.space, meshes:views.map(v=>v.mesh),
     /** env 可选：{ fear, sleep, excite, appetite, current, pellets, feeder, lure } */
-    update(dt, time, env){ world.step(dt, time, env); for(const v of views) v.inst.value.needsUpdate = true; },
+    update(dt, time, env){ world.step(dt, time, env); upload(); },
     /** 实例数组被外面改写过（验收退回开场位置），通知上传 */
-    touch(){ for(const v of views) v.inst.value.needsUpdate = true; },
+    touch:upload,
     /** 编辑后重算碰撞。只动矩阵时约 10 ms 内同步完成；新几何体在 Worker 里算，期间沿用旧场。返回是否生效（被更新的一次取代则为 false） */
     rebuildSolids(next, holes, homes, v){ return world.rebuild(v ? withClearance(next,v) : next, holes, homes); },
   };

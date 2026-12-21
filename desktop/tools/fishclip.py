@@ -36,6 +36,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('out'); ap.add_argument('--scene', default='classic'); ap.add_argument('--id', default='cardinal'); ap.add_argument('--fish', default='')
     ap.add_argument('--sec', type=float, default=3); ap.add_argument('--fill', type=float, default=0.3); ap.add_argument('--port', type=int, default=5195)
+    ap.add_argument('--breath',nargs='?',const='mouth',choices=['mouth','front','belly'],help='单独拍定姿呼吸微距，默认侧面，躯干固定，口鳃按正式时间推进')
     ap.add_argument('--index', type=int, help='同种鱼的个体编号，从 0 开始')
     ap.add_argument('--start', type=int, default=180, help='开场后经过多少帧开始录制，含 60 帧跟拍预热')
     a = ap.parse_args()
@@ -45,7 +46,11 @@ def main():
     r = Run(SimpleNamespace(out=str(ROOT/'.tmp/check/fishclip'), scene=a.scene, port=a.port, size=f'{w}x{h}', query={'fish':a.fish} if a.fish else {}), ['fishclip'])
     with sync_playwright() as p:
         b = Browser(p, w, h, hold.index); r.open(b); r.ev('n=>__dt.step(n)', a.start-60); i = r.ev(SETUP, [a.id,a.index]); page = r.ev('window.__page')
-        for name, o, lead in (('cruise', {}, 60), ('turn', {'fear':1}, 0), ('feed', {'feed':1}, 0)):
+        clips = [('cruise', {}, 60), ('turn', {'fear':1}, 0), ('feed', {'feed':1}, 0)]
+        if a.breath:
+            r.ev("([view,id,i])=>__dt.fishShot(view,id,{i,amp:0})",[a.breath,a.id,i])
+            clips = [('breath' if a.breath=='mouth' else 'breath-'+a.breath, {}, 60)]
+        for name, o, lead in clips:
             f = out/f'{a.id}-{name}.mp4'
             ff = subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgba','-s',f'{w}x{h}','-framerate','60','-i','-',
                                    '-c:v','libx264','-crf','20','-preset','medium','-pix_fmt','yuv420p','-movflags','+faststart',str(f)], stdin=subprocess.PIPE)
@@ -61,7 +66,12 @@ def main():
             for k in range(0, len(frames), 20):
                 for fi, _ in frames[k:k+20]:
                     if fi>=0: room.acquire()
-                r.ev(RUN, [frames[k:k+20], tag, {'follow':0.25, 'fill':a.fill, **o}])
+                if a.breath:
+                    r.ev("""async ([list,tag])=>{ for(const [i] of list){
+                      __dt.frame(1/60); if(i>=0) await __dt.frameTo(tag+'-'+i);
+                    } }""", [frames[k:k+20], tag])
+                else:
+                    r.ev(RUN, [frames[k:k+20], tag, {'follow':0.25, 'fill':a.fill, **o}])
             t.join(); print(f, '完成' if ff.wait()==0 else '编码失败', flush=True)
         b.close(not r.errors)
     print('跟拍第', i, '条')

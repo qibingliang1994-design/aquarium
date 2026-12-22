@@ -12,7 +12,7 @@ Current constraints after the r187 upgrade (`docs/架构迁移与Agent交接.md`
 
 `src/main.js` is the composition root. Modules receive dependencies as explicit parameters rather than importing shared mutable state.
 
-`desktop/` is a separate WebGPU + TSL sub-project. It imports pure logic from `src/` but never the other way round. Follow the [desktop review workflow](desktop/README.md#开发与验收流程). Iterate with `npm --prefix desktop run smoke` for optics or append `-- clown` for a single fish. Check one affected tank with `-- --scene reef` before expanding coverage. Reserve `python -X utf8 desktop/tools/check.py quick|full|perf|flicker` for targeted integration checks and sign-off. Keep thresholds and the evidence checks in `desktop/tools/waivers.json` intact.
+`desktop/` is a separate WebGPU + TSL sub-project. It imports pure logic from `src/` but never the other way round. Iterate with the `smoke` commands listed in AGENTS.md; reserve `python -X utf8 desktop/tools/check.py quick|full|perf|flicker` for targeted integration checks and sign-off. Keep thresholds and the evidence checks in `desktop/tools/waivers.json` intact.
 
 Architecture log: a structural change gets an entry appended to the volume matching its main subject in `docs/architecture/NN-*.md`, plus one summary line at the top of "最近 10 条关键变更" in `ARCHITECTURE.md`. That digest stays at 10 lines, newest first; each addition drops the oldest, which then lives only in its volume.
 
@@ -26,7 +26,7 @@ npm run lint      # ESLint, correctness rules only
 npm run typecheck # tsc -p jsconfig.json — only files with `// @ts-check`
 npm test          # Vitest, tests/**/*.test.js, Node environment
 npx vitest run tests/care.test.js -t "离线"   # one file / one test by name
-npm run check     # lint + typecheck + test + build
+npm run check     # lint + typecheck + test + build; the first three run again on commit
 ```
 
 The pre-commit hook (`.githooks/pre-commit`) runs lint → typecheck → test. Pushing `main` to `origin` deploys `dist/` to public GitHub Pages, so push only when the user asks.
@@ -35,7 +35,7 @@ The pre-commit hook (`.githooks/pre-commit`) runs lint → typecheck → test. P
 
 These are deny or ask rules rather than instructions, because one mistake cannot be undone:
 
-- `git clean`, `git reset --hard`, `git checkout --`, `git restore`, `git stash drop` are denied. About 4 GB of gitignored source assets (`_koi_build/`, `desktop/.assets-src/`, `desktop/public/assets/`, `.tmp/`) and any uncommitted work cannot be recovered from git.
+- `git clean`, `git reset --hard`, `git checkout --`, `git restore`, `git stash drop` are denied. Gitignored source assets and local evidence (`_koi_build/`, `desktop/.assets-src/`, `desktop/public/assets/`, `.tmp/`) and any uncommitted work cannot be recovered from git.
 - Editing or re-recording `tests/fixtures/school-trajectory.json` is denied. It was recorded before the School split and is the behavior baseline; a deliberate behavior change re-records it in its own commit, run by the owner.
 - Editing `desktop/tools/waivers.json` asks first, because a waiver needs the owner's sign-off.
 

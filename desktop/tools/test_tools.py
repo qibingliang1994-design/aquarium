@@ -4,6 +4,7 @@ import copy
 import hashlib
 import importlib.util
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -220,7 +221,8 @@ class Assets(unittest.TestCase):
         p.write_text(text,encoding='utf8')
 
     def keys(self, need=None):
-        return {s:assetkey.scene_key(self.snap,s,(need or self.need)[s],self.desk) for s in SCENES}
+        assets = assetkey.scan(self.assets)
+        return {s:assetkey.scene_key(self.snap,s,(need or self.need)[s],self.desk,assets) for s in SCENES}
 
     def changed(self, need=None, before=None):
         return [s for s,k in self.keys(need).items() if k!=(before or self.before)[s]]
@@ -791,6 +793,28 @@ class Live(unittest.TestCase):
 
     def test_reuse(self):
         self.assertEqual(self.plan(),[])
+
+    def test_lock_dir_ignores_temp(self):
+        """沙箱进程的临时目录会退到当前目录：换临时目录、换当前目录都得锁同一处，否则显卡排队失效"""
+        import slot
+        self.addCleanup(setattr,slot.hold,'index',slot.hold.index)
+        got = []
+        for _ in range(2):
+            with tempfile.TemporaryDirectory() as t, mock.patch.dict(os.environ), mock.patch.object(slot,'_lock',return_value=True), mock.patch.object(tempfile,'tempdir',t):
+                os.environ.pop(slot.HELD,None)
+                files = slot.hold()
+                got.append([Path(f.name) for f in files])
+                for f in files: f.close()
+        self.assertEqual(*got)
+
+    def test_lock_dir_shared_by_worktrees(self):
+        import slot
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t).resolve(); (root/'.git/worktrees/x').mkdir(parents=True)
+            tree = root/'.claude/worktrees/x'; tree.mkdir(parents=True)
+            (tree/'.git').write_text(f"gitdir: {(root/'.git/worktrees/x').as_posix()}\n",encoding='utf8')
+            self.assertEqual(slot.lock_dir(tree),root/'.tmp/locks')
+            self.assertEqual(slot.lock_dir(root),root/'.tmp/locks')
 
     def test_only_fish(self):
         self.put('public/assets/models/fish_a/alb.webp','改过')

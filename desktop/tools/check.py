@@ -17,7 +17,7 @@ import numpy as np
 from PIL import Image
 sys.dont_write_bytecode = True
 import live, waivers
-from assetkey import asset_needs, scene_key, sha, undeclared
+from assetkey import asset_needs, scan, scene_key, sha, undeclared
 from driver import TOOLS, ROOT, cameras
 from quiet import DIRTY
 
@@ -142,7 +142,7 @@ def main():
     if bad := set(a.scenes)-set(SCENES): ap.error(f'没有这口缸 {bad}，可选 {SCENES}')
     if a.only and (bad := set(a.only.split(','))-set(TOOL)): ap.error(f'没有这条 {bad}，可选 {list(TOOL)}')
     if (a.top or a.allow_dirty_env) and a.mode!='perf': ap.error('--top 和 --allow-dirty-env 只用于 perf')
-    t0 = time.time(); home = OUT/a.tag; home.mkdir(parents=True, exist_ok=True); snap = snapshot(); need, wide = asset_needs(SCENES); keys = {s:scene_key(snap, s, need[s]) for s in SCENES}; table = waivers.load(); book = OUT/'cache.json'; cache = json.loads(book.read_text(encoding='utf8')) if book.exists() else {}; lock = threading.Lock()
+    t0 = time.time(); home = OUT/a.tag; home.mkdir(parents=True, exist_ok=True); snap = snapshot(); need, wide = asset_needs(SCENES); assets = scan(DESK/'public/assets'); keys = {s:scene_key(snap, s, need[s], assets=assets) for s in SCENES}; table = waivers.load(); book = OUT/'cache.json'; cache = json.loads(book.read_text(encoding='utf8')) if book.exists() else {}; lock = threading.Lock()
     src = lambda *n: [(TOOLS/f'{x}.py').read_bytes() for x in n]; cams = {s:json.dumps(cameras(s), sort_keys=True) for s in SCENES}
     temporal = ''
     if a.mode=='flicker' or 'T6.2' in (a.only or '').split(','):

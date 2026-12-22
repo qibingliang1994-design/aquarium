@@ -4,9 +4,9 @@
   改了代码或别的资产、上次出过错或用过 --js   整页刷新
 验收（check.py）和性能测试不走这里，照旧每次新开干净页面，而且开跑前先关掉它让出显存。工具加 --fresh 也可以强制新开一页。
 页面 30 分钟没人用会自己清空。命令行：python -X utf8 tools/live.py [status|stop]"""
-import hashlib, json, os, shutil, subprocess, sys, tempfile, time, urllib.request
+import hashlib, json, os, shutil, subprocess, sys, time, urllib.request
 from pathlib import Path
-from slot import _lock
+from slot import _lock, lock_dir
 
 ROOT = Path(__file__).resolve().parents[2]; DESK = ROOT/'desktop'
 PORT, KEEP = int(os.environ.get('AQ_LIVE_PORT', 9333)), 2                          # 显存 16 GB，一页约 5 GB，最多留两页
@@ -42,7 +42,7 @@ def plan(old, key, now):
 
 
 def lock(wait=True):
-    f = open(os.path.join(tempfile.gettempdir(), 'aq-live.lock'), 'a+')
+    f = open(lock_dir()/'aq-live.lock', 'a+')
     while not _lock(f):
         if not wait: return None
         time.sleep(0.2)

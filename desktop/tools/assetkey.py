@@ -23,13 +23,17 @@ def owner(path):
     return '/'.join(p[:2]) if p[0] in KINDS and len(p)>2 else None
 
 
-def asset_lines(assets, need):
-    files = {f.relative_to(assets).as_posix():f for f in Path(assets).rglob('*') if f.is_file()}
+def scan(assets):
+    """资产相对路径 → 大小与修改时间。九缸共用一次扫描，传给 scene_key 的 assets"""
+    return {f.relative_to(assets).as_posix():(s.st_size,s.st_mtime_ns) for f in Path(assets).rglob('*') if f.is_file() for s in (f.stat(),)}
+
+
+def asset_lines(files, need):
     if need is not None and need-{'hdris'}-{owner(k) for k in files}: need = None                 # 名单里有盘上没有的目录：名单不可信
-    return sorted(f'{k} {f.stat().st_size} {f.stat().st_mtime_ns}' for k,f in files.items() if need is None or owner(k) is None or owner(k) in need)
+    return sorted(f'{k} {size} {mtime}' for k,(size,mtime) in files.items() if need is None or owner(k) is None or owner(k) in need)
 
 
-def scene_key(snap, scene, need, desk=DESK):
+def scene_key(snap, scene, need, desk=DESK, assets=None):
     """代码只算这口缸会加载到的：入口、公共块、自己的场景与缸型，连同这些块带出的样式、工作线程和鱼模型。
     文件名里的内容哈希要抹掉（否则别的缸一改，公共块就变），所以这些附带文件必须按内容另算，只看引用会漏"""
     m = json.loads((snap/'.vite/manifest.json').read_text(encoding='utf8')); shell = re.search(r"shell:'(\w+)'", (desk/f'src/scenes/{scene}.js').read_text(encoding='utf8'))[1]
@@ -42,7 +46,7 @@ def scene_key(snap, scene, need, desk=DESK):
     plain = lambda b: re.sub(rb'-[\w-]{8}\.(js|css|glb)', rb'.\1', b)
     text = [x for pair in sorted((plain(f.encode()), (snap/f).read_bytes() if f.endswith('.glb') else plain((snap/f).read_bytes())) for f in files) for x in pair]
     page = sorted(f for f in (desk/'public').iterdir() if f.is_file())                             # 直接挂在页面上的脚本（guard.js）不经构建
-    return sha(*text, *(x for f in page for x in (f.name,f.read_bytes())), *asset_lines(desk/'public/assets', need))
+    return sha(*text, *(x for f in page for x in (f.name,f.read_bytes())), *asset_lines(scan(desk/'public/assets') if assets is None else assets, need))
 
 
 def undeclared(loaded, need):

@@ -4,7 +4,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter
 from eyemap import paint, fade
-from ornamental import COATS, FORM, STATIONS, material_keys
+from objnoise import blend
+from ornamental import COATS, FACE, FORM, STATIONS, material_keys
 from scales import lobes, shingle, soften
 
 # 同一行鳞片的间距（体长）、单侧行数。金鱼一行约 26 片，锦鲤约 36 片。
@@ -47,6 +48,15 @@ def bake(name):
     clouds,fleck,grainy = grain(11,22),grain(46,118),grain(440,980)
     koi = name=='koi'
     gold,ranchu = name=='gold',name=='ranchu'
+    if gold or ranchu:
+        # 吻端的网格绕着嘴收拢，图集里的噪声贴上去会拉成朝嘴汇聚的褶子。头前这一段改按体表的真实位置取样。
+        hat = lambda q,knots: np.stack([np.interp(q,knots,e) for e in np.eye(len(knots))]).astype('f')
+        along,turn = hat(s[0],[row[0] for row in FACE[name]]),hat(np.abs(a[:,0]),np.linspace(0,np.pi,10))
+        fore,high,out = [turn.T@(np.array([row[c] for row in FACE[name]],'f').T/1000)@along for c in (1,2,3)]
+        out *= np.sign(a)
+        near = np.broadcast_to(fade((.115-s)*14),(752,W))
+        spot = .36*fore+.48*high-.80*out,-.80*fore+.60*high,.48*fore+.64*high+.60*out   # 格点斜过来，看不出方格
+        clouds,fleck,grainy = [blend(f,*spot,cell,seed,near) for f,cell,seed in ((clouds,.048,3),(fleck,.0095,7),(grainy,.0022,11))]
     fin_map,*extra = material_keys(name)
     start = .255 if koi else .335 if ranchu else .36                  # 头盖不生鳞，颈背处再往前长一点
     # 前压后的叠瓦鳞：后缘一弯反光，紧贴其后的一线落影，每片的明暗略有出入。
@@ -68,13 +78,14 @@ def bake(name):
         dist = np.hypot(s-center,z-z0)/radius
     if ranchu:
         # 额冠至颊垫有细小沟回，眼、唇与鳃盖处淡出。
-        pad = fade((.318-s)*21)*fade((s-.010)*46)*fade((flank+1.04)*5)
+        pad = fade((.318-s)*21)*fade((s-.004)*60)*fade((flank+1.04)*5)
         pad *= fade((dist-1.1)*1.1)
         # 头瘤是一粒粒紧挨着的泡状肉瘤，额顶细、颊垫粗。瓣面鼓起，瓣缘是半透明的浅色薄边。
         wide = np.interp(s,station,np.asarray(STATIONS[name][::-1],'f')[:,1]).astype('f')
         side = (wide+.09*np.exp(-((s-.115)/.113)**2-((flank+.35)/.49)**2)+.096*np.exp(-((s-.152)/.118)**2-((flank-.64)/.34)**2))*np.sin(a)
-        front = s-.056*np.exp(-((np.abs(side)-.134)/.098)**2-((z+.005)/.115)**2-((s-.012)/.126)**2)
-        place = [v+.004*clouds for v in np.broadcast_arrays(front,side,z)]
+        face = fade((.31-s)*8)
+        front,side,rise = s+(fore-s)*face,side+(out-side)*face,z+(high-z)*face
+        place = [v+.004*clouds for v in (front,side,rise)]
         big = fade((.35-flank)*2)
         fine,gap,tone,r1 = lobes(place,.034,5)
         _,Gap,_,r2 = lobes(place,.062,8)
@@ -84,7 +95,7 @@ def bake(name):
         wen = pad*(1.1*dome-1.25)
         relief = relief*(1-.85*pad)+4.6*pad*soften(dome)
         snapS = snapS+(fine[0]+s-front-snapS)*head*(1-scale)
-        level = np.where(s<.028,z,fine[2]-.004*clouds)                                    # 红帽的下缘按瓣心高度归色
+        level = rise+.55*(fine[2]-.004*clouds-rise)                             # 红帽的下缘一半跟着瓣心走。全按瓣归色，边缘像撕开的纸
     # 鳃盖边缘留一条弧形暗线，向下颌回收。
     edge = (.275 if koi else .326)-.064*(flank+.04)**2
     if gold:
@@ -234,7 +245,7 @@ def bake(name):
                 body = mix(body,[236,138,64],head*fade((-.10-level)*9))
             else:
                 # 红头罩住额、眼和鼻瓣，颊垫下半透白；背上一整片红鞍向两侧垂下两瓣，尾柄再收成红。
-                hood = fade((level+.012+.16*(s-.17)-.05*fade((.09-s)*20))*70)
+                hood = fade((level+.012+.16*(s-.17)-.05*fade((.09-s)*20))*42)
                 saddle = fade((up-.60+.62*np.exp(-((X-.52-.05*np.sign(a))/.085)**2)+.34*np.exp(-((X-.74)/.05)**2)-.55*np.exp(-((X-.645)/.035)**2)+.05*noise)*9)*fade((X-.40)*30)
                 tailband = fade((X-.90+.05*up)*26)
                 red2 = np.maximum(np.maximum(saddle*fade((s-.33)*30),tailband),hood*head)
@@ -245,13 +256,13 @@ def bake(name):
             # 瓣缘比瓣面浅，像包着一层薄膜。
             body = body+(np.minimum(body*1.08+34,255)-body)*(.75*rind)[...,None]
             body *= (1+.10*pad*(tone-.5))[...,None]
-            body = mix(body,[240,150,120],.55*fade((.030-s)*44))
+            body = mix(body,[238,168,146] if coat=='红白' else [240,150,120],.42*fade((.026-s)*60))
         shade = .97-.089*flank+.024*noise+.026*fleck+.018*grainy+.078*cells-.18*gill
         if gold:
             # 鳃盖前半透出血色，边缘转亮。吻端保留唇肉，别让白斑把两唇抹平。
             shade += .055*cheek+.085*lip-.18*seam+.035*cheek*fleck-.24*socket+.085*eye_fold
             if coat!='墨':
-                body = mix(body,[251,149,98],.37*cheek+.45*fade((.031-s)*40))
+                body = mix(body,[251,149,98],.37*cheek+.34*fade((.027-s)*44))
                 body = mix(body,[255,205,148],.21*pearl+.09*lip+.11*eye_fold)
                 body *= (1+fade((.36-s)*20)*(.022*fleck+.022*mottling+.028*grainy))[...,None]
         # 吻端两侧浅鼻孔，随头部表面弯曲。

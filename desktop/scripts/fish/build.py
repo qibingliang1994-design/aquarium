@@ -44,7 +44,8 @@ def build_studio(name, force):
     d = OUT/'studio'/f'fish_{name}'
     files = [d/f for f in (f'fish_{name}.gltf', f'fish_{name}.bin', 'alb.webp', 'nor.jpg', 'orm.jpg')]
     mesh = 'clown_studio.py' if name=='clown' else 'tropical_studio.py'
-    maps = 'ornamental_maps.py' if name in COATS else f'{name}_maps.py'
+    own = HERE/f'{name}_maps.py'                                  # 有自己的贴图脚本就用自己的，锦鲤、琉金、兰寿共用一份
+    maps = own.name if own.exists() else 'ornamental_maps.py'
     # 贴图和网格各算各的时效：网格不读图集内容，小丑鱼只改网格时不必重算约 50 秒的贴图。
     paint = [HERE/f for f in (maps, 'eyemap.py', 'objnoise.py')]
     build = [HERE/f for f in (mesh, 'studio_mesh.py', 'clown_mesh.mjs', 'eyemap.py', 'orbit.py')]

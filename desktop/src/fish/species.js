@@ -60,8 +60,8 @@ export const REAL = [
     lengths:[8.05,9,8.16,8,8.95,8.84], pace:[0.22,1.03], near:2.95, wSep:2.55, wAli:0.55, wCoh:0.39, wander:0.21, turn:1.55, pectSwim:0.9, burst:0.40, band:[0.67,1.38], skin:{ shift:1.3, iridescence:1, hue:0.06, deep:0.038, iris:0.08, irisRough:0.10 } }),
   real({ id:'ranchu', name:'兰寿', model:'ranchu', sl:5.9, ratio:1.27, deep:0.52, count:2, max:{ v:48, of:'TL' }, cv:0.07, temp:[18,24],
     pace:[0.16,0.88], near:2.9, wSep:2.55, wAli:0.32, wCoh:0.28, wander:0.17, turn:1.4, pectSwim:0.95, burst:0.34, band:[0.52,1.17], skin:{ shift:0, iridescence:0.65, hue:0.04, deep:0.038, iris:0.08, irisRough:0.10 } }),
-  real({ id:'guppy', name:'孔雀鱼（雄）', model:'guppy', sl:2.45, ratio:1.55, deep:0.2, count:10, max:{ v:5, of:'TL' }, cv:0.075, temp:[22,26],
-    pace:[0.55,2.6], near:3.1, wSep:2.2, wAli:0.46, wCoh:0.48, wander:0.42, turn:3, pectSwim:0.62, burst:0.74, band:[0.83,1.5], skin:{ shift:0, iridescence:0.8, hue:0.06, deep:0.05, iris:0.1, irisRough:0.12, darkFins:true } }),
+  real({ id:'guppy', name:'孔雀鱼（雄）', model:'guppy', sl:2.45, ratio:1.55, deep:0.17, count:10, max:{ v:5, of:'TL' }, cv:0.075, temp:[22,26],
+    pace:[0.55,2.6], near:3.1, wSep:2.2, wAli:0.46, wCoh:0.48, wander:0.42, turn:3, pectSwim:0.62, burst:0.74, band:[0.83,1.5], skin:{ shift:0, iridescence:0.4, hue:0.06, deep:0.05, iris:0.1, irisRough:0.12, darkFins:true } }),
 ];
 const LEGACY = WEB.map(s=>REAL.find(r=>r.id===s.id) ?? ({ ...s, legacy:true }));   // 与网页版同名的重做鱼（三角灯、红鼻剪刀）就地顶替旧版：网页版的顺序不变，同一个名字也不会出两群
 /** 全部能放进缸里的鱼，顺序固定（模拟按这个顺序算，换序会改轨迹） @type {any[]} */

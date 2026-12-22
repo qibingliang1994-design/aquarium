@@ -1624,6 +1624,50 @@
  },
  "measure": {
   "note": "只作量测或审片参照。照片不进贴图和成品，体宽口径、样本量与估算限制见 species/<种>.json 的 facts，斜拍和线图只作标明用途的对照。",
+  "guppy": [
+   {
+    "use": "侧影与体侧花纹（蓝草的体侧）",
+    "title": "Poecilia reticulata - Guppy, male, cobra-green morph (cropped 2).jpg",
+    "author": "5snake5",
+    "license": "CC0",
+    "url": "https://commons.wikimedia.org/wiki/File:Poecilia_reticulata_-_Guppy,_male,_cobra-green_morph_(cropped_2).jpg"
+   },
+   {
+    "use": "侧影、墨色范围与张开的尾鳍（礼服）",
+    "title": "Guppy male moscow.jpg",
+    "author": "Marrabbio2",
+    "license": "CC BY-SA 3.0",
+    "url": "https://commons.wikimedia.org/wiki/File:Guppy_male_moscow.jpg"
+   },
+   {
+    "use": "前银后墨、红尾与背鳍透白边（礼服）",
+    "title": "TuxedoGuppy.jpg",
+    "author": "Fanghong",
+    "license": "CC BY-SA 3.0",
+    "url": "https://commons.wikimedia.org/wiki/File:TuxedoGuppy.jpg"
+   },
+   {
+    "use": "侧影，野生型无遮挡",
+    "title": "Trinidadian guppy (Poecilia reticulata) male.png",
+    "author": "Amy E. Deacon 等",
+    "license": "CC BY 4.0",
+    "url": "https://commons.wikimedia.org/wiki/File:Trinidadian_guppy_(Poecilia_reticulata)_male.png"
+   },
+   {
+    "use": "俯视头宽与体宽",
+    "title": "Poecilia reticulata 090510 0171 kdBdk.jpg",
+    "author": "Wibowo Djatmiko",
+    "license": "CC BY-SA 3.0",
+    "url": "https://commons.wikimedia.org/wiki/File:Poecilia_reticulata_090510_0171_kdBdk.jpg"
+   },
+   {
+    "use": "红尾的鳍条与色调",
+    "title": "Guppy red male.jpg",
+    "author": "Przemysław Malkowski",
+    "license": "CC BY-SA 3.0",
+    "url": "https://commons.wikimedia.org/wiki/File:Guppy_red_male.jpg"
+   }
+  ],
   "cardinal": [
    {
     "use": "俯视轮廓与体宽（F2.1）",

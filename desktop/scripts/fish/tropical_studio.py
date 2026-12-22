@@ -110,6 +110,7 @@ for i,(s,w,h,l,sweep) in enumerate([(*p,0) for p in [fork]+stations]+mouth,-1):
             else:
                 z -= .005*a*a
                 if species in ('cardinal','guppy'): y *= .72
+                if species=='guppy': z = .78*z+.004
         # 鳃下缘向吻端收，鳃裂深处不动。
         g = max(0,1-1.6*b*b)*abs(a)
         if 7<=i<=10: x += sl*g*b*.009
@@ -248,6 +249,10 @@ def fin(title,kind,rays,side=0):
             if species=='gold' and kind!=3:
                 # 小鳍取较窄的一束鳍条，避免每片鳍都重复整幅尾斑。
                 start,span = {1:(.01,.70),2:(.51,.46),4:(.23,.47),5:(.62,.37)}[kind]
+                q = start+span*a
+            if species=='guppy':
+                # 尾、背鳍带花纹，胸、腹鳍和交接器透明，各占图集一段，范围与 ornamental_maps.py 的 GUPPY_FINS 一致。
+                start,span = {3:(0,.66),1:(.70,.16),2:(.90,.03),4:(.95,.045),5:(.95,.045)}[kind]
                 q = start+span*a
             row.append((p,(32+(148 if stream else 3456)*q,1528+496*t),(0,0,1-(1-t)**3 if kind==4 else t,0,0,0,0,0)))
         rows.append(row)

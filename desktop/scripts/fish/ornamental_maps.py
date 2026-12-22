@@ -42,17 +42,17 @@ def bake(name):
     flank = np.cos(a)
     clouds,fleck,grainy = grain(11,22),grain(46,118),grain(440,980)
     # 鳞列沿尾柄逐渐收细，错半格叠瓦；头盖不生鳞。鳞缘内侧反光，外侧一线暗缝。
-    koi,guppy = name=='koi',name=='guppy'
+    koi = name=='koi'
     gold,ranchu = name=='gold',name=='ranchu'
     scales,fin_map,*extra = material_keys(name)
-    start = .255 if koi or guppy else .36
+    start = .255 if koi else .36
     scale = fade((s-start)*24)*fade((1.02-s)*14)
     # 侧线沿体轴，靠近尾柄处竖向收窄。鳞片露出的圆边指向尾部。
     u = (s-start)/(1.04-start)+.012*np.sin(3*a)
     v = .5+.43*(abs(a)/np.pi*2-1)+.024*np.sin(5*s)+.018*np.sin(2*a)
     # 高体金鱼的背腹弧长约为锦鲤的两倍。以侧线为中心向两端折回采样，
     # 只在两侧保留一条侧线，背腹随曲面转折逐渐隐去鳞纹。
-    if not (koi or guppy):
+    if not koi:
         distance = (v-.5)*2.85
         fold = .45-abs(abs(distance)-.45)
         v = .5+np.sign(distance)*abs(fold)
@@ -76,7 +76,7 @@ def bake(name):
         relief = relief*(1-.72*pad)+.18*wen
         cells += .68*wen
     # 鳃盖边缘留一条弧形暗线，向下颌回收。
-    edge = (.275 if koi or guppy else .326)-.064*(flank+.04)**2
+    edge = (.275 if koi else .326)-.064*(flank+.04)**2
     if gold:
         # 鳃弧由控制笼塑形，暗缝只跟随折入的那一列，避免画出第二条线。
         gill = .46*np.exp(-((s-.354)/.006)**2)*fade((.73-abs(flank))*4)
@@ -156,11 +156,6 @@ def bake(name):
                     body = mix(body,ink,spots((.34,.94,.065,.62),(.52,-.7,.069,.72),(.72,.65,.064,.6),(.87,-.28,.037,.48)))
                 if i==2:
                     body = mix(body,ink,spots((.18,-.65,.09,1.72),(.43,.3,.082,2.32),(.67,-.96,.081,1.48),(.82,1.2,.046,1.11)))
-        elif guppy:
-            fin = [220,39,26] if i else [44,147,220]
-            body = mix(body,[26,37,53],fade((X-.42)*18))
-            body = mix(body,fin,fade((flank-.03+noise*.22)*2)*fade((X-.27)*11))
-            body = mix(body,[18,38,61],fade((fleck-1)*4)*scale)
         elif gold:
             # 银底留白穿过肩部，额斑、颊斑和腹部金鳞各自成片。
             fin = [241,100,16]
@@ -228,7 +223,7 @@ def bake(name):
                 body = mix(body,[251,149,98],.37*cheek+.45*fade((.031-s)*40))
                 body = mix(body,[255,205,148],.21*pearl+.09*lip+.11*eye_fold)
         # 吻端两侧浅鼻孔，随头部表面弯曲。
-        nose = .061 if gold or ranchu else .079 if koi or guppy else .09
+        nose = .061 if gold or ranchu else .079
         nostril = ((s-nose)/.008)**2+((abs(a)-.94)/.069)**2
         shade += .17*np.exp(-((nostril-1.55)/.84)**2)-.69*np.exp(-nostril)
         body *= shade[...,None]
@@ -248,8 +243,6 @@ def bake(name):
             reach = {'橙白':.37,'朱红':.91,'五花':.61,'红白':.53,'银红':.28,'墨':1.2}[coat]
             pigment = fade((reach-t+.14*grain(5,28,272,1760)+.18*ray)*2.2)
             if coat=='红白': pigment *= fade((t-.12)*5)
-        elif guppy:
-            pigment = np.ones_like(ray)
         elif ranchu:
             reach = .68 if coat=='红白' else .92
             pigment = fade((reach-t+.09*np.sin(11*q)+.05*fray)*3.1)
@@ -261,13 +254,12 @@ def bake(name):
             dots = fade((blot-(.65 if coat=='五花' else 1.24))*4)
             tint = mix(tint,ink if coat=='五花' else fin,dots)
             pigment = np.maximum(pigment,dots)
-        elif not (guppy or gold):
+        elif not gold:
             dots = fade((grain(13,69,272,1760)-1.04)*2)*fade((t-.18)*6)
             tint = mix(tint,[134,106,68] if koi else [190,88,28],dots*.5)
             tint *= (.82+.24*ray+.062*grain(7,145,272,1760))[...,None]
-        if guppy and not i: tint = mix(tint,[14,29,63],fade((fray+.5*np.sin(88*q)-.4)*3))
         edge = fade((1-t+.008*fray)*35)
-        opacity = (.23+.21*pigment+.50*ray+.16*(1-t)+.028*fray+(.24 if guppy else 0))*edge
+        opacity = (.23+.21*pigment+.50*ray+.16*(1-t)+.028*fray)*edge
         if ranchu or (gold and coat in ('橙白','红白','银红')):
             # 透白鳍梢保留象牙色鳍条和细窄反光边，条间的薄膜仍能透出背景。
             rim = fade((t-.88)*10)

@@ -198,8 +198,8 @@ export function realMesh(spec, m, state){
       filmAlpha = select(caudal,sqrt(filmAlpha.oneMinus().mul(root.oneMinus())).oneMinus(),filmAlpha);
     }else if(m.meta.studio){
       // 鳍根由实到透的界线按高度收成外凸的弧：中轴最靠后，背腹两肩提前变薄，侧看不再是一道竖直的袜口。
-      // 琉金尾柄上翘，按鳍基的实际高度计算，防止转身时中轴露出透光缝。
-      const dy = spec.id==='gold' ? P.y.sub(varying(attribute('_piv','vec3').z)) : P.y;
+      // 琉金尾柄上翘、孔雀鱼尾柄高于吻线，按鳍基的实际高度计算，防止转身时中轴露出透光缝。
+      const dy = spec.id==='gold' || spec.id==='guppy' ? P.y.sub(varying(attribute('_piv','vec3').z)) : P.y;
       const root = smoothstep(0.5-m.meta.sl-0.125,0.5-m.meta.sl-0.054,P.x.sub(dy.mul(dy).mul(14))).mul(smoothstep(0.86,0.948,uv().y).oneMinus());
       filmAlpha = select(caudal,sqrt(tex.a.oneMinus().mul(root.oneMinus())).oneMinus(),tex.a);
     }

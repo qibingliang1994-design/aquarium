@@ -129,7 +129,7 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 
 [试制说明、复现与门禁](../docs/desktop-fish-phase0.md) · [九缸默认鱼单与重构批次](../docs/desktop-fish-realism-v2-spec.md#九缸默认鱼单)
 
-桌面版默认启用独立重建的宝莲灯、公子小丑、神仙鱼、锦鲤、琉金、兰寿和孔雀鱼。新工作区先生成资产。只更新中式两缸和悠然时，在 desktop 下执行 `npm run assets:fish -- koi gold ranchu guppy`。这四种鱼使用仓库内的程序化几何和图集，无需下载鱼模。源参数见 [ornamental.py](scripts/fish/ornamental.py)，花纹见 [ornamental_maps.py](scripts/fish/ornamental_maps.py)。五张 Nano Banana 3 材质样本随仓库保存，构建时离线提取鳞纹、鳍条、头瘤细节和五花琉金的色斑。
+桌面版默认启用独立重建的宝莲灯、公子小丑、神仙鱼、锦鲤、琉金、兰寿和孔雀鱼。新工作区先生成资产。只更新中式两缸和悠然时，在 desktop 下执行 `npm run assets:fish -- koi gold ranchu guppy`。这四种鱼使用仓库内的程序化几何和图集，无需下载鱼模。源参数见 [ornamental.py](scripts/fish/ornamental.py)，花纹见 [ornamental_maps.py](scripts/fish/ornamental_maps.py)，孔雀鱼单独用 [guppy_maps.py](scripts/fish/guppy_maps.py)，全部程序生成。五张 Nano Banana 3 材质样本随仓库保存，构建时离线提取鳞纹、鳍条、头瘤细节和五花琉金的色斑。
 
 单独重建园林缸的两尾兰寿用 `npm run assets:fish -- ranchu`，六尾琉金用 `npm run assets:fish -- gold`。生成的 Blender 文件在仓库根目录的 `.tmp/fish/`，运行资产在 `desktop/public/assets/models/studio/`，均不入 Git。新工作区和公开构建默认使用程序步态，实拍巡游需要本机另备动作文件。
 

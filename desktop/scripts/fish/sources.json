@@ -2616,6 +2616,69 @@
     "file": "https://live.staticflickr.com/65535/54006476051_91c102769c_b.jpg",
     "changes": "本项按框裁切、等比缩放用于审片，保留原片。",
     "limits": "用于侧逆光透膜外观。光向按图像推断，无布灯记录。可对照背鳍，尾部辅以 koi-mixed，勿把亮带当膜色或据此计鳍条。"
+   },
+   {
+    "use": "top 正俯视，红白（kohaku）参赛级",
+    "title": "Kohaku nishikigoi Konishi Koi Farm Martin Kammerer ID7185-.jpg",
+    "author": "Martin Kammerer",
+    "license": "CC BY-SA 4.0",
+    "url": "https://commons.wikimedia.org/wiki/File:Kohaku_nishikigoi_Konishi_Koi_Farm_Martin_Kammerer_ID7185-.jpg"
+   },
+   {
+    "use": "side 正侧（白身红头顶=丹顶 tancho 型，非红白；红白纯侧面暂缺）",
+    "title": "Japan-Koi.jpg",
+    "author": "Immanuel Giel",
+    "license": "CC0",
+    "url": "https://commons.wikimedia.org/wiki/File:Japan-Koi.jpg"
+   },
+   {
+    "use": "side 近侧，三色（sanke）",
+    "title": "KOI (2540599920).jpg",
+    "author": "Eddie Maloney",
+    "license": "CC BY-SA 2.0",
+    "url": "https://commons.wikimedia.org/wiki/File:KOI_(2540599920).jpg"
+   },
+   {
+    "use": "oblique 高位斜俯视，红白",
+    "title": "KohakuLJA.jpg",
+    "author": "Nicolas LJA",
+    "license": "CC BY-SA 4.0",
+    "url": "https://commons.wikimedia.org/wiki/File:KohakuLJA.jpg"
+   },
+   {
+    "use": "head 红白头部近景，唇/鳃盖/虹膜（水花较乱，一条偏焦）",
+    "title": "Kuhaku kuchi benii.JPG",
+    "author": "Wietze",
+    "license": "CC BY-SA 3.0",
+    "url": "https://commons.wikimedia.org/wiki/File:Kuhaku_kuchi_benii.JPG"
+   },
+   {
+    "use": "front 迎面，偏糊且偏黄雾，仅看口、鼻孔、眼位（鱼本身只有约560像素宽）",
+    "title": "Cyprinus rubrofuscus iNat obs 69124740",
+    "author": "(c) りなべる",
+    "license": "CC BY",
+    "url": "https://www.inaturalist.org/observations/69124740"
+   },
+   {
+    "use": "coat-showa 俯视，昭和",
+    "title": "Showa3.JPG",
+    "author": "Maxikoi",
+    "license": "CC BY-SA 3.0",
+    "url": "https://commons.wikimedia.org/wiki/File:Showa3.JPG"
+   },
+   {
+    "use": "coat-sanke 俯视，大正三色",
+    "title": "Sanke.JPG",
+    "author": "Maxikoi",
+    "license": "CC BY-SA 3.0",
+    "url": "https://commons.wikimedia.org/wiki/File:Sanke.JPG"
+   },
+   {
+    "use": "coat-karashi 黄色鲤俯斜视（偏橙黄，不确定是否严格 karashi）",
+    "title": "Cyprinus rubrofuscus iNat obs 174987467",
+    "author": "(c) Jasmine P",
+    "license": "CC BY-NC",
+    "url": "https://www.inaturalist.org/observations/174987467"
    }
   ],
   "gold": [

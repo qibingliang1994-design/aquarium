@@ -129,13 +129,24 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 
 [试制说明、复现与门禁](../docs/desktop-fish-phase0.md) · [九缸默认鱼单与重构批次](../docs/desktop-fish-realism-v2-spec.md#九缸默认鱼单)
 
-桌面版默认启用独立重建的宝莲灯、公子小丑、神仙鱼、锦鲤、琉金、兰寿和孔雀鱼。新工作区先生成资产。只更新中式两缸和悠然时，在 desktop 下执行 `npm run assets:fish -- koi gold ranchu guppy`。这四种鱼使用仓库内的程序化几何和图集，无需下载鱼模。源参数见 [ornamental.py](scripts/fish/ornamental.py)，花纹见 [ornamental_maps.py](scripts/fish/ornamental_maps.py)。五张 Nano Banana 3 材质样本随仓库保存，构建时离线提取鳞纹、鳍条、头瘤细节和五花琉金的色斑。三维体形与动作由程序生成。单独重建园林缸的六尾琉金用 `npm run assets:fish -- gold`。生成的 Blender 文件在仓库根目录的 `.tmp/fish/`，运行资产在 `desktop/public/assets/models/studio/`，均不入 Git。
+桌面版默认启用独立重建的宝莲灯、公子小丑、神仙鱼、锦鲤、琉金、兰寿和孔雀鱼。新工作区先生成资产。只更新中式两缸和悠然时，在 desktop 下执行 `npm run assets:fish -- koi gold ranchu guppy`。这四种鱼使用仓库内的程序化几何和图集，无需下载鱼模。源参数见 [ornamental.py](scripts/fish/ornamental.py)，花纹见 [ornamental_maps.py](scripts/fish/ornamental_maps.py)。五张 Nano Banana 3 材质样本随仓库保存，构建时离线提取鳞纹、鳍条、头瘤细节和五花琉金的色斑。
+
+单独重建园林缸的两尾兰寿用 `npm run assets:fish -- ranchu`，六尾琉金用 `npm run assets:fish -- gold`。生成的 Blender 文件在仓库根目录的 `.tmp/fish/`，运行资产在 `desktop/public/assets/models/studio/`，均不入 Git。新工作区和公开构建默认使用程序步态，实拍巡游需要本机另备动作文件。
 
 正常启动无需鱼类参数。加 `fishV2=0` 对照 Phase 4 模型，新工作区可用 `npm run assets:fish -- koi gold --legacy` 单独生成旧版锦鲤与琉金。兰寿与孔雀鱼只有独立版。原三种样板可用 `fishV2=1` 查看早期版本，`fishV2=1&sculpt=1` 显式指定独立版。
 
-**琉金 B 方案**保留程序化网格、贴图和自主导航。园林缸开阔水域巡游时混入实拍动作，急转、近障、追食、受惊时退回原步态。开发服务器与未打包桌面壳默认读取本机 `.assets-src/ryukin-motion.bin`，缺失或首帧与模型不匹配时沿用原步态。用 `?scene=garden&ryukinMotion=0` 同机位对照。仅在桌面目录下用 `python scripts/fish/ryukin_motion.py ../.tmp/amv2/run-gold/vertices.npy` 重烘动作，需要 NumPy 和当前琉金模型。
+### 金鱼实拍动作
 
-本机动作来自 [Kaiju Goldfish USA](https://kaijugoldfishusa.com/) 的琉金实拍（本机 `.tmp/carp/swim/8.mp4`，从第 69 帧起隔帧取 46 帧），由 Meta [ActionMeshV2](https://huggingface.co/facebook/ActionMeshV2) 驱动项目网格。烘焙时剥离刚体位移和旋转，重算法线。该输出按 [FAIR 非商业研究许可](https://huggingface.co/facebook/ActionMeshV2/blob/main/LICENSE.txt) 仅用于非商业研究。源视频和动作文件均不随公开构建分发。
+园林缸的琉金和兰寿采用 B 方案，保留程序化网格、贴图和自主导航。开阔水域巡游时混入各自的实拍动作，急转、近障、追食、受惊时退回原步态。开发服务器与未打包桌面壳默认读取本机 `.assets-src/ryukin-motion.bin` 和 `.assets-src/ranchu-motion.bin`，缺失或首帧不匹配时各自沿用原步态。用 `?scene=garden&ryukinMotion=0` 或 `?scene=garden&ranchuMotion=0` 单独关闭一种鱼的动作。
+
+本机动作来自 [Kaiju Goldfish USA](https://kaijugoldfishusa.com/) 的琉金（`.tmp/carp/swim/8.mp4`，第 69 帧起）和[红白兰寿 RC08](https://kaijugoldfishusa.com/products/red-white-ranchu-4-in-body-261204_rc08)（`.tmp/amv2/ranchu-set/712.mp4`，第 676–766 帧，从 0 计）。兰寿全片 981 帧用于筛查动作，选段用 SAM 2.1 跟踪鱼体。各隔帧取 46 帧，用 Meta [ActionMeshV2](https://huggingface.co/facebook/ActionMeshV2) 驱动对应的项目网格。烘焙时剥离刚体位移和旋转，重算法线。该输出按 [FAIR 非商业研究许可](https://huggingface.co/facebook/ActionMeshV2/blob/main/LICENSE.txt) 仅用于非商业研究，源视频和动作文件均不随公开构建分发。
+
+网格改动后，用新版网格重新生成轨迹，再在 `desktop` 目录下用 NumPy 烘焙。下列命令需要本机已有对应的 `vertices.npy`，仅重建模型不会生成轨迹。生成步骤见[精修指南](../docs/desktop-fish-iteration.md#先重建参照再接入动作)。
+
+```powershell
+python scripts/fish/ryukin_motion.py ../.tmp/amv2/run-gold/vertices.npy
+python scripts/fish/ryukin_motion.py ../.tmp/amv2/ranchu-set/rev/production/vertices.npy --species ranchu
+```
 
 用 `tools/fishslice.py` 查白模、光学四联、关 TAA/景深竖纹和姿态。常规取图跟随桌面默认值。复测原版时设 `AQ_FISH_V2=0`，独立样板专项验收（含 `fishslice.py`）同时设 `AQ_FISH_V2=1`、`AQ_SCULPT=1`。该模式下 `fishmove.py` 要求 4K 十速 `--pair --history`，另判自身残影 ≤2.5 px、网点 ≤3 级和重露漏清为零。主机位缺少缓动样本时，自动在另三处各补十速重露检查，原机位十速保持不变。投喂要求窗口内有实际吞咽、接触时张口、吻端到饵料表面间隙 ≤0.02 体长。性能输出增加几何字节与纹理加几何的总量。样板模式下 `fishgate.py --only eye,glass,bend` 在独立取证目录写结果，眼部读前向混合后的线性图，贴玻璃轮廓包含透明几何。用 `fishclip.py --breath` 单录定姿呼吸。
 

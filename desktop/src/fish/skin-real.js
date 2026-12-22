@@ -14,7 +14,7 @@ import { coatGrid } from './check.js';
 import { lum, meshOf, placed, split, store, viewCos } from './skin.js';
 import { filmAt, finMode, gazeV, photoV } from './swim.wgsl.js';
 import { vertexIndex } from 'three/tsl';
-import { ryukinPose } from './ryukin-motion.js';
+import { goldfishPose } from './goldfish-motion.js';
 
 const ign = p => fract(float(52.9829189).mul(fract(p.dot(vec2(0.06711056, 0.00583715)))));
 /** 个体随机数：序号取无理数倍的小数部分，相邻两条总是差得远 */
@@ -76,7 +76,7 @@ export function realMesh(spec, m, state){
     const base = photoV(positionGeometry.mul(form), normalGeometry, fin, select(fin.x.greaterThan(5.5), vec3(0), piv), det, inst, instanceIndex, uint(half), A, E, t, cam, action(half));
     if(!motion) return base;
     const addr = instanceIndex.mul(8).add(half);
-    return ryukinPose(base,motion,vertexIndex,uint(m.geometry.attributes.position.count),t,id,jaw.element(instanceIndex).element(2+half/4),inst.element(addr.add(1)),inst.element(addr),form);
+    return goldfishPose(base,motion,vertexIndex,uint(m.geometry.attributes.position.count),t,id,jaw.element(instanceIndex).element(2+half/4),inst.element(addr.add(1)),inst.element(addr),form);
   };
   const now = run(0, F.time, F.cam), ex = now.element(2), P = varying(vec4(positionGeometry, fin.x)), look = select(fin.x.greaterThan(5.5), gazeV(piv, inst, instanceIndex, A.y, F.time, F.cam, float(jaw ? 1 : 0)), vec2(0)), D = varying(vec4(look.x, det.y, look.y, ex.y)), el = varying(attribute('_eye','vec3')), part = P.w;
   const isFin = smoothstep(0.5,0.9,part).mul(smoothstep(5.5,5.1,part)), eye = smoothstep(5.4,5.6,part), body = isFin.add(eye).oneMinus(), N0 = normalize(normalWorldGeometry), V = normalize(F.cam.sub(positionWorld));

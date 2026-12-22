@@ -41,23 +41,23 @@ describe('桌面版鱼种表', () => {
     const spec = speciesOf('gold'), dt = 1/60;
     const view = new FishState(spec, specShape(spec), { k:1, swim:{ length:1, freq:2.12 } });
     const v = new Vector3(0.12,0,0.08), sim = { vel:[v], smv:[new Vector3(1,0,0)], thread:[], yawRate:[1.5] };
-    view.ryukin(sim,0,dt,{ pellets:[] },false);
+    view.goldfish(sim,0,dt,{ pellets:[] },false);
     expect(v.x).toBe(0.12);
     expect(v.z).toBeLessThan(0.08);
     const before = v.clone();
     sim.yawRate[0] = 0;
     view.gait.next[0] = -0.3;
-    view.ryukin(sim,0,dt,{ pellets:[{}] },false);
+    view.goldfish(sim,0,dt,{ pellets:[{}] },false);
     expect(v).toEqual(before);
     expect(view.gait.thrust[0]).toBe(0);
   });
-  it('琉金 B 只在开阔巡游时混入，保留历史帧，近壁和追食时让回原姿态', ()=>{
-    const spec = { ...speciesOf('gold'), slice:true, count:1 };
+  it.each(['gold','ranchu'])('%s 实拍只在开阔巡游时混入，保留历史帧，近壁和追食时让回原姿态', id=>{
+    const spec = { ...speciesOf(id), slice:true, count:1 };
     const { sim, view } = createWorld([{ spec, shape:specShape(spec), k:spec.L, meta:{ studio:true }, swim:{ length:1, freq:2.12 }, motion:true }], { ground:()=>0.2 }).schools[0];
     sim.pos[0].set(0,1,0);
     sim.smv[0].set(1,0,0);
     sim.vel[0].set(0.4*spec.L,0,0);
-    const step = (pellets=[])=>view.ryukin(sim,0,1/60,{ pellets },false);
+    const step = (pellets=[])=>view.goldfish(sim,0,1/60,{ pellets },false);
     for(let j=0;j<60;j++) step();
     const cruise = view.jaw[2];
     expect(cruise).toBeGreaterThan(0.95);
@@ -67,6 +67,24 @@ describe('桌面版鱼种表', () => {
     sim.pos[0].x = view.space.half.x-0.1*spec.L;
     step();
     expect(view.jaw[2]).toBe(0);
+  });
+  it('兰寿启用实拍后自主路线与原步态一致，受惊时淡出实拍', ()=>{
+    const spec = { ...speciesOf('ranchu'), slice:true, count:1 };
+    // 仿真共用随机源。每次从同一随机种子跑完一整段再比轨迹。
+    const run = motion=>{
+      const world = createWorld([{ spec:{ ...spec }, shape:specShape(spec), k:spec.L, meta:{ studio:true }, swim:{ length:1, freq:1.85 }, motion }], { ground:()=>0.2, rngSeed:42 });
+      const { sim, view } = world.schools[0], path = [], weights = [];
+      for(let i=0;i<330;i++){
+        world.step(1/60,i/60,{ fear:i>=300 ? 1 : 0 });
+        path.push(sim.pos[0].toArray());
+        weights.push(view.jaw[2]);
+      }
+      return { path, weights };
+    };
+    const live = run(true);
+    expect(live.path).toEqual(run(false).path);
+    expect(Math.max(...live.weights)).toBeGreaterThan(0.5);
+    expect(live.weights.at(-1)).toBeLessThan(0.001);
   });
   it.each([30,60])('琉金慢游时先摆尾再提速，收尾后仍能滑行（%i Hz）', hz=>{
     const spec = { ...speciesOf('gold'), slice:true, count:1, wander:0 };

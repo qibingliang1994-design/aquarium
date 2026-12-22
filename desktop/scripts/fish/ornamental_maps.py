@@ -70,9 +70,11 @@ def bake(name):
         # 额冠至颊垫有细小沟回，眼、唇与鳃盖处淡出。
         pad = fade((.318-s)*21)*fade((s-.02)*32)*fade((flank+1.04)*5)
         pad *= fade((dist-1.1)*1.1)
-        wen = sample(extra[0],.5+.18*a,s/.334)*pad
-        relief += .24*wen
-        cells += .66*wen
+        # 粗瓣的沟回沿颊垫弯曲，细褶只补在局部，避免在额顶铺满同样大小的纹理。
+        wen = sample(extra[0],.5+.153*a+.009*clouds,.11+s*2.29+.035*flank+.003*fleck)
+        wen = np.clip(wen,-2.4,2.1)*pad
+        relief = relief*(1-.72*pad)+.18*wen
+        cells += .68*wen
     # 鳃盖边缘留一条弧形暗线，向下颌回收。
     edge = (.275 if koi or guppy else .326)-.064*(flank+.04)**2
     if gold:
@@ -206,9 +208,16 @@ def bake(name):
                 body = mix(body,fin,.83+.17*fade((flank+.92+.06*noise)*3))
                 body = mix(body,[255,158,45],.42*pad*fade(.55-flank+.18*clouds))
             else:
-                patch = spots((.164,.04,.144,1.25),(.37,-.68,.105,.79),(.57,.16,.16,.93),(.91,.45,.102,1.93))
-                body = mix(body,red,patch)
-                body = mix(body,[253,174,122],.36*pad*fade((.54-flank)*2))
+                # 红帽在眉弓前压低，颊垫仍透白。两侧沿用同一个体不同的鞍斑。
+                cheek = np.exp(-((s-.085)/.082)**2-((flank+.015)/.63)**2)
+                hood = fade((.353-X+.024*clouds)*23)
+                hood *= fade((flank+.43+.08*clouds+.04*wen-1.08*cheek)*5)
+                hood *= fade((s-.006)*48+.17+.08*fleck)
+                patch = spots((.368,-.32,.044,.39),(.518,-.54,.048,.31),(.573,-.67,.014,.088),(.638,-.3,.021,.151),
+                              (.506,.26,.044,.29),(.56,.53,.018,.09),(.613,.29,.024,.13),(.975,.16,.061,2.15))
+                body = mix(body,[198,18,21],np.maximum(hood,patch))
+                body = mix(body,[255,195,171],.44*cheek)
+                body = mix(body,[255,171,140],.25*pad*fade((.36-flank)*2))
             body = mix(body,[243,144,92],.62*fade((.046-s)*36))
             body = mix(body,[247,168,55],.36*fade((clouds+.4*fleck)*1.3)*scale*fade((190-body[...,2])/80))
         shade = .97-.089*flank+.024*noise+.026*fleck+.018*grainy+.078*cells-.18*gill
@@ -242,7 +251,8 @@ def bake(name):
         elif guppy:
             pigment = np.ones_like(ray)
         elif ranchu:
-            pigment = fade((1.04-t+.1*np.sin(11*q)+.05*fray)*2.65)
+            reach = .68 if coat=='红白' else .92
+            pigment = fade((reach-t+.09*np.sin(11*q)+.05*fray)*3.1)
         else:
             pigment = fade((.83-t+.15*np.sin(11*q)+.036*fray)*2)
         tint = mix(np.array([183,173,152] if koi else ivory,'f'),fin,pigment)
@@ -269,7 +279,7 @@ def bake(name):
             tint = {'朱红':[1,.86,.67],'五花':[.87,.96,1],'红白':[1,.91,.75],'墨':[.47,.53,.60]}
             iris *= tint.get(coat,[1,1,1])
         elif ranchu:
-            iris *= [.79,.81,.84] if i==0 else [.83,.68,.51]
+            iris *= [.57,.60,.65] if i==0 else [.69,.55,.43]
         write(np.s_[752:,1760:],iris,*[down(v)[...,0] for v in (pupil,rough,silver)])
         cell,mat = Image.fromarray(alb),Image.fromarray(orm)
         if not i:

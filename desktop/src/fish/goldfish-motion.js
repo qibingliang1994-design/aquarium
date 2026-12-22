@@ -1,11 +1,12 @@
 import { wgslFn } from 'three/tsl';
 
 // 本机研究用，禁止把动作文件放进 public 或通过 import 打进发布包。
-export async function loadRyukinMotion(position){
+export async function loadGoldfishMotion(species, position){
+  const name = species==='gold' ? 'ryukin' : species==='ranchu' ? 'ranchu' : null;
   const loc = globalThis.location;
-  if(!loc || (!import.meta.env?.DEV && loc.protocol!=='app:') || new URLSearchParams(loc.search).get('ryukinMotion')==='0') return null;
+  if(!name || !loc || (!import.meta.env?.DEV && loc.protocol!=='app:') || new URLSearchParams(loc.search).get(name+'Motion')==='0') return null;
   try {
-    const response = await fetch('/.assets-src/ryukin-motion.bin');
+    const response = await fetch('/.assets-src/'+name+'-motion.bin');
     if(!response.ok || response.status===204) return null;
     const data = new Float32Array(await response.arrayBuffer());
     if(data.length!==46*position.count*8 || !data.every(Number.isFinite)) return null;
@@ -20,8 +21,8 @@ export async function loadRyukinMotion(position){
 }
 
 // 当前帧和历史帧共用同一采样规则。片段首尾让回程序步态，避免回卷跳帧。
-export const ryukinPose = wgslFn(`
-fn ryukinPose(base:mat3x3<f32>, buf:ptr<storage, array<vec4<f32>>,read>, v:u32, count:u32, time:f32, id:f32, weight:f32, iq:vec4f, center:vec4f, form:vec3f)->mat3x3<f32>{
+export const goldfishPose = wgslFn(`
+fn goldfishPose(base:mat3x3<f32>, buf:ptr<storage, array<vec4<f32>>,read>, v:u32, count:u32, time:f32, id:f32, weight:f32, iq:vec4f, center:vec4f, form:vec3f)->mat3x3<f32>{
   if(weight<=0.0){ return base; }
   let frame = fract(time*(0.313+0.04*fract(id*0.38))+id*0.618034)*45.0;
   let w = weight*smoothstep(0.0,4.0,min(frame,45.0-frame));

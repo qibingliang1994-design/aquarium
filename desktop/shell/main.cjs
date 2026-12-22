@@ -16,10 +16,11 @@ function local(url){
 app.whenReady().then(() => {
   protocol.handle('app', async req => {
     if(!local(req.url)) return new Response('forbidden', { status:403 });
-    // 仅开发壳提供本机琉金动作，固定文件名，不开放素材目录。
-    if(new URL(req.url).pathname==='/.assets-src/ryukin-motion.bin'){
+    // 仅开发壳提供两种金鱼的本机动作，固定文件名，不开放素材目录。
+    const motion = new URL(req.url).pathname;
+    if(motion==='/.assets-src/ryukin-motion.bin' || motion==='/.assets-src/ranchu-motion.bin'){
       if(app.isPackaged) return new Response(null, { status:204 });
-      const file = path.join(__dirname, '..', '.assets-src', 'ryukin-motion.bin');
+      const file = path.join(__dirname, '..', '.assets-src', path.basename(motion));
       try { return new Response(await require('node:fs/promises').readFile(file), { headers:{ 'Content-Type':'application/octet-stream' } }); }
       catch(e){ if(e.code==='ENOENT') return new Response(null, { status:204 }); throw e; }
     }

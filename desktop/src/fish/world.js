@@ -198,7 +198,7 @@ export class FishState {
     const { space:S, shape:sh, spec } = this, p = sim.pos[i], v = sim.vel[i], a = this.inst, o = i*STRIDE, scale = this.k*sim.growth[i], C = sim.cling?.[i];
     const bite = biteEnvelope(sim.biteT[i]), still = sim.still[i] || (C && C.w>0.5) ? 1 : 0;
     this.gait?.step(i, dt, sim.spd[i]/spec.L, sim.yawRate[i], ctx.fear ?? 0, bite, still, (1+0.4*ctx.excite)*(1-0.45*(ctx.sleep ?? 0)));
-    if(this.studio && spec.id==='gold' && dt>0) this.ryukin(sim, i, dt, ctx, still || bite);
+    if(this.studio && (spec.id==='gold' || this.motion) && dt>0) this.goldfish(sim, i, dt, ctx, still || bite);
     if(this.studio) this.lively(sim, i, dt, ctx.fear ?? 0, still);
     this.orient(sim, i, ctx.time, dt); const P = this.shapeAt(sim, i, scale), breathing = !!(sim.breath && sim.breath[i].mode);
     p0.set(a[o], a[o+1], a[o+2]); push.n.set(0,0,0); push.hit = false; push.k = scale;
@@ -257,8 +257,8 @@ export class FishState {
     if(S.field.count && !still && sim.thread[i]?.mode!==2) this.steer(S.field, v, p, scale, spec, i, dt);
     this.write(sim, i, scale);
   }
-  /** 琉金平游：一拍发力后收尾，靠余速滑行。沿用步态的倒计时，过零后计本拍用时。 */
-  ryukin(sim, i, dt, ctx, busy){
+  /** 金鱼共用实拍权重，兰寿保留自己的短尾推进和胸鳍节奏。 */
+  goldfish(sim, i, dt, ctx, busy){
     const G = this.gait, v = sim.vel[i], h = sim.smv[i], forward = v.dot(h)/this.spec.L;
     const free = !busy && !(ctx.fear>0.05 || this.flee[i]<1.5 || ctx.sleep>0.3 || ctx.pellets.length ||
       ctx.lure?.k>0.02 || this.press[i] || sim.thread[i]?.mode);
@@ -271,6 +271,8 @@ export class FishState {
       jaw[j+1] = jaw[j];
       jaw[j] = Math.min(MathUtils.smoothstep(room,0.66,0.86), MathUtils.lerp(jaw[j], target, 1-Math.exp(-dt*(target>jaw[j] ? 5 : 15))));
     }
+    if(this.spec.id!=='gold') return;
+    // 琉金平游：一拍发力后收尾，靠余速滑行。沿用步态的倒计时，过零后计本拍用时。
     if(free){
       // 高背宽腹转弯时侧向吃水，只衰减横漂，不削掉沿身轴的余速。
       side.set(h.z,0,-h.x);

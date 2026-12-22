@@ -39,7 +39,9 @@ def gold_cheek(s,b):
 
 def ranchu_pad(s,b):
     # 颊垫在眼下隆起，额冠两侧向眼眶收拢。补片沿用同一截面。
-    return exp(-((s-.163)/.121)**2)*(.066*exp(-((b+.47)/.45)**2)+.065*exp(-((b-.69)/.34)**2))
+    cheek = .09*exp(-((s-.115)/.113)**2-((b+.35)/.49)**2)
+    brow = .096*exp(-((s-.152)/.118)**2-((b-.64)/.34)**2)
+    return cheek+brow
 
 def patch(title,rows,kind,pivot,loop=False,flip=False,levels=2):
     n = len(rows[0])
@@ -92,7 +94,11 @@ for i,(s,w,h,l,sweep) in enumerate([(*p,0) for p in [fork]+stations]+mouth,-1):
         z = (h+l+(h-l)*b)*.5
         if species=='ranchu' and i<17:
             y += a*ranchu_pad(s,b)
-            z += .048*exp(-((s-.154)/.092)**2)*max(0,b)**3
+            # 鼻前两瓣略向前探，额冠在正中留浅凹，向后渐收进背弧。
+            x += sl*.031*exp(-((s-.068)/.05)**2-((abs(a)-.84)/.37)**2)
+            y += a*.025*exp(-((s-.056)/.046)**2-((b+.12)/.56)**2)
+            z += .026*exp(-((s-.13)/.089)**2-((abs(a)-.39)/.3)**2)*max(0,b)
+            z += .054*exp(-((s-.145)/.092)**2)*max(0,b)**3*(1-.26*exp(-(a/.24)**2))
         if i>=17:
             if species=='gold':
                 # 吻端略宽、唇缘薄，口角低于眼心。
@@ -150,7 +156,7 @@ def skull(x,z):
         r2 = ((s-eye)**2+(z/sl-height-.032)**2)/rad**2
         w += .037*exp(-.56*r2)+half(b)*gold_cheek(s,b)
     elif species=='ranchu':
-        w += half(b)*ranchu_pad(s,b)+.029*exp(-.5*((s-eye)**2+(z/sl-height-.016)**2)/rad**2)
+        w += half(b)*ranchu_pad(s,b)+.021*exp(-.5*((s-eye)**2+(z/sl-height-.016)**2)/rad**2)
     return sl*w
 socket = orbit.Socket(skull,X(eye),sl*height,sl*rad)
 for side in (-1,1):
@@ -223,8 +229,10 @@ def fin(title,kind,rays,side=0):
                     v += .029*h+.041*side*t+.02*sin(5*pi*a)*t*t
                     u -= .033*side*t*sin(pi*a)
                 elif species=='ranchu':
-                    y += side*t**1.3*(.232*(.4+.6*sin(pi*a))+.028*sin(4*pi*a+2*t))
-                    v += .024*side*t
+                    # 双叶上缘靠拢、下缘向外翻，尾尖前后错开。
+                    y += side*t**1.4*(.067+.158*sin(.78*pi*a)+.019*sin(4*pi*a+2*t))
+                    v += .018*side*t
+                    u -= .024*side*t*sin(pi*a)
             if kind==4:
                 if ornament:
                     y += side*(.88*wide(s)+(.07 if species=='guppy' else .112)*t+.024*h*sin(pi*a))

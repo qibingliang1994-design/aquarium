@@ -6,7 +6,7 @@ import { enhancePhotoGeometry } from '../../../src/fish/fish-parts.js';
 import { bakeFishPose } from '../../../src/fish/fish-pose.js';
 import { fitShape, photoShape } from './body.js';
 import { checkReal } from './check.js';
-import { loadRyukinMotion } from './ryukin-motion.js';
+import { loadGoldfishMotion } from './goldfish-motion.js';
 
 const GLB = /** @type {Record<string,string>} */ (import.meta.glob('../../../public/fish-models/species/*.glb', { query:'?url', import:'default', eager:true })), gl = new GLTFLoader();
 
@@ -15,7 +15,7 @@ const realFish = (spec, a) => { checkReal(spec, a); const swim = a.meta.swim; re
 export async function loadFish(spec, assets={}){
   if(!spec.legacy){
     const fish = realFish(spec, assets[`fish_${spec.model}`]);
-    if(spec.id==='gold' && fish.meta.studio && fish.meta.slice) fish.motion = await loadRyukinMotion(fish.geometry.attributes.position);
+    if(fish.meta.studio && fish.meta.slice) fish.motion = await loadGoldfishMotion(spec.id,fish.geometry.attributes.position);
     return fish;
   }
   const url = GLB[`../../../public/${MODEL_FILES[spec.id]}`]; if(!url) throw new Error(`没有鱼模型：${spec.id}`);

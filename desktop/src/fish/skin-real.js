@@ -63,10 +63,11 @@ export function coatUV(a, u, i){
 }
 /** @param {any} spec @param {any} m realFish 的结果 @param {import('./world.js').FishState} state */
 export function realMesh(spec, m, state){
-  const K = { shift:0.5, hue:0.1, deep:0.05, silver:1, iridescence:0.30, darkFins:false, hen:0, henFat:0, henKeep:0.3, neon:0, buck:1, iris:0.30, irisRough:0.30, ...spec.skin }, w = m.swim, inst = store(state.inst, state.cap*STRIDE/4), size = m.nor.image;
+  const K = { shift:0.5, hue:0.1, deep:0.05, silver:1, iridescence:0.30, darkFins:false, hen:0, henFat:0, henKeep:0.3, neon:0, buck:1, iris:0.30, irisRough:0.30, ...spec.skin, ...(m.meta.hens!==undefined ? { henKeep:0.99, buck:1 } : {}) }, w = m.swim, inst = store(state.inst, state.cap*STRIDE/4), size = m.nor.image;
   const A = uniform(new Vector4(w.snout, w.length, w.lambda, w.amp)), E = uniform(new Vector4(...w.env, w.pect_rest)), id = float(instanceIndex);
   // ---- 体形：每条鱼的体高、体宽各有差别（F4.1），枢轴跟着缩放 ----
-  const hen = select(draw(id, 0.6180340, 0.05).lessThan(K.hen), float(1), float(0));                              // 雌鱼：没有婚姻色，体形略不同（同一件扫描，只收掉红与蓝绿）
+  const hen = m.meta.hens!==undefined ? select(id.add(0.5).floor().mod(m.meta.coats.length).equal(m.meta.hens), float(1), float(0)) : select(draw(id, 0.6180340, 0.05).lessThan(K.hen), float(1), float(0));   // 图集自带雌雄两格的（hens = 雌鱼那格），体形跟着花色走，不再另外褪色
+                                            // 雌鱼：没有婚姻色，体形略不同（同一件扫描，只收掉红与蓝绿）
   const fat = draw(id, 0.7548777, 0.13).sub(0.5).mul(2*K.deep).add(hen.mul(K.henFat)), wide = draw(id, 0.5698403, 0.71).sub(0.5).mul(2.6*K.deep), form = vec3(1, fat.add(1), wide.add(1));
   const det = attribute('_detail','vec4'), fin = attribute('_fin','vec3'), piv = attribute('_piv','vec3').mul(vec3(1, wide.add(1), fat.add(1)));
   const jaw = state.jaw ? store(state.jaw,state.cap) : null;
@@ -199,7 +200,7 @@ export function realMesh(spec, m, state){
     }else if(m.meta.studio){
       // 鳍根由实到透的界线按高度收成外凸的弧：中轴最靠后，背腹两肩提前变薄，侧看不再是一道竖直的袜口。
       // 琉金尾柄上翘、孔雀鱼尾柄高于吻线，按鳍基的实际高度计算，防止转身时中轴露出透光缝。
-      const dy = spec.id==='gold' || spec.id==='guppy' ? P.y.sub(varying(attribute('_piv','vec3').z)) : P.y;
+      const dy = m.meta.tailAxis!==undefined ? P.y.sub(m.meta.tailAxis) : spec.id==='gold' || spec.id==='guppy' ? P.y.sub(varying(attribute('_piv','vec3').z)) : P.y;
       const root = smoothstep(0.5-m.meta.sl-0.125,0.5-m.meta.sl-0.054,P.x.sub(dy.mul(dy).mul(14))).mul(smoothstep(0.86,0.948,uv().y).oneMinus());
       filmAlpha = select(caudal,sqrt(tex.a.oneMinus().mul(root.oneMinus())).oneMinus(),tex.a);
     }

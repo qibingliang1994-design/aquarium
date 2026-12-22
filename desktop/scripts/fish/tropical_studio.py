@@ -1,19 +1,21 @@
 """共用眼眶、口腔与鳃盖拓扑的独立控制笼。Blender -b -P tropical_studio.py -- 物种 输出.blend"""
 import sys
 from pathlib import Path
-from math import pi, cos, sin, exp
+from math import pi, cos, sin, exp, hypot
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import studio_mesh
 import orbit
 import ornamental
+import wild
 from eyemap import pear
 
 species,output = sys.argv[sys.argv.index('--')+1:]
 source = Path(output).resolve()
 if source.exists(): raise FileExistsError(source)
 ornament = species in ornamental.COATS
-if not ornament and species not in ('angelfish','cardinal'): raise ValueError(species)
+native = wild.form(species) if species in wild.SPECIES else None       # 十种原生鱼：体形与鳍条由 wild_maps.py 先从实拍模型量好
+if not ornament and not native and species not in ('angelfish','cardinal'): raise ValueError(species)
 angel = species=='angelfish'
 dst = Path(__file__).resolve().parents[2]/'public/assets/models/studio'/('fish_'+species)
 scene,skin,glass = studio_mesh.setup(dst,species)
@@ -26,8 +28,12 @@ c0,c1 = (1,6) if angel else (1,7)
 if ornament:
     ratio,eye,rad,height,c0,c1,freq,amp,wave = ornamental.FORM[species]
     sl = 1/ratio
+if native:
+    sl = 1/native['ratio']
+    (eye,height,rad),(c0,c1) = native['eye'],native['columns']
+    cut = wild.SPECIES[species]
 outline = [(0,1),(.25,.88),(.52,.68),(.78,.45),(.937,.24),(1,.02),(.963,-.21),(.85,-.46),(.60,-.72),(.32,-.91),(0,-1)]
-if ornament:
+if ornament or native:
     outline = [(sin(j*pi/10),cos(j*pi/10)) for j in range(11)]
     outline[-1] = (0,-1)
 outline += [(-y,z) for y,z in outline[-2:0:-1]]
@@ -58,6 +64,8 @@ def patch(title,rows,kind,pivot,loop=False,flip=False,levels=2):
 # 从尾骨至吻端，每列分别标出半宽、背线、腹线。鳃盖后缘三列折入鳃缝。
 if ornament:
     stations = ornamental.STATIONS[species]
+elif native:
+    stations = native['stations']
 elif angel:
     stations = [(.995,.0010,.094,-.096),(.955,.0065,.097,-.098),(.899,.026,.138,-.145),
         (.805,.043,.25,-.335),(.672,.059,.354,-.477),(.54,.077,.371,-.43),
@@ -79,10 +87,23 @@ mouth = [(.017,.035,.037,-.033,.013),(.004,.034,.031,-.008,.018),(0,.030,.023,.0
          (.003,.027,.016,.010,.015),(.011,.026,.018,.006,.012),(.029,.024,.021,-.002,.007),
          (.049,.021,.024,-.004,.003),(.066,.014,.019,.001,0)]
 # 中轴伸进两侧鳍叶，背腹肩部提前收束，封口藏在两叶之间。
+M = len(stations)                                                      # 长吻的鱼在眼前多几站，前 17 站的次序不变
+if native:
+    k = native['mouth']
+    gap = cut.get('gap',.34)                                          # 小嘴平时合着，口裂只留一线，内腔随之压扁
+    rings = []
+    for i,(s,w,h,l,d) in enumerate(mouth):
+        m,r = (h+l)/2*(1,.7,.3,.3,.3,.5,.8,1)[i]+cut.get('lip',0)*(0,.4,1,1,1,1,.6,0)[i],(h-l)/2*(1,cut.get('round',1.36 if eye>.13 else 1.18),gap,gap,gap,.6,.6,.6)[i]
+        rings.append((s*k['x'],w*k['y']*(1,.91,.76,.70,.66,.76,.76,.76)[i],(m+r)*k['z']+k['at'],(m-r)*k['z']+k['at'],d*k['x']))
+    mouth = rings
 fork = (1.015,.0003,.076,-.078) if angel else (1.01,.0003,.036,-.038)
 if ornament:
     top,base = stations[0][2:]
     fork = (1.01,.0003,top*.8,base*.8)
+if native:
+    top,base = stations[0][2:]
+    fork = (1.01,.0003,top-(top-base)*.14,base+(top-base)*.14)
+if ornament:
     if species=='gold':
         # 尾柄高于吻线，封口围绕尾柄自身的中点收束。
         fork = (1.01,.0003,top-.017,base+.017)
@@ -92,6 +113,13 @@ for i,(s,w,h,l,sweep) in enumerate([(*p,0) for p in [fork]+stations]+mouth,-1):
         if i<2: x += sl*(.032,.024,.008)[i+1]*b*b
         y = a*w
         z = (h+l+(h-l)*b)*.5
+        if native and i<M:
+            y *= wild.shape(species,s,b)
+            if i>14: x -= sl*(.0045 if i==15 else .009)*max(0,min(1,(.055-s)/.033))*a*a   # 口角比吻尖靠后，最前几站依次跟着弯，口周不折出一圈棱
+            # 鳃缝只在体侧中段凹下去，贴着实拍上的鳃盖弧往腹侧收向吻端，不绕身一圈
+            flank = max(0,1-((b-cut.get('gillAt',.0))/.62)**2)**1.5
+            if i==8: y *= 1-.055*flank
+            if 5<=i<=11: x += sl*cut.get('arc',.05)*max(0,-(b-.25))**2*abs(a)*(.3,.75,1,1,1,1,.35)[i-5]
         if species=='ranchu' and i<17:
             y += a*ranchu_pad(s,b)
             # 鼻前两瓣略向前探，额冠在正中留浅凹，向后渐收进背弧。
@@ -99,7 +127,7 @@ for i,(s,w,h,l,sweep) in enumerate([(*p,0) for p in [fork]+stations]+mouth,-1):
             y += a*.025*exp(-((s-.056)/.046)**2-((b+.12)/.56)**2)
             z += .026*exp(-((s-.13)/.089)**2-((abs(a)-.39)/.3)**2)*max(0,b)
             z += .054*exp(-((s-.145)/.092)**2)*max(0,b)**3*(1-.26*exp(-(a/.24)**2))
-        if i>=17:
+        if i>=M and not native:
             if species=='gold':
                 # 吻端略宽、唇缘薄，口角低于眼心。
                 y *= 1.72
@@ -130,9 +158,9 @@ for i,(s,w,h,l,sweep) in enumerate([(*p,0) for p in [fork]+stations]+mouth,-1):
         lift = g*{9:1,10:.8,11:.24}.get(i,0)
         slit = g*{8:1,9:.35}.get(i,0)
         jaw = max(0,min(1,(x-.455)/.026))*max(0,min(1,.11-1.9*b))
-        u = 48+3900*s if i<17 else (93,63,48,38,30,22,16,10)[i-17]
+        u = 48+3900*s if i<M else (93,63,48,38,30,22,16,10)[i-M]
         pts.append(((x,sl*y,sl*z),(u,752+(j if j<=10 else j-n)*72),
-                    (jaw,lift,0,-1 if i>=20 else 1,slit,0,0,0)))
+                    (jaw,lift,0,-1 if i>=M+3 else 1,slit,0,0,0)))
 for j in range(len(stations)+len(mouth)):
     for i in range(n):
         if 12<=j<16 and (c0<=i<c1 or n-c1<=i<n-c0): continue
@@ -158,6 +186,7 @@ def skull(x,z):
         w += .037*exp(-.56*r2)+half(b)*gold_cheek(s,b)
     elif species=='ranchu':
         w += half(b)*ranchu_pad(s,b)+.021*exp(-.5*((s-eye)**2+(z/sl-height-.016)**2)/rad**2)
+    if native: w *= wild.shape(species,s,b)
     return sl*w
 socket = orbit.Socket(skull,X(eye),sl*height,sl*rad)
 for side in (-1,1):
@@ -209,6 +238,8 @@ if species=='ranchu':
     ornamental.wen(parts[-1][0],sl)
 if species=='koi':
     ornamental.barbels(patch,sl)
+if species=='panda':
+    wild.whiskers(patch,sl,native)
 
 # 每根鳍条由基部和外缘两个标点定义，鳍膜沿展向弯曲。
 def fin(title,kind,rays,side=0):
@@ -221,7 +252,7 @@ def fin(title,kind,rays,side=0):
             y = .002*h*cos(6*pi*a)
             if kind==3:
                 # 鳍条埋入尾柄两侧，在鳞片消退处展开，再向鳍尖合拢。
-                s -= .035
+                if not native: s -= .035
                 width = .00055+.009*exp(-((s+t*(u-s)-.995)/.058)**2)
                 y = side*width*(.48+.52*sin(pi*a))+.0015*h*cos(4*pi*a)
                 if species=='gold':
@@ -234,12 +265,17 @@ def fin(title,kind,rays,side=0):
                     y += side*t**1.4*(.067+.158*sin(.78*pi*a)+.019*sin(4*pi*a+2*t))
                     v += .018*side*t
                     u -= .024*side*t*sin(pi*a)
-            if kind==4:
+            if kind==4 and native:
+                # 鳍根贴着胸肌，鳍面向外张开，外缘略回扣。
+                y += side*(cut.get('sink',.80)*skull(X(s),sl*z)/sl+cut.get('spread',.42)*hypot(u-s,v-z)*(t-.16*t*t)+.014*h*sin(pi*a))
+            elif kind==4:
                 if ornament:
                     y += side*(.88*wide(s)+(.07 if species=='guppy' else .112)*t+.024*h*sin(pi*a))
                 else:
                     y += side*((.069 if angel else .05)+.058*t+.02*h*sin(pi*a))
-            if kind==5:
+            if kind==5 and native:
+                y += side*(min(cut.get('hip',.30)*wide(s),.6*skull(X(s),sl*z)/sl)+cut.get('splay',.28)*hypot(u-s,v-z)*t)
+            elif kind==5:
                 y += side*(.016+.037*t)
             # 神仙腹鳍沿前缘延伸成丝，根部略宽，末梢向尾侧回弯。
             stream = angel and kind==5
@@ -249,6 +285,9 @@ def fin(title,kind,rays,side=0):
             if species=='gold' and kind!=3:
                 # 小鳍取较窄的一束鳍条，避免每片鳍都重复整幅尾斑。
                 start,span = {1:(.01,.70),2:(.51,.46),4:(.23,.47),5:(.62,.37)}[kind]
+                q = start+span*a
+            if native:
+                start,span = wild.segments(species)[title]
                 q = start+span*a
             if species=='guppy':
                 # 尾、背鳍带花纹，胸、腹鳍和交接器透明，各占图集一段，范围与 ornamental_maps.py 的 GUPPY_FINS 一致。
@@ -260,6 +299,10 @@ def fin(title,kind,rays,side=0):
 
 if ornament:
     tail,pec,pel = ornamental.fins(species,fin)
+elif native:
+    tail,pec,pel = [native['fins'][k] for k in ('Caudal','Pectoral','Pelvic')]
+    for k in native['fins']:
+        if k not in ('Caudal','Pectoral','Pelvic'): fin(k,wild.KIND[k.rstrip('2')],native['fins'][k])
 elif angel:
     fin('Dorsal',1,[(.377,.277,.369,.363),(.426,.294,.472,.49),(.48,.312,.574,.632),
         (.53,.321,.686,.72),(.577,.32,.812,.793),(.61,.316,.79,.709),(.66,.30,.79,.60),
@@ -298,4 +341,9 @@ if ornament:
     swim.update(freq=freq,amp=amp)
     swim['lambda'] = wave
     meta.update(coats=ornamental.COATS[species],softFins=species in ('gold','guppy'))
+if native:
+    freq,amp,wave = cut['swim']
+    swim.update(env=[.015,-.07,.16],freq=freq,amp=amp,pect_rest=cut.get('rest',.2)); swim['lambda'] = wave
+    top,base = stations[1][2:]                                       # 尾柄中线高度，尾鳍根部按它贴合
+    meta.update(coats=cut['coats'],eyeRect=[256,512 if cut.get('tall') else 256],ppl=1950/sl,tailAxis=sl*(top+base)/2,**cut.get('meta',{}))
 studio_mesh.export(parts,source,dst,species,meta,(X(eye),sl*height,sl*rad))

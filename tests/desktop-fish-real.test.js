@@ -202,14 +202,14 @@ describe('重做过的鱼缺什么报什么', () => {
     fish.orm.image = fish.nor.image;
     expect(()=>checkReal(koi,fish)).toThrow('图集尺寸');
   });
-  it.each([['guppy',2],['ranchu',2],['koi',5],['gold',6]])('%s 独立花色每行两格，不多读空行', (id,n)=>{
+  it.each([['guppy',2],['ranchu',2],['koi',5],['gold',6],['bitterling',2],['panda',6],['pearl',3]])('%s 独立花色每行两格，不多读空行', (id,n)=>{
     const fish = good(), spec = speciesOf(id);
     fish.meta.studio = true;
     fish.meta.coats = Array.from({ length:n }, (_,i)=>String(i));
     fish.nor.image = {width:2048,height:1024};
-    fish.orm.image = fish.alb.image = {width:4096,height:n===2 ? 1024 : 3072};
+    fish.orm.image = fish.alb.image = {width:4096,height:Math.ceil(n/2)*1024};
     expect(()=>checkReal(spec,fish)).not.toThrow();
-    fish.orm.image = fish.alb.image = {width:4096,height:2048};
+    fish.orm.image = fish.alb.image = {width:4096,height:5120};
     expect(()=>checkReal(spec,fish)).toThrow('图集尺寸');
   });
   it('青麒麟两套体纹共用法线，拒绝缺一格或错用六格尺寸', ()=>{

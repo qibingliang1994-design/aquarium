@@ -18,8 +18,6 @@ import assetkey, quiet, waivers                                                 
 
 has = lambda *names: all(importlib.util.find_spec(n) for n in names)
 SCENES = ['classic','planted','reef','iwagumi','donha','yururi','ashy','pond','garden']
-
-
 class FishReferences(unittest.TestCase):
     def test_studio_materials(self):
         root = HERE.parent/'scripts/fish'
@@ -49,8 +47,6 @@ class FishReferences(unittest.TestCase):
                         u0, x0 = x[0]
                         u1, x1 = x[-1]
                         self.assertEqual([round(x0+(u-u0)/(u1-u0)*(x1-x0)-v, 6) for u,v in x], image['rawDeltaTL'])
-
-
 @unittest.skipUnless(has('numpy','PIL'), '鱼类量具需要 Pillow 与 numpy')
 class Filament(unittest.TestCase):
     def test_diameter_on_finished_rings_not_span_between_fins(self):
@@ -71,8 +67,6 @@ class Filament(unittest.TestCase):
         self.assertAlmostEqual(filament_diameter(m, atlas), 0.004)
         m['X'][-7,2] += 0.0011
         self.assertGreater(filament_diameter(m, atlas), 0.005)
-
-
 @unittest.skipUnless(has('numpy','PIL'), '鱼类量具需要 Pillow 与 numpy')
 class CoatGrid(unittest.TestCase):
     def test_body_coats_keep_original_eyes_and_fins(self):
@@ -91,8 +85,6 @@ class CoatGrid(unittest.TestCase):
         np.testing.assert_array_equal(coat_tile(im, meta, 4),src[4:,4:8])
         meta['coats'] = ['甲','乙']
         np.testing.assert_array_equal(coat_tile(im, meta, 1),src[:,6:])
-
-
 @unittest.skipUnless(has('numpy','PIL'), '鱼类量具需要 Pillow 与 numpy')
 class Width(unittest.TestCase):
     def read(self, evidence, width=0.16):
@@ -134,8 +126,6 @@ class Width(unittest.TestCase):
         self.assertIn('待核验',r['name'])
         self.assertIn('Stiphodon elegans',r['note'])
         self.assertIn('标本表',r['note'])
-
-
 class Assets(unittest.TestCase):
     """真实名单 + 临时资产目录与快照：改谁的资产，谁的键才变"""
     @classmethod
@@ -229,10 +219,11 @@ class Assets(unittest.TestCase):
 
     def test_default_studio_fish(self):
         for scene, fish in [('classic','cardinal'), ('reef','clown'), ('planted','angelfish'),
-                            ('pond','koi'), ('garden','gold'), ('garden','ranchu'), ('yururi','guppy')]:
+                            ('pond','koi'), ('garden','gold'), ('garden','ranchu'), ('yururi','guppy'),
+                            ('reef','chromis'), ]:
             before = self.keys()
             self.put(self.assets/f'models/studio/fish_{fish}/a.bin','改过')
-            self.assertEqual(self.changed(before=before),[scene])
+            self.assertCountEqual(self.changed(before=before),scene.split())
 
     def test_reef_only(self):
         mine = self.need['reef']-set().union(*(v for s,v in self.need.items() if s!='reef'))
@@ -284,8 +275,6 @@ class Assets(unittest.TestCase):
         self.assertEqual(assetkey.undeclared({'models/x/a.jpg','hdris/new.hdr'},{'models/y'}),['models/x'])
         self.assertEqual(assetkey.undeclared({'models/y/a.jpg'},{'models/y'}),[])
         self.assertEqual(assetkey.undeclared({'models/x/a.jpg'},None),[])
-
-
 @unittest.skipUnless(has('PIL','numpy'), '鱼类制作脚本需要 Pillow 与 numpy')
 class StudioFish(unittest.TestCase):
     """独立鱼的分步重建，以及网格改动后实拍动作失配的提示"""
@@ -330,11 +319,7 @@ class StudioFish(unittest.TestCase):
             frames.tofile(clip); self.assertIs(motion.matches('ranchu'),True)
             frames[0,2,1] += .01; frames.tofile(clip); self.assertIs(motion.matches('ranchu'),False)
             frames[:,:3].tofile(clip); self.assertIs(motion.matches('ranchu'),False)
-
-
 CALM = dict(gpu=dict(util=2.,memory=1.,samples=[2.],pstate=['P0'],temperature=[41.]),power=dict(source='交流电',percent=100,mhz=0),cpu=12.,heavy=[])
-
-
 class Quiet(unittest.TestCase):
     def env(self, **over):
         return {**copy.deepcopy(CALM),**over}
@@ -373,8 +358,6 @@ class Quiet(unittest.TestCase):
             check, eligible = quiet.verdict(before,after,bypass,complete)
             self.assertEqual(eligible,want)
             self.assertEqual(check['quiet'],before['quiet'] and after['quiet'])
-
-
 @unittest.skipUnless(has('numpy','PIL'),'核验沿用条款原来的 judge，要 numpy 与 Pillow')
 class Waivers(unittest.TestCase):
     """数值取自 2026-12-17 的原始结果"""
@@ -477,8 +460,6 @@ class Waivers(unittest.TestCase):
         for s,c,d in (('classic','T1.2',self.t12),('reef','T5.1',self.t51),('iwagumi','T5.3',self.donha),('donha','T6.1',dict(passed=False))):
             self.assertEqual(self.kind(s,c,d),'new')
         self.assertEqual(self.kind('classic','T6.1',dict(passed=True)),'pass')
-
-
 @unittest.skipUnless(sys.platform=='win32' and has('numpy','PIL','playwright'),'流程编排依赖 msvcrt 与 playwright')
 class Flow(unittest.TestCase):
     def test_smoke_chart(self):
@@ -832,8 +813,6 @@ class Flow(unittest.TestCase):
             run.side_effect = InterruptedError                  # 带上开关就越过守卫，走到建证据目录
             with mock.patch.object(sys,'argv',['perf.py','--allow-dirty-env']), self.assertRaises(InterruptedError):
                 perf.main()
-
-
 class Sway(unittest.TestCase):
     """慢转对比：匀速变化不算跳动，忽明忽暗要抓住，没改的地方不计入"""
     def test_jitter(self):
@@ -847,8 +826,6 @@ class Sway(unittest.TestCase):
         flash = steady.copy(); flash[::2,:4] += 30
         m, a, b = jitter(ramp,flash)
         self.assertEqual((m.sum(),a,b),(32,0,60))
-
-
 @unittest.skipUnless(sys.platform=='win32','显卡排队与常驻页面只在 Windows 上用')
 class Live(unittest.TestCase):
     """常驻页面：什么能复用、什么只换鱼、什么必须整页刷新"""
@@ -911,7 +888,5 @@ class Live(unittest.TestCase):
                 self.setUp()
                 self.put(f,'改过')
                 self.assertEqual(self.plan(),'reload')
-
-
 if __name__=='__main__':
     unittest.main()

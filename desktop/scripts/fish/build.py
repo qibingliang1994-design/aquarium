@@ -6,6 +6,7 @@ from pathlib import Path
 from common import HERE, OUT, RAW, TMP, cfg
 from tempfile import mkdtemp
 from ornamental import COATS, material_keys
+from wild import SPECIES as WILD
 
 BLENDER = os.environ.get('BLENDER', r'D:\Blender\blender-5.3.0-windows-x64\blender.exe')
 
@@ -53,8 +54,13 @@ def build_studio(name, force):
     if name in COATS:
         paint += [HERE/'ornamental.py', *(HERE/'refs'/f'studio-{key}.jpg' for key in material_keys(name))]
         build.append(HERE/'ornamental.py')
-    if force or older(files[2:], paint):
-        run([PY, '-X', 'utf8', HERE/maps, *([name] if name in COATS else [])], f'{name} 独立图集')
+    if name in WILD:                                              # 纹理和体形从旧版模型转印，先保证旧版在
+        old = OUT/f'fish_{name}'
+        if not (old/f'fish_{name}.gltf').exists(): build_legacy(name,force)
+        maps = 'wild_maps.py'; paint = [HERE/f for f in (maps,'wild.py','eyemap.py')]+[old/f'fish_{name}.gltf',old/'alb.webp']
+        build += [HERE/'wild.py',TMP/'build'/name/'form.json']
+    if force or older(files[2:], paint) or name in WILD and not build[-1].exists():
+        run([PY, '-X', 'utf8', HERE/maps, *([name] if name in COATS or name in WILD else [])], f'{name} 独立图集')
     if not force and not older(files[:2], build): return
     home = TMP/'build'/name; home.mkdir(parents=True, exist_ok=True)
     source = Path(mkdtemp(prefix=f'{time.time_ns()}-', dir=home))/f'{name}.blend'
@@ -65,39 +71,44 @@ def build_studio(name, force):
     for old in sorted(home.iterdir())[:-3]: shutil.rmtree(old, ignore_errors=True)       # 同样的脚本能重建出逐字节相同的模型，源文件留最近三份
 
 
+def build_legacy(n, force):
+    """Phase 4 旧版：素材 → 投影或烘焙 → 合成"""
+    if not force and not stale(n): print(n, '已是最新'); return
+    C = cfg(n)
+    raw = RAW/C['photo']['file'] if 'photo' in C else RAW/C['scan']/'raw'
+    if n=='koi':
+        # 鲤扫描做侧图，五张锦鲤照片只定花色。
+        from koi_side import koi_side
+        expected = json.loads((HERE/'sources.json').read_text('utf8'))['scans']['carp']['koiSideMd5']
+        if not raw.exists() or hashlib.md5(raw.read_bytes()).hexdigest()!=expected:
+            run([PY, '-X','utf8', HERE/'fetch.py', 'carp'], '鲤标本')
+            buf = io.BytesIO(); koi_side(RAW).save(buf, 'PNG')
+            if hashlib.md5(buf.getvalue()).hexdigest()!=expected: sys.exit('锦鲤侧图散列不符')
+            raw.parent.mkdir(exist_ok=True, parents=True); raw.write_bytes(buf.getvalue())
+    if n in MARKS:
+        sources = importlib.import_module(MARKS[n]).SOURCES
+        run([PY, '-X', 'utf8', HERE/'fetch.py', *sources], f'{n} 花纹')
+    if C.get('coats'):
+        run([PY, '-X','utf8', HERE/'fetch.py', *(c['source'] for c in C['coats'] if 'source' in c)], f'{n} 花色')
+    # 正侧图和去遮挡躯干图分别校验，缺任一张时从本地原片恢复。
+    if not raw.exists() or C.get('photo',{}).get('trunk'):
+        run([PY, '-X', 'utf8', HERE/'fetch.py', raw.relative_to(RAW).parts[0]], f'{n} 下载')          # 照片直接下；扫描没有令牌时会报错说明
+    if 'photo' in C: run([PY, '-X', 'utf8', HERE/'photo.py', n], f'{n} 照片')
+    else:
+        for s in ('shape.py', 'bake.py'): run([BLENDER, '-b', '--factory-startup', '--python-exit-code', '1', '-P', HERE/s, '--', n], f'{n} {s}')
+    run([PY, '-X', 'utf8', HERE/'compose.py', n], f'{n} 合成')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument('names', nargs='*'); ap.add_argument('--force', action='store_true')
     ap.add_argument('--legacy',action='store_true',help='构建旧版对照（仅有 Phase 4 配置的鱼种）')
     a = ap.parse_args()
     legacy = {p.stem for p in (HERE/'species').glob('*.json')}
     for n in a.names or sorted(legacy if a.legacy else legacy.union(COATS)):
-        if not a.legacy and (n in COATS or n in ('cardinal','clown','angelfish')):
+        if not a.legacy and (n in COATS or n in WILD or n in ('cardinal','clown','angelfish')):
             build_studio(n,a.force); continue                    # 页面默认只用独立版，旧版对照加 --legacy 单独做
         if n not in legacy: ap.error(f'没有旧版配置：{n}')
-        if not a.force and not stale(n): print(n, '已是最新'); continue
-        C = cfg(n)
-        raw = RAW/C['photo']['file'] if 'photo' in C else RAW/C['scan']/'raw'
-        if n=='koi':
-            # 鲤扫描做侧图，五张锦鲤照片只定花色。
-            from koi_side import koi_side
-            expected = json.loads((HERE/'sources.json').read_text('utf8'))['scans']['carp']['koiSideMd5']
-            if not raw.exists() or hashlib.md5(raw.read_bytes()).hexdigest()!=expected:
-                run([PY, '-X','utf8', HERE/'fetch.py', 'carp'], '鲤标本')
-                buf = io.BytesIO(); koi_side(RAW).save(buf, 'PNG')
-                if hashlib.md5(buf.getvalue()).hexdigest()!=expected: sys.exit('锦鲤侧图散列不符')
-                raw.parent.mkdir(exist_ok=True, parents=True); raw.write_bytes(buf.getvalue())
-        if n in MARKS:
-            sources = importlib.import_module(MARKS[n]).SOURCES
-            run([PY, '-X', 'utf8', HERE/'fetch.py', *sources], f'{n} 花纹')
-        if C.get('coats'):
-            run([PY, '-X','utf8', HERE/'fetch.py', *(c['source'] for c in C['coats'] if 'source' in c)], f'{n} 花色')
-        # 正侧图和去遮挡躯干图分别校验，缺任一张时从本地原片恢复。
-        if not raw.exists() or C.get('photo',{}).get('trunk'):
-            run([PY, '-X', 'utf8', HERE/'fetch.py', raw.relative_to(RAW).parts[0]], f'{n} 下载')          # 照片直接下；扫描没有令牌时会报错说明
-        if 'photo' in C: run([PY, '-X', 'utf8', HERE/'photo.py', n], f'{n} 照片')
-        else:
-            for s in ('shape.py', 'bake.py'): run([BLENDER, '-b', '--factory-startup', '--python-exit-code', '1', '-P', HERE/s, '--', n], f'{n} {s}')
-        run([PY, '-X', 'utf8', HERE/'compose.py', n], f'{n} 合成')
+        build_legacy(n,a.force)
 
 
 if __name__=='__main__': main()

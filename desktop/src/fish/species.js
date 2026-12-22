@@ -43,7 +43,7 @@ export const REAL = [
   real({ id:'stiphodon', name:'苏门答腊吸盘虾虎', model:'stiphodon', sl:4.0, ratio:1.29, deep:0.13, count:3, max:{ v:7.0, of:'SL' }, cv:0.07, temp:[20,28],
     pace:[0.2,1.6], near:4.0, wSep:2.6, wAli:0.1, wCoh:0.2, wander:0.3, pectSwim:0.6, burst:0.6, band:[0.45,1.1], hug:0.025, bottomRest:true, cling:true, skin:{ shift:0.4, hue:0.10, deep:0.05, iris:0.14, irisRough:0.12, iridescence:0.55 } }),   // 雄鱼，照片路线（Stiphodon ornatus.jpg，沿脊线摊直，CC BY 3.0）；接替小精灵：吸玻璃、趴石面啃藻
   real({ id:'chromis', name:'蓝绿光鳃雀鲷', model:'chromis', sl:3.676, ratio:1.36018, deep:0.345, count:12, max:{ v:10, of:'TL' }, cv:0.07, temp:[24,27],
-    pace:[0.55,2.8], near:3.6, wSep:2.4, wAli:1.12, wCoh:1.05, wander:0.32, pectSwim:0.58, burst:0.7, band:[0.95,1.55], skin:{ shift:0.32, hue:0.12, deep:0.06, iris:0.14, irisRough:0.12, iridescence:0.52, silver:1.06 } }),
+    pace:[0.55,2.8], near:3.6, wSep:2.4, wAli:1.12, wCoh:1.05, wander:0.32, pectSwim:0.58, burst:0.7, band:[0.95,1.55], skin:{ shift:0.32, hue:0.12, deep:0.06, iris:0.04, irisRough:0.12, iridescence:0.52, silver:1.06 } }),
   real({ id:'ytang', name:'黄金吊', model:'ytang', sl:7.150092, ratio:1.258725, deep:0.446, count:2, max:{ v:20, of:'TL' }, cv:0.06, temp:[24,27],
     pace:[0.29,1.50], near:3.75, wSep:2.0, wAli:0.35, wCoh:0.35, wander:0.22, turn:2.2, pectSwim:0.6, burst:0.52, band:[0.68,1.48], skin:{ shift:0.35, hue:0.065, deep:0.05, iris:0.14, irisRough:0.12, iridescence:0.23, silver:0.55 } }),
   real({ id:'btang', name:'蓝吊', model:'btang', sl:7.057791, ratio:1.275187, deep:0.391, count:2, max:{ v:31, of:'TL' }, cv:0.06, temp:[24,27],

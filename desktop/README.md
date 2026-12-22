@@ -37,7 +37,7 @@ npm run build && npm run shell     # 不安装，直接开桌面壳，F11 全屏
 | `fish.js` `fish/` | 鱼群视图、零穿模碰撞、花纹；小丑鱼守海葵 |
 | `light/` | 缸灯：`rig.js` 灯状态的唯一写入口（改灯只走 `light.set`，不直接写 uniform）、`spectrum.js` 光谱、`presets.js` 预设与存档清洗、`schedule.js` 光周期、`director.js` 控制器、`panel.js` 面板、`dock.js` 面板打开时给它让位、`probe.js` `photometry.js` `meter.js` 测光 |
 | `glass/` `icons.js` | 液态玻璃界面：`pass.js` 折射通道（成片之后，只画界面那一块）、`stage.js` 把 DOM 位置变成玻璃形状、`motion.js` 弹簧与形变（纯函数）；主栏图标 |
-| `ui.js` `editor.js` `pick.js` `store.js` `feed.js` | 界面、编辑、折射拾取、存档（`aquarium.desktop.v1`）、喂食 |
+| `ui.js` `editor.js` `pick.js` `store.js` `feed.js` | 界面、编辑、折射拾取、存档（`aquarium.desktop.v1`）、喂食。鱼怎么追食在 `fish/pursuit.js`，青麒麟不吃人工饲料 |
 | `debug.js` | `window.__dt`：机位、定格、通道剥离、计时、退回开场状态（`fish/rewind.js`）、热换鱼素材（`fish/swap.js`） |
 
 ## 日光预设

@@ -19,6 +19,7 @@ import { clearance, poseShape, resolve } from './body.js';
 import { sizes } from './species.js';
 import { fitHull, pushSchoolPellet } from './pellet-contact.js';
 import { fitCapsules, schoolContact } from './school-contact.js';
+import { edible, pursue, reachLow } from './pursuit.js';
 /** 底床颗粒高出高度场的厚度：鱼落在颗粒上，不是陷进去 */
 const GRAIN = 0.010;
 
@@ -35,7 +36,7 @@ const UP = new Vector3(0,1,0);
  *  delay：受惊后逐条错开的最长反应延迟（秒）。curl / kick：C 形弯体与反向甩尾各占多久。bend：起动弯体。
  *  turn：起动转角范围（弧度）。speed：起动速度（× 最大速度）。level：受惊时压平竖直速度的速率。lean：转体侧倾（弧度）。
  *  pitch：巡游时身体跟着升降抬头、低头的比例，缺省 0.42。慢速升降靠鳔和胸鳍，身轴只微微倾斜；追食、换气、钻洞时照旧对准去向。
- *  aim：追食时身轴跟随升降的比例，只给离饵料不到三个体长的那几条，其余照常平游。缺省时有饵料就全体对准去向（整群会一起斜过来）。
+ *  aim：追食时身轴跟随升降的比例，缺省 0.54。只给离饵料不到三个体长的那几条，其余照常平游，整群就不会一起斜过来。底栖鱼低头拱食，用 1。
  *  sway：尾柄横推时吻端反摆的角度（弧度），尾摆越大越明显。 */
 const MOVE = {
   // 锦鲤用躯干带尾巡游。两种金鱼靠胸鳍稳姿，兰寿的短尾和厚身限制急转幅度。
@@ -46,13 +47,13 @@ const MOVE = {
   // 小丑鱼摇着整个身子游，头尾反向摆，胸鳍一直在划
   clown:{ amp:0.95, flap:0.55, gain:0.62, limit:1.3, rate:8, delay:0.12, curl:0.10, kick:0.22, bend:1.1, turn:[0.7,1.6], speed:1.3, level:2, lean:0.15, pitch:0.32, sway:0.09 },
   // 孔雀鱼尾柄细长、大尾拖水，靠快而浅的摆尾往前拱，转向时身体弯得很深
-  guppy:{ amp:0.85, flap:0.42, gain:0.75, limit:1.6, rate:10, delay:0.10, curl:0.08, kick:0.18, bend:1.4, turn:[0.8,1.8], speed:1.5, level:4, lean:0.05, pitch:0.36, aim:0.54, sway:0.07 },
+  guppy:{ amp:0.85, flap:0.42, gain:0.75, limit:1.6, rate:10, delay:0.10, curl:0.08, kick:0.18, bend:1.4, turn:[0.8,1.8], speed:1.5, level:4, lean:0.05, pitch:0.36, sway:0.07 },
   // 小型群游鱼：摆尾带滑行，受惊窜散
   rummy:{ amp:0.18, flap:0, gain:0.6, limit:1.3, rate:10, delay:0.08, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, sway:0.03 },
   harlequin:{ amp:0.18, flap:0.16, gain:0.6, limit:1.3, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.4, turn:[0.9,1.9], speed:1.6, level:5, lean:0, sway:0.03 },
   tanichthys:{ amp:0.20, flap:0.10, gain:0.62, limit:1.35, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, sway:0.035 },
   bitterling:{ amp:0.20, flap:0.28, gain:0.52, limit:1.1, rate:8, delay:0.11, curl:0.09, kick:0.21, bend:1.15, turn:[0.8,1.7], speed:1.4, level:4, lean:0.06, sway:0.03 },
-  panda:{ amp:0.30, flap:0.10, gain:0.6, limit:1.3, rate:9, delay:0.10, curl:0.08, kick:0.19, bend:1.25, turn:[0.8,1.7], speed:1.5, level:2, lean:0.04, pitch:0.6, sway:0.04 },
+  panda:{ amp:0.30, flap:0.10, gain:0.6, limit:1.3, rate:9, delay:0.10, curl:0.08, kick:0.19, bend:1.25, turn:[0.8,1.7], speed:1.5, level:2, lean:0.04, pitch:0.6, aim:1, sway:0.04 },
   // 珍珠马甲慢游，胸鳍稳姿
   pearl:{ amp:0.14, flap:0.42, gain:0.45, limit:1.0, rate:6, delay:0.15, curl:0.16, kick:0.32, bend:0.9, turn:[0.7,1.5], speed:1.2, level:2, lean:0.10 },
   // 雀鲷与两种吊主要靠胸鳍划水，尾巴只在加速时出力
@@ -60,9 +61,10 @@ const MOVE = {
   ytang:{ amp:0.10, flap:0.62, gain:0.42, limit:0.9, rate:7, delay:0.12, curl:0.12, kick:0.26, bend:0.85, turn:[0.7,1.5], speed:1.35, level:2, lean:0.16 },
   btang:{ amp:0.12, flap:0.60, gain:0.45, limit:0.95, rate:7, delay:0.12, curl:0.12, kick:0.26, bend:0.9, turn:[0.7,1.5], speed:1.4, level:2, lean:0.16 },
   // 青麒麟贴底，胸鳍不停扇动，尾巴几乎不用
-  mandarin:{ amp:0.06, flap:0.72, gain:0.5, limit:1.1, rate:6, delay:0.18, curl:0.14, kick:0.28, bend:0.9, turn:[0.6,1.3], speed:1.1, level:1, lean:0.04, pitch:1 },
+  mandarin:{ amp:0.06, flap:0.72, gain:0.5, limit:1.1, rate:6, delay:0.18, curl:0.14, kick:0.28, bend:0.9, turn:[0.6,1.3], speed:1.1, level:1, lean:0.04, pitch:1, aim:1 },
   angelfish:{ amp:0, flap:0.45, gain:0.45, limit:1.0, rate:6, delay:0.15, curl:0.18, kick:0.34, bend:0.85, turn:[0.9,1.8], speed:1.15, level:2, lean:0.38 },
 };
+const AIM = 0.54;
 /** 逐条、逐次受惊的确定性随机数，不占用模拟的随机序列，回放一致 */
 const chance = (i,n,k) => { const v = Math.sin(i*12.9898+n*78.233+k*37.719)*43758.5453; return v-Math.floor(v); };
 
@@ -86,7 +88,9 @@ export class FishState {
     const r = makeRng(cap*977+31); for(let i=0;i<cap;i++){ this.phase[i*3] = r()*0.8; this.phase[i*3+1] = r()*0.8; this.phase[i*3+2] = 1; }
   }
   /** 吻端朝向，和画面上的身轴一致。压平过俯仰的鱼按压平后的方向算，嘴才不会离开饵料 */
-  facing(sim, i, out){ out.copy(sim.smv[i]); if(this.studio && MOVE[this.spec.id]?.aim){ out.y *= this.pitch[i]; out.normalize(); } return out; }
+  facing(sim, i, out){ out.copy(sim.smv[i]); if(this.studio && MOVE[this.spec.id]){ out.y *= this.pitch[i]; out.normalize(); } return out; }
+  /** 嘴在哪：吻端。底栖鱼的嘴开在头下面，按体高放低，贴着砂面才够得到沉底的饵料 */
+  mouth(sim, i, face, out){ const s = sim.growth[i]; out.copy(sim.pos[i]).addScaledVector(face, this.spec.L*s*0.5); if(this.studio && this.spec.hug!=null) out.y -= this.spec.H*s*0.45; return out; }
   /** 姿态 → dummy.quaternion @param {FishSim} sim */
   orient(sim, i, time, dt=0){
     const p = sim.pos[i];
@@ -132,10 +136,11 @@ export class FishState {
   feed(s, ctx, dt){
     const { sim, spec } = s;
     if(ctx.fear>=0.15 || ctx.appetite<=0.02) return;
+    if(this.studio) pursue(this, sim, ctx, dt);
     for(let i=0;i<spec.count;i++){
       if(sim.gulpCool[i]>0 || sim.still[i]) continue;
-      const L = spec.L*sim.growth[i], face = this.facing(sim, i, heading), nose = ahead.copy(sim.pos[i]).addScaledVector(face, L*0.5);
-      const pellet = huntTarget(nose, ctx.pellets, L*(spec.id==='angelfish' ? 0.70 : 0.40), spec.band[0]+0.05, false);
+      const L = spec.L*sim.growth[i], face = this.facing(sim, i, heading), nose = this.mouth(sim, i, face, ahead);
+      const pellet = huntTarget(nose, ctx.pellets, L*(spec.id==='angelfish' ? 0.70 : 0.40), this.studio ? reachLow(spec) : spec.band[0]+0.05, this.studio && spec.hug!=null);
       if(!pellet) continue;
       // 大型缓游鱼靠近饵料时主动对准吻端，保留下一步原有转速与碰撞约束。
       if(spec.id==='angelfish'){
@@ -146,10 +151,6 @@ export class FishState {
         // 小浮料的可吞范围只剩吻前一点，快速掠过时吸流追不上。进嘴前对准并减到半速以内。
         dir.subVectors(pellet.p,sim.pos[i]).normalize();
         sim.vel[i].lerp(dir.multiplyScalar(Math.min(sim.vel[i].length(),spec.maxSpeed*0.5)),1-Math.exp(-dt*10));
-      }else if(MOVE[spec.id]?.aim){
-        // 身轴压平后鱼心对准饵料不等于嘴对准，最后一段改让吻端去够。
-        dir.subVectors(pellet.p,nose); const d = dir.length();
-        sim.vel[i].lerp(dir.multiplyScalar(Math.min(spec.maxSpeed*0.7,d*6+spec.minSpeed)/Math.max(d,1e-4)),1-Math.exp(-dt*10));
       }
       const gap = nose.distanceTo(pellet.p) - pellet.r;
       this.jaw[i*4] = 1-MathUtils.smoothstep(gap, L*0.02, L*0.35);
@@ -330,8 +331,8 @@ export class FishState {
   }
   /** 追食时身轴跟随升降的比例，0 = 没在追食 */
   hunting(sim, i, ctx, bite){
-    const k = MOVE[this.spec.id]?.aim, food = ctx.pellets; if(!k) return food?.length || bite ? 1 : 0;
-    return bite || food?.length && huntTarget(sim.pos[i], food, this.spec.L*3, this.spec.band[0]+0.05, false) ? k : 0;
+    const k = MOVE[this.spec.id]?.aim ?? AIM, food = ctx.pellets;
+    return bite || food?.length && huntTarget(sim.pos[i], food, this.spec.L*3, reachLow(this.spec), this.spec.hug!=null) ? k : 0;
   }
   /** 独立样板的动作补充：改的是步态量和下一步的速度，之后照常摆姿态、做整鱼碰撞，零穿模的归纳不变 */
   lively(sim, i, dt, fear, still, aim){
@@ -442,6 +443,7 @@ export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS,
   const hulls = schools.filter(s=>s.view.hull), open = (p,r) => Math.abs(p.x)<=half.x-r && Math.abs(p.z)<=half.z-r && p.y<=space.top-r && p.y>=floor(p.x,p.z)+r;
   const separate = schools.some(s=>s.view.studio) ? schoolContact(schools, space) : null; let touch = { pairs:0, depth:0, first:0 };
   let feeding = false;
+  const meal = (s, ctx) => s.view.studio && s.spec.hug!=null && ctx.pellets.length ? { ...ctx, pellets:edible(s.spec, ctx.pellets, space.ground) } : ctx;
   const apply = list => { floor.refresh(); field.set(list, mk); for(const s of schools) s.view.recheck(s.sim, rng); };
   return {
     schools, space, obstacles:field.spheres, setPassages(list){ holes = list; },
@@ -451,21 +453,29 @@ export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS,
     step(dt, time, env=null){
       const d = Math.min(dt, 0.05), ctx = { obstacles:field.spheres, passages:holes, pellets:[], feeder, excite:0, time, schools, current:slice ? 0.032+0.012*Math.sin(time*0.31) : 0, appetite:1, fear:0, sleep:0, grid, ...env };
       rebuildFishGrid(grid, schools);
+      // 饵料落到石头、沉木上就顺着表面滑开，不穿进去：穿进去的那几粒谁也吃不到
+      if(field.count) for(const { p, r, eaten } of ctx.pellets) if(!eaten){
+        const gap = field.dist(p.x,p.y,p.z)-r; if(gap>=0 || field.grad(g,p.x,p.y,p.z)<1e-9) continue;
+        p.addScaledVector(g, Math.min(-gap, 0.6*d));
+      }
       for(const s of schools){
         const a = s.view.inst;
         for(let o=0;o<a.length;o+=STRIDE) a.copyWithin(o+HALF, o, o+HALF);
-        const hunting = s.view.jaw && ctx.pellets.length;
-        // 开始投喂时同一海葵的一尾先追，另一尾稍后跟进。只在第一帧错峰，保留已有吞咽冷却。
+        const own = meal(s, ctx);
+        const hunting = s.view.jaw && own.pellets.length;
+        // 开始投喂时有的先看见、有的后看见；同一海葵的两尾错得更开。只在第一帧错峰，保留已有吞咽冷却。
         if(hunting && !feeding && s.view.studio && s.spec.id==='clown'){
           for(let i=1;i<s.spec.count;i+=2) s.sim.gulpCool[i] = Math.max(s.sim.gulpCool[i],0.55+0.35*chance(i,0,1));
+        }else if(hunting && !feeding && s.view.studio){
+          for(let i=0;i<s.spec.count;i++) s.sim.gulpCool[i] = Math.max(s.sim.gulpCool[i],0.9*chance(i,0,1)**2);
         }
-        s.sim.step(d, hunting ? { ...ctx, feeder } : ctx, s.view, s);
-        if(hunting && !separate) s.view.feed(s,ctx,d);
+        s.sim.step(d, hunting ? { ...own, feeder } : own, s.view, s);
+        if(hunting && !separate) s.view.feed(s,own,d);
       }
       feeding = ctx.pellets.length>0;
       if(separate){
         touch = separate(d);
-        if(ctx.pellets.length) for(const s of schools) if(s.view.jaw) s.view.feed(s,ctx,d);
+        if(ctx.pellets.length) for(const s of schools) if(s.view.jaw) s.view.feed(s,meal(s, ctx),d);
       }
       for(const { view, spec } of hulls) for(const pel of ctx.pellets){
         if(!pel.eaten) pushSchoolPellet(view.hull, view.inst, spec.count, STRIDE, pel, open);

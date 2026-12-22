@@ -36,7 +36,7 @@ export function createUI({ def, preset, camera, controls, dom, tank, world, ligh
   const set = el('div','set pills'); set.style.setProperty('--n', String(QUICK.length+1)); view.append(set);                // 四个灯光按钮共用一个滑块
   const lights = QUICK.map(id=>{ const { name } = PRESETS[director.kind][id], b = button(id, name, `灯光：${name}`, ()=>{ const auto = director.saved.mode==='plan'; director.pick(id); keepLight(); panel.sync(); if(auto) say(`改为手动：${name}。跟随时间已关`); }, set); b.dataset.id = id; return b; });
   const more = button('light', '灯光', '预设、跟随时间与细调', ()=>showLight(), set); more.setAttribute('aria-expanded', 'false'); line(view);
-  const bottom = fish.schools.some(s=>s.spec.hug!=null || s.spec.bottomRest) ? 3 : 0;
+  const bottom = fish.schools.some(s=>s.spec.id!=='mandarin' && (s.spec.hug!=null || s.spec.bottomRest)) ? 3 : 0;   // 青麒麟不吃沉底片
   const drop = (x, z) => feed.drop(x, z, { wafers:bottom });
   button('feed', '喂食', '撒一撮鱼食（也可以直接点水面附近）', ()=>drop((Math.random()-0.5)*HX*1.1, (Math.random()-0.3)*HZ*0.8), view); const editing = button('edit', '编辑', '编辑造景', ()=>{ showLight(false); showTanks(false); editor.start(); }, view);
   // ---------- 灯光面板与测光 ----------

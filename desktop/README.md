@@ -107,6 +107,7 @@ npm run build && npm run shell     # 不安装，直接开桌面壳，F11 全屏
 | 看整缸的动态 | `python -X utf8 tools/film.py <输出.mp4> donha --amp 0 --zoom 1.45 --sec 75 --feed 60`，机位不动、缸占满画面，第 60 秒撒食 |
 | 鱼的习性不对劲，先看数 | `python -X utf8 tools/habit.py`（巡游：离底、间距、快慢、掉头、仰俯、鳍）或 `habit.py feed`（吃掉几粒、剩几粒），只跑模拟，九缸约两分半 |
 | 需要连续动作或阶段审片 | `python -X utf8 tools/fishclip.py <目录> --id cardinal`（鳑鲏加 `--scene ashy`）跟拍一条鱼，录巡航、急转、抢食各 3 秒，加 `--measure` 只量身轴仰俯角和吃食效率；四视角与通道图用 `fishshot.py --kinds side,top,front,backlit --views albedo,normal,roughness,transmission` 拍（规格 4.2） | 1080p60 视频，每种约 1 分钟 |
+| 要看鱼贴玻璃、穿过明暗交界（规格 T5.2、T6.3） | `python -X utf8 tools/fishevent.py <目录> glass --scene classic --id cardinal`，第二个参数换成 `light` 看穿影；鱼不肯靠近玻璃时加 `--feed`，往前玻璃边撒食引过来 | 先空跑一分钟找时机，再跟拍 4 秒，并量轮廓黑线、双影、鱼与背景的明暗。只报数和出图，结论由人看。一段约 2 分钟 |
 | 多机位或裁切复核 | `python -X utf8 tools/check.py quick [场景]` | 一缸约 28 秒（合并开页前 51 秒），九缸约 1.9 分钟 |
 | 灯光或面板专项 | `python -X utf8 tools/lighting.py --scene reef`（`--only L2.1,L4.1` 只跑几条，`--save-ref` / `--ref 目录` 比默认画面）；`python -X utf8 tools/lightpanel.py --scene reef` 操作面板，`--day` 另走完 60 秒预览 | 灯光条款 L1–L5，约 1.5 分钟；面板约 30 秒。两个都要先开着页面服务（`--port`） |
 | 真实缸全条款签收 | `python -X utf8 tools/check.py full`，哪条过期跑哪条 | 一缸约 1 分钟，九缸全跑约 5.3 分钟 |

@@ -916,5 +916,29 @@ class Live(unittest.TestCase):
                 self.assertEqual(self.plan(),'reload')
 
 
+@unittest.skipUnless(has('numpy','PIL','playwright'),'缺图像库')
+class FishEvent(unittest.TestCase):
+    """贴玻璃、穿影特写的判据：干净的轮廓不报，故意描一圈黑线要报；找时机要挑对鱼和时刻"""
+    def setUp(self):
+        try: import fishevent
+        except ModuleNotFoundError as err:
+            if err.name!='cv2': raise
+            self.skipTest('未安装 cv2')
+
+    def test_dark_line(self):
+        import numpy as np
+        from fishevent import cv2, thin_dark
+        mask = np.zeros((200,300),'u1'); cv2.ellipse(mask,(150,100),(90,40),0,0,360,1,-1); m = mask.astype(bool)
+        clean = np.where(m,160.0,80.0); self.assertLess(thin_dark(clean,m)[0],.01)
+        bad = clean.astype('f4').copy(); cv2.ellipse(bad,(150,100),(90,40),0,0,360,10.0,1); self.assertGreater(thin_dark(bad,m)[0],.8)
+
+    def test_pick(self):
+        import numpy as np
+        from fishevent import pick
+        n = 600; A = np.zeros((n,2,4)); A[...,0] = .8; A[...,2] = 1; A[...,1] = 1
+        A[300:420,1,0] = .05; self.assertEqual(pick('glass',dict(rows=A.reshape(n,-1).tolist(),n=2),120)[0],1)
+        A[:,0,1] = np.arange(n)<350; i, f, note = pick('light',dict(rows=A.reshape(n,-1).tolist(),n=2),120); self.assertEqual(i,0); self.assertAlmostEqual(note['lit'],.5,delta=.1); self.assertEqual(note['flips'],1)
+
+
 if __name__=='__main__':
     unittest.main()

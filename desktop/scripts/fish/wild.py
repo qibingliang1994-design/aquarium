@@ -16,6 +16,8 @@ BUILD = ROOT/'.tmp/fish/build'
 SPECIES = {
     'bitterling':dict(coats=['雄鱼','雌鱼'], gill=.225, wide=[(0,1),(.3,1.15),(.7,1.15),(1,1)], keel=.10, tall=True, swim=(3.2,.6,1), meta=dict(hens=1),
         root={'Pectoral':(.235,-.085,.258,-.125),'Pelvic':(.45,-.19,.515,-.19)}),
+    'panda':dict(coats=['淡杏圆尾','砂金透鳍','绯肩宽带','银身垂斑','蜜色楔尾','粉砂黑帆'], gill=.262, keel=.12, flat=.16, lip=-.016, gap=.22, **{'from':.050}, chin=[(0,.012),(.022,-.022),(.06,-.040),(.10,-.050)], swim=(3.4,.5,1),
+        root={'Pectoral':(.268,-.068,.30,-.10),'Pelvic':(.50,-.135,.55,-.13)}, range={'Dorsal':(.38,.80),'Adipose':(.80,1)}),
     'chromis':dict(coats=['碧蓝','青绿'], gill=.345, wide=[(0,1.05),(.3,1.12),(.7,1.12),(1,1)], keel=.08, tall=True, swim=(4,.6,1.04),
         root={'Pectoral':(.372,-.098,.400,-.150),'Pelvic':(.350,-.212,.420,-.214)}),
     'ytang':dict(coats=['柠黄','金黄'], gill=.272, to=.985, wide=[(0,1),(.3,1.05),(1,1)], tall=True, swim=(4.2,.5,1.15),

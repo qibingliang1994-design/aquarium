@@ -221,7 +221,7 @@ class Assets(unittest.TestCase):
         for scene, fish in [('classic','cardinal'), ('reef','clown'), ('planted','angelfish'),
                             ('pond','koi'), ('garden','gold'), ('garden','ranchu'), ('yururi','guppy'),
                             ('ashy','bitterling'), 
-                            ('reef','chromis'), ('reef','ytang'), ('reef','btang'), ('reef','mandarin'), ]:
+                            ('reef','chromis'), ('reef','ytang'), ('reef','btang'), ('reef','mandarin'), ('classic ashy','panda')]:
             before = self.keys()
             self.put(self.assets/f'models/studio/fish_{fish}/a.bin','改过')
             self.assertCountEqual(self.changed(before=before),scene.split())

@@ -39,7 +39,7 @@ export const REAL = [
   real({ id:'rummy', name:'红鼻剪刀', model:'rummy', sl:3.2, ratio:1.32, deep:0.21, count:18, max:{ v:3.6, of:'SL' }, cv:0.06, temp:[23,26],
     pace:[0.9,3.6], near:3.6, wSep:2.4, wAli:1.2, wCoh:1.05, wander:0.32, pectSwim:0.35, burst:0.75, band:[0.6,1.45], skin:{ shift:0.35, hue:0.10, deep:0.06, iris:0.14, irisRough:0.12, iridescence:0.42, silver:1.2, darkFins:true } }),   // 照片路线（Petitellab.jpg，左右翻转，CC BY-SA）；紧密成群，替网页版的 tetra
   real({ id:'panda', name:'熊猫鼠', model:'panda', sl:3.4, ratio:1.27, deep:0.30, count:6, max:{ v:3.8, of:'SL' }, cv:0.05, temp:[22,25],
-    pace:[0.25,2.2], near:3.0, wSep:2.6, wAli:0.35, wCoh:0.3, wander:0.5, pectSwim:0.35, burst:0.6, band:[0.35,0.85], hug:0.03, bottomRest:true, skin:{ shift:0, hue:0.08, deep:0.05, iris:0.14, irisRough:0.12, darkFins:true } }),   // 照片路线（侧面照，口须另做细管）；底栖，三五成群贴沙找食
+    pace:[0.25,2.2], near:3.0, wSep:2.6, wAli:0.35, wCoh:0.3, wander:0.5, pectSwim:0.35, burst:0.6, band:[0.35,0.85], hug:0.03, bottomRest:true, skin:{ shift:0, hue:0.08, deep:0.05, iris:0.04, irisRough:0.12, darkFins:true } }),   // 照片路线（侧面照，口须另做细管）；底栖，三五成群贴沙找食
   real({ id:'stiphodon', name:'苏门答腊吸盘虾虎', model:'stiphodon', sl:4.0, ratio:1.29, deep:0.13, count:3, max:{ v:7.0, of:'SL' }, cv:0.07, temp:[20,28],
     pace:[0.2,1.6], near:4.0, wSep:2.6, wAli:0.1, wCoh:0.2, wander:0.3, pectSwim:0.6, burst:0.6, band:[0.45,1.1], hug:0.025, bottomRest:true, cling:true, skin:{ shift:0.4, hue:0.10, deep:0.05, iris:0.14, irisRough:0.12, iridescence:0.55 } }),   // 雄鱼，照片路线（Stiphodon ornatus.jpg，沿脊线摊直，CC BY 3.0）；接替小精灵：吸玻璃、趴石面啃藻
   real({ id:'chromis', name:'蓝绿光鳃雀鲷', model:'chromis', sl:3.676, ratio:1.36018, deep:0.345, count:12, max:{ v:10, of:'TL' }, cv:0.07, temp:[24,27],

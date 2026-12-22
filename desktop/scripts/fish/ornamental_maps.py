@@ -5,6 +5,10 @@ import numpy as np
 from PIL import Image, ImageFilter
 from eyemap import paint, fade
 from ornamental import COATS, FORM, STATIONS, material_keys
+from scales import lobes, shingle, soften
+
+# 同一行鳞片的间距（体长）、单侧行数。金鱼一行约 26 片，锦鲤约 36 片。
+SCALES = {'ranchu':(.041,13)}
 
 
 def mix(base, color, amount):
@@ -45,7 +49,7 @@ def bake(name):
     koi = name=='koi'
     gold,ranchu = name=='gold',name=='ranchu'
     scales,fin_map,*extra = material_keys(name)
-    start = .255 if koi else .36
+    start = .255 if koi else .335 if ranchu else .36
     scale = fade((s-start)*24)*fade((1.02-s)*14)
     # 侧线沿体轴，靠近尾柄处竖向收窄。鳞片露出的圆边指向尾部。
     u = (s-start)/(1.04-start)+.012*np.sin(3*a)
@@ -60,6 +64,18 @@ def bake(name):
     cells = np.clip(sample(scales,u,v),-2.6,2.6)*scale
     glint = fade((cells-.18)*.74)
     relief = .18*cells+.035*grainy+.12*fleck
+    if name in SCALES:
+        # 前压后的叠瓦鳞：后缘一弯反光，紧贴其后的一线落影，每片的明暗略有出入。
+        pitch,rows = SCALES[name]
+        cs,cv,rim,cast = shingle(s+.0016*clouds+.0008*fleck,abs(a)/np.pi+.0035*clouds,start-.06,pitch,rows)
+        scale = fade((s-start+.012)*30)*fade((1.03-s)*14)*(.55+.45*fade((1.02-abs(flank))*6))
+        own = np.sin(cs*917.3+cv*433.1+np.sign(a)*2.1)
+        crest = np.exp(-((rim-.17)/.115)**2)*(1+.28*own)
+        cells = scale*(1.0*crest-1.35*cast-.2+.38*own+.35*fleck)
+        glint = np.clip(scale*crest*(.78+.42*clouds+.22*fleck),0,1)
+        relief = scale*(2.3*(1-rim))+.03*grainy+.10*fleck
+        relief = soften(relief)
+        snapS,snapA = s+(cs-s)*scale,a+(np.sign(a)*cv*np.pi-a)*scale        # 花斑按整片鳞归色，边缘自然沿鳞缘走
     if gold or ranchu:
         # 用造型的背腹线还原眼周高度，让眶缘阴影、眼下浅褶和头瘤随眼位走。
         _,center,radius,z0 = FORM[name][:4]
@@ -68,13 +84,23 @@ def bake(name):
         dist = np.hypot(s-center,z-z0)/radius
     if ranchu:
         # 额冠至颊垫有细小沟回，眼、唇与鳃盖处淡出。
-        pad = fade((.318-s)*21)*fade((s-.02)*32)*fade((flank+1.04)*5)
+        pad = fade((.318-s)*21)*fade((s-.010)*46)*fade((flank+1.04)*5)
         pad *= fade((dist-1.1)*1.1)
-        # 粗瓣的沟回沿颊垫弯曲，细褶只补在局部，避免在额顶铺满同样大小的纹理。
-        wen = sample(extra[0],.5+.153*a+.009*clouds,.11+s*2.29+.035*flank+.003*fleck)
-        wen = np.clip(wen,-2.4,2.1)*pad
-        relief = relief*(1-.72*pad)+.18*wen
-        cells += .68*wen
+        # 头瘤是一粒粒紧挨着的泡状肉瘤，额顶细、颊垫粗。瓣面鼓起，瓣缘是半透明的浅色薄边。
+        wide = np.interp(s,station,np.asarray(STATIONS[name][::-1],'f')[:,1]).astype('f')
+        side = (wide+.09*np.exp(-((s-.115)/.113)**2-((flank+.35)/.49)**2)+.096*np.exp(-((s-.152)/.118)**2-((flank-.64)/.34)**2))*np.sin(a)
+        front = s-.056*np.exp(-((np.abs(side)-.134)/.098)**2-((z+.005)/.115)**2-((s-.012)/.126)**2)
+        place = [v+.004*clouds for v in np.broadcast_arrays(front,side,z)]
+        big = fade((.35-flank)*2)
+        fine,gap,tone,r1 = lobes(place,.034,5)
+        _,Gap,_,r2 = lobes(place,.062,8)
+        head = fade((.335-s)*30)
+        dome = np.sqrt(fade(gap/.42))*(1-.55*r1*r1)*(1-.45*big)+1.7*np.sqrt(fade(Gap/.42))*(1-.55*r2*r2)*(.30+.70*big)
+        rind = np.maximum(np.exp(-(gap/.13)**2)*(1-.75*big),np.exp(-(Gap/.10)**2)*(.35+.65*big))*pad
+        wen = pad*(1.1*dome-1.25)
+        relief = relief*(1-.85*pad)+4.6*pad*soften(dome)
+        snapS = snapS+(fine[0]+s-front-snapS)*head*(1-scale)
+        level = np.where(s<.028,z,fine[2]-.004*clouds)                                    # 红帽的下缘按瓣心高度归色
     # 鳃盖边缘留一条弧形暗线，向下颌回收。
     edge = (.275 if koi else .326)-.064*(flank+.04)**2
     if gold:
@@ -119,7 +145,7 @@ def bake(name):
     bump[752:,:1760] = .88*ray+.08*fray
     bump[752:,1760:] = down(height)[...,0]*.05
     dv,du = np.gradient(bump)
-    n = np.stack([-du,dv,np.ones_like(du)],axis=-1)
+    n = np.stack([-du,-dv if name in SCALES else dv,np.ones_like(du)],axis=-1)
     n /= np.linalg.norm(n,axis=-1,keepdims=True)
     normal = Image.fromarray(np.rint(127.5+127.5*n).astype('uint8'))
     normal.save(dst/'normal.png')
@@ -133,6 +159,7 @@ def bake(name):
             # 面颊没有鳞片，色斑的边界比体侧柔和。
             X = s+.014*noise+(.002+.005*scale)*fleck
             A = a+.08*clouds+.026*fleck
+            if name in SCALES: X,A = snapS+.012*noise,snapA+.05*clouds
         else:
             X = s+.018*noise+.006*fleck
             A = a+.13*clouds+.05*fleck
@@ -197,24 +224,32 @@ def bake(name):
                 body = mix(body,red,patch)
         else:
             fin = [233,98,39]
+            fin = [206,34,10]
+            up = np.cos(A)
+            # 白鳞是银白珍珠光，鳞根透出一点青灰；头瘤白处是半透明的米白。
+            body = mix(body,[196,206,206],.55*scale*cast)
+            body = mix(body,[238,226,210],head)
             if coat=='橙红':
-                fin = [232,72,17]
-                # 腹缝两侧在同一高度收为暖橙，避免下唇至腹部出现一条白线。
-                body = mix(body,fin,.83+.17*fade((flank+.92+.06*noise)*3))
-                body = mix(body,[255,158,45],.42*pad*fade(.55-flank+.18*clouds))
+                # 背部铜橙、腹部转金黄，额冠鲜红，颊垫往下透成淡橙。
+                body = mix(body,[200,54,12],np.full(up.shape,.95))
+                body = mix(body,[226,132,52],scale*fade((-.12-up+.10*noise)*1.5))
+                body = mix(body,[255,172,92],.66*glint)
+                body = mix(body,[208,28,10],head*fade((level+.17)*11))
+                body = mix(body,[236,138,64],head*fade((-.10-level)*9))
             else:
-                # 红帽在眉弓前压低，颊垫仍透白。两侧沿用同一个体不同的鞍斑。
-                cheek = np.exp(-((s-.085)/.082)**2-((flank+.015)/.63)**2)
-                hood = fade((.353-X+.024*clouds)*23)
-                hood *= fade((flank+.43+.08*clouds+.04*wen-1.08*cheek)*5)
-                hood *= fade((s-.006)*48+.17+.08*fleck)
-                patch = spots((.368,-.32,.044,.39),(.518,-.54,.048,.31),(.573,-.67,.014,.088),(.638,-.3,.021,.151),
-                              (.506,.26,.044,.29),(.56,.53,.018,.09),(.613,.29,.024,.13),(.975,.16,.061,2.15))
-                body = mix(body,[198,18,21],np.maximum(hood,patch))
-                body = mix(body,[255,195,171],.44*cheek)
-                body = mix(body,[255,171,140],.25*pad*fade((.36-flank)*2))
-            body = mix(body,[243,144,92],.62*fade((.046-s)*36))
-            body = mix(body,[247,168,55],.36*fade((clouds+.4*fleck)*1.3)*scale*fade((190-body[...,2])/80))
+                # 红头罩住额、眼和鼻瓣，颊垫下半透白；背上一整片红鞍向两侧垂下两瓣，尾柄再收成红。
+                hood = fade((level+.012+.16*(s-.17)-.05*fade((.09-s)*20))*70)
+                saddle = fade((up-.60+.62*np.exp(-((X-.52-.05*np.sign(a))/.085)**2)+.34*np.exp(-((X-.74)/.05)**2)-.55*np.exp(-((X-.645)/.035)**2)+.05*noise)*9)*fade((X-.40)*30)
+                tailband = fade((X-.90+.05*up)*26)
+                red2 = np.maximum(np.maximum(saddle*fade((s-.33)*30),tailband),hood*head)
+                body = mix(body,[202,30,12],red2)
+                body = mix(body,[255,158,66],.66*glint*red2)
+                body = mix(body,[252,250,240],.60*glint*(1-red2))
+                body = mix(body,[250,176,150],.30*head*(1-red2)*fade((flank+.75)*2))
+            # 瓣缘比瓣面浅，像包着一层薄膜。
+            body = body+(np.minimum(body*1.08+34,255)-body)*(.75*rind)[...,None]
+            body *= (1+.10*pad*(tone-.5))[...,None]
+            body = mix(body,[240,150,120],.55*fade((.030-s)*44))
         shade = .97-.089*flank+.024*noise+.026*fleck+.018*grainy+.078*cells-.18*gill
         if gold:
             # 鳃盖前半透出血色，边缘转亮。吻端保留唇肉，别让白斑把两唇抹平。
@@ -236,6 +271,7 @@ def bake(name):
             for j,value in enumerate((thick,roughness,shine)):
                 orm[box][:,:,j] = np.clip(value*255,0,255)
         shine = .06+scale*(.17+.36*glint+.055*fleck)
+        if name in SCALES: shine = .05+scale*(.16+.52*glint-.10*cast)
         if gold: shine += .14*pearl+.07*lip
         if coat=='墨': shine *= .19
         write(np.s_[:752,:],body,.55+.1*clouds,.42-.12*glint+.025*grainy,shine)
@@ -271,7 +307,7 @@ def bake(name):
             tint = {'朱红':[1,.86,.67],'五花':[.87,.96,1],'红白':[1,.91,.75],'墨':[.47,.53,.60]}
             iris *= tint.get(coat,[1,1,1])
         elif ranchu:
-            iris *= [.57,.60,.65] if i==0 else [.69,.55,.43]
+            iris *= [.80,.66,.44] if i==0 else [.80,.60,.36]                 # 细金环外是深褐，和实拍一致
         write(np.s_[752:,1760:],iris,*[down(v)[...,0] for v in (pupil,rough,silver)])
         cell,mat = Image.fromarray(alb),Image.fromarray(orm)
         if not i:

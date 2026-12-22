@@ -4,7 +4,7 @@ export const FISH_V2 = query.get('fishV2') !== '0';
 const studio = query.has('sculpt') ? query.get('sculpt') === '1' : !query.has('fishV2');
 
 /** 十种原生鱼默认也用独立版，加 fishV2 参数回到 Phase 4 */
-const WILD = ['bitterling','panda','pearl','tanichthys','harlequin','chromis','ytang','btang','mandarin'].map(id=>`fish_${id}`);
+const WILD = ['bitterling','panda','pearl','tanichthys','harlequin','rummy','chromis','ytang','btang','mandarin'].map(id=>`fish_${id}`);
 
 /** 页面加载和验收缓存共用同一条模型路径。 */
 export function fishModelDir(name){

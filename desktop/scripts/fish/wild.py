@@ -24,6 +24,8 @@ SPECIES = {
         root={'Pectoral':(.205,-.108,.222,-.130),'Pelvic':(.475,-.186,.525,-.186)}),
     'harlequin':dict(coats=['橙','铜'], **{'from':.040}, gill=.225, eye=(None,None,.045), wide=[(0,1),(.3,1.12),(.7,1.12),(1,1)], keel=.06, swim=(4,.6,1),
         root={'Pectoral':(.238,-.072,.252,-.110),'Pelvic':(.485,-.172,.545,-.166)}),
+    'rummy':dict(coats=['深红','绯红'], **{'from':.036}, gill=.235, tilt=.032, keel=.04, swim=(4.2,.6,1),
+        root={'Pectoral':(.238,-.056,.252,-.098),'Pelvic':(.50,-.140,.555,-.134)}, range={'Dorsal':(.45,.80),'Adipose':(.85,1.05)}),
     'chromis':dict(coats=['碧蓝','青绿'], gill=.345, wide=[(0,1.05),(.3,1.12),(.7,1.12),(1,1)], keel=.08, tall=True, swim=(4,.6,1.04),
         root={'Pectoral':(.372,-.098,.400,-.150),'Pelvic':(.350,-.212,.420,-.214)}),
     'ytang':dict(coats=['柠黄','金黄'], gill=.272, to=.985, wide=[(0,1),(.3,1.05),(1,1)], tall=True, swim=(4.2,.5,1.15),

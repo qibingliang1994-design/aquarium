@@ -18,6 +18,7 @@ IRIS = {
     'pearl':dict(base=[186,164,112],dark=[30,26,22],gold=[232,204,132],spark=[240,226,180],melanin=.14,dorsal=.40,bar=([24,20,20],.34,.10)),
     'tanichthys':dict(base=[186,180,140],dark=[48,46,36],gold=[220,192,110],spark=[236,232,206],melanin=.14,dorsal=.48),
     'harlequin':dict(base=[212,112,44],dark=[84,34,16],gold=[250,190,84],spark=[246,206,140],melanin=.12,dorsal=.44,wash=([204,92,40],lambda r,up,b:fade(up*2.0-.2+.25*b)*.75)),
+    'rummy':dict(base=[196,30,20],dark=[70,10,10],gold=[250,140,60],spark=[236,120,84],melanin=.10,dorsal=.36,wash=([186,30,22],lambda r,up,b:fade(up*1.7+.25+.25*b)*.90)),
     'chromis':dict(base=[70,176,190],dark=[18,58,84],gold=[206,204,150],spark=[196,236,232],melanin=.20,dorsal=.44),
     'ytang':dict(base=[206,172,14],dark=[66,52,6],gold=[232,200,60],spark=[232,222,150],melanin=.36,dorsal=.36),
     'btang':dict(base=[26,24,26],dark=[6,8,16],gold=[130,104,56],spark=[150,166,190],melanin=.46,dorsal=.36),

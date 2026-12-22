@@ -5,10 +5,11 @@
   python tools/check.py perf [场景...]           4K 正式循环，独占显卡；也只跑过期的
   python tools/check.py perf --top 3             改完先摸底：每缸只测上次最慢的 3 个机位；不记缓存，不能当定稿结论
   python tools/check.py flicker [场景...]        T6.2 抗闪烁，默认动态最密的三缸；动过 TAA、鱼、水草或颗粒，定稿时才跑
+  python tools/check.py flicker --fast [场景...] 抗闪烁快查：桌面版改前对改后，自动挑受影响的缸，最多三口；只作提示，不记缓存，不能当定稿结论
   结论分三类：通过；已知豁免（waivers.json 登记，且每次用原始数据核验过前提）；新增未过 / 出错。默认只有第三类返回 1，--strict 按原始条款全绿才返回 0
   附加：--tag 任务名（多个任务同时跑时各自的拼图与对比互不覆盖）　--only T5.3,3.4 只跑这些条款　--force 不用缓存　--jobs 3　--plan 只列要跑什么和沿用的结论　--allow-dirty-env 性能测试不管环境是否安静（只供参考，不记缓存）
 缓存键 = 该缸实际会加载的代码（构建产物，去掉注释与文件名哈希）+ 它依赖的资产（assetkey.py）+ 机位表 + 该条款的工具代码。结果在 .tmp/check/"""
-import argparse, json, msvcrt, os, re, shutil, subprocess, sys, threading, time
+import argparse, io, json, msvcrt, os, re, shutil, subprocess, sys, tarfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -43,11 +44,11 @@ def clauses(scene):
     return [k for k in TOOL if k!='T6.2' and not (k=='T3.1' and not has_leaf(scene)) and not (k=='T2.2' and not has_sand(scene))]
 
 
-def snapshot():
+def snapshot(desk=DESK):
     """构建到临时目录再按内容改名：同样的代码只有一份快照，测试期间随便改源码"""
     tmp = OUT/f'build-{os.getpid()}'; conf = OUT/f'build-{os.getpid()}.mjs'; OUT.mkdir(parents=True, exist_ok=True)
-    conf.write_text(f"import base from '../../desktop/vite.config.mjs';\nexport default {{ ...base, publicDir:false, build:{{ ...base.build, outDir:{json.dumps(tmp.as_posix())}, assetsDir:'js', manifest:true, rollupOptions:{{ input:{{ index:'index.html', capsule:'tools/capsule.js' }}, preserveEntrySignatures:'exports-only', output:{{ entryFileNames:c=>c.name==='capsule' ? 'tools/capsule.js' : 'js/[name]-[hash].js' }} }} }} }};\n", encoding='utf8')
-    r = subprocess.run(['node','../node_modules/vite/bin/vite.js','build','--config',str(conf),'--logLevel','error'], cwd=DESK, capture_output=True, text=True, encoding='utf8'); conf.unlink()
+    conf.write_text(f"import base from {json.dumps((desk/'vite.config.mjs').as_uri())};\nexport default {{ ...base, publicDir:false, build:{{ ...base.build, outDir:{json.dumps(tmp.as_posix())}, assetsDir:'js', manifest:true, rollupOptions:{{ input:{{ index:'index.html', capsule:'tools/capsule.js' }}, preserveEntrySignatures:'exports-only', output:{{ entryFileNames:c=>c.name==='capsule' ? 'tools/capsule.js' : 'js/[name]-[hash].js' }} }} }} }};\n", encoding='utf8')
+    r = subprocess.run(['node',str(ROOT/'node_modules/vite/bin/vite.js'),'build','--config',str(conf),'--logLevel','error'], cwd=desk, capture_output=True, text=True, encoding='utf8'); conf.unlink()
     if r.returncode: sys.exit('构建失败\n'+r.stderr[-3000:])
     files = {f.relative_to(tmp).as_posix():f.read_bytes() for f in sorted(tmp.rglob('*')) if f.is_file()}
     snap = OUT/('snap-'+sha(*[x for kv in files.items() for x in kv]))
@@ -76,6 +77,59 @@ def serve(snap):
         def log_message(self, *a): pass
     class S(ThreadingHTTPServer): request_queue_size, daemon_threads = 256, True            # 默认只排 5 个，三路页面同时加载会被拒连，误判成条款未过
     s = S(('127.0.0.1', 0), H); threading.Thread(target=s.serve_forever, daemon=True).start(); return s.server_port, loaded
+
+
+def changed():
+    """桌面页面的源码相对 HEAD 有没有改动"""
+    return bool(subprocess.run(['git','status','--porcelain','--','desktop/src','desktop/index.html','desktop/public','src','public/fish-models'], cwd=ROOT, capture_output=True, text=True).stdout.strip())
+
+
+def old_snapshot(rev):
+    """把某个提交的源码取到 .tmp 里构建。素材不在 Git 里，两边都用现在的；只改素材的对照用 fishshot.py --sway"""
+    r = subprocess.run(['git','rev-parse','--verify','--short=12',rev+'^{commit}'], cwd=ROOT, capture_output=True, text=True)
+    if r.returncode: sys.exit(f'没有这个提交：{rev}')
+    home = OUT/f'rev-{os.getpid()}'; shutil.rmtree(home, ignore_errors=True)
+    data = subprocess.run(['git','archive',r.stdout.strip(),'desktop','src','public/fish-models','package.json'], cwd=ROOT, capture_output=True, check=True).stdout
+    try:
+        with tarfile.open(fileobj=io.BytesIO(data)) as t: t.extractall(home, filter='data')
+        return snapshot(home/'desktop'), r.stdout.strip()
+    finally: shutil.rmtree(home, ignore_errors=True)
+
+
+def pick_fast(hit):
+    """受影响的缸不超过三口就全跑；再多说明动了公共代码，先跑抗闪烁的三口代表缸，不够再按顺序补"""
+    if len(hit)<=3: return list(hit), []
+    go = ([s for s in FLICK if s in hit]+[s for s in hit if s not in FLICK])[:3]
+    return go, [s for s in hit if s not in go]
+
+
+def fast(a, snap, keys, need, assets):
+    """抗闪烁快查。基准默认取 HEAD；源码没有未提交的改动时取上一个提交"""
+    t0 = time.time(); base, rev = old_snapshot(a.base or ('HEAD' if changed() else 'HEAD~1'))
+    was = {s:scene_key(base, s, need[s], assets=assets) for s in SCENES}; hit = [s for s in SCENES if was[s]!=keys[s]]
+    go, held = (a.scenes, []) if a.scenes else pick_fast(hit)
+    print(f"基准 {rev}　受影响 {len(hit)} 缸，跑 {'、'.join(go) or '无'}"+(f"　其余留到定稿：{'、'.join(held)}" if held else ''), flush=True)
+    if a.plan or not go: return 0
+    live.stop(); port, _ = serve(snap); old, _ = serve(base); lock = threading.Lock()
+
+    def one(s):
+        t = time.time(); root = OUT/'runs'/s/'fast'; r = tool('tools/flicker_fast.py', root, '--scene', s, '--port', port, '--base-port', old); p = newest(root, 'fast.json')
+        d = json.loads(p.read_text(encoding='utf8')) if p and p.stat().st_mtime>=t and not r.returncode else None
+        with lock:
+            print(f"{'出错' if d is None else '没看到新闪烁' if d['passed'] else '可疑'}　{s}　{time.time()-t:.0f}s"+('　'+(r.stdout+r.stderr)[-1200:] if d is None else ''), flush=True)
+            for k,v in (d or {}).get('segments',{}).items():
+                if not v['comparable']: print(f'  {k}　鱼的动作或数量变了，只比了全屏统计', flush=True)
+                if not v['passed']: print(f"  {k}　全屏 P99 {v['baseline']['p99']} → {v['current']['p99']}"+(f"　{v['tiles']} 块变闪，最重在 ({v['worst']['x']},{v['worst']['y']})：{v['worst']['before']} → {v['worst']['after']}　连续帧 {v['worst']['strip']}" if v['tiles'] else ''), flush=True)
+        return bool(d and d['passed'])
+    with ThreadPoolExecutor(a.jobs) as ex: ok = all(list(ex.map(one, go)))
+    print(f'用时 {time.time()-t0:.0f} 秒　快查只作提示，定稿仍要跑完整 flicker'); return 0 if ok else 1
+
+
+def missing_legacy(scene):
+    """完整 flicker 要拿网页版配桌面旧鱼模型对照。缺模型的缸跑到一半才报 404，开跑前先查"""
+    names = re.findall(r"model:'(\w+)'", (DESK/'src/fish/species.js').read_text(encoding='utf8'))
+    fish = re.search(r"\bfish:\s*\{([^}]*)\}", (DESK/f'src/scenes/{scene}.js').read_text(encoding='utf8'))
+    return sorted(n for n in re.findall(r"['\"]?(\w+)['\"]?\s*:", fish[1] if fish else '') if n in names and not (DESK/f'public/assets/models/fish_{n}/fish_{n}.gltf').is_file())
 
 
 def tool(*args): return subprocess.run([PY,'-X','utf8',*map(str,args)], cwd=DESK, capture_output=True, text=True, encoding='utf8')
@@ -138,11 +192,13 @@ def exit_code(state, strict): return int(any(v[0]!='过' if strict else v[0] not
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument('mode', choices=['quick','full','perf','flicker']); ap.add_argument('scenes', nargs='*')
-    ap.add_argument('--only'); ap.add_argument('--top', type=int, default=0); ap.add_argument('--tag', default=''); ap.add_argument('--force', action='store_true'); ap.add_argument('--strict', action='store_true'); ap.add_argument('--allow-dirty-env', action='store_true'); ap.add_argument('--plan', action='store_true'); ap.add_argument('--jobs', type=int, default=3); a = ap.parse_args()
+    ap.add_argument('--only'); ap.add_argument('--top', type=int, default=0); ap.add_argument('--tag', default=''); ap.add_argument('--force', action='store_true'); ap.add_argument('--strict', action='store_true'); ap.add_argument('--allow-dirty-env', action='store_true'); ap.add_argument('--plan', action='store_true'); ap.add_argument('--jobs', type=int, default=3); ap.add_argument('--fast', action='store_true'); ap.add_argument('--base', default=''); a = ap.parse_args()
     if bad := set(a.scenes)-set(SCENES): ap.error(f'没有这口缸 {bad}，可选 {SCENES}')
     if a.only and (bad := set(a.only.split(','))-set(TOOL)): ap.error(f'没有这条 {bad}，可选 {list(TOOL)}')
     if (a.top or a.allow_dirty_env) and a.mode!='perf': ap.error('--top 和 --allow-dirty-env 只用于 perf')
+    if (a.fast or a.base) and a.mode!='flicker' or a.base and not a.fast: ap.error('--fast 只用于 flicker，--base 只配 --fast')
     t0 = time.time(); home = OUT/a.tag; home.mkdir(parents=True, exist_ok=True); snap = snapshot(); need, wide = asset_needs(SCENES); assets = scan(DESK/'public/assets'); keys = {s:scene_key(snap, s, need[s], assets=assets) for s in SCENES}; table = waivers.load(); book = OUT/'cache.json'; cache = json.loads(book.read_text(encoding='utf8')) if book.exists() else {}; lock = threading.Lock()
+    if a.fast: return fast(a, snap, keys, need, assets)
     src = lambda *n: [(TOOLS/f'{x}.py').read_bytes() for x in n]; cams = {s:json.dumps(cameras(s), sort_keys=True) for s in SCENES}
     temporal = ''
     if a.mode=='flicker' or 'T6.2' in (a.only or '').split(','):
@@ -208,6 +264,9 @@ def main():
         if ks==['perf']:
             if noisy.is_set(): return [settle(s, 'perf', None, None, '环境不安静，没有开测', None, 0)]
             ok, note, path = perf(s, OUT/'runs'/s/'perf'); return [settle(s, 'perf', stamps['perf'], ok, note, path, time.time()-t)]
+        if 'T6.2' in ks and (lack := missing_legacy(s)):
+            done.append(settle(s, 'T6.2', None, None, f"缺网页版旧模型 {'、'.join(lack)}，没有对照可比；改动前后用 flicker --fast 看", None, 0)); ks = [k for k in ks if k!='T6.2']
+            if not ks: return done
         rest = [k for k in ks if k!='shots']; new, cams = stage(s, home) if 'shots' in ks else (None, [])
         if not rest: r, path, d = tool('tools/shoot.py', new, ','.join(cams), '--scene', s, '--port', port, '--fmt', 'png', '--fresh'), None, None
         else:

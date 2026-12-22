@@ -11,9 +11,10 @@ sys.path.insert(0,str(HERE))
 try:
     import numpy as np
     import flicker as f
+    import flicker_fast as q
     from compare_flicker import compare
 except ModuleNotFoundError as err:
-    if err.name not in ('numpy','cv2','PIL'): raise
+    if err.name not in ('numpy','cv2','PIL','playwright'): raise
     raise unittest.SkipTest(f'未安装 {err.name}') from err
 
 
@@ -120,3 +121,40 @@ class Temporal(unittest.TestCase):
             with self.assertRaises(ValueError): compare(before,bad)
         after[1][seg]['diagnostics']['current']['triples'] = 12
         with self.assertRaises(ValueError): compare(before,after)
+
+
+class Fast(unittest.TestCase):
+    """快查：判据与挑缸，不占显卡"""
+    def segment(self, level=2.0, bumps=0, by=3.0, track='a'):
+        tiles = np.full((4,6,8),level)
+        tiles[:,0,:bumps] += by
+        hist = np.zeros(511,'i8'); hist[2] = 1000
+        return dict(tiles=tiles,hist=hist,track=track,frames=[])
+
+    def verdict(self, **new):
+        return q.judge({'s':self.segment(**new)},{'s':self.segment()})['s']
+
+    def test_judge(self):
+        self.assertTrue(self.verdict()['passed'])
+        self.assertTrue(self.verdict(bumps=1)['passed'])                 # 单独一块不算
+        bad = self.verdict(bumps=2)
+        self.assertFalse(bad['passed'])
+        self.assertEqual((bad['tiles'],bad['worst']['before'],bad['worst']['after']),(2,2.0,5.0))
+        self.assertTrue(self.verdict(bumps=8,by=.9)['passed'])           # 涨幅不到 1 级，肉眼看不出
+        self.assertTrue(q.judge({'s':self.segment(20.0,8,4)},{'s':self.segment(20.0)})['s']['passed'])      # 不到 1.3 倍
+
+    def test_changed_motion_is_not_compared_by_tile(self):
+        row = self.verdict(bumps=8,track='b')
+        self.assertFalse(row['comparable'])
+        self.assertTrue(row['passed'])
+
+    def test_means_at_edges(self):
+        d = np.ones((40,20),'u2')
+        self.assertTrue(np.allclose(q.means(d),1))
+
+    def test_pick(self):
+        import check
+        self.assertEqual(check.pick_fast(['pond','garden']),(['pond','garden'],[]))
+        go,held = check.pick_fast(check.SCENES)
+        self.assertEqual((set(go),len(held)),(set(check.FLICK),len(check.SCENES)-3))
+        self.assertEqual(check.pick_fast(['reef','donha','ashy','pond'])[0],['reef','donha','ashy'])

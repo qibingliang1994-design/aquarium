@@ -20,6 +20,8 @@ SPECIES = {
         root={'Pectoral':(.268,-.068,.30,-.10),'Pelvic':(.50,-.135,.55,-.13)}, range={'Dorsal':(.38,.80),'Adipose':(.80,1)}),
     'pearl':dict(coats=['折带','宽锯齿','细断带'], gill=.235, wide=[(0,1),(.3,1.1),(.7,1.15),(1,1)], keel=.05, tall=True, lip=.006, round=1.18, mouthY=.88, swim=(2.6,.45,1.1),
         root={'Pectoral':(.272,-.108,.288,-.142)}),
+    'tanichthys':dict(coats=['金线','银线'], **{'from':.032}, gill=.205, tilt=.115, keel=.04, swim=(4,.6,1),
+        root={'Pectoral':(.205,-.108,.222,-.130),'Pelvic':(.475,-.186,.525,-.186)}),
     'chromis':dict(coats=['碧蓝','青绿'], gill=.345, wide=[(0,1.05),(.3,1.12),(.7,1.12),(1,1)], keel=.08, tall=True, swim=(4,.6,1.04),
         root={'Pectoral':(.372,-.098,.400,-.150),'Pelvic':(.350,-.212,.420,-.214)}),
     'ytang':dict(coats=['柠黄','金黄'], gill=.272, to=.985, wide=[(0,1),(.3,1.05),(1,1)], tall=True, swim=(4.2,.5,1.15),

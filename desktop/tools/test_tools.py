@@ -220,7 +220,7 @@ class Assets(unittest.TestCase):
     def test_default_studio_fish(self):
         for scene, fish in [('classic','cardinal'), ('reef','clown'), ('planted','angelfish'),
                             ('pond','koi'), ('garden','gold'), ('garden','ranchu'), ('yururi','guppy'),
-                            ('ashy','bitterling'), ('classic','pearl'), 
+                            ('ashy','bitterling'), ('classic','pearl'), ('donha','tanichthys'), 
                             ('reef','chromis'), ('reef','ytang'), ('reef','btang'), ('reef','mandarin'), ('classic ashy','panda')]:
             before = self.keys()
             self.put(self.assets/f'models/studio/fish_{fish}/a.bin','改过')

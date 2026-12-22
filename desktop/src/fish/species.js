@@ -51,7 +51,7 @@ export const REAL = [
   real({ id:'clown', name:'公子小丑', model:'clown', sl:4.299, ratio:1.28168, deep:0.37, count:6, max:{ v:11, of:'TL' }, cv:0.15, temp:[24,27],
     pace:[0.5,2.25], near:3.5, wSep:2.0, wAli:0.6, wCoh:0.5, wander:0.22, turn:2.6, pectSwim:0.85, burst:0.55, band:[0.73,1.53], skin:{ shift:4.5, hue:0.08, deep:0.055, iris:0.036, irisRough:0.12, iridescence:0.35, darkFins:true } }),
   real({ id:'mandarin', name:'青麒麟', model:'mandarin', sl:3.906746, ratio:1.407821, deep:0.22, count:2, max:{ v:7, of:'TL' }, cv:0.06, temp:[24,27],
-    pace:[0.19,1.13], near:3.13, wSep:2.2, wAli:0.2, wCoh:0.3, wander:0.12, turn:2.2, pectSwim:0.75, burst:0.52, band:[0.5,1.05], hug:0.05, bottomRest:true, skin:{ shift:0, hue:0.06, deep:0.05, iris:0.12, irisRough:0.12, iridescence:0.22, silver:0.48, darkFins:true } }),
+    pace:[0.19,1.13], near:3.13, wSep:2.2, wAli:0.2, wCoh:0.3, wander:0.12, turn:2.2, pectSwim:0.75, burst:0.52, band:[0.5,1.05], hug:0.05, bottomRest:true, skin:{ shift:0, hue:0.06, deep:0.05, iris:0.04, irisRough:0.12, iridescence:0.22, silver:0.48, darkFins:true } }),
   real({ id:'bannerfish', name:'马夫鱼', model:'bannerfish', sl:8.091684, ratio:1.235837, deep:0.581, count:2, max:{ v:21, of:'TL' }, cv:0.06, temp:[24,27],
     pace:[0.30,1.45], near:3.55, wSep:2.2, wAli:0.68, wCoh:0.66, wander:0.27, turn:2.3, pectSwim:0.64, burst:0.56, band:[0.7,1.39], skin:{ shift:0, hue:0.055, deep:0.052, iris:0.14, irisRough:0.12, iridescence:0.56, filmAtSilver:0.50, silver:0.86, darkFins:true } }),
   real({ id:'koi', name:'锦鲤', model:'koi', sl:10.115823, ratio:1.235688, deep:0.261, count:5, max:{ v:28, of:'SL' }, cv:0.075, temp:[18,24],

@@ -8,7 +8,7 @@ from ornamental import COATS, FORM, STATIONS, material_keys
 from scales import lobes, shingle, soften
 
 # 同一行鳞片的间距（体长）、单侧行数。金鱼一行约 26 片，锦鲤约 36 片。
-SCALES = {'ranchu':(.041,13)}
+SCALES = {'koi':(.0215,14),'gold':(.037,14),'ranchu':(.041,13)}
 
 
 def mix(base, color, amount):
@@ -45,37 +45,21 @@ def bake(name):
     a = (y.astype('f')-376)*np.pi/360
     flank = np.cos(a)
     clouds,fleck,grainy = grain(11,22),grain(46,118),grain(440,980)
-    # 鳞列沿尾柄逐渐收细，错半格叠瓦；头盖不生鳞。鳞缘内侧反光，外侧一线暗缝。
     koi = name=='koi'
     gold,ranchu = name=='gold',name=='ranchu'
-    scales,fin_map,*extra = material_keys(name)
-    start = .255 if koi else .335 if ranchu else .36
-    scale = fade((s-start)*24)*fade((1.02-s)*14)
-    # 侧线沿体轴，靠近尾柄处竖向收窄。鳞片露出的圆边指向尾部。
-    u = (s-start)/(1.04-start)+.012*np.sin(3*a)
-    v = .5+.43*(abs(a)/np.pi*2-1)+.024*np.sin(5*s)+.018*np.sin(2*a)
-    # 高体金鱼的背腹弧长约为锦鲤的两倍。以侧线为中心向两端折回采样，
-    # 只在两侧保留一条侧线，背腹随曲面转折逐渐隐去鳞纹。
-    if not koi:
-        distance = (v-.5)*2.85
-        fold = .45-abs(abs(distance)-.45)
-        v = .5+np.sign(distance)*abs(fold)
-    scale = scale*(.42+.58*fade((1-abs(flank))*3))
-    cells = np.clip(sample(scales,u,v),-2.6,2.6)*scale
-    glint = fade((cells-.18)*.74)
-    relief = .18*cells+.035*grainy+.12*fleck
-    if name in SCALES:
-        # 前压后的叠瓦鳞：后缘一弯反光，紧贴其后的一线落影，每片的明暗略有出入。
-        pitch,rows = SCALES[name]
-        cs,cv,rim,cast = shingle(s+.0016*clouds+.0008*fleck,abs(a)/np.pi+.0035*clouds,start-.06,pitch,rows)
-        scale = fade((s-start+.012)*30)*fade((1.03-s)*14)*(.55+.45*fade((1.02-abs(flank))*6))
-        own = np.sin(cs*917.3+cv*433.1+np.sign(a)*2.1)
-        crest = np.exp(-((rim-.17)/.115)**2)*(1+.28*own)
-        cells = scale*(1.0*crest-1.35*cast-.2+.38*own+.35*fleck)
-        glint = np.clip(scale*crest*(.78+.42*clouds+.22*fleck),0,1)
-        relief = scale*(2.3*(1-rim))+.03*grainy+.10*fleck
-        relief = soften(relief)
-        snapS,snapA = s+(cs-s)*scale,a+(np.sign(a)*cv*np.pi-a)*scale        # 花斑按整片鳞归色，边缘自然沿鳞缘走
+    fin_map,*extra = material_keys(name)
+    start = .255 if koi else .335 if ranchu else .36                  # 头盖不生鳞，颈背处再往前长一点
+    # 前压后的叠瓦鳞：后缘一弯反光，紧贴其后的一线落影，每片的明暗略有出入。
+    pitch,rows = SCALES[name]
+    cs,cv,rim,cast = shingle(s+.0016*clouds+.0008*fleck,abs(a)/np.pi+.0035*clouds,start-.06,pitch,rows)
+    scale = fade((s-start+.012+(.052*fade((flank-.15)*1.8) if gold else 0))*30)*fade((1.03-s)*14)*(.55+.45*fade((1.02-abs(flank))*6))
+    own = np.sin(cs*917.3+cv*433.1+np.sign(a)*2.1)
+    crest = np.exp(-((rim-.17)/.115)**2)*(1+.28*own)
+    cells = scale*(1.0*crest-1.35*cast-.2+.38*own+.35*fleck)
+    glint = np.clip(scale*crest*(.78+.42*clouds+.22*fleck),0,1)
+    relief = scale*(2.3*(1-rim))+.03*grainy+.10*fleck
+    relief = soften(relief)
+    snapS,snapA = s+(cs-s)*scale,a+(np.sign(a)*cv*np.pi-a)*scale        # 花斑按整片鳞归色，边缘自然沿鳞缘走
     if gold or ranchu:
         # 用造型的背腹线还原眼周高度，让眶缘阴影、眼下浅褶和头瘤随眼位走。
         _,center,radius,z0 = FORM[name][:4]
@@ -145,7 +129,7 @@ def bake(name):
     bump[752:,:1760] = .88*ray+.08*fray
     bump[752:,1760:] = down(height)[...,0]*.05
     dv,du = np.gradient(bump)
-    n = np.stack([-du,-dv if name in SCALES else dv,np.ones_like(du)],axis=-1)
+    n = np.stack([-du,-dv,np.ones_like(du)],axis=-1)
     n /= np.linalg.norm(n,axis=-1,keepdims=True)
     normal = Image.fromarray(np.rint(127.5+127.5*n).astype('uint8'))
     normal.save(dst/'normal.png')
@@ -156,27 +140,32 @@ def bake(name):
     for i,coat in enumerate(coats):
         noise = grain(9,17)
         if gold or ranchu:
-            # 面颊没有鳞片，色斑的边界比体侧柔和。
-            X = s+.014*noise+(.002+.005*scale)*fleck
-            A = a+.08*clouds+.026*fleck
-            if name in SCALES: X,A = snapS+.012*noise,snapA+.05*clouds
+            X,A = snapS+.012*noise,snapA+.05*clouds
         else:
-            X = s+.018*noise+.006*fleck
-            A = a+.13*clouds+.05*fleck
+            X = snapS+.018*noise+(.006-.004*scale)*fleck
+            A = snapA+.11*clouds+(.05-.04*scale)*fleck
         def spots(*centers):
             d = np.full_like(X,10)
             for cx,cy,w,h in centers:
                 d = np.minimum(d,((X-cx)/w)**2+((A-cy)/h)**2)
-            return fade((1-d)*(1.5+3*scale if gold else 6))
+            return fade((1-d)*(2+9*scale if gold else 9))
         ivory,red,ink = [224,220,206],[213,50,21],[31,32,37]
+        if not ranchu: red,ink = [204,30,10],[27,23,21]
         body = np.full((*X.shape,3),ivory,'f')
+        if gold: body = mix(body,[186,200,204],.62*scale*cast)          # 白鳞根部透青灰，后缘银白
+        if koi:
+            # 头部是没有鳞的哑光奶白，颊部略黄；体侧鳞根有一层灰网纹，背上几乎看不出。
+            body = mix(body,[232,218,188],fade((.27-s)*18)*fade((.75-flank)*1.6))
+            body = mix(body,[158,162,156],.62*scale*cast*fade((.80-flank)*1.6)*fade((flank+.75)*2))
+        stain = np.zeros_like(scale)
         fin = [176,165,148]
         if koi:
             if i==3:
                 body = mix(body,red,fade((1-((s-.155)/.081)**2-(a/.79)**2+.08*noise)*8))
             elif i==4:
-                body = mix(body,[200,147,55],fade((flank+1.25)*2))
-                fin = [215,162,81]
+                body = mix(body,[204,138,34],fade((flank+1.4)*2))
+                body = mix(body,[132,84,20],.60*scale*cast)
+                fin = [214,150,52]
             else:
                 body = mix(body,red,spots((.15,.14,.12,1.36),(.36,-.24,.139,1.96),(.56,.51,.108,1.71),(.79,-.12,.095,1.91)))
                 if i:
@@ -185,19 +174,19 @@ def bake(name):
                     body = mix(body,ink,spots((.18,-.65,.09,1.72),(.43,.3,.082,2.32),(.67,-.96,.081,1.48),(.82,1.2,.046,1.11)))
         elif gold:
             # 银底留白穿过肩部，额斑、颊斑和腹部金鳞各自成片。
-            fin = [241,100,16]
+            fin = [226,92,14]
             if coat=='橙白':
                 # 背斑沿鳞列向两侧错落分叉，尾柄保留银白的缺口。
                 patch = spots((.20,-.15,.16,1.18),(.395,.64,.127,.88),(.56,-.18,.20,1.27),
                               (.625,-1.32,.184,.66),(.47,-1.60,.082,.52),(.70,1.25,.105,.79),
-                              (.875,.36,.085,1.03),(.292,1.95,.043,.23),(.13,-2,.025,.18),
-                              (.299,-1.68,.049,.35),(.062,-1.95,.021,.18),(.81,-1.85,.04,.21))
+                              (.875,.36,.085,1.03),(.292,1.95,.043,.23),
+                              (.300,-1.72,.050,.42),(.81,-1.85,.04,.21))
                 body = mix(body,fin,patch)
-                body = mix(body,[255,161,17],patch*scale*fade(.64-flank+.45*clouds+.16*cells))
+                body = mix(body,[240,150,34],patch*scale*fade(.10-flank+.45*clouds)*.8); stain = patch
             elif coat=='朱红':
-                fin = [238,46,12]
-                body = mix(body,fin,fade((flank+1.34+.065*noise)*2.8))
-                body = mix(body,[255,132,14],scale*fade(.16+.39*clouds+.44*cells)*.65)
+                fin = [206,34,8]
+                body = mix(body,fin,np.ones_like(scale))
+                body = mix(body,[232,142,44],scale*fade((-.18-flank+.10*noise)*1.5)); stain = np.ones_like(scale)
             elif coat=='五花':
                 # 只提取红色素和墨点，明暗与鳞片法线仍由统一的鳞面决定。
                 fin = [100,77,85]
@@ -205,23 +194,30 @@ def bake(name):
                 cv = .5+.48*(abs(a)/np.pi*2-1)+.048*np.sin(7*s)
                 light = sample(extra[0],cu,cv,False)
                 vermilion = sample(extra[0],cu,cv,False,'R')-light
-                body = mix(body,[104,121,145],fade((flank+.36+.29*noise)*1.6)*fade((s-.12)*9))
+                body = mix(body,[112,121,132],fade((flank+.36+.29*noise)*1.6)*fade((s-.12)*9))
                 scarlet = fade((vermilion-33)/31)*fade((s-.29)*14)
                 body = mix(body,red,np.maximum(scarlet,spots((.154,0,.155,1.85),(.45,-.34,.127,.84))))
                 body = mix(body,[19,19,27],fade((94-light)/36)*fade((s-.25)*16))
             elif coat=='墨':
-                fin = [22,25,36]
-                body = mix(body,[16,19,26],fade((flank+1.5)*2))
-                body = mix(body,[50,48,56],.55*fade(.18+.24*noise-flank)*scale)
+                fin = [27,24,23]
+                body = mix(body,[25,21,20],np.ones_like(scale))
+                body = mix(body,[60,52,46],.7*fade(-.1+.24*noise-flank)*scale)
+                # 墨头不是一块黑：细密的褐灰斑，往下颌渐淡。
+                body = mix(body,[104,86,70],fade((s-.01)*30)*fade((.37-s)*20)*(.50*fade(.30*fleck+.85*mottling+.1-.55*flank)))
             else:
                 patch = spots((.15,.18,.135,1.61),(.27,-.69,.105,.61),(.47,-.18,.137,1.05),
                               (.578,-1.07,.177,.66),(.68,-1.58,.091,.58),(.492,1.31,.137,.86),
-                              (.78,.73,.125,.84),(.892,-.81,.065,.52),(.38,-1.76,.046,.27))
+                              (.78,.73,.125,.84),(.892,-.81,.065,.52),(.302,-1.86,.052,.60),(.302,1.86,.052,.60))
                 fin = red
                 if coat=='银红':
                     patch = spots((.16,-.04,.125,1.51),(.92,-.2,.13,1.68))
                     fin = ivory
-                body = mix(body,red,patch)
+                body = mix(body,red,patch); stain = patch
+            if coat!='五花':
+                # 后缘反光：红鳞泛橙金，白鳞泛银，墨鳞是一弯冷灰。
+                lit = [112,112,112] if coat=='墨' else [255,150,72]
+                body = mix(body,lit,.58*glint*(stain if coat!='墨' else 1))
+                if coat!='墨': body = mix(body,[251,251,244],.62*glint*(1-stain))
         else:
             fin = [233,98,39]
             fin = [206,34,10]
@@ -257,6 +253,7 @@ def bake(name):
             if coat!='墨':
                 body = mix(body,[251,149,98],.37*cheek+.45*fade((.031-s)*40))
                 body = mix(body,[255,205,148],.21*pearl+.09*lip+.11*eye_fold)
+                body *= (1+fade((.36-s)*20)*(.022*fleck+.022*mottling+.028*grainy))[...,None]
         # 吻端两侧浅鼻孔，随头部表面弯曲。
         nose = .061 if gold or ranchu else .079
         nostril = ((s-nose)/.008)**2+((abs(a)-.94)/.069)**2
@@ -270,10 +267,10 @@ def bake(name):
             alb[box][:,:,3] = np.clip(alpha*255,0,255)
             for j,value in enumerate((thick,roughness,shine)):
                 orm[box][:,:,j] = np.clip(value*255,0,255)
-        shine = .06+scale*(.17+.36*glint+.055*fleck)
-        if name in SCALES: shine = .05+scale*(.16+.52*glint-.10*cast)
-        if gold: shine += .14*pearl+.07*lip
-        if coat=='墨': shine *= .19
+        shine = .05+scale*(.16+.52*glint-.10*cast)
+        if gold: shine += .16*pearl+.12*lip+.10*cheek
+        # 黑色素盖住反光层，墨斑不泛天光的蓝。
+        shine *= .22+.78*fade((body.max(-1)-34)/70)
         write(np.s_[:752,:],body,.55+.1*clouds,.42-.12*glint+.025*grainy,shine)
         if gold:
             reach = {'橙白':.37,'朱红':.91,'五花':.61,'红白':.53,'银红':.28,'墨':1.2}[coat]
@@ -304,8 +301,8 @@ def bake(name):
         write(np.s_[752:,:1760],tint*(.84+.25*ray+.03*fray)[...,None],.2+.48*ray,.35,.06,opacity)
         iris = down(eye)
         if gold:
-            tint = {'朱红':[1,.86,.67],'五花':[.87,.96,1],'红白':[1,.91,.75],'墨':[.47,.53,.60]}
-            iris *= tint.get(coat,[1,1,1])
+            tint = {'五花':[.52,.52,.50],'墨':[.90,.95,1]}                 # 黑鱼是银环，其余是深橄榄褐里一圈细金
+            iris *= tint.get(coat,[.56,.47,.30])
         elif ranchu:
             iris *= [.80,.66,.44] if i==0 else [.80,.60,.36]                 # 细金环外是深褐，和实拍一致
         write(np.s_[752:,1760:],iris,*[down(v)[...,0] for v in (pupil,rough,silver)])

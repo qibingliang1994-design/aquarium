@@ -6,11 +6,10 @@ COATS = {
     'guppy':['蓝草','红礼服'],
 }
 
-# 主体鳞面、鳍条、品种特有材质依次独立采样。图集只在构建时读取这些原图。
+# 鳍条和五花的色斑取自材质样本，鳞片和头瘤由 scales.py 生成。图集只在构建时读取这些原图。
 def material_keys(name):
     if name=='guppy': return []            # 花纹全部程序生成，见 guppy_maps.py
-    scales = 'gold-scales' if name in ('gold','ranchu') else 'koi-scales'
-    return [scales,'fin']+{'ranchu':['ranchu-wen'],'gold':['ryukin-calico']}.get(name,[])
+    return ['fin']+(['ryukin-calico'] if name=='gold' else [])
 
 
 # 全长/体长，眼心纵站、半径、高度，眼眶开口上下界，步频、摆幅、波长。

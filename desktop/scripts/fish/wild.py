@@ -16,6 +16,8 @@ BUILD = ROOT/'.tmp/fish/build'
 SPECIES = {
     'chromis':dict(coats=['碧蓝','青绿'], gill=.345, wide=[(0,1.05),(.3,1.12),(.7,1.12),(1,1)], keel=.08, tall=True, swim=(4,.6,1.04),
         root={'Pectoral':(.372,-.098,.400,-.150),'Pelvic':(.350,-.212,.420,-.214)}),
+    'ytang':dict(coats=['柠黄','金黄'], gill=.272, to=.985, wide=[(0,1),(.3,1.05),(1,1)], tall=True, swim=(4.2,.5,1.15),
+        root={'Pectoral':(.300,-.022,.330,-.078),'Pelvic':(.360,-.175,.405,-.175)}),
 }
 # 各鳍在图集里占的横向区段（起点、宽度）。胸、腹鳍左右共用。
 FINS = {'Caudal':(0,.33), 'Dorsal':(.345,.25), 'Anal':(.61,.16), 'Pectoral':(.785,.115), 'Pelvic':(.915,.08)}

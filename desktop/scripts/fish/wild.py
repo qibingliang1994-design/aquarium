@@ -15,6 +15,8 @@ BUILD = ROOT/'.tmp/fish/build'
 # warp 旧图纵向比例不对时的重映射 (旧 s, 新 s)；box 侧视查找表的范围，鳍特别长的鱼放大。
 # tall 图集加高一倍（高身或大鱼）。纵横坐标按旧模型侧视图读数，吻端归零由 measure() 处理。
 SPECIES = {
+    'cardinal':dict(coats=['一','二','三','四'], gill=.236, keel=.05, swim=(4.2,.6,1),
+        root={'Pectoral':(.244,-.030,.258,-.064),'Pelvic':(.45,-.121,.50,-.130)}, range={'Dorsal':(.40,.75),'Adipose':(.76,1.05)}),
     'angelfish':dict(coats=['中断肩带','单宽尾带','多带折钩','肩点弯带','散斑斜带'], gill=.315, stump=.003, box=(-.05,-1.15,1.5,1.0), warp=[(-.1,-.1),(0,0),(.277,.212),(.42,.365),(.62,.60),(1,1),(1.6,1.6)], tall=True, swim=(2.6,.45,1.1), rest=.25,
         root={'Pectoral':(.382,.038,.398,-.049)}),
     'bitterling':dict(coats=['雄鱼','雌鱼'], gill=.225, wide=[(0,1),(.3,1.15),(.7,1.15),(1,1)], keel=.10, tall=True, swim=(3.2,.6,1), meta=dict(hens=1),

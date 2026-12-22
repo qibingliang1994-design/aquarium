@@ -31,7 +31,7 @@ export const REAL = [
   real({ id:'angelfish', name:'神仙鱼', model:'angelfish', sl:6.6, ratio:1.36, deep:0.68, count:5, max:{ v:10.5, of:'TL' }, cv:0.06, temp:[24,28],
     pace:[0.15,0.8], near:3.2, wSep:2.0, wAli:0.3, wCoh:0.45, wander:0.1, turn:1.8, pectSwim:0.9, burst:0.4, band:[0.7,1.3], skin:{ shift:0, hue:0.08, deep:0.05, iris:0.14, irisRough:0.12 } }),   // 照片路线（野生型，左右翻转的侧面照）；缓缓巡游
   real({ id:'pearl', name:'珍珠马甲', model:'pearl', sl:7.2, ratio:1.25, deep:0.31, count:3, max:{ v:12, of:'TL' }, cv:0.06, temp:[24,28],
-    pace:[0.2,1.1], near:3.2, wSep:2.2, wAli:0.3, wCoh:0.4, wander:0.2, turn:1.6, pectSwim:0.9, burst:0.45, band:[0.9,1.45], breathe:true, gulpOffset:0.2, skin:{ shift:0, hue:0.08, deep:0.05, iris:0.14, irisRough:0.12, iridescence:0.42 } }),   // 三条鱼分别取实拍珠纹；中上层慢游，腹鳍是两根长丝
+    pace:[0.2,1.1], near:3.2, wSep:2.2, wAli:0.3, wCoh:0.4, wander:0.2, turn:1.6, pectSwim:0.9, burst:0.45, band:[0.9,1.45], breathe:true, gulpOffset:0.2, skin:{ shift:0, hue:0.08, deep:0.05, iris:0.04, irisRough:0.12, iridescence:0.42 } }),   // 三条鱼分别取实拍珠纹；中上层慢游，腹鳍是两根长丝
   real({ id:'harlequin', name:'三角灯', model:'harlequin', sl:2.8, ratio:1.37, deep:0.26, count:24, max:{ v:5.0, of:'TL' }, cv:0.07, temp:[22,27],
     pace:[0.8,3.4], near:3.4, wSep:2.3, wAli:1.1, wCoh:1.0, wander:0.35, pectSwim:0.4, burst:0.7, band:[0.5,1.3], skin:{ shift:0.35, hue:0.10, deep:0.06, iris:0.14, irisRough:0.12 } }),   // 照片路线（转正 18°、左右翻转）；成群慢游
   real({ id:'tanichthys', name:'唐鱼', model:'tanichthys', sl:2.5, ratio:1.22, deep:0.22, count:28, max:{ v:4.0, of:'TL' }, cv:0.06, temp:[18,22],

@@ -102,7 +102,7 @@ export function realMesh(spec, m, state){
   // 马夫鱼的深带和黄鳍只留弱反射。银白区的色移随反光层密度增强。
   // 银鳞按鳞片基面决定干涉角，微法线只影响高光方向。
   const angel = spec.id==='angelfish' && m.meta.studio;
-  const filmStrength = angel ? smoothstep(0.22,0.68,orm.b).mul(0.78) : K.filmAtSilver ? smoothstep(0,K.filmAtSilver,orm.b).mul(K.iridescence) : K.iridescence;
+  const filmStrength = angel ? smoothstep(0.22,0.68,orm.b).mul(0.20) : K.filmAtSilver ? smoothstep(0,K.filmAtSilver,orm.b).mul(K.iridescence) : K.iridescence;
   // 宝莲灯红色素层遮蔽下层晶片，蓝带保留独立的方向选择性。
   const g = orm.b.mul(K.silver).mul(m.meta.studio && K.neon ? smoothstep(0.25,0.7,orm.b).mul(0.83).add(0.17) : 1), nv = viewCos(angel ? N0 : N), tint = sqrt(clamp(base.div(max(lum(base), 0.02)), 0.2, 3)), film = mix(vec3(1), filmAt(nv, angel ? orm.g.mul(0.08).add(0.51) : orm.g.mul(0.12).add(0.60)).mul(1.5), filmStrength);
   let D0 = base.mul(g.mul(0.62).oneMinus()).mul(slit.mul(0.35).oneMinus()), S0 = tint.mul(film).mul(g.mul(nv.oneMinus().mul(0.35).add(0.65)).mul(0.58)), Nn = N, R0 = orm.g;

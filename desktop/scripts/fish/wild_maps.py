@@ -13,7 +13,7 @@ W = 2048
 # 虹膜：底色、暗部、瞳孔环、亮点，黑色素总量与背侧加深。按各鱼头部特写取色。
 IRIS = {
     'cardinal':dict(base=[14,74,150],dark=[4,14,44],gold=[90,190,214],spark=[140,232,240],melanin=.18,dorsal=.20),
-    'angelfish':dict(base=[176,66,22],dark=[70,18,10],gold=[244,176,70],spark=[248,200,140],melanin=.14,dorsal=.40),
+    'angelfish':dict(base=[142,50,18],dark=[70,18,10],gold=[244,176,70],spark=[248,200,140],melanin=.24,dorsal=.62),
     'bitterling':dict(base=[182,176,158],dark=[52,48,40],gold=[214,184,104],spark=[236,232,212],melanin=.16,dorsal=.42),
     'bitterling/雄鱼':dict(base=[206,70,52],dark=[96,26,22],gold=[232,176,150],spark=[240,206,190],melanin=.08,dorsal=.30),
     'panda':dict(base=[26,23,20],dark=[7,7,8],gold=[214,176,92],spark=[196,186,160],melanin=.52,dorsal=.30),
@@ -100,6 +100,7 @@ def bake(name):
 
     colors,materials = Image.new('RGBA',(W*(2 if n>1 else 1),H*((n+1)//2))),Image.new('RGB',(W*(2 if n>1 else 1),H*((n+1)//2)))
     clouds,fleck,pin = grain(9,20),grain(46,120),grain(376*K,1024)
+    plates = scales(s,a,b,(up-dn)/2,K,grain) if name=='angelfish' else None
     for c in range(n):
         own = c if count>=n else 0; twin = c if count<n else 0          # 旧图只有一种花色时，第二个体的斑纹位置和深浅略有不同
         two = seat
@@ -113,7 +114,7 @@ def bake(name):
         if name=='angelfish':                                         # 银鳞成片反光，鳞缘和黑条纹不反
             l = body.mean(-1); shine = fade((l-70)/80)*fade((s-.16)*10); hi = l-cv2.GaussianBlur(l,(0,0),9)
             mat[...,2] = np.maximum(mat[...,2],shine*np.clip(168+2.6*hi,70,235)); mat[...,1] += (np.clip(92-1.2*hi,64,130)-mat[...,1])*shine
-            body,mat,nor = foil(body,mat,nor,s,b,clouds,grain)
+            body,mat,nor = foil(body,mat,nor,b,plates)
         if name=='cardinal':                                          # 着色器只按反光层认霓虹线（非蓝带要低于 0.48），边界在这里收成一条平滑的带
             blue = cv2.GaussianBlur(fade((body[...,2]-body[...,0]-26)/70),(0,0),5)*fade((s-es-er*.9)*40)*fade((.93-s)*40)
             mat[...,2] = np.where(blue>.30,118+137*fade((blue-.30)*3.2),np.minimum(mat[...,2],118))
@@ -159,25 +160,37 @@ def bake(name):
     print(name,C['coats'],colors.size)
 
 
-def foil(body, mat, nor, s, b, clouds, grain, rows=42, pitch=.027):
-    """神仙鱼的银箔鳞。实拍里每片鳞只有朝上的一窄条接住顶灯，相邻的亮条连成时断时续的波纹，条间露出暗的橄榄金底。
-    整齐的鳞格像蛇皮，连成长条又像斑马线，所以每片鳞各自错开一点、深浅各异，相邻两片只连上一半。"""
-    row = (1-b)/2*rows+.30*grain(9,16)+.10*grain(rows*2,40); lane = np.floor(row)
-    col = s/pitch+.5*np.mod(lane,2)+.10*grain(rows*2,60); x = col-np.floor(col)-.5; cell = np.floor(col)
-    pick = lambda p,q: np.modf(np.abs(np.sin(cell*p+lane*q)*4375.85))[0].astype('f')   # 每片鳞一个随机数
-    one,two = pick(12.99,78.23),pick(39.35,11.13); y = row-lane-.54+.30*(two-.5)*np.cos(x*np.pi)+.35*x*x
-    patch = grain(16,26)                                              # 成片的明暗
-    l = body.mean(-1); on = fade((l-62)/70)*fade((s-.20)*11)*fade((.995-s)*22)*fade((.985-np.abs(b))*14)
-    force = fade(.30+.55*one+.12*grain(rows*4,74)+.20*patch+.08*clouds)*(1-.38*fade((np.abs(x)-.32)*6))
-    glow = on*np.exp(-(y/(.20+.10*force))**2)*force
-    up = fade((b+.35)*1.1)[...,None]                                  # 上半身偏橄榄金，往下转银白
-    base = np.array([166,164,151],'f')+(np.array([150,134,88],'f')-np.array([166,164,151],'f'))*up
-    base = base*(.45+.55*l/np.maximum(cv2.GaussianBlur(l,(0,0),40),30))[...,None]*(1+.10*patch)[...,None]
-    peak = np.array([255,253,246],'f')+(np.array([255,240,192],'f')-np.array([255,253,246],'f'))*up
-    body = body+(base-body)*(.86*on)[...,None]; body = body+(peak-body)*(.80*glow)[...,None]
-    mat = mat.copy(); mat[...,2] += (np.clip(60+180*glow,0,235)-mat[...,2])*on; mat[...,1] += (np.clip(104-46*glow,50,120)-mat[...,1])*on
-    h = cv2.GaussianBlur((np.cos(np.clip(y,-.5,.5)*2*np.pi)*(.35+.65*force)*on).astype('f'),(0,0),1.3); dv,du = np.gradient(h*1.7)
-    nor = nor.copy(); nor[...,0] = nor[...,0]*(1-.5*on)-du; nor[...,1] = nor[...,1]*(1-.5*on)-dv
+def scales(s, a, b, half, K, grain, rows=36, pitch=.027):
+    """神仙鱼的鳞片几何：错开的六角鳞，每片中心、朝向各异。整齐的鳞格像蛇皮，按行画亮条又像横纹布。
+    返回每片鳞的随机数、鳞缘和切空间倾角。所有花色共用一份，因为法线图只有一张。
+    half 是体高的一半。图集竖向比横向压得扁，着色器按高度场换算法线，竖直倾角要先乘上这个比例才是真实角度。"""
+    row = (1-b)/2*rows+.75*grain(5,8)+.22*grain(18,34); col = s/pitch+.55*grain(6,11)
+    pick = lambda c,l,p,q: np.modf(np.abs(np.sin(c*p+l*q)*4375.85))[0].astype('f')
+    d1 = np.full_like(row,9); d2 = d1.copy(); dx,dy,cell,line = (np.zeros_like(row) for _ in range(4))
+    for u in (-1,0,1):
+        lane = np.floor(row)+u; base = np.floor(col-.5*np.mod(lane,2))
+        for v in (-1,0,1):
+            c = base+v; x = col-(c+.5+.5*np.mod(lane,2)+.22*(pick(c,lane,12.99,78.23)-.5)); y = row-(lane+.5+.26*(pick(c,lane,39.35,11.13)-.5)); d = np.hypot(x,y)
+            near = d<d1; d2 = np.where(near,d1,np.minimum(d2,d)); dx,dy,cell,line = np.where(near,x,dx),np.where(near,y,dy),np.where(near,c,cell),np.where(near,lane,line); d1 = np.where(near,d,d1)
+    one,two,three = pick(cell,line,26.65,43.71),pick(cell,line,53.98,17.17),pick(cell,line,7.13,91.37)
+    wave = np.clip(.75*grain(5,8)+.45*grain(12,20),-1.6,1.6)            # 皮肤起伏让一片片鳞同时朝向灯光，转身时亮斑整片扫过
+    on = fade((s-.19)*10)*fade((.995-s)*22)*fade((.985-np.abs(b))*14)
+    lift = np.clip(.80+.50*wave+.75*(one-.5),.10,1.7)                   # 成片起伏叠上每片鳞自己的翘度
+    up = on*(.16*lift-1.35*lift*dy)                                     # 朝背侧的倾角：鳞的上缘翘起约 40°，正好把顶灯折向镜头，下半片映着暗处
+    fore = on*(.10*grain(6,10)+.30*(two-.5)+.45*dx)
+    up = up*np.clip(1950*np.pi*half*np.abs(np.sin(a))/(360*K),1,4)
+    return dict(on=on,edge=1-fade((d2-d1)*3.6),wave=wave,one=one,three=three,**{k:cv2.GaussianBlur(np.asarray(v,'f'),(0,0),1.1) for k,v in (('x',fore),('y',-np.sign(a)*up))})   # 柔化鳞片交界，微距里不出锯齿
+
+
+def foil(body, mat, nor, b, S):
+    """神仙鱼的银箔鳞。底色只留灰银和极淡的鳞缘，明暗交给每片鳞的朝向：反光层厚、底色暗，才像金属。"""
+    l = body.mean(-1); on = S['on']*fade((l-62)/70); back = fade((b-.10)*1.25)[...,None]
+    base = np.array([164,160,150],'f')+(np.array([122,112,80],'f')-np.array([164,160,150],'f'))*back
+    base = base*(.45+.55*l/np.maximum(cv2.GaussianBlur(l,(0,0),40),30))[...,None]*(1-.10*S['edge']+.12*(S['three']-.5))[...,None]
+    body = body+(base-body)*(.90*on)[...,None]
+    mat = mat.copy(); mat[...,2] += (np.clip(188+26*S['wave']+50*(S['three']-.5)-16*S['edge'],80,240)-mat[...,2])*on
+    mat[...,1] += (np.clip(92+34*(S['one']-.5),60,130)-mat[...,1])*on
+    nor = nor/np.maximum(nor[...,2:],.3); keep = 1-.6*S['on']; nor[...,0] = nor[...,0]*keep+S['x']; nor[...,1] = nor[...,1]*keep+S['y']
     return body,mat,nor
 
 
@@ -219,11 +232,12 @@ def tune(name, coat, rgb, G):
         rgb = tint(rgb,[208,206,200],.78*fade((-b-.70)*4.5)*fade((.62-s)*7)); red = fade((rgb[...,0]-rgb[...,2]-60)/60)
         rgb = tint(rgb,[214,34,20],.40*red); rgb = tint(rgb,[112,96,62],.55*fade((b-.62)*5))
     if name=='angelfish':                                            # 旧图头背偏芥末黄，野生型是银底带橄榄金，条纹不动
-        l = rgb.mean(-1,keepdims=True); rgb = l+(rgb-l)*.42; lit = fade((l[...,0]-46)/40)
+        l = rgb.mean(-1,keepdims=True); rgb = l+(rgb-l)*(.42-.30*fade((.20-s)*14))[...,None]; lit = fade((l[...,0]-46)/40)
         jowl = fade((.215-s)*14)*fade((-b-.12)*3.2)                    # 旧图鳃膜下缘有一道黑线，像第二张嘴，换成同色的细颗粒皮肤
         rgb = rgb+(np.array([158,152,132],'f')*(1+.07*G['pin']+.07*fleck)[...,None]-rgb)*(.94*jowl)[...,None]; lit = np.maximum(lit,jowl)
-        rgb = rgb*(1+.34*lit)[...,None]; rgb = tint(rgb,[178,168,128],.45*lit*fade((b-.10)*1.6)); rgb = tint(rgb,[196,196,190],.45*lit*fade((.1-b)*1.6))
-        rgb = tint(rgb,[148,138,106],.76*lit*fade((.30-s)*9)*fade((b+.35)*1.6),.45)      # 额顶和吻是橄榄褐，不是奶白
+        rgb = rgb*(1+.20*lit)[...,None]; rgb = tint(rgb,[132,124,96],.60*lit*fade((b-.05)*1.6)); rgb = tint(rgb,[196,196,190],.45*lit*fade((.1-b)*1.6))
+        rgb = tint(rgb,[98,90,70],.88*lit*fade((.32-s)*8)*fade((b+.20)*1.7),.45)      # 额顶和吻是橄榄褐，不是奶白
+        rgb = tint(rgb,[84,78,60],.70*lit*fade((b-.62)*3.2),.5)       # 背脊一线最深，往下转银
     if name=='panda':                                                 # 吻端旧图拉花，补上皮肤颗粒。体色是带粉的米褐，黑斑不动
         lit = fade((rgb.mean(-1)-70)/60); rgb = tint(rgb,[178,134,104],.55*lit*fade((b+.95)*1.5),.85)
         rgb = rgb*(1+(.05*G['pin']+.05*fleck)*fade((.09-s)*20))[...,None]

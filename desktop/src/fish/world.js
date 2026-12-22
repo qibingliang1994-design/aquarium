@@ -33,14 +33,33 @@ const UP = new Vector3(0,1,0);
  *  巡游时躯干和胸鳍几乎不动；转向时弯体又慢又浅，像直棍整体转；受惊只改节奏，没有 C 形起动，整群同一帧同向。
  *  amp / flap：不贴底时尾摆与胸鳍划幅的下限。gain / limit / rate：转向弯体的增益、上限（× 1/体长）与响应速率（1/s）。
  *  delay：受惊后逐条错开的最长反应延迟（秒）。curl / kick：C 形弯体与反向甩尾各占多久。bend：起动弯体。
- *  turn：起动转角范围（弧度）。speed：起动速度（× 最大速度）。level：受惊时压平竖直速度的速率。lean：转体侧倾（弧度）。 */
+ *  turn：起动转角范围（弧度）。speed：起动速度（× 最大速度）。level：受惊时压平竖直速度的速率。lean：转体侧倾（弧度）。
+ *  pitch：巡游时身体跟着升降抬头、低头的比例，缺省 0.42。慢速升降靠鳔和胸鳍，身轴只微微倾斜；追食、换气、钻洞时照旧对准去向。
+ *  sway：尾柄横推时吻端反摆的角度（弧度），尾摆越大越明显。 */
 const MOVE = {
   // 锦鲤用躯干带尾巡游。两种金鱼靠胸鳍稳姿，兰寿的短尾和厚身限制急转幅度。
   koi:{ amp:0.31, flap:0.24, gain:0.62, limit:1.23, rate:5, delay:0.13, curl:0.16, kick:0.32, bend:1.12, turn:[0.73,1.55], speed:1.34, level:3, lean:0.09 },
   gold:{ amp:0.08, flap:0.78, gain:0.40, limit:0.84, rate:6, delay:0.14, curl:0.15, kick:0.31, bend:0.78, turn:[0.66,1.28], speed:1.18, level:2, lean:0.2 },
   ranchu:{ amp:0.12, flap:0.72, gain:0.34, limit:0.72, rate:5, delay:0.16, curl:0.18, kick:0.36, bend:0.64, turn:[0.55,1.15], speed:1.12, level:2, lean:0.16 },
   cardinal:{ amp:0.16, flap:0, gain:0.6, limit:1.3, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0 },
-  clown:{ amp:0.30, flap:0.38, gain:0.5, limit:1.1, rate:8, delay:0.12, curl:0.10, kick:0.22, bend:1.1, turn:[0.7,1.6], speed:1.3, level:2, lean:0.15 },
+  // 小丑鱼摇着整个身子游，头尾反向摆，胸鳍一直在划
+  clown:{ amp:0.95, flap:0.55, gain:0.62, limit:1.3, rate:8, delay:0.12, curl:0.10, kick:0.22, bend:1.1, turn:[0.7,1.6], speed:1.3, level:2, lean:0.15, pitch:0.32, sway:0.09 },
+  // 孔雀鱼尾柄细长、大尾拖水，靠快而浅的摆尾往前拱，转向时身体弯得很深
+  guppy:{ amp:0.85, flap:0.42, gain:0.75, limit:1.6, rate:10, delay:0.10, curl:0.08, kick:0.18, bend:1.4, turn:[0.8,1.8], speed:1.5, level:4, lean:0.05, pitch:0.36, sway:0.07 },
+  // 小型群游鱼：摆尾带滑行，受惊窜散
+  rummy:{ amp:0.18, flap:0, gain:0.6, limit:1.3, rate:10, delay:0.08, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, sway:0.03 },
+  harlequin:{ amp:0.18, flap:0.16, gain:0.6, limit:1.3, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.4, turn:[0.9,1.9], speed:1.6, level:5, lean:0, sway:0.03 },
+  tanichthys:{ amp:0.20, flap:0.10, gain:0.62, limit:1.35, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, sway:0.035 },
+  bitterling:{ amp:0.20, flap:0.28, gain:0.52, limit:1.1, rate:8, delay:0.11, curl:0.09, kick:0.21, bend:1.15, turn:[0.8,1.7], speed:1.4, level:4, lean:0.06, sway:0.03 },
+  panda:{ amp:0.30, flap:0.10, gain:0.6, limit:1.3, rate:9, delay:0.10, curl:0.08, kick:0.19, bend:1.25, turn:[0.8,1.7], speed:1.5, level:2, lean:0.04, pitch:0.6, sway:0.04 },
+  // 珍珠马甲慢游，胸鳍稳姿
+  pearl:{ amp:0.14, flap:0.42, gain:0.45, limit:1.0, rate:6, delay:0.15, curl:0.16, kick:0.32, bend:0.9, turn:[0.7,1.5], speed:1.2, level:2, lean:0.10 },
+  // 雀鲷与两种吊主要靠胸鳍划水，尾巴只在加速时出力
+  chromis:{ amp:0.14, flap:0.52, gain:0.52, limit:1.1, rate:9, delay:0.09, curl:0.08, kick:0.19, bend:1.25, turn:[0.8,1.8], speed:1.6, level:4, lean:0.05, sway:0.025 },
+  ytang:{ amp:0.10, flap:0.62, gain:0.42, limit:0.9, rate:7, delay:0.12, curl:0.12, kick:0.26, bend:0.85, turn:[0.7,1.5], speed:1.35, level:2, lean:0.16 },
+  btang:{ amp:0.12, flap:0.60, gain:0.45, limit:0.95, rate:7, delay:0.12, curl:0.12, kick:0.26, bend:0.9, turn:[0.7,1.5], speed:1.4, level:2, lean:0.16 },
+  // 青麒麟贴底，胸鳍不停扇动，尾巴几乎不用
+  mandarin:{ amp:0.06, flap:0.72, gain:0.5, limit:1.1, rate:6, delay:0.18, curl:0.14, kick:0.28, bend:0.9, turn:[0.6,1.3], speed:1.1, level:1, lean:0.04, pitch:1 },
   angelfish:{ amp:0, flap:0.45, gain:0.45, limit:1.0, rate:6, delay:0.15, curl:0.18, kick:0.34, bend:0.85, turn:[0.9,1.8], speed:1.15, level:2, lean:0.38 },
 };
 /** 逐条、逐次受惊的确定性随机数，不占用模拟的随机序列，回放一致 */
@@ -61,13 +80,14 @@ export class FishState {
     /** 独立样板的受惊起动：计时（秒，负数 = 还在反应延迟里）、转向侧、受惊次数、是否已平静、附加侧倾 */
     /** @type {any} */ this.contact = null;
     this.studio = false; this.flee = new Float32Array(cap).fill(9); this.turnSide = new Int8Array(cap).fill(1); this.scares = new Uint16Array(cap); this.calm = new Uint8Array(cap).fill(1); this.lean = new Float32Array(cap);
+    /** 身轴跟随升降的比例，见 MOVE.pitch */ this.pitch = new Float32Array(cap).fill(1);
     this.phase = new Float32Array(cap*3); this.space = /** @type {any} */ (null); this.stat = { hits:0, frozen:0, maxCorr:0 };
     const r = makeRng(cap*977+31); for(let i=0;i<cap;i++){ this.phase[i*3] = r()*0.8; this.phase[i*3+1] = r()*0.8; this.phase[i*3+2] = 1; }
   }
   /** 姿态 → dummy.quaternion @param {FishSim} sim */
   orient(sim, i, time, dt=0){
     const p = sim.pos[i];
-    ahead.copy(sim.smv[i]);
+    ahead.copy(sim.smv[i]); ahead.y *= this.pitch[i];
     // 近底巡游时胸鳍提供下潜力，身轴沿坡度摆正，避免一直俯冲使长吻顶砂撑高整条鱼。
     if(this.forage && this.spec.id==='mandarin' && !this.entering(sim,i)){
       const y = this.space.ground(p.x,p.z), h = this.spec.H*sim.growth[i];
@@ -84,6 +104,8 @@ export class FishState {
       dummy.rotateY((ranchu ? 0.065 : 0.044)*effort*Math.sin(phase));
       dummy.rotateZ((ranchu ? 0.078 : 0.15-0.05*effort)*effort*Math.sin(phase+0.75));
     }
+    const sway = this.studio && MOVE[this.spec.id]?.sway;
+    if(sway) dummy.rotateY(sway*Math.min(1,this.gait.amp[i])*Math.sin(2*Math.PI*(0.61-this.gait.tail[i])));
     dummy.rotateZ(sim.bank[i]*0.5+this.lean[i]); if(this.gait) dummy.rotateY(-Math.PI/2);
     const C = sim.cling?.[i]; if(!C) return;
     // 长鱼若一直头朝玻璃，吻尖会先抵住，鱼心到不了吸附点。最后一个体长内逐渐转腹，离开沿用原收权。
@@ -199,7 +221,7 @@ export class FishState {
     const bite = biteEnvelope(sim.biteT[i]), still = sim.still[i] || (C && C.w>0.5) ? 1 : 0;
     this.gait?.step(i, dt, sim.spd[i]/spec.L, sim.yawRate[i], ctx.fear ?? 0, bite, still, (1+0.4*ctx.excite)*(1-0.45*(ctx.sleep ?? 0)));
     if(this.studio && (spec.id==='gold' || this.motion) && dt>0) this.goldfish(sim, i, dt, ctx, still || bite);
-    if(this.studio) this.lively(sim, i, dt, ctx.fear ?? 0, still);
+    if(this.studio) this.lively(sim, i, dt, ctx.fear ?? 0, still, !!(ctx.pellets?.length || bite || sim.breath?.[i]?.mode || sim.thread[i]?.mode));
     this.orient(sim, i, ctx.time, dt); const P = this.shapeAt(sim, i, scale), breathing = !!(sim.breath && sim.breath[i].mode);
     p0.set(a[o], a[o+1], a[o+2]); push.n.set(0,0,0); push.hit = false; push.k = scale;
     if(!this.ok[i]){                                        // 被新放下的硬景压住：以不超过常速 1.5 倍游到空位，途中一旦脱离立即恢复正常
@@ -300,9 +322,10 @@ export class FishState {
     G.freq[i] += ((1.26-G.freq[i])*stroke+(0.3-G.freq[i])*coast)*k;
   }
   /** 独立样板的动作补充：改的是步态量和下一步的速度，之后照常摆姿态、做整鱼碰撞，零穿模的归纳不变 */
-  lively(sim, i, dt, fear, still){
+  lively(sim, i, dt, fear, still, aim){
     const M = MOVE[this.spec.id], G = this.gait; if(!M || !G || dt<=0) return;
     const len = G.swim.length, v = sim.vel[i];
+    this.pitch[i] += ((aim ? 1 : M.pitch ?? 0.42)-this.pitch[i])*Math.min(1,dt*3);
     if(!still){
       if(G.amp[i]<M.amp) G.amp[i] += (M.amp-G.amp[i])*Math.min(1,dt*6);
       // 两种金鱼悬停靠胸鳍扇水，巡游时收回。减速时在停下之前就开始撑鳍。

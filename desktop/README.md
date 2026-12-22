@@ -15,7 +15,7 @@ npm run build && npm run shell     # 不安装，直接开桌面壳，F11 全屏
 
 装好的程序双击桌面图标就开，记得上次的缸、窗口和是否全屏。造景、灯光和窗口状态都在 `%APPDATA%\aquarium-desktop`，更新不影响它们，`npm run shell` 也共用这一份。最小化时停止渲染，再点图标只会把已开的窗口叫到前面。卸载时删掉安装目录和桌面图标。安装目录里带着两种金鱼的实拍动作，原许可限非商业研究，**不要外传**。
 
-装完用 `python -X utf8 tools/app.py check` 走一遍换缸、全屏、关掉再开（约 1 分钟，用临时存档）。`tools/app.py soak --hours 4` 长开并每分钟记内存、显存、温度和帧时，`--switch 1` 改成每分钟换一口缸。
+装完用 `python -X utf8 tools/app.py check` 走一遍换缸、全屏、关掉再开（约 1 分钟，用临时存档）。`tools/app.py soak --hours 4` 长开并每分钟记内存、显存、温度和帧时，`--switch 1` 改成每分钟换一口缸，`--busy` 开着声音（静音播放）每分钟撒食、敲玻璃、逗鱼、认鱼。
 
 资产来自 [Poly Haven](https://polyhaven.com) 与史密森学会开放获取（珊瑚），全部 CC0，清单是 `assets.manifest.json` 和各构建目录里的 `sources.json` / `manifest.json`。原件和产物都不入 Git。
 
@@ -216,7 +216,7 @@ python -X utf8 scripts/fish/motion.py ranchu --check   # 只看现有动作是�
 单项工具（都在 `tools/`）：
 
 ```bash
-python tools/shoot.py <目录> all --scene reef   # 各缸机位在 tools/cams/<场景>.json；--view albedo|normal|roughness|indirect 出通道图
+python tools/shoot.py <目录> all --scene reef   # 各缸机位在 tools/cams/<场景>.json，没写的沿用 cams.json（池塘的镜头不许下水，要自己写全）；--view albedo|normal|roughness|indirect 出通道图
 python tools/verify.py <目录> [项,项]           # 规格里可量化的条款；--self-check 验证检查本身能抓住反例
 python tools/perf.py <输出目录>                 # 4K 帧耗时
 python -X utf8 tools/load.py                    # 切缸与加载耗时、首次操作的卡顿；九缸两轮约 4 分钟，独占显卡

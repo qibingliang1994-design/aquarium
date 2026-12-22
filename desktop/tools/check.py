@@ -244,13 +244,14 @@ def main():
 
     def perf(s, root):
         """→ (通过与否, 说明, 原始数据)。环境不安静时结论作废：给 None"""
-        t = time.time(); r = tool('tools/perf.py', root, '--scene', s, '--port', port, '--modes', 'official', *heavy(s), *([] if a.top else ['--fish']), *(['--allow-dirty-env'] if a.allow_dirty_env else []))
+        close = not a.top and s not in OPEN_WATER                               # 自然水域的镜头不许下水，拍不了鱼特写；同种鱼在玻璃缸里测
+        t = time.time(); r = tool('tools/perf.py', root, '--scene', s, '--port', port, '--modes', 'official', *heavy(s), *(['--fish'] if close else []), *(['--allow-dirty-env'] if a.allow_dirty_env else []))
         if r.returncode==DIRTY: noisy.set(); return None, r.stderr.strip()[-600:], None
         path = newest(root, 'perf.json'); d = json.loads(path.read_text(encoding='utf8')) if path and path.stat().st_mtime>=t else None
         if d is None or r.returncode: return None, (r.stdout+r.stderr)[-1500:], path
         v = {c:x['official'] for c,x in d['data'].items()}; ok = all(x['gate34'] for x in v.values()); w = max(v, key=lambda c:v[c]['median']); q = max(v, key=lambda c:v[c]['p95'])
         note = f"中位最高 {v[w]['median']:.1f}（{w}）P95 最高 {v[q]['p95']:.1f}（{q}）"; e = d['envCheck']
-        if not a.top:
+        if close:
             fish = d.get('fish')
             if not fish: return None, '缺少鱼特写或贴图记录', path
             views = fish['views']

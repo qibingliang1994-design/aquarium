@@ -916,6 +916,19 @@ class Live(unittest.TestCase):
                 self.assertEqual(self.plan(),'reload')
 
 
+@unittest.skipUnless(has('playwright'), '长开检查需要 playwright')
+class Soak(unittest.TestCase):
+    """长开比头尾：换缸时只比同一口缸，占用大小不同的缸不算涨；真的涨了要看得出"""
+    def test_ends(self):
+        import app
+        rows = [[t, tank, mb] for t,(tank,mb) in enumerate([('reef',5000),('pond',3000),('reef',5010),('pond',3010),('reef',5000)])]
+        self.assertEqual(app.ends(rows,2,True,0)[:2],(4000,4005))
+        self.assertEqual(app.ends([[t,'reef',4000+t] for t in range(60)],2,False,0)[:2],(4004.5,4054.5))
+        leak = [[t, 'reef' if t%2 else 'pond', 3000+100*t] for t in range(10)]
+        a, b, _ = app.ends(leak,2,True,0); self.assertGreater(b,a*1.05+20)
+        with self.assertRaises(SystemExit): app.ends(rows[:2],2,True,0)
+
+
 @unittest.skipUnless(has('numpy','PIL','playwright'),'缺图像库')
 class FishEvent(unittest.TestCase):
     """贴玻璃、穿影特写的判据：干净的轮廓不报，故意描一圈黑线要报；找时机要挑对鱼和时刻"""

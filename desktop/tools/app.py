@@ -1,6 +1,6 @@
 """查装好的桌面版：python -X utf8 tools/app.py check|soak [--exe 路径]
   check               开、换缸、全屏、关、再开：记得住缸、窗口和灯光，两种金鱼用上实拍动作。约 1 分钟
-  soak --hours 4      一直开着，每分钟记一次内存、显存、温度、功率、帧时。--switch 5 改成每 5 分钟换一口缸
+  soak --hours 4      一直开着，每分钟记一次内存、显存、温度、功率、帧时。--switch 5 改成每 5 分钟换一口缸，--busy 边放边用：开着声音（静音播放），每分钟撒食、敲玻璃、逗鱼、认鱼各一次
 用临时的存档目录，不碰平时用的存档。结果写 .tmp/app/。涨没涨看开头稳定后与结尾各一段的中位数，以及全程的斜率"""
 import argparse, csv, json, os, shutil, statistics, subprocess, sys, time, urllib.request
 from pathlib import Path
@@ -8,13 +8,21 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]; OUT = ROOT/'.tmp/app'; PORT = 9377
 HOME = Path(os.environ.get('AQ_INSTALL', 'D:/Program Files/Aquarium'))
-TANKS = ['classic', 'planted', 'reef', 'iwagumi', 'donha', 'yururi', 'ashy', 'pond', 'garden']
+TANKS = ['classic', 'planted', 'reef', 'iwagumi', 'donha', 'yururi', 'ashy', 'pond', 'garden', 'lotus']
+PLAY = '''async()=>{
+  const p = __dt.ui.play, nap = ms => new Promise(r=>setTimeout(r,ms)), w = innerWidth, h = innerHeight, dom = __dt.renderer.domElement; if(!p.sound.on) p.listen(true);
+  [...document.querySelectorAll('button')].find(b=>b.textContent==='喂食').click(); await nap(6000);
+  p.click(w/2,h/2); await nap(80); p.click(w/2,h/2); const fear = p.fear; await nap(3000);
+  p.tease(true); for(let i=0;i<60;i++){ dom.dispatchEvent(new PointerEvent('pointermove',{ clientX:w*(0.5+0.15*Math.sin(i/9)), clientY:h*(0.5+0.08*Math.cos(i/7)), bubbles:true })); await nap(50); } p.tease(false);
+  let card = false; for(const s of __dt.fish.schools) for(const q of s.pos){ const a = card ? null : p.project(q); if(a){ p.click(a[0],a[1]); card = !!p.card?.open; } } await nap(1500); p.hide();
+  return { sound:p.sound.on, fear, card };
+}'''
 
 
 class App:
-    def __init__(s, exe, data, p):
+    def __init__(s, exe, data, p, args=()):
         env = {k:v for k, v in os.environ.items() if k!='ELECTRON_RUN_AS_NODE'}
-        s.proc = subprocess.Popen([str(exe), f'--user-data-dir={data}', f'--remote-debugging-port={PORT}'], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        s.proc = subprocess.Popen([str(exe), f'--user-data-dir={data}', f'--remote-debugging-port={PORT}', *args], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(120):
             try: urllib.request.urlopen(f'http://127.0.0.1:{PORT}/json/version', timeout=1); break
             except OSError:
@@ -74,29 +82,42 @@ $g=0; (Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcess
     return int(r[0])/2**20, int(r[1])/2**20, int(r[2])
 
 
+def ends(rows, k, switch, warm):
+    """→ (开头, 结尾, 稳定后的全部读数)。换缸时各缸占用本来就不同，只拿同一口缸的头一次和最后一次比"""
+    y = [r[k] for r in rows if r[0]>=warm]
+    if not switch: q = max(3, len(y)//6); return statistics.median(y[:q]), statistics.median(y[-q:]), y
+    by = {}
+    for r in rows: by.setdefault(r[1], []).append(r[k])
+    pairs = [(v[0], v[-1]) for v in by.values() if len(v)>1]
+    if not pairs: raise SystemExit('每口缸都只轮到一次，比不出涨没涨，--hours 加长些')
+    return statistics.mean(p[0] for p in pairs), statistics.mean(p[1] for p in pairs), y
+
+
 def soak(a):
     data = OUT/'soak-profile'; shutil.rmtree(data, ignore_errors=True); data.mkdir(parents=True); f = OUT/(a.name+'.csv'); rows = []; t0 = time.time(); n = 0
     head = ['minutes', 'tank', 'private_mb', 'vram_mb', 'js_mb', 'gpu_c', 'gpu_w', 'gpu_mhz', 'gpu_pct', 'frame_ms', 'p95_ms']
     with sync_playwright() as p, open(f, 'w', newline='', encoding='utf8') as h:
-        w = csv.writer(h); w.writerow(head); x = App(a.exe, data, p); x.go(a.tank); tank = a.tank; swap = time.time()
+        w = csv.writer(h); w.writerow(head); x = App(a.exe, data, p, ['--mute-audio'] if a.busy else []); x.go(a.tank); tank = a.tank; swap = time.time(); played = []
         while time.time()-t0<a.hours*3600:
             time.sleep(max(1, 60-(time.time()-t0)%60))
             if a.switch and time.time()-swap>=a.switch*60: n += 1; tank = TANKS[n%len(TANKS)]; x.go(tank); swap = time.time(); time.sleep(20)
+            if a.busy: played.append(x.pg.evaluate(PLAY))
             t = x.pg.evaluate('async()=>{const t=[];let l=performance.now();for(let i=0;i<240;i++){await new Promise(requestAnimationFrame);const n=performance.now();t.push(n-l);l=n}t.sort((a,b)=>a-b);return [t[120],t[228],performance.memory.usedJSHeapSize/2**20]}')
             g = subprocess.run(['nvidia-smi', '--query-gpu=temperature.gpu,power.draw,clocks.gr,utilization.gpu', '--format=csv,noheader,nounits'], capture_output=True, text=True).stdout.split(','); mem = tree(x.proc.pid)
             row = [round((time.time()-t0)/60, 1), tank, round(mem[0]), round(mem[1]), round(t[2]), *[float(v) for v in g], round(t[0], 2), round(t[1], 2)]; rows.append(row); w.writerow(row); h.flush()
         x.close()
     lines = []
     for k, name, most in ((2, '内存', 1.05), (3, '显存', 1.05), (4, 'JS 堆', 1.25)):
-        y = [r[k] for r in rows if r[0]>=min(15, a.hours*60/4)]; q = max(3, len(y)//6); a0, a1 = statistics.median(y[:q]), statistics.median(y[-q:])
+        a0, a1, y = ends(rows, k, bool(a.switch), min(15, a.hours*60/4))
         lines.append(f"{'过' if a1<=a0*most+20 else '没过'}　{name}：开头 {a0:.0f} MB，结尾 {a1:.0f} MB，最高 {max(y):.0f} MB")
     lines.append(f"温度最高 {max(r[5] for r in rows):.0f} ℃，功率中位 {statistics.median(r[6] for r in rows):.0f} W，帧时中位 {statistics.median(r[9] for r in rows):.1f} ms，P95 中位 {statistics.median(r[10] for r in rows):.1f} ms，报错 {len([m for m in x.log if 'powerPreference' not in m])} 条")
+    if a.busy: lines.append(f"互动 {len(played)} 轮：声音开着 {sum(q['sound'] for q in played)}，敲玻璃受惊 {sum(q['fear']>0 for q in played)}，认鱼出卡 {sum(q['card'] for q in played)}")
     print('\n'.join(lines)); (OUT/(a.name+'.txt')).write_text('\n'.join(lines), 'utf8'); return any(l.startswith('没过') for l in lines)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument('what', choices=('check', 'soak')); ap.add_argument('--exe', type=Path, default=HOME/'Aquarium.exe')
-    ap.add_argument('--hours', type=float, default=4); ap.add_argument('--switch', type=float, default=0, help='每几分钟换一口缸'); ap.add_argument('--tank', default='reef', choices=TANKS); ap.add_argument('--name', default='soak')
+    ap.add_argument('--hours', type=float, default=4); ap.add_argument('--switch', type=float, default=0, help='每几分钟换一口缸'); ap.add_argument('--busy', action='store_true', help='边放边用声音和互动'); ap.add_argument('--tank', default='reef', choices=TANKS); ap.add_argument('--name', default='soak')
     a = ap.parse_args(); OUT.mkdir(parents=True, exist_ok=True)
     if not a.exe.exists(): ap.error(f'没有 {a.exe}，先运行 npm run install:local')
     return (check if a.what=='check' else soak)(a)

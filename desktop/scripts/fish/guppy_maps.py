@@ -145,9 +145,13 @@ def bake():
             shine += .30*(1-back)*(1-coatDark)*spark*fade((s-.2)*14)
             shine = shine+(.035-shine)*.94*coatDark
         # 鳃盖后方和颊部是反光最强的一片，碎成青绿与淡金的亮点。
-        body = mix(body,[44,160,166],.90*cover*spark)
+        # 脸颊不是一片白：鳃盖整块透出蓝绿的金属底，往吻端转成橄榄银，再压碎亮斑。
+        plate = np.exp(-((s-.165)/.070)**2-((z+.020)/.052)**2)
+        body = mix(body,[150,150,118],.42*face*fade((s-.012)*40)*fade((.55-flank)*2))
+        body = mix(body,[58,146,138],.58*plate)
+        body = mix(body,[36,164,172],.95*np.maximum(cover,.8*plate)*spark)
         body = mix(body,[196,176,88],.62*cover*fade((-.62*dust+.5*fleck-.2)*1.6))
-        shine += .26*cover*(.3+.7*spark)
+        shine += .34*np.maximum(cover,plate)*(.45+.55*spark)
         # 鳞缘与背部的黑色素细点，眶缘略深。
         body *= (1-.26*seam+.10*tone-.17*fade((pin-1.0)*1.6)*(.35+.65*back)-.42*gill-.20*pre
                  -.30*np.exp(-((ring-1.06)/.10)**2)+.05*cells+.03*fleck)[...,None]

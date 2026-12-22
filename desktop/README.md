@@ -1,6 +1,6 @@
 # 桌面标杆（WebGPU + TSL）
 
-高规格桌面端，九个室内缸都在这里：经典混养、荷兰草缸、珊瑚礁、岩组、苔石山、悠然、灰色山脉、锦鲤石庭、江南园林。规格见 [desktop-tank-realism-spec.md](../docs/desktop-tank-realism-spec.md)，验收见 [Phase 0 报告](../docs/desktop-poc-phase0/README.md) 与 [Phase 3 报告](../docs/desktop-phase3/README.md)（九缸已落地，进度与缺口见规格 5.1 节）。鱼类重构是 Phase 4 专项，规格见 [desktop-fish-realism-spec.md](../docs/desktop-fish-realism-spec.md)，做鱼的流程与选项见 [scripts/fish/HANDBOOK.md](scripts/fish/HANDBOOK.md)。新一轮鱼类真实性升级规格与 Phase 0 架构门禁见 [desktop-fish-realism-v2-spec.md](../docs/desktop-fish-realism-v2-spec.md)。专业缸灯（通道调光、光周期、测光）见 [desktop-lighting-spec.md](../docs/desktop-lighting-spec.md)，九缸已实施，[总验](../docs/desktop-lighting/README.md)通过，待最终签收。three 与 vite 用仓库根目录的依赖，鱼群模拟和底层工具直接引用 `../src/`。
+高规格桌面端，九个室内缸都在这里：经典混养、荷兰草缸、珊瑚礁、岩组、苔石山、悠然、灰色山脉、锦鲤石庭、江南园林。规格见 [desktop-tank-realism-spec.md](../docs/desktop-tank-realism-spec.md)，验收见 [Phase 0 报告](../docs/desktop-poc-phase0/README.md) 与 [Phase 3 报告](../docs/desktop-phase3/README.md)（九缸已落地，进度与缺口见规格 5.1 节）。鱼类重构是 Phase 4 专项，规格见 [desktop-fish-realism-spec.md](../docs/desktop-fish-realism-spec.md)，做鱼的流程与选项见 [scripts/fish/HANDBOOK.md](scripts/fish/HANDBOOK.md)。后续各阶段见[长期计划](../docs/desktop-roadmap.md)。新一轮鱼类真实性升级规格与 Phase 0 架构门禁见 [desktop-fish-realism-v2-spec.md](../docs/desktop-fish-realism-v2-spec.md)。专业缸灯（通道调光、光周期、测光）见 [desktop-lighting-spec.md](../docs/desktop-lighting-spec.md)，九缸已实施，[总验](../docs/desktop-lighting/README.md)通过，待最终签收。three 与 vite 用仓库根目录的依赖，鱼群模拟和底层工具直接引用 `../src/`。
 
 ## 运行
 

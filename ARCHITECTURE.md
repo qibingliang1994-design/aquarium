@@ -36,7 +36,7 @@
 5. **桌面版折射像细剔除**：水草、青苔分箱，鱼逐条剔除，窄边镜像不再画全缸；后续又按玻璃面剔除、石头先画、远处石头用减面版，苔石山 45° 机位稳定在 12 ms 门槛内。→ [01](docs/architecture/01-渲染与后期.md)
 6. **桌面版水下鱼体渲染修正**：鳍后背景跟着虚化，鱼鳍离远不再变实，水下掠射高光按水的折射率算，G-buffer 标识位区分鳍膜与鱼皮。→ [01](docs/architecture/01-渲染与后期.md) · [审片记录](docs/desktop-phase4/appearance.md)
 7. **Agent 指令与权限**：`CLAUDE.md` 从 14 KB 压到 6 KB 并导入 `AGENTS.md`，模块速查与测试分组下沉到参考文档；新增 `.claude/settings.json`，把清工作区、重录轨迹基准做成拒绝规则。→ [08](docs/architecture/08-工程化与发布.md)
-8. **桌面版鱼类重构（Phase 4，暂停，未签收）**：九缸按造景重选鱼种，扫描 / 照片两条素材管线配静态与渲染两套量具；22 种鱼已全部上缸并完成[终验](docs/desktop-phase4/final.md)，质量离理想状态还差得较多，鱼类优化先停。→ [03](docs/architecture/03-鱼与鱼群.md) · 规格 [5.4](docs/desktop-fish-realism-spec.md)
+8. **桌面版鱼类重构（Phase 4，未签收，已由第 1 条接替）**：九缸按造景重选鱼种，扫描 / 照片两条素材管线配静态与渲染两套量具；22 种鱼上缸并完成[终验](docs/desktop-phase4/final.md)后因质量不够停下，旧模型留作纹理来源和对照。→ [03](docs/architecture/03-鱼与鱼群.md) · 规格 [5.4](docs/desktop-fish-realism-spec.md)
 9. **桌面壳 F11 全屏**：改尺寸后同一帧先读后写的渲染目标绑到已销毁的纹理，导致闪退；默认菜单也绑 F11，按一次切两次。两处都已修。→ [08](docs/architecture/08-工程化与发布.md)
 10. **桌面标杆收尾与切缸提速**：苔藓补上水线湿带，新增动态水线（T4.1）与六缸叶脉（T3.1）检查；首帧前并行编译着色器，换缸从 7–12 秒降到 5–8 秒，不再黑屏。→ [08](docs/architecture/08-工程化与发布.md) · [报告](docs/desktop-phase3/README.md#与鱼无关的收尾)
 

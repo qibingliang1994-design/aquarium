@@ -179,7 +179,7 @@
 
 - 九个室内缸用扫描资产和 WebGPU 重做画面，面向独显桌面端；玩法、红线和鱼的行为逻辑不变，网页版照常发布。
 - 已有：切缸、喂食、调光、造景编辑与存档。自然水域四景只在网页版有。
-- 规格与进度见 [desktop-tank-realism-spec.md](docs/desktop-tank-realism-spec.md#51-实际进度2026-12-17)，运行方式见 [desktop/README.md](desktop/README.md)。
+- 后续阶段见[长期计划](docs/desktop-roadmap.md)，规格与进度见 [desktop-tank-realism-spec.md](docs/desktop-tank-realism-spec.md#51-实际进度2026-12-17)，运行方式见 [desktop/README.md](desktop/README.md)。
 
 ### 暂不做（明确排除）
 - 任务/成就 UI、货币经济、内购、鱼买卖——破坏治愈纯度

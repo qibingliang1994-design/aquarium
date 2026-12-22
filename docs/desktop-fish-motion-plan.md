@@ -1,6 +1,6 @@
 # 桌面版鱼的动作优化计划
 
-状态：**暂停，未开始**（2026-12-19，负责人决定所有鱼类优化先停）。顺序与方案已确认，重启要由负责人提出。重启前先看[终验报告](desktop-phase4/final.md)里“离目标还差什么”。自 2026-12-20 起，本计划各项已并入 [desktop-fish-realism-v2-spec.md](desktop-fish-realism-v2-spec.md) 的 V4–V5 统一签收红线。
+状态（2026-12-22）：**大半已在独立重建里做掉，剩余各项未单独立项**。代码里已有转弯时内外侧胸鳍分工和刹车时鳍面兜水（`swim.wgsl.js` 的 `inside`、`brake`）、微弱水流（`world.js` 的 `current`）、抢食张嘴（`jaw`）和底栖鱼沿砂面巡游（`forage`），都随独立版鱼启用，没有按下文的条款逐项验收。剩下的逐种复看排在[长期计划](desktop-roadmap.md)的阶段 3，下文是 2026-12-19 的原计划。自 2026-12-20 起，本计划各项已并入 [desktop-fish-realism-v2-spec.md](desktop-fish-realism-v2-spec.md) 的 V4–V5 统一签收红线。
 
 ## 为什么单独做
 

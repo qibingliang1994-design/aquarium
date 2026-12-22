@@ -112,7 +112,7 @@ export function realMesh(spec, m, state){
     const lum0 = clamp(L.mul(2.6), 0.15, 1.15).mul(smoothstep(0.12, m.meta.studio ? 0.58 : 0.85, face).mul(0.85).add(0.15));
     // 远景里蓝带只有两三个像素宽，和红区、白腹的预滤样本混在一起会洗成淡紫灰。
     // 远处按晶层的侧视主反射色（青蓝）着色并补足被邻色稀释的能量，仍是受光的窄带反射，没有自发光。
-    const crystal = m.meta.studio ? mix(mix(vec3(0.032,0.008,1.0),vec3(0.004,0.90,0.84),smoothstep(0.56,0.95,face)),vec3(0.0,0.46,1.0),distant.mul(0.7)) : hue;
+    const crystal = m.meta.studio ? mix(mix(vec3(0.032,0.008,1.0),mix(vec3(0.0,0.21,0.80),vec3(0.01,0.72,0.86),smoothstep(0.15,0.42,L)),smoothstep(0.56,0.95,face)),vec3(0.0,0.46,1.0),distant.mul(0.7)) : hue;
     D0 = mix(D0, base.mul(m.meta.studio ? 0.035 : 0.10), nm); S0 = mix(S0, mix(crystal, tex.rgb.mul(1.2), m.meta.studio ? 0.035 : 0.40).mul(lum0).mul(smoothstep(-0.55, 0.05, V.y).mul(0.82).add(0.18)).mul(distant.mul(m.meta.studio ? 0.30 : -0.09).add(m.meta.studio ? 0.55 : 0.28).mul(K.neon)), nm); Nn = normalize(N.add(vec3(0, 0.60, 0).mul(nm).mul(smoothstep(-0.35, 0.15, V.y)))); R0 = mix(R0, float(0.60), nm);
   }
   const skin = split(D0, S0);

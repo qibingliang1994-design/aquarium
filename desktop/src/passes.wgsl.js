@@ -391,12 +391,16 @@ export const lightFn = wgslFn(/* wgsl */`fn lighting( view: f32, fishSSS: f32, h
   let f0d = select( 0.04, select( 0.0036, 0.0004, slick ), wet ); let edge = select( 5.0, select( 7.5, 12.0, slick ), wet );                                        // 水 / 物界面的折射率差小得多，水下几乎没有高光
   // 鱼肉通透：光进皮后在肉里散开再出来。色素层来回穿过几次，颜色比表面更浓；银鳞是镜面，按金属度减弱。
   // 眼睛的透射为 0，不进这一支。fishSSS = 0 时 trans 为 0，整项关闭。
-  let top = max( base.r, max( base.g, base.b ) ); let hueN = base / max( top, 1e-3 );
   // 黑色素把进皮的光吸掉，黑斑不泛灰，所以按底色亮度折减。
-  let soft = select( 0.0, smoothstep( 0.0, 0.06, trans ) * ( 1.0 - 0.75 * metal ) * top / ( top + 0.10 ), tissue );
-  let vivid = select( 0.0, smoothstep( 0.0, 0.02, trans ), tissue );
-  let rich = pow( max( hueN, vec3f( 1e-3 ) ), vec3f( 0.12 ) ); let glow = base * rich * rich;
-  let dif = base * ( 1.0 - metal ) * mix( vec3f( 1.0 ), rich, vivid ); let f0 = mix( vec3f( f0d ), base, metal ); let a = max( nr.w * nr.w, 0.0016 );
+  var soft = 0.0; var glow = vec3f( 0.0 ); var dif = base * ( 1.0 - metal );
+  if( tissue ){
+    let top = max( base.r, max( base.g, base.b ) );
+    let rich = pow( max( base / max( top, 1e-3 ), vec3f( 1e-3 ) ), vec3f( 0.12 ) );
+    soft = smoothstep( 0.0, 0.06, trans ) * ( 1.0 - 0.75 * metal ) * top / ( top + 0.10 );
+    glow = base * rich * rich;
+    dif *= mix( vec3f( 1.0 ), rich, smoothstep( 0.0, 0.02, trans ) );
+  }
+  let f0 = mix( vec3f( f0d ), base, metal ); let a = max( nr.w * nr.w, 0.0016 );
   var D = vec3f( 0.0 ); var even = 0.0; var spot = vec2f( 0.0 ); var exc = 0.0; let ls = LS * select( 7.0, 1.0, inTank( h.P ) );            // 墙、地离灯远，整条 4 单位长的灯带都在贡献半影，缸框的影子应该化开
   for( var j = 0; j < 3; j++ ){
     var L = P0; if( j == 1 ){ L = P1; } if( j == 2 ){ L = P2; }

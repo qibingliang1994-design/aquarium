@@ -1,4 +1,6 @@
-# 鱼类重做操作手册（给并行干活的智能体）
+# 扫描与照片路线操作手册（Phase 4 旧流程）
+
+> 新做或精修鱼种走[桌面鱼种精修指南](../../../docs/desktop-fish-iteration.md)的程序化网格加实拍动作。本页只在维护仍在用扫描、照片素材的鱼（珍珠马甲、熊猫鼠、两种吊、青麒麟、光鳃雀鲷、三角灯、红鼻剪刀、唐鱼、鳑鲏）时查阅。
 
 规格：[docs/desktop-fish-realism-spec.md](../../../docs/desktop-fish-realism-spec.md)（F 条款、4.2 材料、4.3 B1–B8、5.4 门禁，以及“4.1 第一批进度”一段）。
 最近一轮审查：[docs/desktop-phase4/review-gemini-batch1-1.md](../../../docs/desktop-phase4/review-gemini-batch1-1.md)。
@@ -8,7 +10,7 @@
 1. **只改分给你的鱼种**：`desktop/scripts/fish/species/<种>.json`，以及 `desktop/src/fish/species.js` 里这种鱼的那一行 `real({...})`。
 2. **公共脚本只许加默认关闭的选项**：`shape.py`、`bake.py`、`compose.py`、`rays.py`、`photo.py`、`measure.py`、`common.py`。新选项必须以 `C.get('键')` / `F.get('键')` 为开关，不写就和原来逐字节相同；每次只做小范围的 Edit，改前重新读一遍（别的智能体可能同时在改同一个文件）；不改已有选项的默认值和含义。交回前，用 `compose.py` 重跑宝莲灯和鳑鲏，与改前的成品逐字节比对，证明没变。`measure.py` 的阈值和 `desktop/tools/*` 不要动，量具有 bug 写进报告。
 3. **阈值不得放宽**，量具不得为了过线而改。量具真有 bug 的，写进报告。
-4. **已签收的鱼不能动**：宝莲灯 `cardinal`、高体鳑鲏 `bitterling`。
+4. **不动没分给你的鱼**。改公共脚本后，用宝莲灯 `cardinal`、高体鳑鲏 `bitterling` 的旧版产物核对逐字节不变。
 5. **不要提交、不要推送**。注释和文档都用中文。
 6. 单项卡住时限定时间：试两三轮还不行，就记为“待查”，写明数值，然后接着做别的。
 
@@ -16,7 +18,7 @@
 
 - 原始扫描：`desktop/.assets-src/fish/<scan>/raw/`。中间产物：`.tmp/fish/<种>/`。成品：`desktop/public/assets/models/fish_<种>/`（这三处都不进 git）。
 - 扫描路线的坐标：全长归一，吻端 x = +0.5，头朝 +x，背朝 +z，L 侧在 +y。shape.py 里的角度 `ang`：0 = 左侧（+y）、90 = 背、180 = 右侧、270 = 腹。
-- 改参数：`python -X utf8 .tmp/fish/jset.py <种> "<对 d 赋值的 python>"`，会保持原文件的格式。
+- 改参数：直接编辑 `species/<种>.json` 里的那一项，保持原有缩进。
 - **工作目录会跳**：每条命令都先 `cd /c/work/code/aquarium/desktop`，或者用绝对路径。曾因目录不对，补丁没打上、measure 静默失败。
 
 ## 三、流程（扫描路线）
@@ -24,13 +26,13 @@
 在 `/c/work/code/aquarium/desktop` 下：
 
 ```bash
-../.tmp/fish/bl.sh scripts/fish/shape.py <种>      # Blender 无界面：摆正、分割躯干与各鳍、拟合躯干壳
-../.tmp/fish/bl.sh scripts/fish/bake.py <种>       # Blender：从扫描烘焙躯干与鳍的颜色、法线
+"$BLENDER" -b --factory-startup --python-exit-code 1 -P scripts/fish/shape.py -- <种>      # Blender 无界面：摆正、分割躯干与各鳍、拟合躯干壳
+"$BLENDER" -b --factory-startup --python-exit-code 1 -P scripts/fish/bake.py -- <种>       # Blender：从扫描烘焙躯干与鳍的颜色、法线
 python -X utf8 scripts/fish/compose.py <种>        # 合成图集与 glTF（只改了 compose 层的参数时，从这一步起跑就够）
 python -X utf8 scripts/fish/measure.py <种> --sheet # 静态量具（F2.1 / F2.2 / F3.1 / F3.2 / F3.4），图在 .tmp/fish/<种>/measure.jpg
 ```
 
-看中间结果：`python -X utf8 .tmp/fish/viewshape.py <种>` → `.tmp/fish/<种>/shape.png`（分割着色）；`python -X utf8 .tmp/fish/viewbake.py <种>` → `body.jpg / fins.jpg / eye.jpg`（烘焙结果，黑块 = 射线没打中）。
+看中间结果：`python -X utf8 scripts/fish/view.py shape <种>` → `.tmp/fish/<种>/shape.png`（分割着色）；`python -X utf8 scripts/fish/view.py bake <种>` → 同目录 `body.jpg / fins.jpg / eye.jpg`（烘焙结果，黑块 = 射线没打中）。
 
 ## 三之二、流程（照片路线）
 

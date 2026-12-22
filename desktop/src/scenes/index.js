@@ -19,4 +19,4 @@ export const loadScene = async id => (await SCENES[Object.hasOwn(SCENES, id) ? i
 /** 当前场景。着色器源码在模块载入时就要用到它的水色，所以这里顶层等待 */
 const query = new URLSearchParams(globalThis.location?.search), id = query.get('scene') ?? 'classic';
 export const GYM = import.meta.env?.DEV && (id==='gym_optics' || id==='gym_fish');
-export const SCENE = GYM ? (await import('./gym.js')).gymScene(id, query.get('species') ?? undefined) : await loadScene(id);
+export const SCENE = GYM ? (await import('./gym.js')).gymScene(id, query.get('species') ?? undefined, Number(query.get('coat') ?? 0)) : await loadScene(id);

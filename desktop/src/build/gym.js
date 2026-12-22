@@ -34,7 +34,7 @@ export function showFish({ fish, camera, fishShot, clock }){
   geo.computeBoundingBox();
   const { min, max } = geo.boundingBox, radius = Math.max(-min.y,max.y)*view.k;
   const fill = Math.min(0.56, 0.42*spec.L/(radius*camera.aspect));
-  fishShot('side', spec.id, { fill, go:clock.manual ? null : [0,0,0] });
+  fishShot('side', spec.id, { i:spec.count-1, fill, go:clock.manual ? null : [0,0,0] });
 }
 
 export function addOpticsRig(interior, exterior){

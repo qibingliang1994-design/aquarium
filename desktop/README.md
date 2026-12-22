@@ -62,7 +62,7 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 | 现在要看什么 | 在 desktop 目录运行 | 看完就能决定什么 |
 | --- | --- | --- |
 | L0 光照、折射、水面、曝光、通用着色器 | `npm run smoke` | 校准缸中灰阶、色卡、跨水线标柱、焦散是否正常 |
-| L0 一种鱼的造型、贴图、透明鳍 | `npm run smoke -- clown` | 单鱼侧面是否可见、轮廓和材质是否自然。可换 `cardinal`、`angelfish` 等鱼种 ID |
+| L0 一种鱼的造型、贴图、透明鳍 | `npm run smoke -- clown --turn` | 正面、斜面、侧面、尾后、背、腹六格里轮廓和材质是否自然。可换 `cardinal`、`angelfish` 等鱼种 ID，`--base` 指定改前目录，`--ref` 拼上实拍，`--coat` 换花色 |
 | L1 一批改动已完成，或涉及造景、遮挡、鱼群 | `npm run smoke -- --scene reef` | 选受影响的一口真实缸，看主机位中是否融入环境。加 `--motion` 看半秒内三帧的变化 |
 | L1 界面或操作 | `npm run dev` 后打开真实缸，操作改过的控件 | 检查实际玻璃背景、输入和布局。只改界面无需跑鱼和光学 |
 | L2 定稿或明确的高风险改动 | 按下方索引选择 `check.py` 的真实缸检查 | 只跑相关专项。整版签收再汇总九缸画面、4K 性能和抗闪烁 |
@@ -133,7 +133,7 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 
 单独重建园林缸的两尾兰寿用 `npm run assets:fish -- ranchu`，六尾琉金用 `npm run assets:fish -- gold`。生成的 Blender 文件在仓库根目录的 `.tmp/fish/`，运行资产在 `desktop/public/assets/models/studio/`，均不入 Git。新工作区和公开构建默认使用程序步态，实拍巡游需要本机另备动作文件。
 
-正常启动无需鱼类参数。加 `fishV2=0` 对照 Phase 4 模型，新工作区可用 `npm run assets:fish -- koi gold --legacy` 单独生成旧版锦鲤与琉金。兰寿与孔雀鱼只有独立版。原三种样板可用 `fishV2=1` 查看早期版本，`fishV2=1&sculpt=1` 显式指定独立版。
+正常启动无需鱼类参数。加 `fishV2=0` 对照 Phase 4 模型，新工作区先用 `npm run assets:fish -- cardinal clown angelfish koi gold --legacy` 生成旧版。兰寿与孔雀鱼只有独立版。原三种样板可用 `fishV2=1` 查看早期版本，`fishV2=1&sculpt=1` 显式指定独立版。
 
 ### 金鱼实拍动作
 
@@ -141,11 +141,11 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 
 本机动作来自 [Kaiju Goldfish USA](https://kaijugoldfishusa.com/) 的琉金（`.tmp/carp/swim/8.mp4`，第 69 帧起）和[红白兰寿 RC08](https://kaijugoldfishusa.com/products/red-white-ranchu-4-in-body-261204_rc08)（`.tmp/amv2/ranchu-set/712.mp4`，第 676–766 帧，从 0 计）。兰寿全片 981 帧用于筛查动作，选段用 SAM 2.1 跟踪鱼体。各隔帧取 46 帧，用 Meta [ActionMeshV2](https://huggingface.co/facebook/ActionMeshV2) 驱动对应的项目网格。烘焙时剥离刚体位移和旋转，重算法线。该输出按 [FAIR 非商业研究许可](https://huggingface.co/facebook/ActionMeshV2/blob/main/LICENSE.txt) 仅用于非商业研究，源视频和动作文件均不随公开构建分发。
 
-网格改动后，用新版网格重新生成轨迹，再在 `desktop` 目录下用 NumPy 烘焙。下列命令需要本机已有对应的 `vertices.npy`，仅重建模型不会生成轨迹。生成步骤见[精修指南](../docs/desktop-fish-iteration.md#先重建参照再接入动作)。
+网格改动后旧动作失效，页面会退回程序步态，`build.py`、`smoke` 和浏览器控制台都会提示。造型定稿后重做一次，片段登记在 [motion.json](scripts/fish/motion.json)，环境要求见 [motion.py](scripts/fish/motion.py) 开头。选片和判断方法见[精修指南](../docs/desktop-fish-iteration.md#先重建参照再接入动作)。
 
 ```powershell
-python scripts/fish/ryukin_motion.py ../.tmp/amv2/run-gold/vertices.npy
-python scripts/fish/ryukin_motion.py ../.tmp/amv2/ranchu-set/rev/production/vertices.npy --species ranchu
+python -X utf8 scripts/fish/motion.py ranchu           # 导出网格 → 跟踪前景 → 生成动作 → 烘焙
+python -X utf8 scripts/fish/motion.py ranchu --check   # 只看现有动作是否匹配当前网格
 ```
 
 用 `tools/fishslice.py` 查白模、光学四联、关 TAA/景深竖纹和姿态。常规取图跟随桌面默认值。复测原版时设 `AQ_FISH_V2=0`，独立样板专项验收（含 `fishslice.py`）同时设 `AQ_FISH_V2=1`、`AQ_SCULPT=1`。该模式下 `fishmove.py` 要求 4K 十速 `--pair --history`，另判自身残影 ≤2.5 px、网点 ≤3 级和重露漏清为零。主机位缺少缓动样本时，自动在另三处各补十速重露检查，原机位十速保持不变。投喂要求窗口内有实际吞咽、接触时张口、吻端到饵料表面间隙 ≤0.02 体长。性能输出增加几何字节与纹理加几何的总量。样板模式下 `fishgate.py --only eye,glass,bend` 在独立取证目录写结果，眼部读前向混合后的线性图，贴玻璃轮廓包含透明几何。用 `fishclip.py --breath` 单录定姿呼吸。

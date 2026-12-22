@@ -39,6 +39,10 @@ These are deny or ask rules rather than instructions, because one mistake cannot
 - Editing or re-recording `tests/fixtures/school-trajectory.json` is denied. It was recorded before the School split and is the behavior baseline; a deliberate behavior change re-records it in its own commit, run by the owner.
 - Editing `desktop/tools/waivers.json` asks first, because a waiver needs the owner's sign-off.
 
+## Long-running commands
+
+Run anything over about two minutes with `run_in_background` and wait for its completion notice while doing independent work. Do not hold the turn with `sleep` or `tail -f`; foreground waiting used to take several hours of a week's work here.
+
 ## Verifying in a browser
 
 Visual and behavioral checks run the app and use the `window.__aqDebug` hooks. `requestAnimationFrame` does not fire in a hidden or background page, so the sim only advances while the page is visible. For headless checks, replace `window.requestAnimationFrame` with a `setTimeout` shim and call `__aqDebug.restartLoop()`; this also trips the 6 s auto low-quality fallback. For reproducible runs use `__aqDebug.seed(n)` + `__aqDebug.fixedStep(1/60)`.

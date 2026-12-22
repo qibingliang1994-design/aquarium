@@ -1,7 +1,7 @@
 """重做的鱼：原始素材 → public/assets/models/fish_<鱼种>/。 python -X utf8 scripts/fish/build.py [鱼种 …] [--force]
 扫描路线：fetch.py（Sketchfab，需令牌，已下载的跳过）→ shape.py、bake.py（Blender）→ compose.py。照片路线：photo.py → compose.py
 需要 Blender 5.3（环境变量 BLENDER 可改路径）、Python 3.11+、numpy、Pillow。中间产物在 .tmp/fish/<鱼种>，每种约 1 分钟"""
-import argparse, hashlib, importlib, io, json, os, shutil, subprocess, sys
+import argparse, hashlib, importlib, io, json, os, shutil, subprocess, sys, time
 from pathlib import Path
 from common import HERE, OUT, RAW, TMP, cfg
 from tempfile import mkdtemp
@@ -34,23 +34,33 @@ def stale(name):
     return not all(f.exists() for f in need) or min(f.stat().st_mtime for f in need)<max(f.stat().st_mtime for f in [*(HERE/f for f in scripts), HERE/'species'/f'{name}.json'])
 
 
+def older(outputs, inputs):
+    """产物缺失，或比任一输入旧"""
+    return not all(f.exists() for f in outputs) or min(f.stat().st_mtime for f in outputs)<max(f.stat().st_mtime for f in inputs)
+
+
 def build_studio(name, force):
     """默认的独立鱼不入 Git，新工作区也要随 assets:fish 生成。"""
     d = OUT/'studio'/f'fish_{name}'
     files = [d/f for f in (f'fish_{name}.gltf', f'fish_{name}.bin', 'alb.webp', 'nor.jpg', 'orm.jpg')]
     mesh = 'clown_studio.py' if name=='clown' else 'tropical_studio.py'
     maps = 'ornamental_maps.py' if name in COATS else f'{name}_maps.py'
-    scripts = [HERE/f for f in (mesh, maps, 'studio_mesh.py', 'clown_mesh.mjs', 'eyemap.py', 'orbit.py', 'objnoise.py')]
+    # 贴图和网格各算各的时效：网格不读图集内容，小丑鱼只改网格时不必重算约 50 秒的贴图。
+    paint = [HERE/f for f in (maps, 'eyemap.py', 'objnoise.py')]
+    build = [HERE/f for f in (mesh, 'studio_mesh.py', 'clown_mesh.mjs', 'eyemap.py', 'orbit.py')]
     if name in COATS:
-        scripts.append(HERE/'ornamental.py')
-        scripts.extend(HERE/'refs'/f'studio-{key}.jpg' for key in material_keys(name))
-    if not force and all(f.exists() for f in files) and min(f.stat().st_mtime for f in files)>=max(f.stat().st_mtime for f in scripts):
-        return
-    run([PY, '-X', 'utf8', HERE/maps, *([name] if name in COATS else [])], f'{name} 独立图集')
-    TMP.mkdir(parents=True, exist_ok=True)
-    source = Path(mkdtemp(prefix=f'{name}-', dir=TMP))/f'{name}.blend'
+        paint += [HERE/'ornamental.py', *(HERE/'refs'/f'studio-{key}.jpg' for key in material_keys(name))]
+        build.append(HERE/'ornamental.py')
+    if force or older(files[2:], paint):
+        run([PY, '-X', 'utf8', HERE/maps, *([name] if name in COATS else [])], f'{name} 独立图集')
+    if not force and not older(files[:2], build): return
+    home = TMP/'build'/name; home.mkdir(parents=True, exist_ok=True)
+    source = Path(mkdtemp(prefix=f'{time.time_ns()}-', dir=home))/f'{name}.blend'
     args = [] if name=='clown' else [name]
     run([BLENDER, '-b', '--factory-startup', '--python-exit-code', '1', '-P', HERE/mesh, '--', *args, source], f'{name} 独立模型')
+    import motion
+    if motion.matches(name) is False: print(f'注意：{name} 的网格变了，实拍动作已失效，页面会退回程序步态。造型定下来后运行 python -X utf8 scripts/fish/motion.py {name}', flush=True)
+    for old in sorted(home.iterdir())[:-3]: shutil.rmtree(old, ignore_errors=True)       # 同样的脚本能重建出逐字节相同的模型，源文件留最近三份
 
 
 def main():
@@ -60,8 +70,7 @@ def main():
     legacy = {p.stem for p in (HERE/'species').glob('*.json')}
     for n in a.names or sorted(legacy if a.legacy else legacy.union(COATS)):
         if not a.legacy and (n in COATS or n in ('cardinal','clown','angelfish')):
-            build_studio(n,a.force)
-            if n in COATS: continue
+            build_studio(n,a.force); continue                    # 页面默认只用独立版，旧版对照加 --legacy 单独做
         if n not in legacy: ap.error(f'没有旧版配置：{n}')
         if not a.force and not stale(n): print(n, '已是最新'); continue
         C = cfg(n)

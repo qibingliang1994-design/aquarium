@@ -179,7 +179,8 @@ class Run:
         else:
             pg, load, how = browser.new_page(viewport=dict(width=self.w,height=self.h)), True, '新开'
             hook(pg)
-            pg.route_web_socket('**/*', lambda ws: None)      # 取证期间不接收 Vite 热重载
+        if load:
+            pg.route_web_socket('**/*', lambda ws: None)      # 不接 Vite 的长连接：取证期间不热重载；临时服务关掉再开时，常驻页面也不会自己刷新
         self.pg, self.ev = pg, pg.evaluate
         if load:
             pg.goto(url)

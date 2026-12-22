@@ -32,7 +32,7 @@ def state(desk=DESK):
     """页面会加载的全部东西：code = 代码与公共资产，fish = 每种重做过的鱼各自的素材"""
     walk = lambda d: [f for f in d.rglob('*') if f.is_file()]; models = desk/'public/assets/models'
     fish = {d.name:stamp(walk(d)) for d in models.glob('fish_*') if d.is_dir()}; rest = [f for f in walk(desk/'public') if not (f.is_relative_to(models) and f.relative_to(models).parts[0] in fish)]
-    return dict(code=stamp([*walk(desk/'src'), *walk(desk.parent/'src'), *walk(desk.parent/'public/fish-models'), *rest, *(f for f in (desk/'index.html', desk/'vite.config.mjs', desk.parent/'package-lock.json') if f.exists())]), fish=fish)
+    return dict(code=stamp([*walk(desk/'src'), *walk(desk.parent/'src'), *walk(desk.parent/'public/fish-models'), *rest, *(desk/'.assets-src').glob('*-motion.bin'), *(f for f in (desk/'index.html', desk/'vite.config.mjs', desk.parent/'package-lock.json') if f.exists())]), fish=fish)
 
 
 def plan(old, key, now):

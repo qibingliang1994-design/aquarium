@@ -286,6 +286,52 @@ class Assets(unittest.TestCase):
         self.assertEqual(assetkey.undeclared({'models/x/a.jpg'},None),[])
 
 
+@unittest.skipUnless(has('PIL','numpy'), '鱼类制作脚本需要 Pillow 与 numpy')
+class StudioFish(unittest.TestCase):
+    """独立鱼的分步重建，以及网格改动后实拍动作失配的提示"""
+    def setUp(self):
+        t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup); self.home = Path(t.name)
+        path = mock.patch.object(sys,'path',[str(HERE.parent/'scripts/fish'),*sys.path]); path.start(); self.addCleanup(path.stop)
+
+    def touch(self, f, at):
+        f.parent.mkdir(parents=True,exist_ok=True); f.write_bytes(b'x'); os.utime(f,(at,at))
+
+    def test_rebuild_only_stale_half(self):
+        import build
+        out, src = self.home/'out/studio/fish_clown', self.home/'src'
+        for f in ('clown_studio.py','clown_maps.py','studio_mesh.py','clown_mesh.mjs','eyemap.py','orbit.py','objnoise.py'): self.touch(src/f,100)
+        mesh, paint = ('fish_clown.gltf','fish_clown.bin'), ('alb.webp','nor.jpg','orm.jpg')
+        for changed, steps in ((None,[]),('studio_mesh.py',['模型']),('clown_maps.py',['图集']),('eyemap.py',['图集','模型'])):
+            with self.subTest(changed):
+                for f in (*mesh,*paint): self.touch(out/f,200)
+                for f in src.iterdir(): os.utime(f,(100,100))
+                if changed: os.utime(src/changed,(300,300))
+                with mock.patch.multiple(build,HERE=src,OUT=self.home/'out',TMP=self.home/'tmp'), mock.patch.object(build,'run') as run:
+                    build.build_studio('clown',False)
+                self.assertEqual([c.args[1][-2:] for c in run.call_args_list],steps)
+
+    def test_default_skips_legacy(self):
+        import build
+        with mock.patch.object(build,'build_studio') as studio, mock.patch.object(build,'stale') as stale, mock.patch.object(sys,'argv',['build.py','clown','gold']):
+            build.main()
+        self.assertEqual([c.args[0] for c in studio.call_args_list],['clown','gold'])
+        stale.assert_not_called()
+
+    def test_motion_matches_mesh(self):
+        import motion
+        import numpy as np
+        rest = np.arange(12,dtype='<f4').reshape(4,3); d = self.home/'studio/fish_ranchu'; d.mkdir(parents=True)
+        (d/'fish_ranchu.bin').write_bytes(rest.tobytes())
+        (d/'fish_ranchu.gltf').write_text(json.dumps(dict(meshes=[dict(primitives=[dict(attributes=dict(POSITION=0))])],accessors=[dict(bufferView=0,count=4)],bufferViews=[{}])),'utf8')
+        frames = np.zeros((motion.FRAMES,4,8),'<f4'); frames[0,:,:3] = rest; clip = self.home/'.assets-src/ranchu-motion.bin'; clip.parent.mkdir()
+        with mock.patch.multiple(motion,STUDIO=self.home/'studio',DESK=self.home):
+            self.assertIsNone(motion.matches('ranchu'))                       # 新工作区没有动作文件，不算失配
+            self.assertIsNone(motion.matches('clown'))
+            frames.tofile(clip); self.assertIs(motion.matches('ranchu'),True)
+            frames[0,2,1] += .01; frames.tofile(clip); self.assertIs(motion.matches('ranchu'),False)
+            frames[:,:3].tofile(clip); self.assertIs(motion.matches('ranchu'),False)
+
+
 CALM = dict(gpu=dict(util=2.,memory=1.,samples=[2.],pstate=['P0'],temperature=[41.]),power=dict(source='交流电',percent=100,mhz=0),cpu=12.,heavy=[])
 
 
@@ -458,11 +504,28 @@ class Flow(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'灰阶'):
             smoke.check_chart(pic)
 
+    def test_smoke_turn(self):
+        import numpy as np
+        import smoke
+        from PIL import Image
+        r = mock.Mock(); r.args.species, r.args.coat = 'ranchu',1
+        r.screen.side_effect = [np.full((540,960,3),40*k,'u1') for k in range(6)]
+        pic = smoke.turn(r)
+        self.assertEqual(pic.shape,(1080,2880,3))
+        self.assertEqual([int(pic[y,x,0]) for y in (500,1040) for x in (900,1860,2820)],[0,40,80,120,160,200])
+        pins = [c.args[1] for c in r.ev.call_args_list if '__dt.pin(p)' in c.args[0]]
+        self.assertTrue(all(p['i']==1 for p in pins))
+        self.assertAlmostEqual(pins[0]['yaw'],np.pi/2)                        # 第一格正对镜头
+        with tempfile.TemporaryDirectory() as t:
+            ref = Path(t)/'实拍.png'; Image.new('RGB',(4000,540)).save(ref)
+            self.assertEqual(smoke.with_refs(pic,[ref]).shape[1],2880)
+            self.assertGreater(smoke.with_refs(pic,[ref]).shape[0],1080)
+
     def test_smoke_missing_subject(self):
         import numpy as np
         import smoke
         r = mock.Mock()
-        r.args.scene, r.args.species = 'gym_fish','clown'
+        r.args.scene, r.args.species, r.args.coat = 'gym_fish','clown',0
         r.meta, r.errors = {}, []
         r.ev.return_value = [['clown',1]]
         r.screen.return_value = np.arange(1200,dtype='u1').reshape(20,20,3)
@@ -819,6 +882,10 @@ class Live(unittest.TestCase):
     def test_only_fish(self):
         self.put('public/assets/models/fish_a/alb.webp','改过')
         self.assertEqual(self.plan(),['fish_a'])
+
+    def test_reload_after_motion_bake(self):
+        self.put('.assets-src/ranchu-motion.bin','新动作')
+        self.assertEqual(self.plan(),'reload')
 
     def test_reload(self):
         self.assertEqual(self.plan(key='别的地址'),'reload')

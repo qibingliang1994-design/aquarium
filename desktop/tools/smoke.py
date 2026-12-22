@@ -1,9 +1,12 @@
 """日常看一张图。默认光学校准，给鱼种就隔离拍一条，--scene 切到一口真实缸。
+调形和贴图加 --turn，一次拍正面、斜面、侧面、尾后、背、腹，和上次并排；--ref 把实拍图拼在最下面一行。
 不构建快照，不读写正式验收缓存。运行 npm run smoke -- --help 查看用法。
 """
 import argparse
 from contextlib import contextmanager
 import json
+import os
+from pathlib import Path
 import re
 import socket
 import subprocess
@@ -12,7 +15,7 @@ import time
 from urllib.request import urlopen
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
 from driver import ROOT, TOOLS, Run
 from live import browser
@@ -77,10 +80,48 @@ def check_chart(pic):
     return gray.round().tolist()
 
 
-def compare(r, pic):
-    # 同一场景和鱼种的上一次成功帧只供人看，差异本身不阻断。
-    for path in sorted(r.out.parent.glob('*/metadata.json'), reverse=True):
-        if path.parent>=r.out:
+# 正面最容易出戏也最容易漏看，排在第一格。yaw 从正对镜头起算，姿态固定，前后两次才可比。
+TURN = [('front',0),('oblique',35),('side',90),('rear',155),('top',None),('belly',None)]
+POSE = dict(cyc=.15,amp=.21,flap=.18,flapAmp=.55,open=.18,dorsal=.7)
+
+
+def turn(r):
+    """同一条鱼、同一姿态转一圈，三列两行"""
+    who = dict(id=r.args.species,i=r.args.coat)
+    r.ev('__dt.fish.meshes[0].visible=true')
+    cells = []
+    for name,angle in TURN:
+        if angle is None:
+            r.ev('([k,id,o])=>__dt.fishShot(k,id,o)',[name,who['id'],dict(i=who['i'],fill=.5,**POSE)])
+        else:
+            r.ev('p=>__dt.pin(p)',dict(**who,p=[0,1.15,.45],yaw=np.pi/2+np.radians(angle),**POSE))
+        r.ev('__dt.pipe.cut()')
+        r.still(10)
+        cell = Image.fromarray(r.screen())
+        ImageDraw.Draw(cell).text((12,10),name,fill=(255,255,255),font_size=26)
+        cells.append(np.asarray(cell))
+    return np.vstack([np.hstack(cells[k:k+3]) for k in (0,3)])
+
+
+def with_refs(pic, files):
+    """参照图等高排成一行，接在下面，太宽就整行缩小"""
+    if not files:
+        return pic
+    row = [Image.open(f).convert('RGB') for f in files]
+    row = [i.resize((round(i.width*540/i.height),540),Image.Resampling.LANCZOS) for i in row]
+    strip = Image.fromarray(np.hstack([np.asarray(i) for i in row]))
+    if strip.width>pic.shape[1]:
+        strip = strip.resize((pic.shape[1],round(strip.height*pic.shape[1]/strip.width)),Image.Resampling.LANCZOS)
+    base = Image.new('RGB',(pic.shape[1],strip.height))
+    base.paste(strip)
+    return np.vstack([pic,np.asarray(base)])
+
+
+def compare(r, pic, name='view'):
+    # 同一场景和鱼种的上一次成功帧只供人看，差异本身不阻断。--base 指定改前那次，免得多轮之后只和上一轮比。
+    runs = [Path(r.args.base)/'metadata.json'] if r.args.base else sorted(r.out.parent.glob('*/metadata.json'), reverse=True)
+    for path in runs:
+        if not r.args.base and path.parent>=r.out:
             continue
         try:
             prev = json.loads(path.read_text(encoding='utf8'))
@@ -88,15 +129,19 @@ def compare(r, pic):
             continue
         if not prev.get('ok') or prev.get('camera')!=r.meta['camera'] or prev['gpu']!=r.meta['gpu'] or prev['pages'][0]['url']!=r.pg.url:
             continue
-        if not (path.parent/'view.png').is_file():
+        if not (path.parent/f'{name}.png').is_file():
             continue
-        old = np.asarray(Image.open(path.parent/'view.png'))
+        old = np.asarray(Image.open(path.parent/f'{name}.png'))
         change = (np.abs(pic.astype('i2')-old).max(2)>8).mean()
         r.meta.update(previous=prev['started'], changed=float(change))
+        wide = name=='turn'
+        file = 'turn-compare.jpg' if wide else 'compare.jpg'
         if change:
-            Image.fromarray(np.hstack([old,pic])).save(r.out/'compare.jpg',quality=93)
-        print(f'较上次变化 {change:.2%}'+('，左旧右新见 compare.jpg' if change else ''))
-        break
+            Image.fromarray((np.vstack if wide else np.hstack)([old,pic])).save(r.out/file,quality=93)
+        print(f"{'转身图' if wide else ''}较{'改前' if r.args.base else '上次'}变化 {change:.2%}"+(f"，{'上旧下新' if wide else '左旧右新'}见 {file}" if change else ''))
+        return
+    if r.args.base:
+        raise ValueError(f'--base 里没有同机位、同显卡的 {name}.png')
 
 
 def capture(r):
@@ -121,7 +166,7 @@ def capture(r):
             raise ValueError('开关焦散时底板直射光没有响应')
     elif r.args.scene=='gym_fish':
         ids = r.ev('__dt.fishIds().map(s=>[s.id,s.n])')
-        if ids!=[[r.args.species,1]]:
+        if ids!=[[r.args.species,r.args.coat+1]]:
             raise ValueError(f'鱼单错误 {ids}')
         r.ev('__dt.fish.meshes[0].visible=false; __dt.pipe.cut()')
         r.still(4)
@@ -138,7 +183,15 @@ def capture(r):
         r.image('motion',np.hstack(frames))
     if r.errors:
         raise RuntimeError(r.errors[0])
+    r.meta['fish'] = [s['id'] for s in r.ev('__dt.fishIds()')]
     compare(r,pic)
+    if r.args.turn:
+        pic = turn(r)
+        r.image('turn',pic)
+        compare(r,pic,'turn')
+        Image.fromarray(with_refs(pic,r.args.ref)).save(r.out/'turn.jpg',quality=93)
+        if r.errors:
+            raise RuntimeError(r.errors[0])
 
 
 def main():
@@ -147,6 +200,10 @@ def main():
     group.add_argument('species', nargs='?', help='单条鱼，如 clown、cardinal 或 angelfish')
     group.add_argument('--scene', help='真实缸，如 reef；只看主机位')
     ap.add_argument('--motion',action='store_true',help='真实缸加拍相隔 0.25 秒的三帧拼图')
+    ap.add_argument('--turn',action='store_true',help='单鱼加拍转身图：正面、斜面、侧面、尾后、背、腹')
+    ap.add_argument('--coat',type=int,default=0,help='单鱼看第几种花色，从 0 数')
+    ap.add_argument('--ref',nargs='+',default=[],help='实拍参照图，拼在转身图下面')
+    ap.add_argument('--base',help='改前那次的输出目录，指定后都和它比')
     ap.add_argument('--port',type=int,default=5195)
     ap.add_argument('--fresh',action='store_true',help='新开干净页面')
     a = ap.parse_args()
@@ -156,8 +213,18 @@ def main():
         ap.error('--scene 只接受真实缸名')
     if a.species and not re.fullmatch(r'\w+',a.species):
         ap.error('只接受单个鱼种 ID')
+    if (a.turn or a.coat) and not a.species:
+        ap.error('--turn 和 --coat 需要鱼种 ID')
+    if not 0<=a.coat<12:
+        ap.error('--coat 从 0 数，最大 11')
+    if a.ref and not a.turn:
+        ap.error('--ref 要配 --turn')
+    start = Path(os.environ.get('INIT_CWD','.'))        # npm --prefix 会换目录，相对路径按敲命令的地方算
+    a.ref, a.base = [str(start/f) for f in a.ref], a.base and str(start/a.base)
+    if missing := [f for f in a.ref if not Path(f).is_file()]:
+        ap.error(f"找不到参照图 {'、'.join(missing)}")
     a.scene = a.scene or ('gym_fish' if a.species else 'gym_optics')
-    a.query = {'species':a.species} if a.species else {}
+    a.query = {'species':a.species, **({'coat':a.coat} if a.coat else {})} if a.species else {}
     a.out, a.size = str(ROOT/'.tmp/smoke'/(a.species or a.scene)), '960x540'
     t = time.monotonic()
     hold()
@@ -182,7 +249,11 @@ def main():
     if not r.meta['ok']:
         print('失败',r.errors[-1],file=sys.stderr)
         return 1
-    outputs = 'view.png、motion.png' if a.motion else 'view.png'
+    outputs = 'view.png'+('、motion.png' if a.motion else '')+('、turn.jpg' if a.turn else '')
+    sys.path.insert(0,str(TOOLS.parent/'scripts/fish'))
+    import motion
+    if stale := [i for i in r.meta.get('fish',[]) if motion.matches(i) is False]:
+        print(f"注意：{'、'.join(stale)} 的实拍动作与网格对不上，现在是程序步态。运行 scripts/fish/motion.py 重做")
     print(f"{a.species or a.scene} {r.meta['pages'][0]['page']} {r.meta['seconds']} 秒，已出图 {outputs}，仅供开发预览")
     return 0
 

@@ -1,6 +1,6 @@
 /* 开发专用。固定缸型和日光，只换待看的物件，不登记进菜单和正式验收名单。 */
-/** @returns {import('./schema.js').SceneDef} */
-export function gymScene(id, species='cardinal'){
+/** @param {string} id @param {string} [species] @param {number} [coat] 看第几条的花色，从 0 数 @returns {import('./schema.js').SceneDef} */
+export function gymScene(id, species='cardinal', coat=0){
   const optics = id==='gym_optics';
   return {
     id, name:optics ? '光学校准' : '单鱼观察', shell:'rimless', seed:5,
@@ -13,7 +13,7 @@ export function gymScene(id, species='cardinal'){
       grain:{ n:0, soil:[[0.18,0.18,0.18],[0.18,0.18,0.18]], sand:[[0.18,0.18,0.18],[0.18,0.18,0.18]] },
       path:()=>0, height:()=>0.12,
     },
-    rocks:[], air:null, fish:optics ? {} : { [species]:1 },
+    rocks:[], air:null, fish:optics ? {} : { [species]:coat+1 },
     cam:{ pos:[0,1.40,5.5], tgt:[0,1,0], fov:32 },
   };
 }

@@ -788,56 +788,62 @@ fn reveal( ip: vec2i, mx: vec2i, tL: texture_2d<f32>, tI: texture_2d<f32>, tC: t
   return c / max( 1.0 - max( c.r, max( c.g, c.b ) ), 1e-3 );
 }`);
 
-export const taaFn = wgslFn(/* wgsl */`fn taa( tL: texture_2d<f32>, tI: texture_2d<f32>, uv: vec2f, px: vec2f, tC: texture_2d<f32>, tH: texture_2d<f32>, hS: sampler, tVel: texture_2d<f32>, tM: texture_2d<f32>, tD: texture_depth_2d, res: vec2f, reset: f32, par: f32, jitter: vec2f ) -> vec4f {
+export const taaFn = wgslFn(/* wgsl */`fn taa( tFilm: texture_2d<f32>, tMoment: texture_2d<f32>, tL: texture_2d<f32>, tI: texture_2d<f32>, uv: vec2f, px: vec2f, tC: texture_2d<f32>, tH: texture_2d<f32>, hS: sampler, tVel: texture_2d<f32>, tM: texture_2d<f32>, tD: texture_depth_2d, res: vec2f, reset: f32, par: f32, jitter: vec2f ) -> vec4f {
   let ip = vec2i( px ); let mx = vec2i( res ) - 1; var bz = 2.0; var bo = vec2i( 0 ); var m1 = vec3f( 0.0 ); var m2 = vec3f( 0.0 ); var cur = vec3f( 0.0 );
-  var mn = vec3f( 1e9 ); var mxc = vec3f( -1e9 ); var alignedK = vec3f( 0.0 ); var splineK = vec3f( 0.0 );
+  var mn = vec3f( 1e9 ); var mxc = vec3f( -1e9 ); var alignedK = vec3f( 0.0 ); var splineK = vec3f( 0.0 ); var sheetK = vec3f( 0.0 ); var sheetW = 0.0; var restW = 0.0; var beside = false;
   for( var y = -1; y <= 1; y++ ){ for( var x = -1; x <= 1; x++ ){
     let q = clamp( ip + vec2i( x, y ), vec2i( 0 ), mx ); let z = textureLoad( tD, q, 0 ); if( z < bz ){ bz = z; bo = q; }
-    let c = textureLoad( tC, q, 0 ).rgb; let t = c / ( 1.0 + max( c.r, max( c.g, c.b ) ) );
+    let c = textureLoad( tC, q, 0 ); let sheet = c.a >= 3.0; beside = beside || sheet; let t = c.rgb / ( 1.0 + max( c.r, max( c.g, c.b ) ) );
     let k = vec3f( dot( t, vec3f( 0.25, 0.5, 0.25 ) ), dot( t, vec3f( 0.5, 0.0, -0.5 ) ), dot( t, vec3f( -0.25, 0.5, -0.25 ) ) );
     let wt = max( vec2f( 0.0 ), vec2f( 1.0 ) - abs( vec2f( f32( x ), f32( y ) ) - jitter ) );
     let u = vec2f( f32( x ), f32( y ) );
-    let b = select( 0.5 * ( 0.5 + u * jitter ) * ( 0.5 + u * jitter ), 0.75 - jitter * jitter, u == vec2f( 0.0 ) );
-    splineK += k * b.x * b.y;
+    // 膜这一层画的时候没有抖动，再按抖动量移回去反而会晃，它的权重不移位，和其余邻点分开累加。
+    let off = select( jitter, vec2f( 0.0 ), sheet ); let b = select( 0.5 * ( 0.5 + u * off ) * ( 0.5 + u * off ), 0.75 - off * off, u == vec2f( 0.0 ) );
+    if( sheet ){ sheetK += k * b.x * b.y; sheetW += b.x * b.y; } else { splineK += k * b.x * b.y; restW += b.x * b.y; }
     alignedK += k * ( wt.x * wt.y );
     m1 += k; m2 += k * k; mn = min( mn, k ); mxc = max( mxc, k ); if( x == 0 && y == 0 ){ cur = k; }
   } }
   let mu = m1 / 9.0; let sd = sqrt( max( m2 / 9.0 - mu * mu, vec3f( 0.0 ) ) );
-  let v = textureLoad( tVel, bo, 0 ).xy; let p = uv - v; let spd = length( v * res ); let tag = floor( min( spd * 4.0, 31.0 ) );      // a = 这一帧的速度档（¼ 像素一档）+ 已积累帧数 / 32
-  // 膜没有对应的背景速度。负号标记当帧覆盖，绝对值仍保留实际速度档和首帧帧龄。
+  // 鳍膜不进 G-buffer，速度从前向层取。盖得很淡时看到的主要是底下的东西，仍按底下的速度走
+  var v = textureLoad( tVel, bo, 0 ).xy;
+  if( textureLoad( tC, ip, 0 ).a >= 3.0 ){ let tau = textureLoad( tFilm, ip, 0 ).a; if( tau > 0.3 ){ v = textureLoad( tMoment, ip, 0 ).zw / tau; } }
+  let p = uv - v; let spd = length( v * res ); let tag = floor( min( spd * 4.0, 31.0 ) );      // a = 这一帧的速度档（¼ 像素一档）+ 已积累帧数 / 32
+  // 负号标记这个像素上有膜，绝对值仍是速度档和已积累帧数。
   // 二次 B 样条按当帧投影抖动积分一个像素的覆盖，权重和为 1。无抖动原帧不做滤波。
+  let mine = textureLoad( tC, ip, 0 ).a >= 3.0; let side = select( 1.0, -1.0, mine ); if( beside ){ splineK = sheetK + splineK * ( 1.0 - sheetW ) / max( restW, 1e-4 ); if( sheetW > 0.999 ){ splineK = sheetK; } }      // 膜占的份额不随抖动变，边缘才不晃
   let zc = vec3f( splineK.x + splineK.y - splineK.z, splineK.x + splineK.z, splineK.x - splineK.y - splineK.z );
   let recon = zc / max( 1.0 - max( zc.r, max( zc.g, zc.b ) ), 1e-3 );
   let firstFilm = select( textureLoad( tC, ip, 0 ).rgb, recon, any( jitter != vec2f( 0.0 ) ) );
-  if( textureLoad( tC, ip, 0 ).a >= 3.0 ){ return vec4f( firstFilm, -( tag + 1.0 / 32.0 ) ); }
-  if( reset > 0.5 || any( p < vec2f( 0.0 ) ) || any( p > vec2f( 1.0 ) ) ){ return vec4f( textureLoad( tC, ip, 0 ).rgb, tag + 1.0 / 32.0 ); }
+  if( reset > 0.5 || any( p < vec2f( 0.0 ) ) || any( p > vec2f( 1.0 ) ) ){ return vec4f( select( textureLoad( tC, ip, 0 ).rgb, firstFilm, mine ), side * ( tag + 1.0 / 32.0 ) ); }
   // 在像素空间求基点和权重，在四个像素正中 gather。直接用 p 取样时，硬件舍入和 fract(p*res-0.5) 在 4K 下会差一行。
   let sp = px - v * res; let t1 = floor( sp - 0.5 ) + 0.5; let gw = sp - t1;
-  let ga = textureGather( 3, tH, hS, ( t1 + 0.5 ) / res );
-  if( any( ga < vec4f( 0.0 ) ) ){ return vec4f( firstFilm, tag + 1.0 / 32.0 ); }
+  let gs = textureGather( 3, tH, hS, ( t1 + 0.5 ) / res ); let ga = abs( gs );
+  // 膜刚到或刚走：历史落点上多半不是同一层，从当前帧重新积累。落点只沾到一点边的不清空，否则膜外一圈会一直露出单帧锯齿
+  let share = dot( vec4f( ( 1.0 - gw.x ) * gw.y, gw.x * gw.y, gw.x * ( 1.0 - gw.y ), ( 1.0 - gw.x ) * ( 1.0 - gw.y ) ), select( vec4f( 0.0 ), vec4f( 1.0 ), gs < vec4f( 0.0 ) ) );
+  if( mine != ( share > 0.5 ) ){ return vec4f( firstFilm, side * ( tag + 1.0 / 32.0 ) ); }
   let ha = select( select( ga.w, ga.z, gw.x > 0.5 ), select( ga.x, ga.y, gw.x > 0.5 ), gw.y > 0.5 );
   let g = mix( 2.2, 1.35, clamp( spd * 0.5, 0.0, 1.0 ) );
   let lo = max( mu - sd * g, mn - sd * 0.6 ); let hi = min( mu + sd * g, mxc + sd * 0.6 );
   let ht0 = floor( ha ) * 0.25; let ct0 = tag * 0.25;
   // 前景移开后也可能露出仍在缓动的表面。旧速度档下界须超过当前速度的两倍，以免在同一档边界反复清空。
-  if( ct0 == 0.0 && ht0 > max( par, 2.0 * spd ) ){
+  if( !mine && ct0 == 0.0 && ht0 > max( par, 2.0 * spd ) ){
     var first = textureSampleLevel( tC, hS, uv + jitter / res, 0.0 ).rgb;
     if( spd == 0.0 ){ first = reveal( ip, mx, tL, tI, tC, mu, sd, lo, hi, 1.0, first ); }
     return vec4f( first, tag + 1.0 / 32.0 );
   }
   var gone = ht0 - ct0 > 0.40 + 0.30 * ht0;
-  if( gone ){ var c4 = 0; for( var i = 0; i < 4; i++ ){ let o = select( vec2i( 0, i * 10 - 25 ), vec2i( i * 10 - 5, 0 ), i < 2 ); if( floor( textureLoad( tH, clamp( vec2i( p * res ) + o, vec2i( 0 ), mx ), 0 ).a ) * 0.25 > ht0 * 0.6 ){ c4 += 1; } } gone = c4 > 1; }
+  if( gone ){ var c4 = 0; for( var i = 0; i < 4; i++ ){ let o = select( vec2i( 0, i * 10 - 25 ), vec2i( i * 10 - 5, 0 ), i < 2 ); if( floor( abs( textureLoad( tH, clamp( vec2i( p * res ) + o, vec2i( 0 ), mx ), 0 ).a ) ) * 0.25 > ht0 * 0.6 ){ c4 += 1; } } gone = c4 > 1; }
   // 反过来：现在是游鱼，历史那四个点里却有静的 → 上一帧那里是挡在前面的枝条或叶子，鱼刚从后面出来。不作废的话，遮挡物的颜色会按鱼速一格一格抄到鱼身上，像梳齿
   let hm = floor( min( min( ga.x, ga.y ), min( ga.z, ga.w ) ) ) * 0.25; var fresh = ct0 - hm > 0.40 + 0.30 * ct0 + par;      // 镜头平移时静物之间也有速度差，par 把这部分扣掉，否则环绕镜头里每条遮挡边都会反复清空历史
   let dg = textureLoad( tI, ip, 0 ).a;
   // 低透光的细纹和镂空膜用四点插值，膜仍按原来的时间权重积累。
   let front = textureLoad( tM, bo, 0 ); let fm = front.w * 255.0;
   let film = fm - round( fm * ${f(64/255)} ) * ${f(255/64)} > 0.507;
-  let skin = sliceSkin( textureLoad( tM, ip, 0 ) ); let floor0 = vec3f( select( 0.0, -4.0, skin || sliceSkin( front ) ) );
+  let skin = sliceSkin( textureLoad( tM, ip, 0 ) ); let floor0 = vec3f( select( 0.0, -4.0, skin || beside || sliceSkin( front ) ) );      // 鱼的明黄、橙红在线性 sRGB 里蓝通道是负的，鳍膜同样不能截到 0
   // 只补偿投影的亚像素位移，零抖动时严格取原样本，历史长度与其他不透明物体一致。
-  if( skin ){ cur = select( alignedK, splineK, any( jitter != vec2f( 0.0 ) ) ); }
+  if( skin || beside ){ cur = select( alignedK, splineK, any( jitter != vec2f( 0.0 ) ) ); }
   let fine = front.x < 0.075 || film;
-  let detail = dg == -1.0 && fine;
+  let detail = !mine && dg == -1.0 && fine;
   let relative = max( spd - par, 0.0 ) / max( spd, 1e-4 );
   let phase = gw * ( 1.0 - gw );
   let f = gw; var w0 = f * ( -0.5 + f * ( 1.0 - 0.5 * f ) ); var w1 = 1.0 + f * f * ( -2.5 + 1.5 * f ); var w2 = f * ( 0.5 + f * ( 2.0 - 1.5 * f ) ); var w3 = f * f * ( -0.5 + 0.5 * f );
@@ -851,7 +857,7 @@ export const taaFn = wgslFn(/* wgsl */`fn taa( tL: texture_2d<f32>, tI: texture_
         + textureSampleLevel( tH, hS, vec2f( a3.x, a12.y ), 0.0 ) * ( w3.x * w12.y ) + textureSampleLevel( tH, hS, vec2f( a12.x, a3.y ), 0.0 ) * ( w12.x * w3.y );
   h /= ( w12.x * w12.y + w12.x * w0.y + w0.x * w12.y + w3.x * w12.y + w12.x * w3.y );
   // 透光表面缓动时，限制三次插值负瓣产生的越界颜色，避免每帧向暗侧累积。
-  let slowSheet = front.x > 0.0 && !film && ct0 == 0.0 && spd > 0.0;
+  let slowSheet = !mine && front.x > 0.0 && !film && ct0 == 0.0 && spd > 0.0;
   if( slowSheet ){
     let base = vec2i( t1 - 0.5 );
     let a = textureLoad( tH, clamp( base, vec2i( 0 ), mx ), 0 ).rgb;
@@ -874,7 +880,7 @@ export const taaFn = wgslFn(/* wgsl */`fn taa( tL: texture_2d<f32>, tI: texture_
       fresh = false;
     }
   }
-  let gain = select( 1.0, 1.0 + dg, dg > -0.5 && !gone && !fresh );
+  let gain = select( 1.0, 1.0 + dg, !mine && dg > -0.5 && !gone && !fresh );
   let hc = max( h.rgb * gain, floor0 ); let ht = hc / ( 1.0 + max( hc.r, max( hc.g, hc.b ) ) );
   var hk = vec3f( dot( ht, vec3f( 0.25, 0.5, 0.25 ) ), dot( ht, vec3f( 0.5, 0.0, -0.5 ) ), dot( ht, vec3f( -0.25, 0.5, -0.25 ) ) );
   let cl = clamp( hk, lo, hi );
@@ -882,9 +888,9 @@ export const taaFn = wgslFn(/* wgsl */`fn taa( tL: texture_2d<f32>, tI: texture_
   if( fresh ){
     n = 1.0;
     // 历史仍全部清空。前景速度向外扩了一格，首帧先把抖动的投影移回像素中心，减少亮边外溢。
-    if( !skin && front.z > 0.0 && front.z < 0.004 && fine ){
+    if( !skin && !mine && front.z > 0.0 && front.z < 0.004 && fine ){
       cur = mix( alignedK, mu, select( 0.5, 0.25, film && dg != -1.0 ) );
-    } else if( !skin ){ cur = mix( cur, mu, 0.6 ); }
+    } else if( !skin && !mine ){ cur = mix( cur, mu, 0.6 ); }
   }
   // 镂空膜首帧已在上面做过一次邻域混合。后续逐步减轻空间滤波，交给时间累积。
   if( film && !fresh ){ cur = mix( cur, mu, mix( 0.92, 0.5, clamp( ( n - 2.0 ) / 10.0, 0.0, 1.0 ) ) ); }
@@ -892,7 +898,9 @@ export const taaFn = wgslFn(/* wgsl */`fn taa( tL: texture_2d<f32>, tI: texture_
   let loss = select( 0.0, relative * 0.5 * max( phase.x, phase.y ), detail && !film );
   if( gone ){ n = min( n, 2.0 ); cur = mix( cur, mu, 0.5 ); }                     // 重新积累；头一帧掺邻域均值，免得露出单帧锯齿
   // 鳞片和窄色带的光泽随视角改变。让当前皮肤保留约四分之一权重，避免旧高光沿体轴拖动。
-  let w = max( 1.0 / n, max( select( 0.045, 0.24, skin ), loss ) ); var o = mix( hk, cur, w );
+  // 膜没有抖动，积累只为压住边缘的闪。游起来以后历史每帧重采样会发虚，看的又是动态，当前帧多占一些。
+  let sheer = 0.07 + min( spd * 0.25, 0.28 );
+  let w = max( 1.0 / n, max( select( select( 0.045, 0.24, skin ), sheer, mine ), loss ) ); var o = mix( hk, cur, w );
   if( slowSheet ){
     // 新增权重使用去抖动样本，原始样本占比最低仍有 0.025。贴近速度档两端时平滑退回。
     let extra = max( 0.0, 0.125 - w ) * clamp( min( spd * 12.0, ( 0.25 - spd ) * 20.0 ), 0.0, 1.0 );
@@ -900,10 +908,10 @@ export const taaFn = wgslFn(/* wgsl */`fn taa( tL: texture_2d<f32>, tI: texture_
   }
   let rgb = vec3f( o.x + o.y - o.z, o.x + o.z, o.x - o.y - o.z ); let c = max( rgb, floor0 );
   var resolved = c / max( 1.0 - max( c.r, max( c.g, c.b ) ), 1e-3 );
-  if( spd == 0.0 && hn >= 1.0 && hn <= 3.0 && hn == floor( hn ) ){
+  if( !mine && spd == 0.0 && hn >= 1.0 && hn <= 3.0 && hn == floor( hn ) ){
     resolved = reveal( ip, mx, tL, tI, tC, mu, sd, lo, hi, n, resolved );
   }
-  return vec4f( resolved, tag + n / 32.0 );
+  return vec4f( resolved, side * ( tag + n / 32.0 ) );
 }`, [common, revealCode]);
 
 /** HDRI 预滤波：一档粗糙度一条带，GGX 重要性采样 */

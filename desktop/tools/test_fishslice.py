@@ -144,11 +144,14 @@ class SliceTests(unittest.TestCase):
         old[2,2] = -1/32
         now = old.copy()
         vel = np.zeros((5,5,2))
-        self.assertEqual(history_reset(old,now,vel),dict(exposed=1,missed=0))
-        now[2,2] = 2/32
-        self.assertEqual(history_reset(old,now,vel)['missed'],1)
-        with self.assertRaises(ValueError):
-            history_reset(old,-now,vel)
+        now[2,2] = -12/32                                      # 膜接着膜积累，不算露出背景
+        self.assertEqual(history_reset(old,now,vel,reach=1),dict(exposed=0,missed=0))
+        now[2,2] = 1/32
+        self.assertEqual(history_reset(old,now,vel,reach=1),dict(exposed=1,missed=0))
+        now[2,2] = 2/32                                        # 膜走了，背景却沿用膜的历史
+        self.assertEqual(history_reset(old,now,vel,reach=1)['missed'],1)
+        with self.assertRaises(ValueError):                    # 膜刚到，却沿用背景的历史
+            history_reset(np.abs(old),-now,vel,reach=1)
 
     def test_extra_history(self):
         main = dict(exposed=5,slow=0,missed=0,slowMissed=0)

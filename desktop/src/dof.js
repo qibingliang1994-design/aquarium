@@ -4,7 +4,7 @@
  *   2. 对焦取画面中部的平均视距（按 1/z 平均），不追单条鱼，鱼游过时焦点不跳
  * 先按 16 像素一块求最大弥散圆，附近都清楚的像素原样输出，所以主视几乎不花时间
  * ================================================================ */
-import { HalfFloatType, NearestFilter, RGBAFormat, RGFormat, RenderTarget, LinearFilter, Vector2 } from 'three/webgpu';
+import { HalfFloatType, NearestFilter, RGBAFormat, RenderTarget, LinearFilter, Vector2 } from 'three/webgpu';
 import { screenCoordinate, texture, uniform, wgslFn } from 'three/tsl';
 import { F } from './frame.js';
 
@@ -70,7 +70,7 @@ const dofFn = wgslFn(/* wgsl */`fn dof( px: vec2f, tC: texture_2d<f32>, tM: text
 /** @param {{ hist:any[], tF:any, tD:any, reset:any, post:(n:any)=>any, pxPerUnit:any, hasFilm:any }} o hist = 两张 TAA 结果；hasFilm = 本帧有没有前向鳍膜 */
 export function createDof({ hist, tF, tD, reset, post, pxPerUnit, hasFilm }){
   const opt = { type:HalfFloatType, format:RGBAFormat, depthBuffer:false, generateMipmaps:false }, near = { ...opt, minFilter:NearestFilter, magFilter:NearestFilter };
-  const rt = new RenderTarget(1, 1, { ...opt, minFilter:LinearFilter, magFilter:LinearFilter }), tile = new RenderTarget(1, 1, near), map = new RenderTarget(1, 1, { ...near, format:RGFormat }), foc = [new RenderTarget(1, 1, near), new RenderTarget(1, 1, near)];
+  const rt = new RenderTarget(1, 1, { ...opt, minFilter:LinearFilter, magFilter:LinearFilter }), tile = new RenderTarget(1, 1, near), map = new RenderTarget(1, 1, near), foc = [new RenderTarget(1, 1, near), new RenderTarget(1, 1, near)];
   const px = screenCoordinate.xy, nf = uniform(new Vector2(0.05, 40)), amount = uniform(1), live = uniform(1), aim = uniform(0), k = pxPerUnit.mul(APERTURE*0.5).mul(amount).mul(live), scale = F.res.y.div(2160), tO = foc.map(t=>texture(t.texture)), tH = hist.map(t=>texture(t.texture));
   const qF = [0,1].map(i=>post(focusFn({ tD, res:F.res, nf, tP:tO[1-i], reset, aim }))), qT = tO.map(t=>post(tileFn({ tF, px, tD, res:F.res, nf, tO:t, k, scale, film:hasFilm })));
   const qM = tO.map(t=>post(mapFn({ tF, px, tD, tT:texture(tile.texture), tO:t, res:F.res, nf, k, scale }))), qD = tH.map(t=>post(dofFn({ px, tC:t, tM:texture(map.texture), res:F.res })));

@@ -79,15 +79,16 @@ export function realMesh(spec, m, state){
     const addr = instanceIndex.mul(8).add(half);
     return goldfishPose(base,motion,vertexIndex,uint(m.geometry.attributes.position.count),t,id,jaw.element(instanceIndex).element(2+half/4),inst.element(addr.add(1)),inst.element(addr),form);
   };
+  const own = varying(id);                                                   // 顶点往片元最多传 16 组数，同一个数只传一次
   const now = run(0, F.time, F.cam), ex = now.element(2), P = varying(vec4(positionGeometry, fin.x)), look = select(fin.x.greaterThan(5.5), gazeV(piv, inst, instanceIndex, A.y, F.time, F.cam, float(jaw ? 1 : 0)), vec2(0)), D = varying(vec4(look.x, det.y, look.y, ex.y)), el = varying(attribute('_eye','vec3')), part = P.w;
   const isFin = smoothstep(0.5,0.9,part).mul(smoothstep(5.5,5.1,part)), eye = smoothstep(5.4,5.6,part), body = isFin.add(eye).oneMinus(), N0 = normalize(normalWorldGeometry), V = normalize(F.cam.sub(positionWorld));
-  const push = patternOffset(P, varying(id), K, m).mul(body);
+  const push = patternOffset(P, own, K, m).mul(body);
   // ---- 虹膜在角膜后面：视线斜进去时，看到的是偏开的一点 ----
   const Vn = max(abs(dot(V, N0)), 0.35), slip = vec2(dot(V, along(el.x, N0)), dot(V, along(el.y, N0))).div(Vn).mul(el.z.mul(m.meta.studio ? -0.16 : -0.22)), span = m.meta.studio ? vec2(...m.meta.eyeRect).div(2.24) : (m.meta.eyeRect ?? [160])[0]/2.24;
   // 独立模型的虹膜贴在角膜下方约 0.2 个眼半径处，前房里的水样液把它折向视线一侧：按实际眼眶深度取 0.16（旧扫描眼是 0.22）。
   const spot = el.xy.add(slip).sub(sin(D.xz).mul(0.34)), held = spot.mul(clamp(float(0.97).div(max(length(spot), 1e-3)), 0, 1)).sub(el.xy);                            // 取样点不许滑出虹膜
   const u = uv().add(push.add(vec2(held.x, held.y.negate()).mul(span).mul(eye)).div(vec2(size.width, size.height)));
-  const coat = coatUV(m, u, varying(id));
+  const coat = coatUV(m, u, own);
   // 远景每像素覆盖多片鳞片，按投影足迹选取颜色与厚度的预滤层。微距保持原有细节。
   // 远处蓝带只有一至两个像素宽。按足迹逐渐改用晶层面积覆盖率，避免硬阈值截断 mip 中的混合样本。
   const distant = m.meta.studio && K.neon ? smoothstep(0.005,0.016,length(dFdx(P.xyz))) : float(0);
@@ -191,7 +192,7 @@ export function realMesh(spec, m, state){
         // 背、臀鳍沿展向延续本尾鱼的色带。胸鳍根部透出鳃盖本色。
         const s = clamp(P.x.negate().add(0.5).div(m.meta.sl).sub(t.mul(0.18)),0,1);
         // 背鳍取背中线（图集第 752 行），臀鳍取腹缝旁一行。原先两者取反，背鳍读到的是色带不跨越的腹缝，带子只剩一道淡影。
-        const row = select(part.lessThan(1.5),752/2048,1380/2048), tap = d => lum(texture(m.alb,coatUV(m,vec2(s.add(d).mul(3900).add(48).div(4096),row),varying(id))).rgb);
+        const row = select(part.lessThan(1.5),752/2048,1380/2048), tap = d => lum(texture(m.alb,coatUV(m,vec2(s.add(d).mul(3900).add(48).div(4096),row),own)).rgb);
         // 体侧色带边缘是锐利的，原样搬进鳍膜就是一块硬边暗块。沿体轴三点平均，带缘在鳍里羽化成烟色。
         const ink = smoothstep(0.03,0.22,tap(-0.016).add(tap(0)).add(tap(0.016)).div(3)).oneMinus()
           .mul(smoothstep(0.45,1.0,t).oneMinus().mul(0.78).add(0.22)).mul(select(part.lessThan(2.5),1,0)).mul(smoothstep(0.006,0.03,tex.a));   // 色带一直延到背、臀鳍外段，全景里大鳍才有可读的结构。色素长在鳍膜里，本处没有膜（覆盖率近 0）就没有带，否则 finoptics 的玻璃参照会被体表行的取样染成不透明
@@ -209,7 +210,7 @@ export function realMesh(spec, m, state){
       const root = smoothstep(0.5-m.meta.sl-0.125,0.5-m.meta.sl-0.054,P.x.sub(dy.mul(dy).mul(14))).mul(smoothstep(0.86,0.948,uv().y).oneMinus());
       filmAlpha = select(caudal,sqrt(tex.a.oneMinus().mul(root.oneMinus())).oneMinus(),tex.a);
     }
-    mesh.forward = { position:placed(now), rootDepth, color:mix(m.meta.studio ? tintFin : base.mul(smoothstep(0.55,1,tex.a).mul(0.61).oneMinus()),vec3(0.18),gray), alpha:select(eye.greaterThan(0.5),smoothstep(0.97,0.80,length(el.xy)),filmAlpha.mul(bare)), thickness:m.meta.studio ? orm.r : float(0), eye, normal:normalize(mix(N,N0,m.meta.studio ? max(gray,eye) : gray)) };   // 独立模型的角膜是光滑穹顶，不带虹膜浮雕的法线。角膜的 alpha 槽改传外缘渐隐：角膜从眼睑薄唇下穿出的那一圈不带硬边（第 38 批 4K 特写的眼缘阶梯锯齿）
+    mesh.forward = { position:placed(now), prevPosition:run(4, F.ptime, F.pcam).element(0), rootDepth, color:mix(m.meta.studio ? tintFin : base.mul(smoothstep(0.55,1,tex.a).mul(0.61).oneMinus()),vec3(0.18),gray), alpha:select(eye.greaterThan(0.5),smoothstep(0.97,0.80,length(el.xy)),filmAlpha.mul(bare)), thickness:m.meta.studio ? orm.r : float(0), eye, normal:normalize(mix(N,N0,m.meta.studio ? max(gray,eye) : gray)) };   // 独立模型的角膜是光滑穹顶，不带虹膜浮雕的法线。角膜的 alpha 槽改传外缘渐隐：角膜从眼睑薄唇下穿出的那一圈不带硬边（第 38 批 4K 特写的眼缘阶梯锯齿）
   }
   mesh.fishPart = part;            // 标签复用 P.w，避免再传一次 _fin 超过 WebGPU 的 16 个插值槽
   mesh.fishSilver = orm.b;          // 调试标签复用实际采样的反光层，避免拿调色后的金属度猜

@@ -23,15 +23,18 @@ HOLD = """async n=>{ __freeze(); for(let i=0;i<n;i++){ __dt.pipe.render(__dt.clo
 HIDE = """()=>{ for(const q of __dt.fish.schools){ const B=q.view.inst; for(let o=0;o<B.length;o+=32) B[o+3]=B[o+19]=0; } __dt.fish.touch(); }"""
 
 
-def history_reset(previous, current, velocity, size=None):
-    """定机位。九宫格内无论哪一点最近都应该重启才断言。去掉裁图边界，不能判断画外邻点。"""
+def history_reset(previous, current, velocity, size=None, reach=8):
+    """定机位。九宫格内无论哪一点最近都应该重启才断言。去掉裁图边界，不能判断画外邻点。reach = 鳍膜一帧最多挪几个像素"""
     if not all(np.isfinite(x).all() for x in (previous,current,velocity)):
         raise ValueError('TAA 历史或速度有非有限值')
     still = cv2.dilate(np.any(velocity!=0, axis=2).astype('u1'), np.ones((3,3),'u1'))==0
-    # 前向膜的符号位记录覆盖，帧龄和速度档取绝对值。上一帧有膜即便零速也必须清空。
-    if np.any(np.mod(-current[current<0],1)!=1/32):
+    # 前向膜的符号位记录覆盖，帧龄和速度档取绝对值。膜只能接着上一帧的膜积累，附近没有膜就必须从第一帧开始；膜走了露出来的背景即便零速也必须清空。
+    # 膜自己的速度不在 G-buffer 里，按 reach 放宽查找范围，同时去掉同样宽的裁图边界。
+    film, was = current<0, previous<0
+    near = cv2.dilate(was.astype('u1'), np.ones((2*reach+1,)*2,'u1'))>0
+    if np.any(np.mod(-current,1)[reach:-reach,reach:-reach][(film & ~near)[reach:-reach,reach:-reach]]!=1/32):
         raise ValueError('前向膜沿用了背景历史')
-    exposed = (((previous>=1) | (previous<0)) & still)[1:-1,1:-1]
+    exposed = (((previous>=1) | was) & still & ~film)[1:-1,1:-1]
     missed = np.abs(current[1:-1,1:-1]) != 1/32
     result = dict(exposed=int(exposed.sum()), missed=int(missed[exposed].sum()))
     if size is not None:

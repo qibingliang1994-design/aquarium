@@ -26,6 +26,7 @@
 .rail{right:var(--edge);top:0;bottom:0;height:fit-content;max-height:calc(100vh - 16px);margin-block:auto;padding:calc(8*var(--u));will-change:transform}
 .rail .group{display:flex;flex-direction:column;gap:calc(4*var(--u))}
 .rail .group[hidden],.tanks[hidden],.light[hidden],.pick[hidden],.probe[hidden]{display:none}
+.rail .keep[aria-pressed=true]{background:var(--on)}
 .rail .set{--r:calc(var(--R) - 8*var(--u))}
 .rail button{display:grid;justify-items:center;align-content:center;gap:calc(4*var(--u));width:calc(58*var(--u));height:calc(56*var(--u));padding:0;background:transparent;border-radius:calc(var(--R) - 8*var(--u));font-size:calc(12*var(--u));line-height:1.2}
 .icon{width:calc(21*var(--u));height:calc(21*var(--u));fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 calc(3*var(--u)) rgba(0,0,0,.55))}
@@ -48,6 +49,17 @@
 .enter>:nth-child(1){--k:0}.enter>:nth-child(2){--k:1}.enter>:nth-child(3){--k:2}.enter>:nth-child(4){--k:3}.enter>:nth-child(5){--k:4}
 @keyframes rise{from{opacity:0;translate:0 calc(10*var(--u))}}
 @keyframes swap{from{opacity:0;scale:.8}}
+
+/* 识鱼卡：长在鱼旁边，不跟着鱼走，字才读得住。细圈跟着鱼 */
+.card{position:fixed;box-sizing:border-box;width:calc(272*var(--u));padding:calc(20*var(--u));color:var(--ink);font-size:calc(14*var(--u));line-height:1.55;border-radius:var(--R);text-shadow:var(--halo);text-autospace:normal;opacity:0}
+.card[hidden],.ring[hidden]{display:none}
+.card strong{display:block;font-size:calc(18*var(--u));font-weight:600;line-height:1.3}
+.card i{display:block;font-size:calc(12*var(--u));margin-bottom:calc(12*var(--u))}
+.card dl{display:grid;grid-template-columns:calc(52*var(--u)) 1fr;gap:calc(4*var(--u)) calc(8*var(--u));margin:0 0 calc(12*var(--u));font-size:calc(13*var(--u))}
+.card dt,.card dd,.card p{margin:0}
+.card dt{font-weight:600}
+.card p{font-size:calc(13*var(--u))}
+.ring{position:fixed;left:0;top:0;box-sizing:border-box;border:1.5px solid rgba(255,255,255,.7);border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.25);pointer-events:none}
 
 .tip{right:calc(var(--edge) + var(--rail) + var(--gap));top:calc(24*var(--u));max-width:calc(264*var(--u));padding:calc(12*var(--u)) calc(20*var(--u));border-radius:calc(22*var(--u));opacity:0;pointer-events:none}
 
@@ -107,6 +119,6 @@
 .probe span{position:absolute;left:18px;top:-7px;padding:2px 7px;border-radius:6px;background:rgba(16,20,22,.82);font-size:calc(12*var(--u));white-space:nowrap;font-variant-numeric:tabular-nums}
 
 /* 矮窗口：只留图标，名字仍在提示和读屏里 */
-@media (max-height:500px){.rail button{width:calc(40*var(--u));height:calc(34*var(--u))}.rail button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.rail .sep{margin-block:calc(2*var(--u))}.rail .group{gap:0}.tanks,.light,.tip{right:calc(var(--edge) + 56*var(--u) + var(--gap))}}
+@media (max-height:680px){.rail button{width:calc(40*var(--u));height:calc(34*var(--u))}.rail button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.rail .sep{margin-block:calc(2*var(--u))}.rail .group{gap:0}.tanks,.light,.tip{right:calc(var(--edge) + 56*var(--u) + var(--gap))}}
 /* 减弱动态：不位移、不缩放，只留颜色和淡入 */
 @media (prefers-reduced-motion:reduce){.pills::before,.toggle::after,.light input[type=range]::-webkit-slider-thumb{transition:none!important}.rail button:active :is(.icon,span),.tanks button:active,.light button:active{scale:none}@keyframes rise{from{opacity:0}}@keyframes swap{from{opacity:0}}.enter>*{animation-duration:.12s;animation-delay:0s}}

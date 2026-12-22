@@ -1,8 +1,8 @@
-/* 桌面界面：全部在右侧。一条竖向主栏（换缸、灯光、喂食、编辑），面板从按钮里长出来，几秒不动整体滑出屏幕。
+/* 桌面界面：全部在右侧。一条竖向主栏（换缸、灯光、喂食、逗鱼、声音、拍照、编辑），面板从按钮里长出来，几秒不动整体滑出屏幕。
  * 这里只有文字、图标和操作，玻璃由渲染管线画（glass/）。验收页面（?manual / ?perf）不建 */
-import { HX, HZ, WY } from './dims.js';
+import { HX, HZ } from './dims.js';
 import { createEditor } from './editor.js';
-import { onPlane, waterRay } from './pick.js';
+import { createPlay } from './play.js';
 import { pickFields, readStore, writeStore } from './store.js';
 import { SCENE_NAMES } from './scenes/index.js';
 import { createDirector } from './light/director.js';
@@ -18,7 +18,7 @@ import './ui.css';
 const QUICK = ['day','dusk','night'];
 const el = (tag, cls, text) => { const e = document.createElement(tag); if(cls) e.className = cls; if(text) e.textContent = text; return e; };
 
-export function createUI({ def, preset, camera, controls, dom, tank, world, light, lamps, renderer, gi, feed, fish, pipe }){
+export function createUI({ def, preset, camera, controls, dom, tank, world, light, lamps, renderer, gi, feed, fish, pipe, lure, photo }){
   const data = readStore(), rail = el('nav','rail'), box = el('div','pick'), tip = el('div','tip'); let hold = 0; rail.setAttribute('aria-label', '水族箱操作'); tip.setAttribute('role', 'status');
   const director = createDirector({ light, saved:cleanSaved(data.lamps[def.id], light.channels, data.light) });
   /** 主栏按钮：图标在上、字在下 */
@@ -37,8 +37,11 @@ export function createUI({ def, preset, camera, controls, dom, tank, world, ligh
   const lights = QUICK.map(id=>{ const { name } = PRESETS[director.kind][id], b = button(id, name, `灯光：${name}`, ()=>{ const auto = director.saved.mode==='plan'; director.pick(id); keepLight(); panel.sync(); if(auto) say(`改为手动：${name}。跟随时间已关`); }, set); b.dataset.id = id; return b; });
   const more = button('light', '灯光', '预设、跟随时间与细调', ()=>showLight(), set); more.setAttribute('aria-expanded', 'false'); line(view);
   const bottom = fish.schools.some(s=>s.spec.id!=='mandarin' && (s.spec.hug!=null || s.spec.bottomRest)) ? 3 : 0;   // 青麒麟不吃沉底片
-  const drop = (x, z) => feed.drop(x, z, { wafers:bottom });
-  button('feed', '喂食', '撒一撮鱼食（也可以直接点水面附近）', ()=>drop((Math.random()-0.5)*HX*1.1, (Math.random()-0.3)*HZ*0.8), view); const editing = button('edit', '编辑', '编辑造景', ()=>{ showLight(false); showTanks(false); editor.start(); }, view);
+  const drop = (x, z) => { feed.drop(x, z, { wafers:bottom }); play.sound.plop(x); }, play = createPlay({ def, data, save:()=>{ writeStore(data); }, dom, camera, fish, lure, drop });
+  button('feed', '喂食', '撒一撮鱼食（也可以直接点水里）', ()=>drop((Math.random()-0.5)*HX*1.1, (Math.random()-0.3)*HZ*0.8), view); const tease = button('lure', '逗鱼', '光标变成一粒光，鱼会追着玩。再点一次或按 Esc 收起', ()=>play.tease(!lure.on), view); line(view);
+  const sounds = button('mute', '声音', '水声、吃食声', ()=>{ play.listen(!play.sound.on); heard(); }, view), snap = button('photo', '拍照', '存一张高清图，不带界面', ()=>{ shoot(); }, view); for(const b of [tease, sounds]) b.classList.add('keep');
+  const heard = () => { const on = play.sound.on; sounds.replaceChildren(icon(on ? 'sound' : 'mute'), el('span','','声音')); sounds.setAttribute('aria-pressed', String(on)); };
+  const editing = button('edit', '编辑', '编辑造景', ()=>{ showLight(false); showTanks(false); play.hide(); play.tease(false); editor.start(); }, view);
   // ---------- 灯光面板与测光 ----------
   const meter = createMeter({ def, light, lamps, renderer, gi, tank, camera, dom, onReading:v=>panel.reading(v) });
   const panel = createLightPanel({ director, screen:def.backdrop.kind==='screen', onSave:()=>keepLight(), onProbe:on=>{ meter.toggle(on); dom.style.cursor = on ? 'crosshair' : ''; }, onClose:()=>{ showLight(false); more.focus(); } });
@@ -53,14 +56,16 @@ export function createUI({ def, preset, camera, controls, dom, tank, world, ligh
   line(edit); button('drop', '放弃', '退回编辑前', ()=>editor.stop(false), edit); button('save', '保存', '保存并退出编辑', ()=>{ save(); }, edit).classList.add('main');
   rail.append(view, edit); document.body.append(box, tip, rail, tanks, panel.root);
   const stage = createStage({ glass:pipe.glass, rail, dom }); let telling = false;
-  stage.panel(panel.root, ()=>more, ()=>panel.open); stage.panel(tanks, ()=>change, ()=>!tanks.hidden); stage.panel(tip, ()=>null, ()=>telling);
+  const card = play.mount(stage, ()=>rail.offsetLeft); stage.panel(panel.root, ()=>more, ()=>panel.open); stage.panel(tanks, ()=>change, ()=>!tanks.hidden); stage.panel(tip, ()=>null, ()=>telling);
 
   function save(){
     const s = /** @type {Record<string,any>} */ ({}); for(const { id } of world.ids()){ const now = pickFields(world.get(id)); if(JSON.stringify(now)!==JSON.stringify(preset.get(id))) s[id] = now; }
     const was = data.scenes[def.id]; data.scenes[def.id] = s; if(!writeStore(data)){ data.scenes[def.id] = was; say('保存失败：本地存储不可用，改动只在这次有效', 6000); return; } editor.stop(true); saved();
   }
   /** 保存成功就在按钮上说：换成对勾停 1.8 秒，不另弹提示。读屏从状态区听到 */
-  let back = 0; function saved(){ const put = (name, text) => editing.replaceChildren(icon(name), el('span','',text)); put('save', '已保存'); editing.classList.add('did'); tip.textContent = '已保存'; clearTimeout(back); back = window.setTimeout(()=>{ put('edit', '编辑'); editing.classList.remove('did'); }, 1800); }
+  const backs = new Map(); function saved(b=editing, name=/** @type {any} */ ('edit'), text='编辑'){ const put = (n, t) => b.replaceChildren(icon(n), el('span','',t)); put('save', '已保存'); b.classList.add('did'); tip.textContent = '已保存'; clearTimeout(backs.get(b)); backs.set(b, window.setTimeout(()=>{ put(name, text); b.classList.remove('did'); }, 1800)); }
+  /** 按下快门：时间停住重画一张 4K，约一秒 */
+  async function shoot(){ if(photo.busy) return; snap.disabled = true; try { if(await photo.shoot()){ saved(snap, 'photo', '拍照'); if(location.protocol==='app:') say('存在“图片”文件夹里的“水族箱”'); } } catch(e){ console.error(e); say('没拍成，再试一次'); } finally { snap.disabled = false; } }
   let hint = false;                                                   // 编辑提示还挂着：退出编辑时要一起收掉
   let mute = 0; function say(t, ms=2600){ const by = panel.open ? panel.root : tanks.hidden ? rail : tanks; tip.style.right = `calc(${innerWidth-by.offsetLeft}px + var(--gap))`;       // 排在最靠里那一块的左边，不盖住面板
     tip.textContent = t; telling = true; clearTimeout(mute); if(ms) mute = setTimeout(()=>{ telling = false; }, ms); }
@@ -74,20 +79,20 @@ export function createUI({ def, preset, camera, controls, dom, tank, world, ligh
   let press = /** @type {number[]|null} */ (null);
   dom.addEventListener('pointerdown', e=>{ press = editor.on || e.button!==0 || !tanks.hidden ? null : [e.clientX, e.clientY]; if(!tanks.hidden) showTanks(false); wake(); });
   dom.addEventListener('pointerup', e=>{
-    if(!press || Math.hypot(e.clientX-press[0], e.clientY-press[1])>4) return; const r = dom.getBoundingClientRect(), p = camera.position.clone().set((e.clientX-r.left)/r.width*2-1, 1-(e.clientY-r.top)/r.height*2, 0.5).unproject(camera).sub(camera.position).normalize().toArray();
-    if(meter.on){ if(!meter.put(p)) say('点缸里的石头、珊瑚或底床'); return; }
-    const w = waterRay(camera.position.toArray(), p); if(!w) return; const q = onPlane(w, WY), at = q && w.d[1]>0 ? q : [w.o[0]+w.d[0]*HZ, w.o[2]+w.d[2]*HZ]; drop(Math.max(-HX, Math.min(HX, at[0])), Math.max(-HZ, Math.min(HZ, at[1])));
+    if(!press || Math.hypot(e.clientX-press[0], e.clientY-press[1])>4) return;
+    if(meter.on){ if(!meter.put(play.dirAt(e.clientX, e.clientY))) say('点缸里的石头、珊瑚或底床'); return; }
+    play.click(e.clientX, e.clientY);
   });
-  addEventListener('keydown', e=>{ if(!editor.on){ if(e.key==='Escape'){ if(panel.open) showLight(false); if(!tanks.hidden) showTanks(false); } return; } if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='z'){ e.preventDefault(); editor.undo(); } else if(e.key==='Escape') editor.stop(false); });
+  addEventListener('keydown', e=>{ if(!editor.on){ if(e.key==='Escape'){ if(panel.open) showLight(false); if(!tanks.hidden) showTanks(false); play.hide(); play.tease(false); } return; } if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='z'){ e.preventDefault(); editor.undo(); } else if(e.key==='Escape') editor.stop(false); });
   /** 主栏留着的理由：指针停在界面上、键盘焦点在里面、开着面板、正在编辑。鼠标点过按钮留下的焦点不算 */
   const busy = () => editor.on || panel.open || !tanks.hidden || [rail, tanks, panel.root].some(e=>e.matches(':hover') || e.querySelector(':focus-visible'));
   function wake(){ stage.show(true); clearTimeout(hold); hold = window.setTimeout(()=>{ if(!busy()) stage.show(false); }, 3500); }
-  addEventListener('pointermove', wake); addEventListener('focusin', wake); document.addEventListener('pointerleave', wake); sync(); stage.settle(); let previewing = false, dark = false;
+  addEventListener('pointermove', wake); addEventListener('focusin', wake); document.addEventListener('pointerleave', wake); sync(); heard(); if(data.sound) play.sound.set(true); stage.settle(); let previewing = false, dark = false;
 
   return {
-    editor, director, meter, panel, stage,
+    editor, director, meter, panel, stage, play,
     /** 鱼群缸况：只看月光以外的亮度，夜灯下睡 */
-    env:() => ({ pellets:feed.pellets, feeder:feed, sleep:director.sleep() }),
-    update(dt){ director.update(dt); const now = director.state, dim = now.room<0.15 && !now.screen; if(dim!==dark){ dark = dim; for(const e of [rail, tanks, panel.root]) e.classList.toggle('dim', dim); } panel.tick(); dock.update(dt); meter.update(dt); stage.update(dt); if(previewing!==director.previewing){ previewing = director.previewing; sync(); } const r = editor.frame(); box.hidden = !r; if(r) box.style.cssText = `transform:translate(${r[0].toFixed(1)}px,${r[1].toFixed(1)}px);width:${r[2].toFixed(1)}px;height:${r[3].toFixed(1)}px`; },
+    env:() => ({ pellets:feed.pellets, feeder:feed, sleep:director.sleep()*(1-play.fear), ...play.env() }),
+    update(dt){ director.update(dt); const now = director.state, dim = now.room<0.15 && !now.screen; if(dim!==dark){ dark = dim; for(const e of [rail, tanks, panel.root, card]) e.classList.toggle('dim', dim); } panel.tick(); dock.update(dt); meter.update(dt); play.update(dt); if(tease.getAttribute('aria-pressed')!==String(lure.on)) tease.setAttribute('aria-pressed', String(lure.on)); stage.update(dt); if(previewing!==director.previewing){ previewing = director.previewing; sync(); } const r = editor.frame(); box.hidden = !r; if(r) box.style.cssText = `transform:translate(${r[0].toFixed(1)}px,${r[1].toFixed(1)}px);width:${r[2].toFixed(1)}px;height:${r[3].toFixed(1)}px`; },
   };
 }

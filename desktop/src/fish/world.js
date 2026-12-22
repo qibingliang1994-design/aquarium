@@ -84,7 +84,7 @@ export class FishState {
     this.press = new Float32Array(cap);
     /** 独立样板的受惊起动：计时（秒，负数 = 还在反应延迟里）、转向侧、受惊次数、是否已平静、附加侧倾 */
     /** @type {any} */ this.contact = null;
-    this.studio = false; this.flee = new Float32Array(cap).fill(9); this.turnSide = new Int8Array(cap).fill(1); this.scares = new Uint16Array(cap); this.calm = new Uint8Array(cap).fill(1); this.lean = new Float32Array(cap);
+    this.tap = /** @type {Vector3|null} */ (null); this.studio = false; this.flee = new Float32Array(cap).fill(9); this.turnSide = new Int8Array(cap).fill(1); this.scares = new Uint16Array(cap); this.calm = new Uint8Array(cap).fill(1); this.lean = new Float32Array(cap);
     /** 赶路的趟次和去处 */ this.trip = new Int32Array(cap).fill(-1); this.dest = Array.from({ length:cap }, ()=>new Vector3());
     /** 上一步是不是趴着 */ this.down = new Uint8Array(cap); /** 鱼种编号，给节奏错开用 */ this.seed = [...(spec.id ?? '')].reduce((a,c)=>(a*31+c.charCodeAt(0))%997, 7);
     /** 身轴跟随升降的比例，见 MOVE.pitch */ this.pitch = new Float32Array(cap).fill(1);
@@ -373,6 +373,12 @@ export class FishState {
     const k = MOVE[this.spec.id]?.aim ?? AIM, food = ctx.pellets;
     return bite || food?.length && huntTarget(sim.pos[i], food, this.spec.L*3, reachLow(this.spec), this.spec.hug!=null) ? k : 0;
   }
+  /** 有人敲玻璃：往背离敲击点的一侧转。远处的反应慢半拍，也有的不当回事 */
+  dodge(sim, i, n){
+    const p = sim.pos[i], h = sim.smv[i], x = p.x-this.tap.x, z = p.z-this.tap.z, d = p.distanceTo(this.tap);
+    this.turnSide[i] = x*h.z-z*h.x>=0 ? 1 : -1; this.flee[i] -= 0.07*d;
+    if(chance(i,n,4)>1.3-0.3*d) this.flee[i] = 9;
+  }
   /** 独立样板的动作补充：改的是步态量和下一步的速度，之后照常摆姿态、做整鱼碰撞，零穿模的归纳不变 */
   lively(sim, i, dt, fear, still, aim){
     const M = MOVE[this.spec.id], G = this.gait; if(!M || !G || dt<=0) return;
@@ -395,6 +401,7 @@ export class FishState {
     if(fear>0.1 && this.calm[i] && !still){
       const n = ++this.scares[i]; this.calm[i] = 0;
       this.flee[i] = -M.delay*chance(i,n,0); this.turnSide[i] = chance(i,n,1)<0.5 ? -1 : 1;
+      if(this.tap) this.dodge(sim, i, n);
     }else if(fear<0.05) this.calm[i] = 1;
     // 小型群游鱼受惊是水平窜散，不成排竖直上浮
     const t0 = this.flee[i], end = M.curl+M.kick;
@@ -526,6 +533,8 @@ export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS,
         if(!pel.eaten) pushSchoolPellet(view.hull, view.inst, spec.count, STRIDE, pel, open);
       }
     },
+    /** 敲玻璃：记下敲在哪，叫醒趴着的鱼。之后几秒的惊慌程度由 step 的 env.fear 给 @param {Vector3} p */
+    startle(p){ for(const { sim, view, spec } of schools){ view.tap = p.clone(); sim.regroupT = 6; if(sim.rest) for(let i=0;i<spec.count;i++){ const R = sim.rest[i]; R.on = R.dur = 0; R.t = 6+6*rng(); } } },
     /** 编辑后重算：床面高度（挪石会带着堆沙走）、障碍、鱼的去处。只动了矩阵（拖 / 转 / 小幅缩放）时场都在缓存里，立即生效；有新几何体时在 Worker 里算完再换，期间沿用旧场 */
     async rebuild(list, pass, house){
       const my = ++gen; list = list.map(s=>({ ...s, matrix:s.matrix.clone() })); if(missing(list).size) await prepare(list);

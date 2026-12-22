@@ -19,6 +19,15 @@ npm run build && npm run shell     # 不安装，直接开桌面壳，F11 全屏
 
 资产来自 [Poly Haven](https://polyhaven.com) 与史密森学会开放获取（珊瑚），全部 CC0，清单是 `assets.manifest.json` 和各构建目录里的 `sources.json` / `manifest.json`。原件和产物都不入 Git。
 
+## 看缸时能做什么
+
+- 点一条鱼：出识鱼卡，写着名字、这一条多长、水层、食性和一句习性。
+- 点水里：撒一撮鱼食。主栏的“喂食”也一样。
+- 快速点两下：敲玻璃，鱼会惊散，几秒后平静。
+- 主栏“逗鱼”：光标变成一粒光，鱼会追着玩。再点一次或按 Esc 收起。
+- 主栏“声音”：水声、吃食声，默认关，记得上次开没开。
+- 主栏“拍照”：存一张 4K 图，不带界面。装好的程序存到“图片\水族箱”，浏览器里存到下载目录。
+
 ## 结构
 
 | 文件 | 职责 |
@@ -38,6 +47,7 @@ npm run build && npm run shell     # 不安装，直接开桌面壳，F11 全屏
 | `light/` | 缸灯：`rig.js` 灯状态的唯一写入口（改灯只走 `light.set`，不直接写 uniform）、`spectrum.js` 光谱、`presets.js` 预设与存档清洗、`schedule.js` 光周期、`director.js` 控制器、`panel.js` 面板、`dock.js` 面板打开时给它让位、`probe.js` `photometry.js` `meter.js` 测光 |
 | `glass/` `icons.js` | 液态玻璃界面：`pass.js` 折射通道（成片之后，只画界面那一块）、`stage.js` 把 DOM 位置变成玻璃形状、`motion.js` 弹簧与形变（纯函数）；主栏图标 |
 | `ui.js` `editor.js` `pick.js` `store.js` `feed.js` | 界面、编辑、折射拾取、存档（`aquarium.desktop.v1`）、喂食。青麒麟不吃人工饲料 |
+| `play.js` `sound.js` `lure.js` `photo.js` | 陪伴：点击分派与敲玻璃、合成的环境声、逗鱼光点、4K 拍照。识鱼卡在 `fish/card.js`，资料在 `fish/facts.js` |
 | `debug.js` | `window.__dt`：机位、定格、通道剥离、计时、退回开场状态（`fish/rewind.js`）、热换鱼素材（`fish/swap.js`） |
 
 ## 日光预设

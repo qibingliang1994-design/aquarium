@@ -59,11 +59,11 @@ describe('桌面验收的胶囊与网格相交',()=>{
   });
 });
 
-function shell(argv=['--selftest'],saved=null){
+function shell(argv=['--selftest'],saved=null,taken=[]){
   const require = createRequire(import.meta.url);
-  const handlers = {}, exit = vi.fn(), capturePage = vi.fn(), windows = [], loads = [], writes = [];
+  const handlers = {}, exit = vi.fn(), capturePage = vi.fn(), windows = [], loads = [], writes = [], made = [];
   const electron = {
-    app:{ commandLine:{ appendSwitch(){} }, whenReady:()=>({ then:f=>f() }), on:(name,f)=>{ handlers['app:'+name]=f; }, exit, quit:vi.fn(), getPath:()=>'data', requestSingleInstanceLock:()=>true },
+    app:{ commandLine:{ appendSwitch(){} }, whenReady:()=>({ then:f=>f() }), on:(name,f)=>{ handlers['app:'+name]=f; }, exit, quit:vi.fn(), getPath:name=>name==='pictures' ? 'pics' : 'data', requestSingleInstanceLock:()=>true },
     screen:{ getAllDisplays:()=>[{ workArea:{ x:0, y:0, width:2560, height:1400 } }] },
     protocol:{ registerSchemesAsPrivileged(){}, handle:(name,f)=>{ handlers[name]=f; } },
     net:{ fetch:async()=>new Response('ok') },
@@ -76,6 +76,7 @@ function shell(argv=['--selftest'],saved=null){
       isMaximized(){ return false; }
       getNormalBounds(){ return { x:10, y:20, width:1200, height:700 }; }
       webContents = {
+        session:{ on:(name,f)=>{ handlers['session:'+name]=f; } },
         on:(name,f)=>{ handlers[name]=f; },
         setWindowOpenHandler:f=>{ handlers.popup=f; },
         executeJavaScript:code=>{
@@ -87,10 +88,11 @@ function shell(argv=['--selftest'],saved=null){
     },
   };
   const code = readFileSync(new URL('../desktop/shell/main.cjs',import.meta.url),'utf8');
+  const disk = { mkdirSync:dir=>made.push(dir), existsSync:file=>taken.includes(file.replaceAll('\\','/')) };
   const state = require('../desktop/shell/state.cjs'), memory = { ...state, read:()=>saved, write:(file,data)=>writes.push(data) };
-  runInNewContext(code,{ require:name=>name==='electron' ? electron : name==='./state.cjs' ? memory : require(name), __dirname:process.cwd(),
+  runInNewContext(code,{ require:name=>name==='electron' ? electron : name==='./state.cjs' ? memory : name==='node:fs' ? { ...require(name), ...disk } : require(name), __dirname:process.cwd(),
     process:{ argv }, console:{ log(){} }, URL, Headers, Response });
-  return { handlers, exit, capturePage, windows, loads, writes };
+  return { handlers, exit, capturePage, windows, loads, writes, made };
 }
 
 describe('桌面壳边界',()=>{
@@ -112,6 +114,23 @@ describe('桌面壳边界',()=>{
     await handlers['did-finish-load']();
     expect(exit).toHaveBeenCalledWith(1);
     expect(capturePage).not.toHaveBeenCalled();
+  });
+});
+
+describe('桌面壳存照片',()=>{
+  const item = (name,url='blob:app://tank/1',type='image/png')=>({ getURL:()=>url, getMimeType:()=>type, getFilename:()=>name, setSavePath:vi.fn() });
+  const saved = i=>i.setSavePath.mock.calls[0]?.[0].replaceAll('\\','/');
+  it('存到“图片/水族箱”，同名加序号，不覆盖旧照片',()=>{
+    const { handlers, made } = shell([],null,['pics/水族箱/珊瑚礁.png','pics/水族箱/珊瑚礁 (2).png']), save = handlers['session:will-download'];
+    const first = item('珊瑚礁 2026.png'), again = item('珊瑚礁.png'); save({},first); save({},again);
+    expect(saved(first)).toBe('pics/水族箱/珊瑚礁 2026.png'); expect(saved(again)).toBe('pics/水族箱/珊瑚礁 (3).png'); expect(made.length).toBeGreaterThan(0);
+  });
+  it('只收自己页面给的图片，文件名写不出那个目录',()=>{
+    const save = shell().handlers['session:will-download'];
+    for(const bad of [item('a.png','https://example.com/a.png'),item('a.exe','blob:app://tank/1','application/x-msdownload')]){
+      const e = { preventDefault:vi.fn() }; save(e,bad); expect(e.preventDefault).toHaveBeenCalled(); expect(bad.setSavePath).not.toHaveBeenCalled();
+    }
+    const odd = item('../../a:b.png'); save({},odd); expect(saved(odd)).toBe('pics/水族箱/a_b.png');
   });
 });
 

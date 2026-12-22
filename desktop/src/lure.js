@@ -1,0 +1,46 @@
+/* 逗鱼的光点：跟着光标在水里走的一小粒亮光。追逐由共用模拟的 lureAcc 算，这里只管它在哪、长什么样 */
+import { IcosahedronGeometry, Mesh, Sphere, Vector3 } from 'three/webgpu';
+import { float, positionGeometry, uniform, vec3 } from 'three/tsl';
+import { HX, HZ, WY, cm } from './dims.js';
+import { gMaterial } from './gbuffer.js';
+import { DYN_LAYER } from './lamps.js';
+
+/** 半径约 4 毫米；活动的竖直面靠近前景，鱼从后面过来也看得清 */
+const R = cm(0.4), DEPTH = HZ*0.42, RANGE = 1.25;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+/** 水里的射线落在光点活动面上的位置 @param {{ o:number[], d:number[] }} ray @returns {number[]|null} */
+export function lureSpot({ o, d }){
+  if(d[2]>-1e-3) return null; const t = Math.max(0, (DEPTH-o[2])/d[2]);
+  return [o[0]+d[0]*t, o[1]+d[1]*t, o[2]+d[2]*t];
+}
+
+/** @param {{ bedY:(x:number,z:number)=>number }} o */
+export function createLure({ bedY }){
+  const at = uniform(new Vector3()), was = uniform(new Vector3()), size = uniform(0), before = uniform(0), glow = uniform(1), g = new IcosahedronGeometry(R, 3); g.boundingSphere = new Sphere(new Vector3(0,WY/2,0), 2.6);
+  const mesh = new Mesh(g, gMaterial({ albedo:vec3(1,0.80,0.42), emissive:float(60).mul(glow), position:positionGeometry.mul(size).add(at), prevPosition:positionGeometry.mul(before).add(was) }));
+  mesh.name = 'lure'; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.layers.set(DYN_LAYER); mesh.visible = false;
+  const goal = new Vector3(), p = new Vector3(); let on = false, placed = false, k = 0, flash = 0; const push = new Vector3();
+  const lure = {
+    mesh, p, range:RANGE, onNibble:/** @type {(()=>void)|null} */ (null),
+    /** 鱼读的强度，还没落点时为 0 */
+    get k(){ return placed ? k : 0; }, get on(){ return on; },
+    /** 光晕的强度，随呼吸和被咬时的一闪变 */ get shine(){ return mesh.visible ? glow.value : 0; },
+    set(/** @type {boolean} */ v){ on = v; if(v) placed = false; },
+    /** 指到哪里 @param {number[]|null} q @param {any} [field] 硬景距离场，光点不进石头 */
+    aim(q, field){
+      if(!q) return; goal.set(clamp(q[0], -HX+0.1, HX-0.1), q[1], clamp(q[2], -HZ+0.1, HZ-0.1)); goal.y = clamp(goal.y, bedY(goal.x,goal.z)+0.1, WY-0.08);
+      if(field?.count) for(let i=0;i<4;i++){ const gap = field.dist(goal.x, goal.y, goal.z)-0.08; if(gap>=0 || field.grad(push, goal.x, goal.y, goal.z)<1e-9) break; goal.addScaledVector(push, -gap); }
+      if(!placed){ p.copy(goal); placed = true; }
+    },
+    nibble(){ flash = 1; lure.onNibble?.(); },
+    /** @param {number} dt @param {number} t */
+    update(dt, t){
+      was.value.copy(at.value); before.value = size.value;
+      k += ((on ? 1 : 0)-k)*Math.min(1, dt*4); if(!on && k<0.02) k = 0; mesh.visible = placed && k>0; if(!mesh.visible) return;
+      p.lerp(goal, 1-Math.exp(-dt*9)); at.value.set(p.x+Math.sin(t*1.7)*0.008, p.y+Math.sin(t*2.3)*0.012, p.z);
+      flash *= Math.exp(-dt*5); size.value = k*(1+0.06*Math.sin(t*4.6)+0.35*flash); glow.value = k*(0.9+0.1*Math.sin(t*3.1)+0.9*flash);
+    },
+  };
+  return lure;
+}

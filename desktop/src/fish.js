@@ -10,7 +10,7 @@
  * ================================================================ */
 import { IcosahedronGeometry, Matrix4, Vector3 } from 'three/webgpu';
 import { DEFAULT_BOUNDS } from '../../src/scenes/tank-bounds.js';
-import { createWorld } from './fish/world.js';
+import { createWorld, HALF, STRIDE } from './fish/world.js';
 import { prepare, withClearance } from './fish/field.js';
 import { loadFish } from './fish/load.js';
 import { koiMesh, photoMesh } from './fish/skin.js';
@@ -52,6 +52,10 @@ export async function createFish(counts, scene, { rngSeed=40, assets={} }={}){
     get contact(){ return world.contact; }, overlap:()=>world.overlap(),
     /** 实例数组被外面改写过（验收退回开场位置），通知上传 */
     touch:upload,
+    /** 敲玻璃，p 是敲在缸里的哪一点 @param {any} p */
+    startle:p=>world.startle(p),
+    /** 上一帧的姿态改成与这一帧相同：拍照时时间停住，不能还带着运动向量 */
+    hold(){ for(const { view } of world.schools){ const a = view.inst; for(let o=0;o<a.length;o+=STRIDE) a.copyWithin(o+HALF, o, o+HALF); } upload(); },
     /** 编辑后重算碰撞。只动矩阵时约 10 ms 内同步完成；新几何体在 Worker 里算，期间沿用旧场。返回是否生效（被更新的一次取代则为 false） */
     rebuildSolids(next, holes, homes, v){ return world.rebuild(v ? withClearance(next,v) : next, holes, homes); },
   };

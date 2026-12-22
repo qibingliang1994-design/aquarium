@@ -3,8 +3,8 @@
  *   灯具阴影 → 波面 / 焦散 → GI 计算 → G-buffer（逐张成像）→ 样板鱼鳍与角膜 → 光照 → SSGI / 体积光（半分辨率）→ 合成 → 界面 → TAA → 景深 → 泛光 → AgX 输出 → 界面玻璃（有界面时才画）
  * ================================================================ */
 import { RenderTarget, HalfFloatType, FloatType, UnsignedByteType, RGBAFormat, RGFormat, NearestFilter, LinearFilter, LinearMipmapLinearFilter, DepthTexture,
-  NodeMaterial, QuadMesh, NoBlending, RepeatWrapping, Color, Vector2 } from 'three/webgpu';
-import { uv, screenCoordinate, texture, sampler, mrt, vec2, vec3, vec4, uniform, Fn, If, agxToneMapping, sRGBTransferOETF, mix, smoothstep, dot, float, fract, sin, pow } from 'three/tsl';
+  NodeMaterial, QuadMesh, NoBlending, RepeatWrapping, Color, Vector2, Vector4 } from 'three/webgpu';
+import { uv, screenCoordinate, texture, sampler, mrt, vec2, vec3, vec4, uniform, Fn, If, agxToneMapping, sRGBTransferOETF, mix, smoothstep, dot, exp, float, fract, sin, pow } from 'three/tsl';
 import { F, advanceFrame, trackBackground } from './frame.js';
 import { gMRT } from './gbuffer.js';
 import { createForward } from './fish/forward.js';
@@ -78,6 +78,8 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
   // 半分辨率取样点正落在 2×2 像素中心，双线性一次就是精确平均
   const bright = post(Fn(()=>{ const c = tS.sample(uv()).rgb.mul(exposure).toVar(); return vec4(c.clamp(0,24),1); })());
   const tB = texture(bloomRT.texture);
+  /** 逗鱼光点的光晕：画面位置 xy（0–1）、半径（占画面高的比例）、强度。强度 0 时不算 */
+  const spark = uniform(new Vector4());
   /** 调色：反差、饱和、AgX、sRGB。成片和界面的玻璃共用，玻璃里外颜色才接得上 */
   const grade = c => {
     // 高饱和鱼皮近灯时先按同一比例压缩三个通道，保留色相。白色反射不参与。
@@ -109,7 +111,9 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
     });
     // 场景线性空间里的轻微胶片响应：以 18% 灰为支点的反差与饱和，之后只剩 AgX，显示空间不再二次调色
     const veil = tB.sample(vec2(0.5)).level(12).rgb.mul(mix(0.010, 0.005, F.day));   // 日光下减少亮背景给暗部铺的底灰
-    const ldr = grade(mix(c, b, bloomK).add(veil));
+    const halo = vec3(0).toVar();
+    If(spark.w.greaterThan(0), ()=>{ const d = p.sub(spark.xy).mul(vec2(F.res.x.div(F.res.y),1)).length().div(spark.z); halo.assign(vec3(1,0.72,0.34).mul(spark.w).mul(mix(0.5, 1, F.day)).mul(exp(d.mul(-1.6)).mul(0.35).add(exp(d.mul(d).mul(-9))))); });
+    const ldr = grade(mix(c, b, bloomK).add(veil).add(halo));
     const raw = mix(sRGBTransferOETF(c.clamp(0,1)), ldr, toneOn);
     const dith = fract(sin(dot(px, vec2(12.9898,78.233))).mul(43758.5453)).sub(0.5).div(255);
     return vec4(raw.add(dith), 1);
@@ -135,7 +139,7 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
   // 全屏通道每个像素都会写到，一律不清屏。先清再画时，部分显卡在某些窗口尺寸下会把最后一个 1024 块里的零星 8×4 小块仍当成清屏色，画面上就是逐帧闪的黑斑
   const full = (rt, q, name)=>{ if(skip.has(name)) return; renderer.autoClear = false; try { renderer.setRenderTarget(rt); q.render(renderer); } finally { renderer.autoClear = true; } };
   return {
-    skip, fishSSS, vivid, glassReflection, glass, dof:dof.amount, aim:dof.aim, view, exposure:baseExposure, bloomK, toneOn, sat, con, dens, reset, stats, targets:{ g, lit, ss, vol, comp, face, hist, dof:dof.rt, film:dof.map,
+    skip, fishSSS, vivid, glassReflection, glass, dof:dof.amount, aim:dof.aim, view, exposure:baseExposure, bloomK, spark, toneOn, sat, con, dens, reset, stats, targets:{ g, lit, ss, vol, comp, face, hist, dof:dof.rt, film:dof.map,
       get resolved(){ return hist[1-flip]; }, get previous(){ return hist[flip]; } },
     cut(){ reset.value = 1; },
     /** 把最近一帧的成片再输出一次到指定目标（验收回读用，与画布逐像素相同） */

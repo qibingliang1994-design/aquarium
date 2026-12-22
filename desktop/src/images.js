@@ -9,7 +9,7 @@ import { boxEnters, imageRects, warpPoint } from './optics.js';
 
 export const IMAGE_LAYER = 4, MAX_IMAGES = 15;
 /** 绘制次序：石头不透明、块头大，先画能挡掉身后大片细叶的着色（苔石山缸近景省约 0.8 ms，其余缸持平或略省）；片元最贵的底床、背膜最后 */
-const ORDER = { rockHi:-1, rockLo:-1, plant:0, grass:1, fish:1, bubble:1, mote:1, food:1, wood:2, moss:2, pebble:4, grain:5, bed:6, film:7 };
+const ORDER = { rockHi:-1, rockLo:-1, plant:0, grass:1, fish:1, bubble:1, mote:1, food:1, lure:1, wood:2, moss:2, pebble:4, grain:5, bed:6, film:7 };
 
 /** 毫米级的东西：二次镜像只占几条窄边，里面不画它们 */
 const SMALL = new Set(['grain','pebble','grass','moss','mote','bubble']);
@@ -17,7 +17,7 @@ const SMALL = new Set(['grain','pebble','grass','moss','mote','bubble']);
 /** 直视的石头在屏幕上的半径（像素）小于它就画减面版：三角形已经比像素密，减面误差只有一两个像素 */
 const ROCK_PX = 150;
 /** 自己会动的东西：建图时量的盒子不作数 */
-const MOVING = new Set(['fish','bubble','mote','food']);
+const MOVING = new Set(['fish','bubble','mote','food','lure']);
 
 /** @param {Group} interior 原件（只参与阴影） */
 export function createImages(interior){

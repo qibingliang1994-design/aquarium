@@ -7,6 +7,7 @@ const state = require('./state.cjs');
 const DIST = path.join(__dirname, '..', 'dist'), TEST = process.argv.includes('--selftest'), QUERY = process.argv.find(a=>a.startsWith('--query='))?.slice(8);
 app.commandLine.appendSwitch('enable-unsafe-webgpu');
 app.commandLine.appendSwitch('force_high_performance_gpu');
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');   // 上次开着环境声的，打开就有声
 protocol.registerSchemesAsPrivileged([{ scheme:'app', privileges:{ standard:true, secure:true, supportFetchAPI:true, stream:true } }]);
 
 function local(url){
@@ -52,6 +53,12 @@ if(alone) app.whenReady().then(() => {
     // 一变就记，不等关窗口：关机、断电时等不到关闭事件
     for(const event of ['enter-full-screen','leave-full-screen','maximize','unmaximize','resized','moved','close']) win.on(event, save);
   }
+  // 拍照：页面只管给出图片，存到“图片\水族箱”。同名的在后面加序号，不覆盖
+  win.webContents.session.on('will-download', (e, item) => {
+    if(!item.getURL().startsWith('blob:app://tank/') || item.getMimeType()!=='image/png'){ e.preventDefault(); return; }
+    const dir = path.join(app.getPath('pictures'), '水族箱'), name = path.basename(item.getFilename(), '.png').replace(/[<>:"/\\|?*]/g, '_'), fs = require('node:fs'); fs.mkdirSync(dir, { recursive:true });
+    let file = path.join(dir, `${name}.png`); for(let i=2;fs.existsSync(file);i++) file = path.join(dir, `${name} (${i}).png`); item.setSavePath(file);
+  });
   win.webContents.setWindowOpenHandler(() => ({ action:'deny' }));
   for(const event of ['will-navigate','will-redirect']) win.webContents.on(event, (e, url) => { if(!local(e.url ?? url)) e.preventDefault(); });
   // 默认菜单（autoHideMenuBar 只是藏起来）的“切换全屏”也绑在 F11 上：不拦下菜单快捷键就会切两次，闪一下又回原样

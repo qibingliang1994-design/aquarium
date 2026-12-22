@@ -97,7 +97,7 @@ suite('灯光预设与存档', ()=>{
     expect(cleanSaved(undefined, REEF, null)).toMatchObject({ mode:'preset', preset:'day', master:1, zones:[1,1,1], ch:{ white:1, royal:0 } });
   });
   it('坏数据退回默认，不抛错', ()=>{
-    for(const v of ['{', '[]', 'null', '7', { light:3, lamps:[], scenes:5 }]) expect(readStore(box(v))).toEqual({ light:null, scenes:{}, lamps:{} });
+    for(const v of ['{', '[]', 'null', '7', { light:3, sound:'开', lamps:[], scenes:5 }]) expect(readStore(box(v))).toEqual({ light:null, sound:false, scenes:{}, lamps:{} });
     const c = cleanSaved({ mode:'x', preset:'__proto__', ch:{ white:NaN, royal:9, evil:1 }, zones:[1,2], master:'1', times:{ on:'99:99', off:'8', ramp:-5 } }, REEF, 'constructor');
     expect(c).toMatchObject({ mode:'preset', preset:'day', master:1, zones:[1,1,1], times:{ on:'10:00', off:'20:00', ramp:5 } }); expect(c.ch).toEqual({ white:1, blue:0, royal:1, violet:0, moon:0 });
   });

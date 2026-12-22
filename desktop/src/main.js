@@ -11,7 +11,7 @@ import { createGI, envTable } from './gi.js';
 import { voxelize, fillBelow } from './voxelize.js';
 import { buildRoom, ROOM_ENV, ROOM_SURFACES } from './room.js';
 import { loadShell } from './shells/index.js';
-import { GYM, SCENE } from './scenes/index.js';
+import { GYM, SCENE, SCENE_NAMES } from './scenes/index.js';
 import { assetInfo, sceneAssets } from './library.js';
 import { createParticles } from './particles.js';
 import { createWorld } from './world.js';
@@ -23,6 +23,8 @@ import { createFish, fishOverride } from './fish.js';
 import { fishModels } from './fish/species.js';
 import { installDebug } from './debug.js';
 import { createFeed } from './feed.js';
+import { createLure } from './lure.js';
+import { createPhoto } from './photo.js';
 import { pickFields, readStore, withSaved } from './store.js';
 import { createUI } from './ui.js';
 import { PRESETS, kindOf, toState } from './light/presets.js';
@@ -78,6 +80,7 @@ async function boot(){
   for(const m of [...fish.meshes, ...particles]) tank.group.add(m);
   const studio = fishes.some(a=>a.meta?.studio);
   const feed = createFeed({ bedY:tank.bedY, ripple:water.ripple, studio }); tank.group.add(feed.mesh);
+  const lure = bare ? null : createLure({ bedY:tank.bedY }); if(lure) tank.group.add(lure.mesh);
   const images = createImages(tank.group); scene.add(images.root);
   const t2 = performance.now();
   const table = envTable(hdr.image), env = buildEnv(renderer, hdr);
@@ -90,9 +93,9 @@ async function boot(){
   // 存档只记与预设不同的；验收页面不读存档、不建界面
   const LISTS = { rock:SCENE.rocks, wood:SCENE.wood, prop:SCENE.props, coral:SCENE.corals }, preset = new Map(Object.entries(LISTS).flatMap(([k,l])=>(l ?? []).map((o,i)=>[o.id ?? `${k}-${i}`, pickFields(o)])));
   if(bare) light.set(toState(PRESETS[kindOf(light.channels)].day, light.channels));
-  const ui = bare ? null : createUI({ def, preset, camera, controls, dom:renderer.domElement, tank, world, light, lamps, renderer, gi, feed, fish, pipe });
-  const freeze = gym && q.get('freeze')==='1';
-  const clock = { t:20, manual:q.has('manual') || !!freeze, last:performance.now() };
+  const freeze = gym && q.get('freeze')==='1', clock = /** @type {{ t:number, manual:boolean, last:number, hold?:boolean }} */ ({ t:20, manual:q.has('manual') || !!freeze, last:performance.now() });
+  const photo = bare ? null : createPhoto({ renderer, pipe, fish, feed, clock, name:SCENE_NAMES[def.id] });
+  const ui = bare ? null : createUI({ def, preset, camera, controls, dom:renderer.domElement, tank, world, light, lamps, renderer, gi, feed, fish, pipe, lure, photo });
   // 换气回调给的是鱼心，水波从吻端上方散开。
   const onGulp = p=>{
     for(const { pos, spec, sim } of fish.schools){
@@ -102,13 +105,13 @@ async function boot(){
     }
   };
   const frame = dt => {
-    clock.t += dt; if(!clock.manual) controls.update(); ui?.update(dt); feed.update(dt, clock.t);
+    clock.t += dt; if(!clock.manual) controls.update(); ui?.update(dt); feed.update(dt, clock.t); lure?.update(dt, clock.t); ui?.play.spark(pipe.spark.value);
     const env = ui?.env() ?? { pellets:feed.pellets, feeder:feed };
     env.onGulp = onGulp; fish.update(dt, clock.t, env); if(studio) feed.sync(); pipe.render(clock.t);
   };
   // 编译时走的两帧不留痕迹：所有状态退回，正式第一帧与没编过时逐像素相同
   const t3 = performance.now(); await say('正在编译着色器…');
-  if(!q.has('nowarm')){ const back = keepFrame(); images.showAll(feed.mesh.visible = true); await warm(renderer, ()=>pipe.render(clock.t)); images.showAll(feed.mesh.visible = false); back(); lamps.reset(); gi.restart(); water.reset(); pipe.cut(); }
+  if(!q.has('nowarm')){ const back = keepFrame(); const extra = [feed.mesh, ...(lure ? [lure.mesh] : [])]; for(const m of extra) m.visible = true; images.showAll(true); await warm(renderer, ()=>pipe.render(clock.t)); for(const m of extra) m.visible = false; images.showAll(false); back(); lamps.reset(); gi.restart(); water.reset(); pipe.cut(); }
   const t4 = performance.now();
   installDebug({ def, ui, feed, world, exposure, renderer, scene, camera, controls, pipe, gi, lamps, water, calibGroup:calib, rig, gauge, tank, fish, fishes, bc, images, exterior, clock, frame, env:table, yaw, light, lampCol:lamps.color, load:{ assets:t1-t0, build:t2-t1, setup:t3-t2, compile:t4-t3 } });
   if(clock.manual || gym){
@@ -117,7 +120,7 @@ async function boot(){
     if(freeze) for(let i=0;i<4;i++) window.__dt.still(200+i);
   }
   clock.last = performance.now();
-  if(!clock.manual) renderer.setAnimationLoop(()=>{ const n = performance.now(), dt = Math.min((n-clock.last)/1000, 0.05); clock.last = n; frame(dt); });
+  if(!clock.manual) renderer.setAnimationLoop(()=>{ const n = performance.now(); if(clock.hold) return; const dt = Math.min((n-clock.last)/1000, 0.05); clock.last = n; frame(dt); });
   window.__dtReady = true;
   // 第一帧真正画完才撤提示，否则先露出一块黑
   const first = pipe.render; if(clock.manual) msg.classList.add('done'); else pipe.render = (...a) => { pipe.render = first; first(...a); renderer.backend.device.queue.onSubmittedWorkDone().then(()=>msg.classList.add('done')); };

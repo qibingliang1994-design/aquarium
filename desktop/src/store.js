@@ -4,8 +4,8 @@ const FIELDS = ['x','z','y','s','rot','base','dir','roll'];
 const num = v => typeof v==='number' && Number.isFinite(v), ok = v => num(v) || Array.isArray(v) && v.length===3 && v.every(num);
 
 const dict = v => v && typeof v==='object' && !Array.isArray(v) ? v : {};
-/** light 旧版全局预设名，lamps 按缸存的灯光（内容由 light/presets.js 的 cleanSaved 清洗） */
-export function readStore(store=globalThis.localStorage){ let d = null; try { d = JSON.parse(store?.getItem(KEY) ?? 'null'); } catch { d = null; } const o = dict(d); return { light:typeof o.light==='string' ? o.light : null, scenes:dict(o.scenes), lamps:dict(o.lamps) }; }
+/** sound 环境声开着没有（默认关），light 旧版全局预设名，lamps 按缸存的灯光（内容由 light/presets.js 的 cleanSaved 清洗） */
+export function readStore(store=globalThis.localStorage){ let d = null; try { d = JSON.parse(store?.getItem(KEY) ?? 'null'); } catch { d = null; } const o = dict(d); return { light:typeof o.light==='string' ? o.light : null, sound:o.sound===true, scenes:dict(o.scenes), lamps:dict(o.lamps) }; }
 /** @returns {boolean} 是否写成功 */
 export function writeStore(data, store=globalThis.localStorage){ try { store.setItem(KEY, JSON.stringify(data)); return true; } catch { return false; } }
 /** 一件物件里允许存的字段 */

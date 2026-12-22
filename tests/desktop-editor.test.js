@@ -107,7 +107,7 @@ describe('桌面端存档', () => {
     expect(out.rocks[1]).toEqual({ a:'r', x:0.5, z:0, s:1 }); expect(out.wood[0].z).toBe(0.3); expect(out.rocks[0]).toEqual(def.rocks[0]); expect(def.rocks[1].x).toBe(1); expect(withSaved(def, undefined)).toBe(def);
   });
   it('读写往返；存储损坏或写不进去时不抛错', () => {
-    const s = mem(), d = { light:'dusk', lamps:{ t:{ mode:'plan' } }, scenes:{ t:{ main:pickFields({ x:1, z:2, s:[1,2,3], a:'w' }) } } }; expect(writeStore(d, s)).toBe(true); expect(readStore(s)).toEqual(d);
-    s.setItem('aquarium.desktop.v1', '{坏'); expect(readStore(s)).toEqual({ light:null, lamps:{}, scenes:{} }); expect(writeStore(d, { setItem(){ throw new Error('满'); } })).toBe(false);
+    const s = mem(), d = { light:'dusk', sound:true, lamps:{ t:{ mode:'plan' } }, scenes:{ t:{ main:pickFields({ x:1, z:2, s:[1,2,3], a:'w' }) } } }; expect(writeStore(d, s)).toBe(true); expect(readStore(s)).toEqual(d);
+    s.setItem('aquarium.desktop.v1', '{坏'); expect(readStore(s)).toEqual({ light:null, sound:false, lamps:{}, scenes:{} }); expect(writeStore(d, { setItem(){ throw new Error('满'); } })).toBe(false);
   });
 });

@@ -4,6 +4,9 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+import importlib.util
+if not all(importlib.util.find_spec(n) for n in ('numpy','PIL')):                         # CI 机器没有这两个库
+    raise unittest.SkipTest('鱼类量具需要 Pillow 与 numpy')
 import numpy as np
 from PIL import Image
 import finoptics as fo

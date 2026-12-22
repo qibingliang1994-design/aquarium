@@ -836,6 +836,7 @@ class Flow(unittest.TestCase):
                 perf.main()
 
 
+@unittest.skipUnless(has('numpy','PIL','playwright'), '慢转对比需要 numpy、Pillow 与 playwright')
 class Sway(unittest.TestCase):
     """慢转对比：匀速变化不算跳动，忽明忽暗要抓住，没改的地方不计入"""
     def test_jitter(self):

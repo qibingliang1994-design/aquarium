@@ -34,7 +34,7 @@ node scripts/nano-banana.mjs call gemini_generate_image <参数.json>  # 生图 
 
 ## 三、本项目怎么用（鱼的补绘）
 
-独立版自 2026-12-21 起使用纯文本生成的材质样本。[ornamental_maps.py](../../desktop/scripts/fish/ornamental_maps.py) 按鱼身和鳍的 UV 提取局部明暗，构建鳞面、头瘤、鳍条和透光细节。五花琉金另从 `studio-ryukin-calico.jpg` 提取红色素分布与墨点，叠加在程序生成的鳞面上。鱼体、眼睛与绑定由程序生成。原图位于 `desktop/scripts/fish/refs/studio-*.jpg`，提示词和校验值登记在 `sources.json` 的 `generated.studioMaterials`。这些图仅用作美术素材，不能作为实物参照或验收依据。
+独立版自 2026-12-21 起使用纯文本生成的材质样本。[ornamental_maps.py](../../desktop/scripts/fish/ornamental_maps.py) 按鳍的 UV 提取局部明暗，构建鳍条和透光细节。鳞面和头瘤 2026-12-22 起改由 `scales.py` 生成，三张鳞面、头瘤样本留作记录，不再读取。五花琉金另从 `studio-ryukin-calico.jpg` 提取红色素分布与墨点，叠加在程序生成的鳞面上。鱼体、眼睛与绑定由程序生成。原图位于 `desktop/scripts/fish/refs/studio-*.jpg`，提示词和校验值登记在 `sources.json` 的 `generated.studioMaterials`。这些图仅用作美术素材，不能作为实物参照或验收依据。
 
 ### Phase 4 照片路线
 

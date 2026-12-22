@@ -56,7 +56,7 @@ def bake(source, species='gold'):
         frame[:, 4:7] = np.where(np.linalg.norm(smooth, axis=1, keepdims=True) < 1e-14, normals, unit(smooth))
     if not np.isfinite(result).all() or np.linalg.norm(result[:, :, :3], axis=2).max() > 0.62:
         raise ValueError(f'{species} 动作超出预留范围')
-    target = desktop / '.assets-src' / ('ranchu-motion.bin' if species == 'ranchu' else 'ryukin-motion.bin')
+    target = desktop / '.assets-src' / ('ryukin-motion.bin' if species == 'gold' else f'{species}-motion.bin')
     target.parent.mkdir(exist_ok=True)
     result.tofile(target)
     print(target, result.shape)

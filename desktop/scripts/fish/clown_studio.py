@@ -277,5 +277,5 @@ for side in (-1,1):
 
 meta = dict(swim={'snout':.5,'length':1,'env':[.013,-.055,.155],'amp':.59,'pect_rest':.24,'lambda':1.04,'freq':3.9},
             sl=.78,eye=[EYE[2]]*2,ppl=4688,eyeRect=[480,448],eyeV2=True,
-            coats=['完整三带','中带背断','中尾背断','三带背断','缺尾带','右侧碎带'])
+            coats=['完整三带','中带不到腹底','中带背上断口','尾带腹侧不合','头带颈背断口','腹侧另有小斑'])
 studio_mesh.export(parts,source,dst,'clown',meta,EYE)

@@ -48,6 +48,7 @@ def build_studio(name, force):
     # 贴图和网格各算各的时效：网格不读图集内容，小丑鱼只改网格时不必重算约 50 秒的贴图。
     paint = [HERE/f for f in (maps, 'eyemap.py', 'objnoise.py')]
     build = [HERE/f for f in (mesh, 'studio_mesh.py', 'clown_mesh.mjs', 'eyemap.py', 'orbit.py')]
+    if name=='clown': paint.append(HERE/'orbit.py')            # 白带边界用它的样条
     if name in COATS:
         paint += [HERE/'ornamental.py', *(HERE/'refs'/f'studio-{key}.jpg' for key in material_keys(name))]
         build.append(HERE/'ornamental.py')

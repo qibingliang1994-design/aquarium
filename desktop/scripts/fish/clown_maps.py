@@ -8,8 +8,19 @@ from PIL import Image
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import eyemap
+from orbit import spline
 
 DST = Path(__file__).resolve().parents[2]/'public/assets/models/studio/fish_clown'
+
+
+# 白带前后缘，按原片侧照逐高度量得，经网格侧视投影换算到图集：绕身角（0 背、π 腹）→ 距吻端（全长单位）。
+# 头带从眼上方起向后斜，中段鼓到鳃盖缘前收住，黑边落在缘上，白色不跨过鳃缝。中带前缘在体侧中段向头部鼓，一直延到腹底，
+# 胸鳍挡住的一段参照同种侧逆光与斜面实拍连接。
+HEAD = [(0,.108,.146),(.28,.118,.153),(.49,.129,.173),(.65,.146,.194),(.82,.161,.212),(1.0,.173,.226),(1.16,.181,.235),
+        (1.31,.186,.240),(1.48,.189,.2415),(1.63,.190,.2415),(1.78,.190,.2405),(1.93,.189,.2355),(2.07,.187,.2255),(2.21,.185,.211),(2.35,.184,.200)]
+MIDDLE = [(0,.453,.518),(.25,.452,.518),(.57,.449,.518),(.82,.436,.523),(1.02,.417,.527),(1.17,.398,.522),(1.31,.383,.514),(1.46,.373,.503),
+          (1.60,.370,.493),(1.75,.375,.487),(1.88,.384,.484),(2.07,.398,.483),(2.26,.416,.486),(2.48,.436,.494),(2.72,.453,.505),(2.97,.460,.508),(3.1416,.461,.508)]
+TAIL = [(0,.718,.764),(.33,.720,.766),(.99,.721,.771),(1.61,.722,.773),(2.2,.726,.771),(2.83,.734,.767),(3.1416,.737,.765)]
 
 
 def bake():
@@ -59,9 +70,13 @@ def bake():
         dy,dx = np.gradient(d)
         return d/np.maximum(1,np.hypot(dx*5000,dy*720/np.pi/.12))
 
-    # 颊带在下颌附近圆收，墨边与白带共享圆弧的有符号距离。
-    mid = -.050+.011*z+.068*fade((-z-.52)*4)
-    mid = mid+.04*fade((-z-.78)*8)
+    # 每条带的前后缘沿绕身角连成曲线，左右两侧共用，个体差异在 paint 里加。
+    turn = np.arccos(np.clip(z,-1,1))[:,0]
+    def edges(table):
+        t,front,rear = zip(*table)
+        return [np.array([at(q) for q in turn],'f')[:,None] for at in (spline(t,front),spline(t,rear))]
+    bands = [edges(table) for table in (HEAD,MIDDLE,TAIL)]
+    turn = turn[:,None].astype('f')
     # 覆瓦鳞：整周 48 行，隔行错半格。前部平缓抬升，后缘圆弧落下，法线、颜色、粗糙度共用鳞界。
     row = a*24/np.pi+.28*np.sin(u*9)+.025*patch
     line = np.floor(row)
@@ -107,10 +122,13 @@ def bake():
     hue = .55*broad+.35*patch+.25*skin
     melano = fade((fine-1.9)*2.2)*fade((z-.05)*2.5)*(1-.6*face)
     lipGlow = face*fade((u-.0)*30)*fade((.06-u)*25)
-    orange = np.stack(np.broadcast_arrays(229+6*z+3*hue,71+13*z+27*amber+5*hue+3*fade(rimline)+2.4*patch,9+3*z+3*amber+1.5*hue),-1)
-    orange[...,1] += 34*belly+4*face*patch+4*cheek*fade(skin+.3)
-    orange[...,2] += 22*belly
+    orange = np.stack(np.broadcast_arrays(238+4*z+3*hue,86+10*z+21*amber+5*hue+3*fade(rimline)+2.4*patch,5+2*z+2*amber+1.2*hue),-1)
+    orange[...,1] += 3*belly+2*face*patch+2.5*cheek*fade(skin+.3)
+    orange[...,2] += 2*belly
     orange = orange*(1-.22*melano[...,None])*(1-.18*lipGlow[...,None])+np.array([248,150,96])*(.18*lipGlow)[...,None]
+    # 眼睑薄唇翻起处容易接光成一圈亮边，真鱼这里是略深的细褶。圆心与半径同 clown_studio.py 的 EYE。
+    lid = np.hypot((u-.119)/.0255,(np.abs(a)-.934)*3.18)
+    orange = orange*(1-.42*np.exp(-((lid-1)/.13)**2))[...,None]
     thick = .88-.36*z**4-.36*fade((u-.64)*7)+scales*.035-.17*cheek
 
     def cutoff(distance, limit):
@@ -121,25 +139,31 @@ def bake():
 
     def paint(k):
         # 正常三带、背带在两侧各自收尾、断带、岛斑。每张都重新生成墨边和反光通道。
-        # 逐尾重画白带的位置与倾角，保留鳞片自身的比例。两侧花纹在背腹中线相接。
-        tilt = (.0,.016,-.014,.010,-.012,.005)[k]
-        shift = (.0,.012,-.015,-.017,.017,.006)[k]
-        axis = .486-.034*z-.036*np.exp(-((z-.12)/.40)**2)-tilt*z-shift
-        m = even(np.abs(u-axis)+mid+.004*np.sin(a*2+k)*np.sin(k*1.3))
-        cheekBand = even(np.hypot(u-.219+.036*z-.006*v+tilt*v-shift*.65,
-                                  np.maximum(-z-.48,0)*.155)-.030-.006*z)
-        tailBand = np.abs(u-.739-.003*z+.62*shift+.008*np.sin(a+k))-.028
-        # 个体差异只用活体常见的"断带"表达：白带在背中线不相接、单侧碎成上下两段、尾带缺失。
-        # 不再画带内橙心和游离岛斑，全景里它们读成带孔的补丁。六尾的连通白斑数互不相同。
-        def split(d, half):
-            return cutoff(d,(half+.03*np.sin(3*u*17+k)-np.abs(a))*.12) if half else d
-        headGap,midGap,tailGap = ((0,0,0),(0,.42,0),(0,.55,.50),(.30,.38,.60),(0,0,0),(.26,.50,.45))[k]
-        cheekBand,m,tailBand = split(cheekBand,headGap),split(m,midGap),split(tailBand,tailGap)
-        if k==5:
-            m = cutoff(m,(.20-np.abs(a-1.22)+.5*(u-.47))*.12)
-        if k==4:
-            tailBand = np.full_like(tailBand,1.)
-        dist = np.minimum(cheekBand,np.minimum(m,tailBand))+pigment
+        # 逐尾错开白带的位置、宽窄和前鼓的幅度，左右两侧也略有不同。
+        shift = (.0,.007,-.006,.004,-.008,.005)[k]
+        slim = (.0,.004,-.003,.005,-.002,.002)[k]
+        bulge = (1,.82,1.10,.90,1.04,.94)[k]
+        side = .0025*np.sin(a*2+k*1.7)+.003*v*np.sin(k*1.3)
+        def strip(n, move, calm):
+            front,rear = bands[n]
+            front = calm+(front-calm)*bulge
+            q = u-move-side
+            return even(np.maximum(front+slim-q,q-rear+slim))
+        head,m,tail = strip(0,shift*.25,.150),strip(1,shift,.452),strip(2,shift*.5,.724)
+        def upper(d, start):
+            # 背上断开一小口，两侧各自圆收。
+            return cutoff(d,(start-turn)*.12)
+        def lower(d, end):
+            return cutoff(d,(turn-end)*.12)
+        # 喉部收成圆尖。后缘不越过鳃盖缘，个体错位也不例外。
+        head = lower(np.maximum(head,u-.2425),2.24+.05*np.sin(k*2.1))
+        # 个体差异只取活体常见的样子：中带不到腹底、背上断口、尾带腹侧不合拢、头带在颈背断开、腹侧另有一块小白斑。
+        if k==1: m = lower(m,2.34)
+        if k==2: m = upper(m,.24)
+        if k==3: tail = lower(tail,2.30)
+        if k==4: head = upper(head,.17)
+        if k==5: m = np.minimum(lower(m,2.16),upper(m,2.60))
+        dist = np.minimum(head,np.minimum(m,tail))+pigment
         # 白带与墨边的过渡收到成品图两三个纹素，原先五六个纹素宽的斜坡在原像素下发糊。
         white = fade(.5-dist*640)
         # 墨边随个体平移取样，粗细连续变化。
@@ -149,7 +173,7 @@ def bake():
         ink = np.maximum(ink,fade(.5+(width+.0018-dist)*460)*fade((-fine-.9)*1.5)*.85)
         color = orange*(1-ink[...,None])+np.array([26,17,20])*ink[...,None]
         # 白带是鸟嘌呤反光细胞层：逐鳞明暗、偏青白，边缘处透出一点下层的橙，不是一层哑光白漆。
-        pearl = np.array([214,222,232])+(6*patch+5*skin+16*tone)[...,None]*np.array([1,1,1.05])
+        pearl = np.array([233,238,244])+(5*patch+4*skin+9*tone)[...,None]*np.array([1,1,1.05])
         pearl = pearl+np.array([20,-6,-26])*(.35*fade(.5-(dist+.004)*300)*(1-ink))[...,None]
         color = color*(1-white[...,None])+pearl*white[...,None]
         # 白色反光细胞不随背部橙色素同步变暗，保留鳞界和微小起伏。
@@ -159,7 +183,7 @@ def bake():
         strip = color[band%1440+32]
         avg = (np.roll(strip,1,0)+2*strip+np.roll(strip,-1,0))*.25
         color[band+32] = color[band+1472] = strip+(avg-strip)*fade(1-np.abs(band)/32)[:,None,None]
-        write(np.s_[:1504,:],color,thick,.29+.07*white-.085*scales+.07*rimline-.026*fibers-.085*face-.03*cheekScale+.018*skin+.022*patch+.05*groove+noise*.008,.075+.26*white*(1+.25*tone)+.09*cheekScale+.07*belly+.035*scales+.03*fade(skin),relief)
+        write(np.s_[:1504,:],color,thick,.29+.07*white-.085*scales+.07*rimline-.026*fibers-.085*face-.03*cheekScale+.018*skin+.022*patch+.05*groove+noise*.008,.055+.17*white*(1+.25*tone)+.09*cheekScale+.015*belly+.035*scales+.03*fade(skin),relief)
 
     # 鳍条、黑缘、透明镶边。下方所有鳍各自展开，不从体表投射。
     y,x = np.ogrid[:544,:3520]
@@ -181,14 +205,15 @@ def bake():
     # 首末鳍条接回身体处黑色素逐渐变薄，避免窄尖处叠成黑线。
     edge = fade((rim-.795)*20)*(.56+.44*fade(np.minimum(s,1-s)*10))
     clear = fade((t-.969)*33)
-    tint = np.stack(np.broadcast_arrays(226+8*t,71+17*t+3*cloud,8+3*t),-1)
+    tint = np.stack(np.broadcast_arrays(236+6*t,84+16*t+3*cloud,5+2*t),-1)
     tint = tint*(1-.10*ray+.022*streak+.025*cloud)[...,None]
     rgb = tint*(1-edge[...,None])+np.array([22,14,18])*edge[...,None]
     # 墨边外只让背景透过，不另画一圈浅灰镶边。
     write(np.s_[1504:,:3520],rgb,.80-.42*t+.10*ray,.40-.05*ray+.02*streak,0,ray*2.2+.16*streak,
-          np.clip(.93-.40*fade(t*1.25)+.24*ray+.04*cloud+.80*edge,0,1)*(1-clear))
+          np.clip(.96-.20*fade(t*1.25)+.14*ray+.03*cloud+.80*edge,0,1)*(1-clear))
     # 虹膜：琥珀底上的黑色素云斑、瞳孔缘的金环和零散鸟嘌呤亮点，画法见 eyemap.py。
-    rgb,pupil,rough,silver,lift = eyemap.paint(grain,[188,88,20],[30,18,13],[214,150,60],[236,176,84])
+    rgb,pupil,rough,silver,lift = eyemap.paint(grain,[240,110,14],[62,26,14],[176,78,18],[240,150,66],melanin=-.50,dorsal=.16,
+                                              wash=([40,18,20],lambda rho,up,blot: .92*fade((.765-rho+.05*blot+.04*up)*7)))
     write(np.s_[1504:,3520:],rgb,pupil,rough,silver,lift*.03)
     # 两列三行，额外花色只占用颜色和材质贴图。保留原始 4K 单格供 Blender 使用。
     w,h = 3840,1792

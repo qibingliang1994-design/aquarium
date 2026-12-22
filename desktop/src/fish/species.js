@@ -47,7 +47,7 @@ export const REAL = [
   real({ id:'ytang', name:'黄金吊', model:'ytang', sl:7.150092, ratio:1.258725, deep:0.446, count:2, max:{ v:20, of:'TL' }, cv:0.06, temp:[24,27],
     pace:[0.29,1.50], near:3.75, wSep:2.0, wAli:0.35, wCoh:0.35, wander:0.22, turn:2.2, pectSwim:0.6, burst:0.52, band:[0.68,1.48], skin:{ shift:0.35, hue:0.065, deep:0.05, iris:0.04, irisRough:0.12, iridescence:0.23, silver:0.55 } }),
   real({ id:'btang', name:'蓝吊', model:'btang', sl:7.057791, ratio:1.275187, deep:0.391, count:2, max:{ v:31, of:'TL' }, cv:0.06, temp:[24,27],
-    pace:[0.27,1.46], near:3.46, wSep:2.0, wAli:0.35, wCoh:0.35, wander:0.24, turn:2.3, pectSwim:0.6, burst:0.56, band:[0.68,1.48], skin:{ shift:0.42, hue:0.055, deep:0.05, iris:0.14, irisRough:0.12, iridescence:0.75, silver:0.62, darkFins:true } }),
+    pace:[0.27,1.46], near:3.46, wSep:2.0, wAli:0.35, wCoh:0.35, wander:0.24, turn:2.3, pectSwim:0.6, burst:0.56, band:[0.68,1.48], skin:{ shift:0.42, hue:0.055, deep:0.05, iris:0.04, irisRough:0.12, iridescence:0.75, silver:0.62, darkFins:true } }),
   real({ id:'clown', name:'公子小丑', model:'clown', sl:4.299, ratio:1.28168, deep:0.37, count:6, max:{ v:11, of:'TL' }, cv:0.15, temp:[24,27],
     pace:[0.5,2.25], near:3.5, wSep:2.0, wAli:0.6, wCoh:0.5, wander:0.22, turn:2.6, pectSwim:0.85, burst:0.55, band:[0.73,1.53], skin:{ shift:4.5, hue:0.08, deep:0.055, iris:0.036, irisRough:0.12, iridescence:0.35, darkFins:true } }),
   real({ id:'mandarin', name:'青麒麟', model:'mandarin', sl:3.906746, ratio:1.407821, deep:0.22, count:2, max:{ v:7, of:'TL' }, cv:0.06, temp:[24,27],

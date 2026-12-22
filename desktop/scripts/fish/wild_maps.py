@@ -14,6 +14,7 @@ W = 2048
 IRIS = {
     'chromis':dict(base=[70,176,190],dark=[18,58,84],gold=[206,204,150],spark=[196,236,232],melanin=.20,dorsal=.44),
     'ytang':dict(base=[206,172,14],dark=[66,52,6],gold=[232,200,60],spark=[232,222,150],melanin=.36,dorsal=.36),
+    'btang':dict(base=[26,24,26],dark=[6,8,16],gold=[130,104,56],spark=[150,166,190],melanin=.46,dorsal=.36),
 }
 
 

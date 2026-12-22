@@ -82,7 +82,7 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 | 什么时候 | 跑什么 | 用时或输出 |
 | --- | --- | --- |
 | 需要指定相机或渲染通道 | `shoot.py`、`fishshot.py`、`fishmove.py`（走常驻页面，见下） | 没改代码约 2.6 秒，改了代码约 9 秒 |
-| 查鱼的特定角度 | `python -X utf8 tools/fishshot.py <目录> --ids cardinal --fish cardinal:2 --kinds side,mouth,tail,belly --make --sheet` | 合成加四个机位，宝莲灯约 7 秒、鳑鲏约 12 秒。`--coats 0,3 --base <改前目录>` 逐个花色拍，并拼改前改后 |
+| 查鱼的特定角度 | `python -X utf8 tools/fishshot.py <目录> --ids cardinal --fish cardinal:2 --kinds side,mouth,tail,belly --make --sheet` | 合成加四个机位，宝莲灯约 7 秒、鳑鲏约 12 秒。`--coats 0,3 --base <改前目录>` 逐个花色拍，并拼改前改后。`--ref 实拍.jpg` 拼上实拍，`--sway` 让鱼慢转，比改动处的帧间跳动，每个花色多几秒 |
 | 追查网格与贴图 | `python -X utf8 scripts/fish/measure.py cardinal bitterling --sheet`：只读网格与贴图，对照扫描 / 照片与文献（F2.1、F2.2 鳍条与膜厚、F3.1、F3.2、F3.4） | 不开页面，几秒一种 |
 | 定位渲染问题 | `python -X utf8 tools/fishgate.py cardinal`（鳑鲏加 `--scene ashy`）：灰鱼对灰球、关灯与减半、转身色变、眼睛视差、白底黑底鳍缘、贴玻璃、最大弯曲、个体差异（F2.2、F2.3、F3.3、F4.1、F4.2、F5.1、F5.2）。`--only light,rim` 只跑几项；`--bad` 用同一把尺子量故意做坏的版本，每条都必须抓住 | 结果与图在 `.tmp/fish/<种>/gate.json`、`gate/` |
 | 检查鱼游开后的历史残留 | `python -X utf8 tools/fishmove.py ../.tmp/鱼后背景 --scene ashy --id goby --history --fresh`（桌面服务默认 5195），十档各测一次静止背景重露。`exposed` 是上帧含运动且当前 3×3 速度全零的像素数，`missed` 是未从第 1 帧重积的数量。另报 `slow` 与 `slowMissed`，指九宫格有运动、最大速度低于 0.25 px/帧且上一档下界超过该最大速度两倍的候选点及漏清数。静止重露合计无样本或两类任一漏清返回非零，仍须按 F5.3 另查边缘残影 ≤ 4 px 和网点 ≤ 6 级。JSON 的 `ghost` 和 `noise` 保留原始精度，判定前不取整。加 `--pair` 会按相同抖动相位再走一遍无鱼画面，报 `nofish`（无鱼也有的差异）、`synced`（对同步无鱼）和 `fishTrail`（同时不同于冻结与同步两张无鱼图，才算鱼留下的）。这三项只作归因，不顶替 `ghost` | 4K，保留参照图和 JSON |
@@ -92,7 +92,7 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 | 真实缸全条款签收 | `python -X utf8 tools/check.py full`，哪条过期跑哪条 | 一缸约 1 分钟，九缸全跑约 5.3 分钟 |
 | 改动可能拖慢渲染，先摸底 | `python -X utf8 tools/check.py perf --top 3 [场景]`，只测最慢的 3 个机位，不记缓存 | 一缸约 20 秒，独占显卡 |
 | 定稿 | `python -X utf8 tools/check.py perf` | 独占显卡，逐缸跑场景机位和各鱼种的八个特写 |
-| 动过 TAA、鱼、水草或颗粒，定稿时 | `python -X utf8 tools/check.py flicker` | 固定和环绕都逐组三帧算光流。日常定位可设 AQ_FLOW_STRIDE=5，抽样不记正式结果 |
+| 动过鱼、水草或颗粒，定稿时。改了 TAA、后处理或着色器，当次就跑 | `python -X utf8 tools/check.py flicker` | 一缸约 10 分钟，调鱼途中改用 `fishshot.py --sway`。悠然缸暂时跑不了，孔雀鱼没有网页版旧模型，取对照时报 404。园林缸的兰寿同样缺旧模型，未实跑。固定和环绕都逐组三帧算光流。日常定位可设 AQ_FLOW_STRIDE=5，抽样不记正式结果 |
 
 - `check.py` 自己打快照、起服务、三路并行，测试期间可以继续改源码。没改到的缸直接沿用上次结果：只改一口缸，其余八缸不重跑；只改注释，什么都不重跑。改公共代码时 `quick` 只跑经典、珊瑚礁、岩组三口代表缸，其余留给 `full`。
 - 资产也按缸算：改一件只有珊瑚礁用的珊瑚，只有珊瑚礁要重测；改共享室内资产会影响九缸，改鱼模型只影响加载该模型的缸。名单由 `tools/scene-assets.mjs` 从 `sceneAssets(def)` 与缸型的 `surfaces` 导出。加载资产只走 `assets.js` 与 `main.js`：别处出现加载器、名单导不出或目录对不上，就退回按全部资产算；页面实际请求了名单外的资产，那次结果不记缓存并打印出来。

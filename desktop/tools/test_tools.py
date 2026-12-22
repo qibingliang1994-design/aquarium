@@ -834,6 +834,21 @@ class Flow(unittest.TestCase):
                 perf.main()
 
 
+class Sway(unittest.TestCase):
+    """慢转对比：匀速变化不算跳动，忽明忽暗要抓住，没改的地方不计入"""
+    def test_jitter(self):
+        import numpy as np
+        from fishshot import jitter
+        ramp = np.stack([np.full((8,8),60+2*k,'u1') for k in range(12)])
+        self.assertEqual(jitter(ramp,ramp)[0].sum(),0)
+        steady = ramp.copy(); steady[:,:4] += 20
+        m, a, b = jitter(ramp,steady)
+        self.assertEqual((m.sum(),a,b),(32,0,0))
+        flash = steady.copy(); flash[::2,:4] += 30
+        m, a, b = jitter(ramp,flash)
+        self.assertEqual((m.sum(),a,b),(32,0,60))
+
+
 @unittest.skipUnless(sys.platform=='win32','显卡排队与常驻页面只在 Windows 上用')
 class Live(unittest.TestCase):
     """常驻页面：什么能复用、什么只换鱼、什么必须整页刷新"""

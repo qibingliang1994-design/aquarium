@@ -9,8 +9,13 @@ cd desktop
 npm install          # Electron 与减面工具
 npm run assets       # 下载扫描原件→ 加工 → 减面 → 石、木、草、珊瑚 → 审计；需要 Python + Pillow + numpy，木、草、珊瑚和新版鱼还要 Blender 5.3（环境变量 BLENDER 指定路径）
 npm run dev          # http://127.0.0.1:5195/?scene=reef ，需要支持 WebGPU 的 Chrome / Edge；不带参数是经典混养
-npm run build && npm run shell     # 桌面壳，F11 全屏
+npm run install:local     # 构建并装到本机，桌面放图标；更新就是再跑一次。改安装位置设 AQ_INSTALL，默认 D:\Program Files\Aquarium
+npm run build && npm run shell     # 不安装，直接开桌面壳，F11 全屏
 ```
+
+装好的程序双击桌面图标就开，记得上次的缸、窗口和是否全屏。造景、灯光和窗口状态都在 `%APPDATA%\aquarium-desktop`，更新不影响它们，`npm run shell` 也共用这一份。最小化时停止渲染，再点图标只会把已开的窗口叫到前面。卸载时删掉安装目录和桌面图标。安装目录里带着两种金鱼的实拍动作，原许可限非商业研究，**不要外传**。
+
+装完用 `python -X utf8 tools/app.py check` 走一遍换缸、全屏、关掉再开（约 1 分钟，用临时存档）。`tools/app.py soak --hours 4` 长开并每分钟记内存、显存、温度和帧时，`--switch 1` 改成每分钟换一口缸。
 
 资产来自 [Poly Haven](https://polyhaven.com) 与史密森学会开放获取（珊瑚），全部 CC0，清单是 `assets.manifest.json` 和各构建目录里的 `sources.json` / `manifest.json`。原件和产物都不入 Git。
 
@@ -140,7 +145,7 @@ npm run build && npm run shell     # 桌面壳，F11 全屏
 
 ### 金鱼实拍动作
 
-园林缸的琉金和兰寿采用 B 方案，保留程序化网格、贴图和自主导航。开阔水域巡游时混入各自的实拍动作，急转、近障、追食、受惊时退回原步态。开发服务器与未打包桌面壳默认读取本机 `.assets-src/ryukin-motion.bin` 和 `.assets-src/ranchu-motion.bin`，缺失或首帧不匹配时各自沿用原步态。用 `?scene=garden&ryukinMotion=0` 或 `?scene=garden&ranchuMotion=0` 单独关闭一种鱼的动作。
+园林缸的琉金和兰寿采用 B 方案，保留程序化网格、贴图和自主导航。开阔水域巡游时混入各自的实拍动作，急转、近障、追食、受惊时退回原步态。开发服务器、桌面壳和装好的程序默认读取本机 `.assets-src/ryukin-motion.bin` 和 `.assets-src/ranchu-motion.bin`，缺失或首帧不匹配时各自沿用原步态。用 `?scene=garden&ryukinMotion=0` 或 `?scene=garden&ranchuMotion=0` 单独关闭一种鱼的动作。
 
 本机动作来自 [Kaiju Goldfish USA](https://kaijugoldfishusa.com/) 的琉金（`.tmp/carp/swim/8.mp4`，第 69 帧起）和[红白兰寿 RC08](https://kaijugoldfishusa.com/products/red-white-ranchu-4-in-body-261204_rc08)（`.tmp/amv2/ranchu-set/712.mp4`，第 676–766 帧，从 0 计）。兰寿全片 981 帧用于筛查动作，选段用 SAM 2.1 跟踪鱼体。各隔帧取 46 帧，用 Meta [ActionMeshV2](https://huggingface.co/facebook/ActionMeshV2) 驱动对应的项目网格。烘焙时剥离刚体位移和旋转，重算法线。该输出按 [FAIR 非商业研究许可](https://huggingface.co/facebook/ActionMeshV2/blob/main/LICENSE.txt) 仅用于非商业研究，源视频和动作文件均不随公开构建分发。
 

@@ -20,7 +20,8 @@
     "smoke": "python -X utf8 tools/smoke.py",
     "build": "node ../node_modules/vite/bin/vite.js build --config vite.config.mjs",
     "shell": "node shell/start.cjs",
-    "shell:test": "node shell/start.cjs --selftest"
+    "shell:test": "node shell/start.cjs --selftest",
+    "install:local": "python -X utf8 shell/install.py"
   },
   "devDependencies": {
     "electron": "^45.5.0",

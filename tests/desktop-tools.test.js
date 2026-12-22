@@ -59,16 +59,22 @@ describe('桌面验收的胶囊与网格相交',()=>{
   });
 });
 
-function shell(){
+function shell(argv=['--selftest'],saved=null){
   const require = createRequire(import.meta.url);
-  const handlers = {}, exit = vi.fn(), capturePage = vi.fn();
+  const handlers = {}, exit = vi.fn(), capturePage = vi.fn(), windows = [], loads = [], writes = [];
   const electron = {
-    app:{ commandLine:{ appendSwitch(){} }, whenReady:()=>({ then:f=>f() }), on(){}, exit },
+    app:{ commandLine:{ appendSwitch(){} }, whenReady:()=>({ then:f=>f() }), on:(name,f)=>{ handlers['app:'+name]=f; }, exit, quit:vi.fn(), getPath:()=>'data', requestSingleInstanceLock:()=>true },
+    screen:{ getAllDisplays:()=>[{ workArea:{ x:0, y:0, width:2560, height:1400 } }] },
     protocol:{ registerSchemesAsPrivileged(){}, handle:(name,f)=>{ handlers[name]=f; } },
     net:{ fetch:async()=>new Response('ok') },
     BrowserWindow:class {
+      constructor(o){ windows.push(o); }
       once(){}
-      loadURL(){}
+      on(name,f){ handlers['win:'+name]=f; }
+      loadURL(url){ loads.push(url); }
+      isFullScreen(){ return false; }
+      isMaximized(){ return false; }
+      getNormalBounds(){ return { x:10, y:20, width:1200, height:700 }; }
       webContents = {
         on:(name,f)=>{ handlers[name]=f; },
         setWindowOpenHandler:f=>{ handlers.popup=f; },
@@ -81,9 +87,10 @@ function shell(){
     },
   };
   const code = readFileSync(new URL('../desktop/shell/main.cjs',import.meta.url),'utf8');
-  runInNewContext(code,{ require:name=>name==='electron' ? electron : require(name), __dirname:process.cwd(),
-    process:{ argv:['--selftest'] }, console:{ log(){} }, URL, Headers, Response });
-  return { handlers, exit, capturePage };
+  const state = require('../desktop/shell/state.cjs'), memory = { ...state, read:()=>saved, write:(file,data)=>writes.push(data) };
+  runInNewContext(code,{ require:name=>name==='electron' ? electron : name==='./state.cjs' ? memory : require(name), __dirname:process.cwd(),
+    process:{ argv }, console:{ log(){} }, URL, Headers, Response });
+  return { handlers, exit, capturePage, windows, loads, writes };
 }
 
 describe('桌面壳边界',()=>{
@@ -105,6 +112,34 @@ describe('桌面壳边界',()=>{
     await handlers['did-finish-load']();
     expect(exit).toHaveBeenCalledWith(1);
     expect(capturePage).not.toHaveBeenCalled();
+  });
+});
+
+describe('桌面壳记住上次的缸和窗口',()=>{
+  const { clean, sceneOf } = createRequire(import.meta.url)('../desktop/shell/state.cjs'), one = [{ x:0, y:0, width:2560, height:1400 }];
+  it('按上次的缸和窗口打开，换缸时记下来；只记缸名，不带调试参数',()=>{
+    const { windows, loads, writes, handlers } = shell([],{ scene:'reef', full:true, bounds:{ x:100, y:80, width:1400, height:800 } });
+    expect(loads).toEqual(['app://tank/?scene=reef']);
+    expect(windows[0]).toMatchObject({ x:100, y:80, width:1400, height:800, fullscreen:true });
+    handlers['did-navigate']({},'app://tank/?scene=garden&ranchuMotion=0');
+    expect(writes.at(-1)).toMatchObject({ scene:'garden', bounds:{ width:1200, height:700 } });
+    handlers['did-navigate']({},'app://tank/');                    // 没写缸名的地址不冲掉记录
+    expect(writes.at(-1).scene).toBe('garden');
+  });
+  it('自检和带参数启动不读也不改记录',()=>{
+    for(const argv of [['--selftest'],['--query=?scene=pond']]){
+      const { windows, writes, handlers } = shell(argv,{ scene:'reef', full:true });
+      expect(windows[0].fullscreen).toBe(false);
+      expect(handlers['did-navigate']).toBeUndefined(); expect(handlers['win:close']).toBeUndefined();
+      expect(writes).toEqual([]);
+    }
+  });
+  it('坏记录当第一次打开；显示器拔掉后只留大小，窗口不会开到屏幕外',()=>{
+    for(const bad of [null,'x',{ scene:'../a', bounds:{ width:NaN, height:3 } },{ scene:7, bounds:[] }]) expect(clean(bad,one)).toEqual({ scene:null, full:false, max:false, bounds:null });
+    expect(clean({ bounds:{ x:2700, y:50, width:1600, height:900 } },one).bounds).toEqual({ width:1600, height:900 });
+    expect(clean({ bounds:{ x:-20, y:0, width:9000, height:900 } },one).bounds).toEqual({ width:2560, height:900, x:-20, y:0 });
+    expect(sceneOf('app://tank/?scene=../x')).toBe(null);
+    expect(sceneOf('不是地址')).toBe(null);
   });
 });
 

@@ -72,7 +72,7 @@ describe('饵料与新公子小丑的接触', () => {
   it('吸流在本步到达口沿就吞咽，未到口沿的仍保留', () => {
     for(const gap of [0.04,0.12]){
       const s = world(true).schools[0], { sim, spec } = s, L = spec.L*sim.growth[0];
-      sim.pos[0].set(0,1,0); sim.smv[0].set(1,0,0); sim.gulpCool[0] = 0; sim.still[0] = 0;
+      sim.pos[0].set(0,1,0); sim.smv[0].set(1,0,0); sim.gulpCool[0] = 0; sim.still[0] = 0; s.view.inst.set([0,1,0,L, 0,0,0,1, 0,0,0]);
       const pel = { p:new Vector3((0.53+gap)*L,1,0), r:0.03*L };
       let eaten = false;
       s.view.feed(s,{ fear:0, appetite:1, pellets:[pel], feeder:{ consume:()=>{ eaten = true; return true; } } },1/60);
@@ -104,13 +104,23 @@ describe('饵料与新公子小丑的接触', () => {
     expect(bite(-0.08,0.12)).toMatchObject({ gap:null, moved:0 });
     expect(bite(-0.03,0.12,false)).toMatchObject({ gap:null });  // 没有接触外形的鱼沿用原门槛
   });
+  it('嘴按画面里的头算：头摆开以后，饵料在游动方向正前方不算到嘴', () => {
+    const s = world(true).schools[0], { sim, spec } = s, L = spec.L*sim.growth[0], turn = 0.5;
+    const eats = at => {
+      let hit = false; sim.pos[0].set(0,1,0); sim.smv[0].set(1,0,0); sim.gulpCool.fill(9); sim.gulpCool[0] = 0; sim.still[0] = 0; sim.vel[0].set(0.1,0,0);
+      s.view.inst.set([0,1,0,L, 0,Math.sin(turn/2),0,Math.cos(turn/2), 0,0,0]);
+      const pel = { p:new Vector3(...at), r:0.004*L }; s.view.feed(s,{ fear:0, appetite:1, pellets:[pel], feeder:{ consume:()=>{ hit = true; return true; } } },1/60); return hit;
+    };
+    expect(eats([Math.cos(turn)*L*0.505,1,-Math.sin(turn)*L*0.505])).toBe(true);
+    expect(eats([L*0.505,1,0])).toBe(false);
+  });
   it('接触后鱼头转向，颗粒随吻端收入口中，不留在原地缩小', () => {
     const s = world(true).schools[0], { sim, spec } = s, L = spec.L*sim.growth[0];
     const feeder = createFeed({ bedY:()=>0.2, studio:true });
     feeder.drop(0,0,{ n:1, seed:3 }); feeder.update(1/60,0);
     const [pel] = feeder.pellets;
     expect(2*pel.r/L).toBeLessThan(0.025);
-    sim.pos[0].set(0,1,0); sim.smv[0].set(1,0,0); sim.gulpCool[0] = 0; sim.still[0] = 0;
+    sim.pos[0].set(0,1,0); sim.smv[0].set(1,0,0); sim.gulpCool[0] = 0; sim.still[0] = 0; s.view.inst.set([0,1,0,L, 0,0,0,1, 0,0,0]);
     pel.p.set(L*0.5+pel.r,1,0);
     s.view.feed(s,{ fear:0, appetite:1, pellets:[pel], feeder },1/60);
     expect(pel.eaten).toBeTruthy();

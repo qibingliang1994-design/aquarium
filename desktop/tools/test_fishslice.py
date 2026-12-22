@@ -24,10 +24,9 @@ class SliceTests(unittest.TestCase):
     def test_gain_limits(self):
         zones = ('dorsal','ventral','tail')
         valid = {k:dict(on=1.15,gain=.15) for k in zones}
-        empty = {k:dict(on=.02,gain=None) for k in zones}
-        check_gain([valid,empty])
-        for bad in ([empty,empty],[valid],[valid,{**valid,'tail':dict(on=1.149,gain=.149)}],
-                    [valid,{**empty,'dorsal':dict(on=0,gain=None)}]):
+        check_gain([valid,valid])
+        for bad in ([valid],[valid,{**valid,'tail':dict(on=1.149,gain=.149)}],
+                    [valid,{**valid,'dorsal':dict(on=0,gain=float('nan'))}]):
             with self.assertRaises(ValueError):
                 check_gain(bad)
 
@@ -36,7 +35,11 @@ class SliceTests(unittest.TestCase):
         base = np.ones((60,100,3),'f4')
         for zone in thin_gain(base*1.14,base,mask).values():
             self.assertLess(zone['gain'],.15)
-        self.assertIsNone(thin_gain(base,base*0,mask)['tail']['gain'])
+        # 全黑基线：看得见的透光算数，暗得显示不出来的不算；近零残值与正好为零结论一样
+        for dark in (0,1e-8):
+            check_gain([thin_gain(base*.008,base*dark,mask)]*2)
+            with self.assertRaises(ValueError):
+                check_gain([thin_gain(base*3e-4,base*dark,mask)]*2)
         with self.assertRaises(ValueError):
             thin_gain(base,base,~mask)
 

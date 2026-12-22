@@ -15,7 +15,7 @@ import { setGround } from '../../../src/scene/ground.js';
 import { makeRng, seedRandom } from '../../../src/systems/random.js';
 import { PhotoGait } from '../../../src/fish/photo-gait.js';
 import { createField, missing, prepare, prepareSync } from './field.js';
-import { clearance, poseShape, resolve } from './body.js';
+import { clearance, poseShape, resolve, spineAt } from './body.js';
 import { sizes } from './species.js';
 import { fitHull, pushSchoolPellet } from './pellet-contact.js';
 import { fitCapsules, schoolContact } from './school-contact.js';
@@ -93,8 +93,14 @@ export class FishState {
   }
   /** 吻端朝向，和画面上的身轴一致。压平过俯仰的鱼按压平后的方向算，嘴才不会离开饵料 */
   facing(sim, i, out){ out.copy(sim.smv[i]); if(this.studio && MOVE[this.spec.id]){ out.y *= this.pitch[i]; out.normalize(); } return out; }
-  /** 嘴在哪：吻端。底栖鱼的嘴开在头下面，按体高放低，贴着砂面才够得到沉底的饵料 */
-  mouth(sim, i, face, out){ const s = sim.growth[i]; out.copy(sim.pos[i]).addScaledVector(face, this.spec.L*s*0.5); if(this.studio && this.spec.hug!=null) out.y -= this.spec.H*s*0.45; return out; }
+  /** 嘴在哪：画面里这一刻的吻端，弯体、摆头和侧倾都算上。只按游动方向推会差到一成体长，看着像隔空吃掉。
+   * 底栖鱼的嘴开在头下面，按体高放低，贴着砂面才够得到沉底的饵料 */
+  mouth(sim, i, face, out){
+    const s = sim.growth[i], G = this.studio && this.shape.gait, a = this.inst, o = i*STRIDE;
+    if(G && a[o+3]>0){ const l = spineAt(G, G.snout, a[o+8], a[o+9], a[o+10]); out.set(l.x, 0, l.z).multiplyScalar(a[o+3]).applyQuaternion(q1.fromArray(a, o+4)); out.x += a[o]; out.y += a[o+1]; out.z += a[o+2]; }
+    else out.copy(sim.pos[i]).addScaledVector(face, this.spec.L*s*0.5);
+    if(this.studio && this.spec.hug!=null) out.y -= this.spec.H*s*0.45; return out;
+  }
   /** 姿态 → dummy.quaternion @param {FishSim} sim */
   orient(sim, i, time, dt=0){
     const p = sim.pos[i];

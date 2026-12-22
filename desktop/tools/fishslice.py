@@ -262,17 +262,18 @@ POSE = """async id=>{
 }"""
 
 
-# 同一鳍条在图集的横坐标恒定。刚性对照复用同一网格、体轴和转弯，只去掉鳍膜的二次波。
+# 同一鳍条在图集的横坐标恒定，三片鳍各占图集的一段，取各自那段正中的一条。刚性对照复用同一网格、体轴和转弯，只去掉鳍膜的二次波。
 RAYS = """async id=>{
   const d=__dt, g=d.fishes.find(a=>a.name==='fish_'+id).geometry.attributes;
   const ids=[];
   for(const part of [1,2,3]){
-    const ray=[];
+    const ray=[]; let u0=Infinity, u1=-Infinity;
+    for(let i=0;i<g.position.count;i++) if(g._fin.getX(i)===part){ u0=Math.min(u0,g.uv.getX(i)); u1=Math.max(u1,g.uv.getX(i)); }
     for(const span of [0,.35,.65,1]){
       let best=Infinity,index=-1;
       for(let i=0;i<g.position.count;i++){
         if(g._fin.getX(i)!==part) continue;
-        const score=Math.abs(g.uv.getX(i)-.34)+Math.abs(g._fin.getY(i)-span);
+        const score=Math.abs(g.uv.getX(i)-(u0+u1)/2)+Math.abs(g._fin.getY(i)-span);
         if(score<best){best=score;index=i}
       }
       if(index<0 || best>.04) throw Error('同一鳍条缺样 '+part);
@@ -308,8 +309,15 @@ def wave_phase(frames):
     return dict(degrees=delay.tolist(),amplitude=np.abs(harmonic).tolist())
 
 
-FEED = """id=>{
-  const d=__dt, s=d.fish.schools.find(q=>q.spec.id===id), events=[];
+# 吻端取这一帧实际画出来的位置：实例数据里的朝向，加上当时的弯体。模拟的平滑速度方向和画面里的头差一截，不能当吻端
+FEED = """async id=>{
+  const d=__dt, s=d.fish.schools.find(q=>q.spec.id===id), events=[], {spineAt}=await import('/src/fish/body.js');
+  const snout=i=>{
+    const a=s.view.inst, o=i*a.length/s.view.yaw.length, G=s.view.shape.gait, l=spineAt(G,G.snout,a[o+8],a[o+9],a[o+10]), v=s.pos[i].clone();
+    v.set(l.x,0,l.z).multiplyScalar(a[o+3]);
+    const [x,y,z,w]=a.slice(o+4,o+8), tx=2*(y*v.z-z*v.y), ty=2*(z*v.x-x*v.z), tz=2*(x*v.y-y*v.x);
+    return v.set(v.x+w*tx+y*tz-z*ty+a[o], v.y+w*ty+z*tx-x*tz+a[o+1], v.z+w*tz+x*ty-y*tx+a[o+2]);
+  };
   const feeder={consume(p){this.last=p.p;this.radius=p.r;return d.feed.consume(p)}};
   for(let frame=0;frame<900;frame++){
     if(frame%240===0){
@@ -320,7 +328,7 @@ FEED = """id=>{
     d.feed.update(1/60,t);
     d.fish.update(1/60,t,{pellets:d.feed.pellets,feeder,onEat(q,i){
       if(q!==s) return;
-      const nose=s.pos[i].clone().addScaledVector(s.sim.smv[i],s.spec.L*s.sim.growth[i]*.5);
+      const nose=snout(i);
       events.push({frame,i,distanceTL:nose.distanceTo(feeder.last)/(s.spec.L*s.sim.growth[i]),gapTL:(nose.distanceTo(feeder.last)-feeder.radius)/(s.spec.L*s.sim.growth[i]),atContact:s.view.jaw[4*i],peak:0});
     }});
     for(const e of events) if(frame-e.frame<20) e.peak=Math.max(e.peak,s.view.jaw[4*e.i]);
@@ -329,8 +337,13 @@ FEED = """id=>{
 }"""
 
 
+LEVEL = 1/255/12.92                                                    # 8 位显示最暗一级对应的线性亮度
+
+
 def thin_gain(on,off,skin):
-    """纯背光下按躯干局部高度划分取样区，避免用亮度选点。全黑基线不报百分数。"""
+    """纯背光下按躯干局部高度划分取样区，避免用亮度选点。
+    关掉透光后，背着光的体侧本来就该全黑，有时是 0，有时剩 1e-8 量级的残值。基线低于显示最暗一级时按一级算：
+    读数只会偏小，不会因为除以近零值虚高，也不会因为正好是 0 就没有结论。"""
     if not skin.any() or on.shape!=off.shape or on.shape[:2]!=skin.shape:
         raise ValueError('背光配准缺样')
     y,x = np.nonzero(skin)
@@ -349,17 +362,16 @@ def thin_gain(on,off,skin):
         if not np.isfinite([a,b]).all(): raise ValueError('背光非有限值')
         light,dark = float(lum(a)),float(lum(b))
         result[key] = dict(pixels=int(take.sum()),on=light,off=dark,deltaRGB=(a-b).tolist(),
-                           gain=light/dark-1 if dark>0 else None)
+                           gain=light/max(dark,LEVEL)-1)
     return result
 
 
 def check_gain(pair):
-    """每区至少一对有效分母。展向倒置时保留零基线记录，不给暗场添加常量。"""
+    """正放、倒置各量一次，每区的增益都要够。"""
     for zone in ('dorsal','ventral','tail'):
         samples = [q[zone] for q in pair]
-        if len(samples)!=2 or all(q['gain'] is None for q in samples) or any(
-                not q['on']>0 or (q['gain'] is not None and not q['gain']>=.15) for q in samples):
-            raise ValueError('薄肉区增益不足或无有效基线 '+zone)
+        if len(samples)!=2 or any(not q['gain']>=.15 for q in samples):
+            raise ValueError('薄肉区增益不足 '+zone)
 
 
 def check_tissue(gm):

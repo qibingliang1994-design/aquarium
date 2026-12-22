@@ -1,4 +1,4 @@
-"""十种原生鱼的独立模型参数。体形、眼位和鳍条直接从 Phase 4 的实拍模型量出，宽度与截面按正面、俯视实拍修正。
+"""十二种原生鱼的独立模型参数。体形、眼位和鳍条直接从 Phase 4 的实拍模型量出，宽度与截面按正面、俯视实拍修正。
 measure(name) 由 wild_maps.py 调用（要读图集），量好的结果存成 form.json，Blender 里的 tropical_studio.py 只读这份结果。
 单位都是体长（SL），s 从吻到尾柄末，z 以吻端为 0，y 为半宽。"""
 import json
@@ -12,8 +12,11 @@ BUILD = ROOT/'.tmp/fish/build'
 
 # coats 花色名；gill 鳃盖后缘的纵站；eye 眼心 (s,z)、半径，None 取旧模型实测；wide 半宽倍率，按 (s, 倍率) 折线；
 # keel 截面最宽处的偏移（正 = 腹侧宽）；tilt 把旧图里低头或翘尾的鱼拉平；swim 步频、摆幅、波长；root 胸、腹鳍的鳍基两端 (s,z,s,z)；
+# warp 旧图纵向比例不对时的重映射 (旧 s, 新 s)；box 侧视查找表的范围，鳍特别长的鱼放大。
 # tall 图集加高一倍（高身或大鱼）。纵横坐标按旧模型侧视图读数，吻端归零由 measure() 处理。
 SPECIES = {
+    'angelfish':dict(coats=['中断肩带','单宽尾带','多带折钩','肩点弯带','散斑斜带'], gill=.315, stump=.003, box=(-.05,-1.15,1.5,1.0), warp=[(-.1,-.1),(0,0),(.277,.212),(.42,.365),(.62,.60),(1,1),(1.6,1.6)], tall=True, swim=(2.6,.45,1.1), rest=.25,
+        root={'Pectoral':(.382,.038,.398,-.049)}),
     'bitterling':dict(coats=['雄鱼','雌鱼'], gill=.225, wide=[(0,1),(.3,1.15),(.7,1.15),(1,1)], keel=.10, tall=True, swim=(3.2,.6,1), meta=dict(hens=1),
         root={'Pectoral':(.235,-.085,.258,-.125),'Pelvic':(.45,-.19,.515,-.19)}),
     'panda':dict(coats=['淡杏圆尾','砂金透鳍','绯肩宽带','银身垂斑','蜜色楔尾','粉砂黑帆'], gill=.262, keel=.12, flat=.16, lip=-.016, gap=.22, **{'from':.050}, chin=[(0,.012),(.022,-.022),(.06,-.040),(.10,-.050)], swim=(3.4,.5,1),
@@ -34,6 +37,21 @@ SPECIES = {
         root={'Pectoral':(.285,.010,.330,-.045),'Pelvic':(.365,-.222,.405,-.220)}),
     'mandarin':dict(coats=['交叉尾纹','回钩纹'], gill=.300, flat=.10, tall=True, swim=(3.15,.55,.91),
         root={'Pectoral':(.452,.060,.468,-.045),'Pelvic':(.405,-.085,.480,-.088)}, range={'Dorsal':(.1,.535),'Dorsal2':(.535,1.1)}),
+}
+# 旧图侧影不像本种的鱼，另给轮廓、眼位和鳍形：outline 每行 (s, 半宽, 背线, 腹线)，fins 每根鳍条 (根 s,z, 梢 s,z)。
+# 旧图只当纹理来源，按同一纵站的归一高度、同一鳍条的相对位置取色。
+MESH = {
+    'angelfish':dict(eye=(.209,.022,.056),
+        outline=[(1,.0010,.094,-.096),(.955,.0065,.097,-.098),(.899,.026,.138,-.145),(.805,.043,.25,-.335),(.672,.059,.354,-.477),(.54,.077,.371,-.43),
+            (.444,.083,.332,-.382),(.394,.085,.314,-.376),(.359,.086,.296,-.364),(.322,.083,.275,-.339),(.266,.079,.240,-.292),(.209,.073,.196,-.234),
+            (.15,.063,.142,-.18),(.088,.049,.084,-.120),(.064,.042,.057,-.088),(.03,.029,.030,-.042),(0,.018,.012,-.018)],
+        fins={'Dorsal':[(.377,.277,.369,.363),(.426,.294,.472,.49),(.48,.312,.574,.632),(.53,.321,.686,.72),(.577,.32,.812,.793),(.61,.316,.79,.709),(.66,.30,.79,.60),
+                (.717,.257,.826,.49),(.784,.20,.882,.382),(.85,.147,.96,.283),(.894,.122,.92,.146)],
+            'Anal':[(.59,-.36,.587,-.438),(.64,-.34,.71,-.58),(.684,-.32,.807,-.722),(.72,-.277,.952,-.844),(.746,-.25,.909,-.694),(.78,-.217,.899,-.536),
+                (.828,-.184,.93,-.411),(.882,-.14,.99,-.289),(.932,-.102,.956,-.139)],
+            'Caudal':[(.950,.073,1.07,.18),(.955,.054,1.208,.22),(.958,.035,1.317,.248),(.960,.018,1.285,.101),(.960,0,1.28,0),(.960,-.023,1.281,-.118),
+                (.958,-.04,1.317,-.249),(.955,-.058,1.2,-.217),(.950,-.075,1.06,-.17)],
+            'Pelvic':[(.352,-.306,.629,-1.013),(.362,-.326,.634,-1.006),(.38,-.34,.624,-.959),(.398,-.353,.614,-.924)]}),
 }
 # 各鳍在图集里占的横向区段（起点、宽度）。胸、腹鳍左右共用。
 FINS = {'Caudal':(0,.33), 'Dorsal':(.345,.25), 'Anal':(.61,.16), 'Pectoral':(.785,.115), 'Pelvic':(.915,.08)}
@@ -249,12 +267,13 @@ BOX = (-.05,-.80,1.45,.65)
 
 def measure(name):
     C,L = SPECIES[name],Legacy(name)
-    x0,y0,x1,y1 = BOX; size = (int((y1-y0)*RES),int((x1-x0)*RES))
+    box = C.get('box',BOX); x0,y0,x1,y1 = box; size = (int((y1-y0)*RES),int((x1-x0)*RES))
     S,Z = np.meshgrid(x0+(np.arange(size[1])+.5)/RES,y0+(np.arange(size[0])+.5)/RES)
+    if 'warp' in C: L.s = np.interp(L.s,*np.array(C['warp']).T)
     tilt = C.get('tilt',0)                                            # 旧图里鱼身的俯仰，转印前先拉平
     L.z = L.z+tilt*L.s
     body = L.tris(0)
-    _,m = L.table(body,L.s,L.z,L.uv,size,BOX)
+    _,m = L.table(body,L.s,L.z,L.uv,size,box)
     grid = np.linspace(.004,.985,220)
     top,low,half = [np.empty(220) for _ in range(3)]
     width = [np.zeros(size[1]) for _ in range(1)][0]
@@ -278,7 +297,11 @@ def measure(name):
     es,ez,er = [v if u is None else u for u,v in zip(C.get('eye',(None,)*3),(es,ez,er))]
     if es<.13:                                                        # 吻短的鱼，眼前按椭圆收圆，免得吻端细成一截圆鼻头
         k = np.clip(1-grid/es,0,1); half = np.maximum(half,np.interp(es,grid,half)*C.get('snout',.88)*np.sqrt(1-k*k)*(grid<es))
-    at = lambda s: [float(np.interp(s,grid,v)) for v in (half,top,low)]
+    was = lambda s: [float(np.interp(s,grid,v)) for v in (half,top,low)]
+    at,old,new = was,[es,ez],MESH.get(name)
+    if new:
+        o = np.array(new['outline'][::-1]); curve = [smooth(np.interp(grid,o[:,0],o[:,k]),6) for k in (1,2,3)]
+        at = lambda s: [float(np.interp(s,grid,v)) for v in curve]; es,ez,er = new['eye']
     g = C['gill']
     row = [.99,.94,.84,.72,.58,.46]
     row += [min(.36,(.46+g+.02)/2) if g<.33 else (.46+g+.02)/2,g+.02,g+.007,g-.002,g-.015]
@@ -288,7 +311,7 @@ def measure(name):
     x = row[-1]                                                       # 长吻另加几站，免得眼前直接拉到唇边
     more = max(0,round((x-.022)/.026)); row += [x+(.022-x)*(k+1)/more for k in range(more)]
     stations = [[s,*at(s)] for s in row]
-    stations[0][1] = .002                                             # 尾骨封口收扁
+    stations[0][1] = C.get('stump',.002)                                             # 尾骨封口收扁
     stations[1][1] = max(stations[1][1],.014)
     # 眼眶开口：上下各让出 1.2 个眼半径以上的列
     def clear(j):                                                     # 该列在眼睑前后三站都离眼心够远
@@ -309,9 +332,11 @@ def measure(name):
         t = L.tris(kind,1 if kind in (4,5) else 0)
         r = C.get('range',{}).get(f)
         if r: t = t[(L.s[t].mean(1)>r[0])&(L.s[t].mean(1)<r[1])]
+        if name=='angelfish' and f=='Pelvic':                           # 腹鳍拉成两根长丝，根在喉下
+            fins[f] = [[.352,-.300,.629,-1.013],[.362,-.316,.634,-1.006],[.38,-.328,.624,-.959],[.398,-.338,.614,-.924]]; continue
         if name=='pearl' and f=='Pelvic':                               # 触丝：旧模型是细管，改成窄带，根在喉下
             x = np.linspace(-1,1,4); fins[f] = [[.278+.0035*k,-.182-drop+.0045*k,.905+.0014*k,-.700+.0018*k] for k in x]; continue
-        uv,ok = L.table(t,L.s,L.z,L.uv,size,BOX)
+        uv,ok = L.table(t,L.s,L.z,L.uv,size,box)
         see = np.zeros(size,bool)
         see[ok] = alpha[np.clip((uv[ok][:,1]*L.h).astype(int),0,L.h-1),np.clip((uv[ok][:,0]*L.w).astype(int),0,L.w-1)]>40
         if kind<=2: see &= ~m
@@ -340,7 +365,7 @@ def measure(name):
             sink = (lambda b: np.c_[b[:,0],np.interp(b[:,0],grid,top if kind==1 else low)+(-.022 if kind==1 else .022)]) if kind<=2 else None
             base,tip = rays(root,np.c_[smooth(edge[:,0],2),smooth(edge[:,1],2)],n,kind!=3,sink)
         if kind==3:
-            t0,b0 = at(.956)[1:]; tail = np.linspace(t0-(t0-b0)*.06,b0+(t0-b0)*.06,n); base = np.c_[np.full(n,.956),tail]
+            t0,b0 = was(.956)[1:]; tail = np.linspace(t0-(t0-b0)*.06,b0+(t0-b0)*.06,n); base = np.c_[np.full(n,.956),tail]
         if kind==3:                                                    # 叉尾的叶内缘会往回卷。从中间往两边，外侧鳍梢的仰角始终比内侧大，多出的部分是透明的
             c,mid = n//2,base[:,1].mean(); ang = (tip[:,1]-mid)/(tip[:,0]-.80)
             for k in range(c-1,-1,-1): ang[k] = max(ang[k],ang[k+1]+.022)
@@ -349,7 +374,7 @@ def measure(name):
         tip = base+(tip-base)*1.025
         fins[f] = [[round(float(v),5) for v in (*u,*w)] for u,w in zip(base,tip)]
     L.profile = grid,top,low
-    out = dict(ratio=1/L.sl, eye=[es,ez,er], columns=[c0,c1], stations=stations, mouth=mouth, fins=fins, drop=drop, tilt=tilt)
+    out = dict(ratio=1/L.sl, eye=[es,ez,er], columns=[c0,c1], stations=stations, mouth=mouth, fins={**fins,**(new['fins'] if new else {})}, drop=drop, tilt=tilt, look=dict(eye=old,fins=fins))
     out = json.loads(json.dumps(out,default=float))
     d = BUILD/name; d.mkdir(parents=True,exist_ok=True); file = d/'form.json'; text = json.dumps(out,ensure_ascii=False,indent=1)
     if not file.exists() or file.read_text('utf8')!=text: file.write_text(text,'utf8')   # 内容没变就不动时间戳，网格不必重建

@@ -105,7 +105,7 @@ def main():
     a = ap.parse_args()
     legacy = {p.stem for p in (HERE/'species').glob('*.json')}
     for n in a.names or sorted(legacy if a.legacy else legacy.union(COATS)):
-        if not a.legacy and (n in COATS or n in WILD or n in ('cardinal','clown','angelfish')):
+        if not a.legacy and (n in COATS or n in WILD or n=='clown'):
             build_studio(n,a.force); continue                    # 页面默认只用独立版，旧版对照加 --legacy 单独做
         if n not in legacy: ap.error(f'没有旧版配置：{n}')
         build_legacy(n,a.force)

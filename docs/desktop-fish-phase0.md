@@ -30,8 +30,8 @@
   - 世界对象新增 `overlap()` 量具。[fish.js](../desktop/src/fish.js) 透出 `contact`。
 - **神仙鱼投喂对准吻端**。[world.js](../desktop/src/fish/world.js) 原先让鱼心冲向饵料，饵料停在侧腹，吻端越过它，永远进不了口。现在改为吻端对准。
 - **N2 鳍膜**。
-  - 神仙鱼 [angelfish_maps.py](../desktop/scripts/fish/angelfish_maps.py)：膜回到清透，去掉硬边暗块和交叉网格；尾鳍色带移出硬边判定，沿鳍条在 2/3 处羽化。
-  - 宝莲灯 [cardinal_maps.py](../desktop/scripts/fish/cardinal_maps.py)：降低膜的乳白度和根部覆盖，红色鳍根沿鳍条渐隐到透明，去掉尾根白雾带。
+  - 神仙鱼 `angelfish_maps.py`（已由 `wild_maps.py` 取代）：膜回到清透，去掉硬边暗块和交叉网格；尾鳍色带移出硬边判定，沿鳍条在 2/3 处羽化。
+  - 宝莲灯 `cardinal_maps.py`（已由 `wild_maps.py` 取代）：降低膜的乳白度和根部覆盖，红色鳍根沿鳍条渐隐到透明，去掉尾根白雾带。
   - [skin-real.js](../desktop/src/fish/skin-real.js) 的鳍根色和神仙鱼背臀鳍墨色带做了相应修改：墨色带改为三点平均，不透明度上限由 0.93 降到 0.62。
 - **N3 尾柄**。[tropical_studio.py](../desktop/scripts/fish/tropical_studio.py) 把末 3 站收成薄刃鞘，鞘缘做成扇贝状。两份贴图脚本在鞘缘降低金属度、提高粗糙度。
 - **N1 小丑鱼体表**。[clown_maps.py](../desktop/scripts/fish/clown_maps.py)：
@@ -301,7 +301,7 @@ RTX 5070 Ti，3840×2160，正式非固定步长，按原机位每处预热 60 �
 
 ### 神仙鱼和宝莲灯独立重建
 
-在 desktop 下分别运行 `python -X utf8 scripts/fish/angelfish_maps.py`、`python -X utf8 scripts/fish/cardinal_maps.py`。随后用 Blender 5.3 逐个执行以下命令，输出路径需尚不存在。
+（当时的做法，两个脚本 2026-12-22 已删，现在用 `build.py angelfish cardinal`）在 desktop 下分别运行 `angelfish_maps.py`、`cardinal_maps.py`。随后用 Blender 5.3 逐个执行以下命令，输出路径需尚不存在。
 
 ```powershell
 blender -b --factory-startup --python-exit-code 1 -P scripts/fish/tropical_studio.py -- angelfish ../.tmp/angel.blend

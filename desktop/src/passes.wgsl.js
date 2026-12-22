@@ -155,6 +155,7 @@ fn planeZ( uv: vec2f, P: vec3f, N: vec3f, L: vec3f, zr: f32, lim: f32 ) -> f32 {
   let d = vec3f( ( uv.x * 2.0 - 1.0 ) * ${f(TAN)}, -1.0, ( uv.y * 2.0 - 1.0 ) * ${f(TAN)} ); let k = dot( d, N );
   return clamp( dot( P - L, N ) / select( k, -1e-4, abs( k ) < 1e-4 ), zr - lim, zr + lim );
 }
+var<private> gDeep: f32;                                                           // 鱼肉内部的透光率：沿光线穿过的厚度越短越亮，由 pcss 的鱼皮分支写入
 fn pcss( P: vec3f, N: vec3f, nl: f32, M: mat4x4f, T: texture_depth_2d, LS: f32, rnd: f32, L: vec3f, nt: i32, tissue: bool, covered: bool ) -> f32 {
   let c = M * vec4f( select( P + N * ( 0.006 + 0.010 * ( 1.0 - nl ) ), P, tissue ), 1.0 ); let q = c.xyz / c.w; let uv = vec2f( q.x, -q.y ) * 0.5 + 0.5;
   if( c.w < 0.0 || any( uv < vec2f( 0.0 ) ) || any( uv > vec2f( 1.0 ) ) ){ return 1.0; }
@@ -162,12 +163,13 @@ fn pcss( P: vec3f, N: vec3f, nl: f32, M: mat4x4f, T: texture_depth_2d, LS: f32, 
   // 鱼皮在明暗交界处仍有皮下透光。沿光线比较遮挡厚度，避免正背面偏移突变和二值自阴影。
   if( tissue ){
     let radius = max( 1.5 / s.x, LS * 0.08 * w );
-    var sum = 0.0;
+    var sum = 0.0; gDeep = 0.0;
     for( var i = 0; i < nt; i++ ){
       let t = clamp( uv + vogel( f32( i ), f32( nt ), rnd ) * radius, vec2f( 0.0 ), vec2f( 0.9999 ) );
       let delta = zr - linZ( textureLoad( T, vec2i( t * s ), 0 ) );
-      sum += 1.0 - smoothstep( 0.004, 0.034, delta );
+      sum += 1.0 - smoothstep( 0.004, 0.034, delta ); gDeep += exp( -max( delta, 0.0 ) * 11.0 );
     }
+    gDeep /= f32( nt );
     return sum / f32( nt );
   }
   let tb = 0.004 + 1.6 / ( w * s.x ) * sqrt( 1.0 - nl * nl ) / max( nl, 0.12 );                         // 一个纹素在斜面上造成的深度误差
@@ -387,7 +389,14 @@ export const lightFn = wgslFn(/* wgsl */`fn lighting( view: f32, fishSSS: f32, h
   var specular = vec3f( 0.0 ); var scatter = vec3f( 0.0 );
   let flesh = base / max( 0.25, max( base.r, max( base.g, base.b ) ) );
   let f0d = select( 0.04, select( 0.0036, 0.0004, slick ), wet ); let edge = select( 5.0, select( 7.5, 12.0, slick ), wet );                                        // 水 / 物界面的折射率差小得多，水下几乎没有高光
-  let dif = base * ( 1.0 - metal ); let f0 = mix( vec3f( f0d ), base, metal ); let a = max( nr.w * nr.w, 0.0016 );
+  // 鱼肉通透：光进皮后在肉里散开再出来。色素层来回穿过几次，颜色比表面更浓；银鳞是镜面，按金属度减弱。
+  // 眼睛的透射为 0，不进这一支。fishSSS = 0 时 trans 为 0，整项关闭。
+  let top = max( base.r, max( base.g, base.b ) ); let hueN = base / max( top, 1e-3 );
+  // 黑色素把进皮的光吸掉，黑斑不泛灰，所以按底色亮度折减。
+  let soft = select( 0.0, smoothstep( 0.0, 0.06, trans ) * ( 1.0 - 0.75 * metal ) * top / ( top + 0.10 ), tissue );
+  let vivid = select( 0.0, smoothstep( 0.0, 0.02, trans ), tissue );
+  let rich = pow( max( hueN, vec3f( 1e-3 ) ), vec3f( 0.12 ) ); let glow = base * rich * rich;
+  let dif = base * ( 1.0 - metal ) * mix( vec3f( 1.0 ), rich, vivid ); let f0 = mix( vec3f( f0d ), base, metal ); let a = max( nr.w * nr.w, 0.0016 );
   var D = vec3f( 0.0 ); var even = 0.0; var spot = vec2f( 0.0 ); var exc = 0.0; let ls = LS * select( 7.0, 1.0, inTank( h.P ) );            // 墙、地离灯远，整条 4 单位长的灯带都在贡献半影，缸框的影子应该化开
   for( var j = 0; j < 3; j++ ){
     var L = P0; if( j == 1 ){ L = P1; } if( j == 2 ){ L = P2; }
@@ -399,23 +408,24 @@ export const lightFn = wgslFn(/* wgsl */`fn lighting( view: f32, fishSSS: f32, h
     let Ns = select( -N, N, nl > 0.0 ); let rnd = ign( px, frame + f32( j ) * 7.0 ); let anl = abs( nl );
     var s = 0.0;
     if( j == 0 ){ s = pcss( h.P, Ns, anl, M0, T0, ls, rnd, L, 9, tissue, covered ); } else if( j == 1 ){ s = pcss( h.P, Ns, anl, M1, T1, ls * 1.5, rnd, L, 6, tissue, covered ); } else { s = pcss( h.P, Ns, anl, M2, T2, ls * 1.5, rnd, L, 6, tissue, covered ); }
-    if( s <= 0.0 ){ continue; }
+    if( s <= 0.0 && ( !tissue || gDeep < 0.002 ) ){ continue; }
     let ca = causticAt( h.P, q.xyz, cT, cS, kCau, j == 0 ); // 近水面鱼皮按灯段半长 0.62 修正代表点的平方反比，保留中水层标定值。
     let dist = ( L.y - h.P.y ) / max( q.y, 0.01 );
     let strip = select( 1.0, min( 1.0, 1.08 * dist * inverseSqrt( dist * dist + 0.62 * 0.62 ) ), tissue );
-    let E = lampCol * K[ j ] * q.w * s * strip * ca.x * lightAtt( h.P, q.xyz ); let ew = K[ j ] * q.w * s * ( front + back ); even += ew; spot += ew * ca;
+    let E0 = lampCol * K[ j ] * q.w * strip * ca.x * lightAtt( h.P, q.xyz ); let E = E0 * s; let ew = K[ j ] * q.w * s * ( front + back ); even += ew; spot += ew * ca;
     exc += E.b * ( front + 0.35 * back ); let H = normalize( q.xyz + V );
     let nh = max( dot( N, H ), 0.0 ); let vh = max( dot( V, H ), 0.0 );
     var brdf = ggx( front, nv, nh, vh, a, f0, edge );
     if( tissue ){
       brdf = ggx( front, nv, nh, vh, max( a * 0.72, 0.022 ), f0, 7.5 ) + ggx( front, nv, nh, vh, max( 0.048, a * 0.44 ), vec3f( 0.0028 ), 7.5 );
       scatter += E * trans * max( 0.0, 0.32 - 0.68 * nl ) * flesh * 0.31831;
+      scatter += E0 * gDeep * soft * 0.20 * glow * 0.31831;
     }
     specular += E * front * brdf;
     if( tissue ){
       // 皮下漫射跨越明暗交界，按半球积分归一。表面反射仍用原入射角。
-      let wrap = 0.45 * trans;
-      let cosine = max( nl + wrap, 0.0 ) / ( ( 1.0 + wrap ) * ( 1.0 + wrap ) );
+      let wrap = vec3f( 0.45 * trans ) + soft * vec3f( 0.40, 0.29, 0.23 );      // 红光走得最远，明暗交界处先泛出暖色
+      let cosine = max( nl + wrap, vec3f( 0.0 ) ) / ( ( 1.0 + wrap ) * ( 1.0 + wrap ) );
       D += E * ( cosine * dif * 0.31830989 + front * brdf );
       continue;
     }
@@ -436,7 +446,7 @@ export const lightFn = wgslFn(/* wgsl */`fn lighting( view: f32, fishSSS: f32, h
   G += sp * ( f0 * ab.x + ab.y * select( 1.0, 0.1, wet ) );
   var diffuseBack = vec3f( 0.0 );
   if( tissue ){
-    diffuseBack = ${EVAL}( S0, -N ) * trans * flesh * 0.31831;
+    diffuseBack = ( ${EVAL}( S0, -N ) * trans * flesh + ( ${EVAL}( S0, -N ) + ${EVAL}( S0, vec3f( 0.0, 1.0, 0.0 ) ) ) * soft * 0.18 * glow ) * 0.31831;
     G += diffuseBack;
     let r = refract( R, waveN( surfHit( h.P, R ), tW, wS ), NW );
     if( R.y > 0.1 && r.y > 0.0 ){

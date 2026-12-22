@@ -155,7 +155,12 @@ export function realMesh(spec, m, state){
   // 口腔内壁是暗的粉褐黏膜。薄体鱼透光强，旧的偏红底色会被照成一道平涂红槽。
   const live = jaw ? select(cavity, K.neon ? vec3(0.006,0.0028,0.003) : vec3(0.014,0.003,0.004), surface.mul(pupil.oneMinus())) : surface;
   // RGBA8 的透射通道给样板保留一个编码级。厚组织即使完全遮光也不会跳回旧鱼皮分支。
-  const transmission = jaw ? film1.oneMinus().mul(spec.id==='cardinal' ? 0.34 : 0.12).add(1/255) : film1.oneMinus().mul(0.75);
+  // 转印来的躯干厚度是满值，留 0.028 的底，光照里的鱼肉通透才认得出这是肉。眼和口腔不给底。
+  // 尾柄末端收到四成半，尾鳍膜走另一条着色路径，不收会在鳍根留一圈亮边。
+  const stem = m.meta.studio ? smoothstep(0.80, 0.99, P.x.negate().add(0.5).div(m.meta.sl)).mul(body).mul(0.55).oneMinus() : float(1);
+  const flesh = body.mul(select(cavity, 0, 0.028));
+  // 通道只有 8 位，躯干只占十来级，抖动半级避免渐变处出现竖条。
+  const transmission = jaw ? max(film1.oneMinus().mul(spec.id==='cardinal' ? 0.34 : 0.12), flesh).mul(stem).add(dither.sub(0.5).mul(body).mul(0.9/255)).max(0).add(1/255) : film1.oneMinus().mul(0.75);
   const mat = gMaterial({
     position:placed(now), prevPosition:run(4, F.ptime, F.pcam).element(0), normal:normalize(mix(Nn, N0.mul(side), gray)),
     film:jaw ? null : isFin.greaterThan(0.5).and(tex.a.lessThan(0.98)), slick:eye.lessThan(0.5), alpha:jaw ? mix(tex.a,float(1),eye) : mix(film0.mul(shell).sub(dither).add(0.5), float(1), eye).mul(bare).sub(bare.oneMinus()), shade:jaw ? select(varying(det.w).lessThan(0),float(0),tex.a.mul(bare)) : mix(film0.sub(ign(screenCoordinate.xy)).add(0.5), float(1), eye).mul(bare).sub(bare.oneMinus()), ao:mix(pupil.oneMinus().mul(slit.mul(0.35).oneMinus().mul(mix(float(1), orbit.mul(0.5).add(0.5), eye))), float(1), gray),

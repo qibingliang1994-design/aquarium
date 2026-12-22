@@ -175,3 +175,20 @@ describe('独立样板鱼间硬接触（第 39 批）', () => {
     expect(w.contact.pairs).toBeGreaterThan(0);
   });
 });
+
+describe('孔雀鱼追食的身轴', () => {
+  const build = () => { const geometry = fish(), s = createWorld([{ spec:{ ...speciesOf('guppy'), count:2, slice:true }, meta:{ studio:true }, geometry, swim, shape:photoShape(geometry, swim), k:0.3 }], { ground:()=>0.2 }).schools[0]; s.view.studio = true; return s; };
+  const food = p => ({ fear:0, appetite:1, excite:1, sleep:0, time:0, pellets:[{ p, r:0.004 }] });
+  it('只有离饵料近的抬头，远处的照常平游', () => {
+    const { sim, spec, view } = build(); sim.pos[0].set(0,1.1,0); sim.pos[1].set(0.9,1.1,0);
+    const ctx = food(new Vector3(0,1.1+spec.L,0));
+    expect(view.hunting(sim,0,ctx,0)).toBeGreaterThan(0); expect(view.hunting(sim,0,ctx,0)).toBeLessThan(1);
+    expect(view.hunting(sim,1,ctx,0)).toBe(0);
+  });
+  it('张嘴的位置和画面上压平后的吻端是同一点', () => {
+    const { sim, view } = build(), out = new Vector3(); view.pitch[0] = 0.5; sim.pos[0].set(0,1.1,0); sim.smv[0].set(0.8,0.6,0); sim.bank[0] = 0; view.gait.amp[0] = 0;
+    view.orient(sim,0,0); view.write(sim,0,1);
+    const a = view.inst, drawn = new Vector3(1,0,0).applyQuaternion({ x:a[4], y:a[5], z:a[6], w:a[7] });
+    expect(view.facing(sim,0,out).distanceTo(drawn)).toBeLessThan(1e-3); expect(Math.asin(out.y)*180/Math.PI).toBeCloseTo(20.6,0);
+  });
+});

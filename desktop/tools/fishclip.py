@@ -2,8 +2,10 @@
 跟拍同一条鱼，录巡航、急转、抢食三段，每段 --sec 秒，1080p 60 帧，H.264。
 固定步长模拟；可用 --index 选个体、--start 选起拍帧，避开遮挡。相机在前玻璃外平滑跟随，固定视角，侧身体长约占画面宽的 --fill。
 急转：段首给全缸 0.5 秒的惊吓（同 fishgate 的 F4.2 取样）；抢食：段首往这条鱼头顶撒一撮食（撒食种子 40），记录实际反应。
+只量数不录像：--measure 先巡游 5 秒，再往缸中央撒 24 粒观察 15 秒，报身轴仰俯角（度）和逐秒剩余粒数，存 <种>-measure.json。
 只用来取证据，不改鱼的行为：惊吓和撒食走的都是正式模拟的接口"""
 import argparse
+import json
 import pathlib
 import subprocess
 import sys
@@ -31,6 +33,29 @@ RUN = """async ([list,tag,o])=>{ const d=__dt, C=window.__clip, s=d.fish.schools
     d.frame(1/60); if(i>=0) await d.frameTo(`${tag}-${i}`); }
   window.__fear=0; }"""
 
+MEASURE = """async ([id,n,feed])=>{ const d=__dt, s=d.fish.schools.find(s=>s.spec.id===id), B=s.view.inst, last=Array.from(s.sim.biteT), rows=[], left=[]; let bites=0;
+  if(feed) d.feed.drop(0,0,{ n:24, seed:40 });
+  for(let f=0;f<n;f++){ await d.step(1);
+    for(let i=0;i<s.spec.count;i++){ const b=s.sim.biteT[i]; if(b>last[i]+1e-6) bites++; last[i]=b; }
+    if(f%60===59) left.push(d.feed.pellets.length); if(f%3) continue;
+    rows.push(Array.from({ length:s.spec.count },(_,i)=>{ const o=i*32+4; return Math.asin(Math.max(-1,Math.min(1,2*(B[o]*B[o+1]+B[o+2]*B[o+3]))))*180/Math.PI; })); }
+  return { rows, left, bites }; }"""
+
+
+def tilt(rows):
+    """逐条逐帧的仰俯角统计；together = 同一时刻超过 20° 的个体占比，取全程最大"""
+    v = sorted(abs(a) for r in rows for a in r)
+    return dict(median=round(v[len(v)//2],1), p95=round(v[int(len(v)*.95)],1), max=round(v[-1],1), together=round(max(sum(abs(a)>20 for a in r)/len(r) for r in rows),2))
+
+
+def measure(a, out):
+    r = Run(SimpleNamespace(out=str(ROOT/'.tmp/check/fishclip'), scene=a.scene, port=a.port, size='960x540', query={'fish':a.fish} if a.fish else {}), ['fishclip'])
+    with sync_playwright() as p:
+        b = Browser(p, 960, 540, hold.index); r.open(b); r.ev('n=>__dt.step(n)', 120)
+        cruise, feed = r.ev(MEASURE, [a.id,300,False]), r.ev(MEASURE, [a.id,900,True]); b.close(not r.errors)
+    res = dict(scene=a.scene, id=a.id, cruise=tilt(cruise['rows']), feed=tilt(feed['rows'][:200]), left=feed['left'], bites=feed['bites'], errors=list(dict.fromkeys(r.errors)))
+    (out/f'{a.id}-measure.json').write_text(json.dumps(res, ensure_ascii=False, indent=1), 'utf8'); print(json.dumps(res, ensure_ascii=False))
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -39,9 +64,11 @@ def main():
     ap.add_argument('--breath',nargs='?',const='mouth',choices=['mouth','front','belly'],help='单独拍定姿呼吸微距，默认侧面，躯干固定，口鳃按正式时间推进')
     ap.add_argument('--index', type=int, help='同种鱼的个体编号，从 0 开始')
     ap.add_argument('--start', type=int, default=180, help='开场后经过多少帧开始录制，含 60 帧跟拍预热')
+    ap.add_argument('--measure', action='store_true', help='只量身轴仰俯角和吃食效率，不录像')
     a = ap.parse_args()
     if a.start<60: ap.error('--start 至少为 60 帧')
     out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True); hold()
+    if a.measure: return measure(a, out)
     w, h, n = 1920, 1080, int(a.sec*60)
     r = Run(SimpleNamespace(out=str(ROOT/'.tmp/check/fishclip'), scene=a.scene, port=a.port, size=f'{w}x{h}', query={'fish':a.fish} if a.fish else {}), ['fishclip'])
     with sync_playwright() as p:

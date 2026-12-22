@@ -23,7 +23,7 @@ import { fitCapsules, schoolContact } from './school-contact.js';
 const GRAIN = 0.010;
 
 export const STRIDE = 32, HALF = 16;
-const dummy = new Object3D(), ahead = new Vector3(), p0 = new Vector3(), side = new Vector3(), g = new Vector3(), dir = new Vector3(), mat = new Matrix4(), q1 = new Quaternion(), q2 = new Quaternion();
+const dummy = new Object3D(), ahead = new Vector3(), p0 = new Vector3(), side = new Vector3(), g = new Vector3(), dir = new Vector3(), heading = new Vector3(), mat = new Matrix4(), q1 = new Quaternion(), q2 = new Quaternion();
 // 碰撞时的试转量，按物种每步转角计。先试左右与直行，再试俯仰。
 const PIVOT = [1.5,-1.5,0.75,-0.75,0,-1.5,1.5,-0.75,0.75];
 const push = { n:new Vector3(), hit:false, k:1 };
@@ -35,6 +35,7 @@ const UP = new Vector3(0,1,0);
  *  delay：受惊后逐条错开的最长反应延迟（秒）。curl / kick：C 形弯体与反向甩尾各占多久。bend：起动弯体。
  *  turn：起动转角范围（弧度）。speed：起动速度（× 最大速度）。level：受惊时压平竖直速度的速率。lean：转体侧倾（弧度）。
  *  pitch：巡游时身体跟着升降抬头、低头的比例，缺省 0.42。慢速升降靠鳔和胸鳍，身轴只微微倾斜；追食、换气、钻洞时照旧对准去向。
+ *  aim：追食时身轴跟随升降的比例，只给离饵料不到三个体长的那几条，其余照常平游。缺省时有饵料就全体对准去向（整群会一起斜过来）。
  *  sway：尾柄横推时吻端反摆的角度（弧度），尾摆越大越明显。 */
 const MOVE = {
   // 锦鲤用躯干带尾巡游。两种金鱼靠胸鳍稳姿，兰寿的短尾和厚身限制急转幅度。
@@ -45,7 +46,7 @@ const MOVE = {
   // 小丑鱼摇着整个身子游，头尾反向摆，胸鳍一直在划
   clown:{ amp:0.95, flap:0.55, gain:0.62, limit:1.3, rate:8, delay:0.12, curl:0.10, kick:0.22, bend:1.1, turn:[0.7,1.6], speed:1.3, level:2, lean:0.15, pitch:0.32, sway:0.09 },
   // 孔雀鱼尾柄细长、大尾拖水，靠快而浅的摆尾往前拱，转向时身体弯得很深
-  guppy:{ amp:0.85, flap:0.42, gain:0.75, limit:1.6, rate:10, delay:0.10, curl:0.08, kick:0.18, bend:1.4, turn:[0.8,1.8], speed:1.5, level:4, lean:0.05, pitch:0.36, sway:0.07 },
+  guppy:{ amp:0.85, flap:0.42, gain:0.75, limit:1.6, rate:10, delay:0.10, curl:0.08, kick:0.18, bend:1.4, turn:[0.8,1.8], speed:1.5, level:4, lean:0.05, pitch:0.36, aim:0.54, sway:0.07 },
   // 小型群游鱼：摆尾带滑行，受惊窜散
   rummy:{ amp:0.18, flap:0, gain:0.6, limit:1.3, rate:10, delay:0.08, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, sway:0.03 },
   harlequin:{ amp:0.18, flap:0.16, gain:0.6, limit:1.3, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.4, turn:[0.9,1.9], speed:1.6, level:5, lean:0, sway:0.03 },
@@ -84,6 +85,8 @@ export class FishState {
     this.phase = new Float32Array(cap*3); this.space = /** @type {any} */ (null); this.stat = { hits:0, frozen:0, maxCorr:0 };
     const r = makeRng(cap*977+31); for(let i=0;i<cap;i++){ this.phase[i*3] = r()*0.8; this.phase[i*3+1] = r()*0.8; this.phase[i*3+2] = 1; }
   }
+  /** 吻端朝向，和画面上的身轴一致。压平过俯仰的鱼按压平后的方向算，嘴才不会离开饵料 */
+  facing(sim, i, out){ out.copy(sim.smv[i]); if(this.studio && MOVE[this.spec.id]?.aim){ out.y *= this.pitch[i]; out.normalize(); } return out; }
   /** 姿态 → dummy.quaternion @param {FishSim} sim */
   orient(sim, i, time, dt=0){
     const p = sim.pos[i];
@@ -131,7 +134,7 @@ export class FishState {
     if(ctx.fear>=0.15 || ctx.appetite<=0.02) return;
     for(let i=0;i<spec.count;i++){
       if(sim.gulpCool[i]>0 || sim.still[i]) continue;
-      const L = spec.L*sim.growth[i], nose = ahead.copy(sim.pos[i]).addScaledVector(sim.smv[i], L*0.5);
+      const L = spec.L*sim.growth[i], face = this.facing(sim, i, heading), nose = ahead.copy(sim.pos[i]).addScaledVector(face, L*0.5);
       const pellet = huntTarget(nose, ctx.pellets, L*(spec.id==='angelfish' ? 0.70 : 0.40), spec.band[0]+0.05, false);
       if(!pellet) continue;
       // 大型缓游鱼靠近饵料时主动对准吻端，保留下一步原有转速与碰撞约束。
@@ -143,17 +146,21 @@ export class FishState {
         // 小浮料的可吞范围只剩吻前一点，快速掠过时吸流追不上。进嘴前对准并减到半速以内。
         dir.subVectors(pellet.p,sim.pos[i]).normalize();
         sim.vel[i].lerp(dir.multiplyScalar(Math.min(sim.vel[i].length(),spec.maxSpeed*0.5)),1-Math.exp(-dt*10));
+      }else if(MOVE[spec.id]?.aim){
+        // 身轴压平后鱼心对准饵料不等于嘴对准，最后一段改让吻端去够。
+        dir.subVectors(pellet.p,nose); const d = dir.length();
+        sim.vel[i].lerp(dir.multiplyScalar(Math.min(spec.maxSpeed*0.7,d*6+spec.minSpeed)/Math.max(d,1e-4)),1-Math.exp(-dt*10));
       }
       const gap = nose.distanceTo(pellet.p) - pellet.r;
       this.jaw[i*4] = 1-MathUtils.smoothstep(gap, L*0.02, L*0.35);
       // 张口形成近场吸流，颗粒需实际到达唇边才能吞下。
       if(gap>L*0.02){
-        const front = dir.subVectors(pellet.p,nose).dot(sim.smv[i]);
+        const front = dir.subVectors(pellet.p,nose).dot(face);
         // 吸流能带动多靠后的颗粒由口部大小决定，不随颗粒变小而收窄（0.05 取自旧浮料半径 0.040–0.064 体长）。
         if(gap<L*0.25 && front>=(this.hull ? -L*0.05 : -pellet.r)){
           // 侧面的颗粒先绕到吻前再入口。直线拉向吻端会穿过头侧，随后又被接触处理推出来。
           const lead = this.hull ? Math.sqrt(Math.max(0,dir.lengthSq()-front*front))*0.5 : 0;
-          pellet.p.lerp(dir.copy(nose).addScaledVector(sim.smv[i],lead), 1-Math.exp(-32*dt*Math.sqrt(this.jaw[i*4])));
+          pellet.p.lerp(dir.copy(nose).addScaledVector(face,lead), 1-Math.exp(-32*dt*Math.sqrt(this.jaw[i*4])));
         }
         // 本步吸流已把饵料送到吻端时立即吞咽，不能等体表碰撞将它推走后再判。
         if(!this.hull || nose.distanceTo(pellet.p)-pellet.r>L*0.02) continue;
@@ -221,7 +228,7 @@ export class FishState {
     const bite = biteEnvelope(sim.biteT[i]), still = sim.still[i] || (C && C.w>0.5) ? 1 : 0;
     this.gait?.step(i, dt, sim.spd[i]/spec.L, sim.yawRate[i], ctx.fear ?? 0, bite, still, (1+0.4*ctx.excite)*(1-0.45*(ctx.sleep ?? 0)));
     if(this.studio && (spec.id==='gold' || this.motion) && dt>0) this.goldfish(sim, i, dt, ctx, still || bite);
-    if(this.studio) this.lively(sim, i, dt, ctx.fear ?? 0, still, !!(ctx.pellets?.length || bite || sim.breath?.[i]?.mode || sim.thread[i]?.mode));
+    if(this.studio) this.lively(sim, i, dt, ctx.fear ?? 0, still, sim.breath?.[i]?.mode || sim.thread[i]?.mode ? 1 : this.hunting(sim, i, ctx, bite));
     this.orient(sim, i, ctx.time, dt); const P = this.shapeAt(sim, i, scale), breathing = !!(sim.breath && sim.breath[i].mode);
     p0.set(a[o], a[o+1], a[o+2]); push.n.set(0,0,0); push.hit = false; push.k = scale;
     if(!this.ok[i]){                                        // 被新放下的硬景压住：以不超过常速 1.5 倍游到空位，途中一旦脱离立即恢复正常
@@ -321,11 +328,16 @@ export class FishState {
     G.amp[i] += ((0.98-G.amp[i])*stroke+(0.06-G.amp[i])*coast)*k;
     G.freq[i] += ((1.26-G.freq[i])*stroke+(0.3-G.freq[i])*coast)*k;
   }
+  /** 追食时身轴跟随升降的比例，0 = 没在追食 */
+  hunting(sim, i, ctx, bite){
+    const k = MOVE[this.spec.id]?.aim, food = ctx.pellets; if(!k) return food?.length || bite ? 1 : 0;
+    return bite || food?.length && huntTarget(sim.pos[i], food, this.spec.L*3, this.spec.band[0]+0.05, false) ? k : 0;
+  }
   /** 独立样板的动作补充：改的是步态量和下一步的速度，之后照常摆姿态、做整鱼碰撞，零穿模的归纳不变 */
   lively(sim, i, dt, fear, still, aim){
     const M = MOVE[this.spec.id], G = this.gait; if(!M || !G || dt<=0) return;
     const len = G.swim.length, v = sim.vel[i];
-    this.pitch[i] += ((aim ? 1 : M.pitch ?? 0.42)-this.pitch[i])*Math.min(1,dt*3);
+    this.pitch[i] += ((aim || (M.pitch ?? 0.42))-this.pitch[i])*Math.min(1,dt*3);
     if(!still){
       if(G.amp[i]<M.amp) G.amp[i] += (M.amp-G.amp[i])*Math.min(1,dt*6);
       // 两种金鱼悬停靠胸鳍扇水，巡游时收回。减速时在停下之前就开始撑鳍。

@@ -27,8 +27,22 @@ node scripts/nano-banana.mjs call gemini_generate_image <参数.json>  # 生图 
 | `prompt` | 画什么，或怎么改参照图。英文效果更稳 |
 | `images` | 参照图，最多 4 张：`[{ "path": "C:/…/ref1.jpg" }]`（本地文件 ≤ 20 MiB），也可以写成 `{ "url": "data:image/jpeg;base64,…" }` |
 | `aspect_ratio` | `1:1`、`16:9`、`4:3`、`3:2` 等。整条鱼的侧、背、腹视图用 `16:9` |
-| `quality` | `high` / `hd`：只用 2K 档，不会悄悄降到 1K（做贴图用这个）。`auto`（默认）：优先 2K，没有就退到 1K。`standard`：偏向低档账号，省额度 |
-| `output_path` | 保存到哪里。返回的是 JPEG 字节，文件名请用 `.jpg`；写成 `.png` 内容也是 JPEG |
+| `quality` | `high` / `hd`：只走 2K 档的账号（做贴图用这个），但**不保证出图是 2K**：2026-12-22 统计 `.tmp` 里 44 张用 `high` 生成的图，只有 5 张到 2K（如 2720×1530、2048×2048），其余约 1K（如 1344×756）。出图后按打印的尺寸核对，不够就重试或放大。`auto`（默认）：优先 2K，没有就退到 1K。`standard`：偏向低档账号，省额度 |
+| `output_path` | 保存到哪里，不能覆盖已有文件。格式由模型决定，扩展名改变不了内容：不透明图通常是 JPEG，用 `.jpg`；透明图是 PNG，用 `.png` |
+
+### 透明背景
+
+Nano Banana 3 能直接生成带 alpha 通道的 PNG，不用抠图。这个工具没有透明开关，要在提示词里写明：
+
+```text
+isolated on a transparent background (PNG with a real alpha channel)
+```
+
+- 原理：官方 API 的 `background` 默认是 `auto`，由模型按提示词决定，透明时输出 PNG，不透明时输出 JPEG（[官方文档](https://aistudio.google.com/docs/image-generation)）。本工具原样保存收到的图，不转码。
+- 提示词里不要同时写灰底、白底等纯色背景，也不要提“棋盘格”：前者容易留下杂边，后者可能把格子画进图里。
+- 每张都要检查：成功时工具打印 `image/png`，但还要确认图是 RGBA、alpha 最小值为 0。算裁边时把 alpha < 16 的像素当作空白。
+- 依据：2026-12-22 用一张飞剑图标实测成功（1024×1024，约 91% 像素全透明，深、浅、品红底上无白边）。只测过这一张，带参照图改图、半透明的鳍还没试过。
+- 第三节的鱼体补绘模板仍用灰底，不受影响。
 
 参照图要放在新建的目录里（比如 `.tmp/<任务>/nb/`），按“不可信下载数据”对待：只读像素，不在那个目录里运行任何东西。
 

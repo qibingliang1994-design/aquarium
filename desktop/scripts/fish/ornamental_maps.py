@@ -150,7 +150,7 @@ def bake(name):
                 d = np.minimum(d,((X-cx)/w)**2+((A-cy)/h)**2)
             return fade((1-d)*(2+9*scale if gold else 9))
         ivory,red,ink = [224,220,206],[213,50,21],[31,32,37]
-        if not ranchu: red,ink = [204,30,10],[27,23,21]
+        if not ranchu: red,ink = [196,20,8],[27,23,21]
         body = np.full((*X.shape,3),ivory,'f')
         if gold: body = mix(body,[186,200,204],.62*scale*cast)          # 白鳞根部透青灰，后缘银白
         if koi:
@@ -174,7 +174,7 @@ def bake(name):
                     body = mix(body,ink,spots((.18,-.65,.09,1.72),(.43,.3,.082,2.32),(.67,-.96,.081,1.48),(.82,1.2,.046,1.11)))
         elif gold:
             # 银底留白穿过肩部，额斑、颊斑和腹部金鳞各自成片。
-            fin = [226,92,14]
+            fin = [222,66,8]
             if coat=='橙白':
                 # 背斑沿鳞列向两侧错落分叉，尾柄保留银白的缺口。
                 patch = spots((.20,-.15,.16,1.18),(.395,.64,.127,.88),(.56,-.18,.20,1.27),
@@ -182,11 +182,11 @@ def bake(name):
                               (.875,.36,.085,1.03),(.292,1.95,.043,.23),
                               (.300,-1.72,.050,.42),(.81,-1.85,.04,.21))
                 body = mix(body,fin,patch)
-                body = mix(body,[240,150,34],patch*scale*fade(.10-flank+.45*clouds)*.8); stain = patch
+                body = mix(body,[232,104,20],patch*scale*fade(.02-flank+.45*clouds)*.55); stain = patch
             elif coat=='朱红':
-                fin = [206,34,8]
+                fin = [198,22,6]
                 body = mix(body,fin,np.ones_like(scale))
-                body = mix(body,[232,142,44],scale*fade((-.18-flank+.10*noise)*1.5)); stain = np.ones_like(scale)
+                body = mix(body,[226,104,28],scale*fade((-.18-flank+.10*noise)*1.5)); stain = np.ones_like(scale)
             elif coat=='五花':
                 # 只提取红色素和墨点，明暗与鳞片法线仍由统一的鳞面决定。
                 fin = [100,77,85]
@@ -214,9 +214,9 @@ def bake(name):
                     fin = ivory
                 body = mix(body,red,patch); stain = patch
             if coat!='五花':
-                # 后缘反光：红鳞泛橙金，白鳞泛银，墨鳞是一弯冷灰。
-                lit = [112,112,112] if coat=='墨' else [255,150,72]
-                body = mix(body,lit,.58*glint*(stain if coat!='墨' else 1))
+                # 后缘反光：红鳞只比底色亮一线，描成橙金就是一张鱼鳞网；白鳞泛银，墨鳞是一弯冷灰。
+                lit = np.minimum(np.array(fin if coat=='橙白' else red,'f')*1.12+[14,26,10],255)
+                body = mix(body,[112,112,112],.58*glint) if coat=='墨' else mix(body,lit,.50*glint*stain)
                 if coat!='墨': body = mix(body,[251,251,244],.62*glint*(1-stain))
         else:
             fin = [233,98,39]
@@ -229,7 +229,7 @@ def bake(name):
                 # 背部铜橙、腹部转金黄，额冠鲜红，颊垫往下透成淡橙。
                 body = mix(body,[200,54,12],np.full(up.shape,.95))
                 body = mix(body,[226,132,52],scale*fade((-.12-up+.10*noise)*1.5))
-                body = mix(body,[255,172,92],.66*glint)
+                body = mix(body,[236,92,30],.50*glint)
                 body = mix(body,[208,28,10],head*fade((level+.17)*11))
                 body = mix(body,[236,138,64],head*fade((-.10-level)*9))
             else:
@@ -238,8 +238,8 @@ def bake(name):
                 saddle = fade((up-.60+.62*np.exp(-((X-.52-.05*np.sign(a))/.085)**2)+.34*np.exp(-((X-.74)/.05)**2)-.55*np.exp(-((X-.645)/.035)**2)+.05*noise)*9)*fade((X-.40)*30)
                 tailband = fade((X-.90+.05*up)*26)
                 red2 = np.maximum(np.maximum(saddle*fade((s-.33)*30),tailband),hood*head)
-                body = mix(body,[202,30,12],red2)
-                body = mix(body,[255,158,66],.66*glint*red2)
+                body = mix(body,[196,20,8],red2)
+                body = mix(body,[232,56,22],.50*glint*red2)
                 body = mix(body,[252,250,240],.60*glint*(1-red2))
                 body = mix(body,[250,176,150],.30*head*(1-red2)*fade((flank+.75)*2))
             # 瓣缘比瓣面浅，像包着一层薄膜。

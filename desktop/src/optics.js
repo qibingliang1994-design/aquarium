@@ -31,6 +31,23 @@ export function solveEntry(r, a, d){
   for(let i=0;i<SOLVE_ITER;i++){ const q = Math.sqrt(1+k*u*u); u -= (a*u+d*u/IOR/q-r)/(a+d/IOR/(q*q*q)); }
   return u;
 }
+/**
+ * 看一个（已镜像的）世界盒子的视线，入水点会不会落在这一面玻璃上。片元按同一条件丢弃（gbuffer.js 的 keepN），所以不会漏画。
+ * 入水点相对相机的侧向偏移 = 侧向距离 × g(r,d)，g 随 r 增、随水深 d 减，盒子四条边界的极值能直接写出来，不用估余量。
+ * 斜看缸角时每一面只露出缸内的一部分，按屏幕外接矩形剔除时斜四边形外的那大半都白过顶点
+ * @param {number[]} lo @param {number[]} hi @param {number[]} cam @param {number} pane @param {number} pad 摆动与误差的余量
+ */
+export function boxEnters(lo, hi, cam, pane, pad=0){
+  const f = FACES[pane]; if(!f) return true;
+  const [ax, s, pl] = f, a = cam[ax]*s-pl; if(a<=1e-3) return true;
+  const d0 = Math.max(pl-Math.max(lo[ax]*s, hi[ax]*s)-pad, 0), d1 = Math.max(pl-Math.min(lo[ax]*s, hi[ax]*s)+pad, 0);
+  const g = (x, y, d) => { const r = Math.hypot(x,y); return r>1e-6 ? a*solveEntry(r,a,d)/r : a/(a+d/IOR); };
+  for(let i=0;i<3;i++) if(i!==ax){
+    const j = 3-ax-i, x0 = lo[i]-pad-cam[i], x1 = hi[i]+pad-cam[i], y0 = lo[j]-pad-cam[j], y1 = hi[j]+pad-cam[j], far = Math.max(-y0, y1), near = Math.max(y0, -y1, 0);
+    if(cam[i]+x1*(x1>0 ? g(x1,far,d0) : g(x1,near,d1))<(i===1 ? 0 : i===0 ? -HW : -HD)-0.01 || cam[i]+x0*(x0<0 ? g(x0,far,d0) : g(x0,near,d1))>(i===1 ? WY : i===0 ? HW : HD)+0.01) return false;
+  }
+  return true;
+}
 /** 视线从哪一面进水；相机在水里返回 INSIDE，没碰到水体返回 -1 */
 export function entryPane(cam, dir){
   const lo = [-HW,0,-HD], hi = [HW,WY,HD]; let tn = -Infinity, tf = Infinity, ax = 0;

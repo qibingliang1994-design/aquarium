@@ -64,6 +64,7 @@ export function buildHardscape(c){
     const A = lib.models[o.a], isLimb = !!o.base, mat = material(o.a, o.tint), lite = !!o.lite && A.lods.length>0, hasLod = A.lods.length>0 && !lite, I = new Matrix4();
     const shape = lod => { const g = geo(o.a,lod,o.piece,isLimb ? o : null); return o.bend ? bent(g, o.bend) : g; };
     const hi = add(shape(lite), mat, I, hasLod ? 'rockHi' : kind==='wood' ? 'wood' : 'rockHi'), lo = hasLod ? add(shape(true), mat, I, 'rockLo') : null;
+    if(lo && kind==='rock') hi.fine = lo.fine = hi;                              // 石头远看也能用减面版，两版按同一个包围球二选一（images.js）；珊瑚、摆件减面会丢细枝
     if(!hasLod) hi.name = 'wood';                                                // 没有减面版的，直视与镜像画同一个
     const G = A.geos[o.piece ?? 0]; G.computeBoundingBox(); const bb = G.boundingBox;
     // offset：原始模型坐标 → rooted() 归位后的坐标，苔藓撒布点按原始坐标给

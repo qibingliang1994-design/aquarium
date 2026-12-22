@@ -12,6 +12,9 @@ import { cm } from '../dims.js';
 /** 体长换算：仿真与缩放都用全长 @returns {DeskSpec} */
 const real = o => { const L = cm(o.sl*o.ratio); return { ...o, L, H:L*o.deep, minSpeed:L*o.pace[0], maxSpeed:L*o.pace[1], schoolRad:L*o.near, senseR:2.2, hunts:true }; };
 
+/** 同一种鱼按体长放大 k 倍：游速、间距跟着体长走 @param {DeskSpec} spec @param {number} k @returns {DeskSpec} */
+export const sized = (spec, k) => real({ ...spec, sl:spec.sl*k });
+
 /** @type {DeskSpec[]} */
 export const REAL = [
   real({ id:'cardinal', name:'宝莲灯', model:'cardinal', sl:2.7, ratio:1.26, deep:0.26, count:24, max:{ v:3.0, of:'SL' }, cv:0.055, temp:[23,27],

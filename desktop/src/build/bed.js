@@ -21,11 +21,12 @@ const NX = 460, NZ = 180, ROWS = 14;
 const WALL = HX-0.0006;
 const hash = (a, b) => { const s = Math.sin(a*127.1+b*311.7)*43758.5453; return s-Math.floor(s); };
 
-export function buildBed(c){
-  const { def, terrain, lib, add } = c, B = def.bed, soilT = lib.surfaces[B.soil.a], sandT = lib.surfaces[B.sand.a], refreshers = [];
+/** 砂与泥按 aPath 咬合的地面材质 @param {{ def:any, lib:any }} o */
+export function groundOf({ def, lib }){
+  const B = def.bed, soilT = lib.surfaces[B.soil.a], sandT = lib.surfaces[B.sand.a];
   // TSL 的分支要在 Fn 里：一次求值把四个通道写进变量，材质各槽共用
   // steep：顶面用。坡度超过约 30° 的泥坡改从侧面投影，否则平面贴图会顺坡拉成竖丝；缓处与砂面一次都不多取
-  const ground = (st, N0, steep=false) => {
+  return (st, N0, steep=false) => {
     const out = { alb:property('vec3','gdAlb'), par:property('vec3','gdPar'), nor:property('vec3','gdNor') };
     const run = Fn(()=>{
       const p = varying(attribute('aPath','float')).toVar(), isSoil = p.lessThan(0.97), side = steep ? smoothstep(0.66, 0.87, N0.y).oneMinus().toVar() : null, soil = hexTiled(soilT, st, B.soil.size, { on:side ? isSoil.and(side.lessThan(0.98)) : isSoil });
@@ -47,7 +48,9 @@ export function buildBed(c){
     });
     return { albedo:run(), rough:out.par.x, ao:out.par.y, cavity:out.par.z, normal:out.nor, albOut:out.alb };
   };
-  const N0 = normalize(normalWorldGeometry);
+}
+export function buildBed(c){
+  const { terrain, add } = c, refreshers = [], ground = groundOf(c), N0 = normalize(normalWorldGeometry);
 
   // ---- 顶面 ----
   const n = (NX+1)*(NZ+1), pos = new Float32Array(n*3), pw = new Float32Array(n), idx = [], top = new BufferGeometry();

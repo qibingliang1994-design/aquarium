@@ -12,6 +12,7 @@ import {
   normalWorldGeometry, uv, texture, dFdx, dFdy, cross, dot, normalize, sign, max, min, sqrt, select, uniform,
 } from 'three/tsl';
 import { F } from './frame.js';
+import { OPEN } from './dims.js';
 import { OPTICS_WGSL } from './optics.js';
 
 export const opticsCode = wgsl(OPTICS_WGSL);
@@ -19,12 +20,13 @@ export const warpN = wgslFn('fn warpN( P: vec3f, cam: vec3f, p: f32, m: f32 ) ->
 /** 静物且相机没动：上一帧的视位置就是这一帧的，不必再解一遍 */
 const warpPrev = wgslFn('fn warpPrev( P: vec3f, W: vec3f, cam: vec3f, pcam: vec3f, p: f32, m: f32 ) -> vec3f { if( all( cam == pcam ) ){ return W; } return warpP( mirrorP( P, m ), pcam, p ); }', [opticsCode]);
 /** 这个片元是不是从当前入射面、当前镜像面看到的：返回 1 保留 */
+// 自然水域的岸坡跨着水线：水上的顶点被压平到水面，水下那块的边缘会比水线低一两个像素，多画一点盖住缝
 export const keepN = wgslFn(/* wgsl */`fn keepN( W: vec3f, P: vec3f, cam: vec3f, p: f32, m: f32, multi: f32 ) -> f32 {
   if( p < 0.5 ){                                                               // 水线以上那一段：不折射；视线先进了水体就不归它管
     if( P.y < BMAX.y ){ return 0.0; } let v = P - cam; let l = length( v ); let e = entryOf( cam, v / l );
     return select( 1.0, 0.0, e.w > 0.5 && distance( e.xyz, cam ) < l - 0.004 );
   }
-  if( any( P < IMIN - 0.004 ) || any( P > IMAX + vec3f( 0.004, 0.0, 0.004 ) ) ){ return 0.0; }
+  if( any( P < IMIN - 0.004 ) || any( P > IMAX + vec3f( 0.004, ${OPEN ? '0.012' : '0.0'}, 0.004 ) ) ){ return 0.0; }
   if( multi < 0.5 && m < 0.5 ){ return 1.0; }                          // 只有一面能看进去：凸盒内的点必然从这一面出来
   let dir = normalize( W - cam );
   let e = entryOf( cam, dir );

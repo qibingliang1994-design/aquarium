@@ -4,10 +4,20 @@
  * ================================================================ */
 import { TANK } from '../../src/scene/tank-dims.js';
 
+/** 自然水域的水体。没列出的场景都是默认玻璃缸。尺寸编进着色器常量，所以和 scenes/index.js 一样认地址里的 ?scene= */
+export const WATERS = { lotus:{ W:8.4, H:2.2, D:6.0, glass:0.01, waterY:TANK.waterY } };
+const scene = new URLSearchParams(globalThis.location?.search).get('scene') ?? '';
+/** 自然水域：没有玻璃和灯架，只从水面看进去，四周是岸，光来自太阳和天空 */
+export const OPEN = Object.hasOwn(WATERS, scene);
+/** 当前水体，格式同主应用的 TankVolume */
+export const VOLUME = OPEN ? WATERS[/** @type {keyof typeof WATERS} */ (scene)] : TANK;
+
 export const UNIT_M = 0.26;
 export const cm = v => v/100/UNIT_M;                      // 厘米 → 场景单位
-export const HW = TANK.W/2, HD = TANK.D/2, WY = TANK.waterY, TH = TANK.H, GLASS = TANK.glass;
+export const HW = VOLUME.W/2, HD = VOLUME.D/2, WY = VOLUME.waterY, TH = VOLUME.H, GLASS = VOLUME.glass;
 export const HX = HW-GLASS, HZ = HD-GLASS;                // 玻璃内壁
+/** 整个水体的包围半径，会动的小东西剔除时用 */
+export const REACH = OPEN ? Math.hypot(HW,HD)+0.3 : 2.6;
 export const IOR = 1.333;
 export const FLOOR_Y = -2.55, WALL_Z = -1.35, SKIRT = 0.34;             // 柜高约 66 cm；缸背离墙约 12 cm；踢脚线高约 9 cm
 /** 入射面 / 镜像面编号（G-buffer 里存的就是它） */

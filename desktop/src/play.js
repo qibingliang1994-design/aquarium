@@ -1,6 +1,6 @@
-/* 陪伴：声音、敲玻璃、认鱼、逗鱼。都不记数、不给任务；鱼的反应由鱼群模拟自己给，这里只负责触发 */
+/* 陪伴：声音、敲玻璃（自然水域是拍水）、认鱼、逗鱼。都不记数、不给任务；鱼的反应由鱼群模拟自己给，这里只负责触发 */
 import { Vector3 } from 'three';
-import { cm, HX, HZ, WY } from './dims.js';
+import { cm, HX, HZ, OPEN, WY } from './dims.js';
 import { createCard } from './fish/card.js';
 import { pickFish } from './fish/ident.js';
 import { lureSpot } from './lure.js';
@@ -12,20 +12,20 @@ import { createSound } from './sound.js';
 const DOUBLE = 260, SLOP = 30, CALM = 2.4, HALO = cm(3);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-/** @param {{ def:any, data:any, save:()=>void, dom:HTMLElement, camera:any, fish:any, lure:any, drop:(x:number,z:number)=>void }} o drop 撒一撮鱼食；save 写存档 */
-export function createPlay({ def, data, save, dom, camera, fish, lure, drop }){
-  const sound = createSound({ air:!!def.air, seed:def.seed, HX }), field = fish.space.field, v = new Vector3(), side = new Vector3();
+/** @param {{ def:any, data:any, save:()=>void, dom:HTMLElement, camera:any, fish:any, lure:any, drop:(x:number,z:number)=>void, ripple?:(x:number,z:number)=>void }} o drop 撒一撮鱼食；ripple 水面起一圈波；save 写存档 */
+export function createPlay({ def, data, save, dom, camera, fish, lure, drop, ripple }){
+  const sound = createSound({ air:!!def.air, wild:OPEN, seed:def.seed, HX }), field = fish.space.field, v = new Vector3(), side = new Vector3();
   let fear = 0, card = /** @type {ReturnType<typeof createCard>|null} */ (null), last = { t:-1e9, x:0, y:0, timer:0 };
   /** 屏幕上的点 → 水里的射线，没点到缸返回 null @param {number} x @param {number} y */
-  const dirAt = (x, y) => { const r = dom.getBoundingClientRect(); return v.set((x-r.left)/r.width*2-1, 1-(y-r.top)/r.height*2, 0.5).unproject(camera).sub(camera.position).normalize().toArray(); }, rayAt = (x, y) => waterRay(camera.position.toArray(), dirAt(x, y));
+  const dirAt = (x, y) => { const r = dom.getBoundingClientRect(); return v.set((x-r.left)/r.width*2-1, 1-(y-r.top)/r.height*2, 0.5).unproject(camera).sub(camera.position).normalize().toArray(); }, rayAt = (x, y) => { const r = waterRay(camera.position.toArray(), dirAt(x, y)); return r && OPEN && def.land.edge(r.o[0], r.o[2])>0 ? null : r; };          // 点在岸上不算点到水
   /** 缸里的点看上去在屏幕哪里（按折射后的位置） @param {{ x:number, y:number, z:number }} p @returns {number[]|null} */
   const project = p => {
     const c = camera.position.toArray(), P = [p.x,p.y,p.z], n = Math.hypot(P[0]-c[0], P[1]-c[1], P[2]-c[2]), pane = entryPane(c, P.map((q,i)=>(q-c[i])/n)); v.fromArray(warpPoint(P, c, clamp(pane, 1, 4))).project(camera); if(v.z>1) return null;
     const r = dom.getBoundingClientRect(); return [r.left+(v.x+1)/2*r.width, r.top+(1-v.y)/2*r.height];
   };
   /** @param {{ o:number[] }} ray 敲在视线进水的那一点 */
-  function knock(ray){ card?.hide(); fear = 1; fish.startle(new Vector3(...ray.o)); sound.knock(ray.o[0]); }
-  function feed(/** @type {{ o:number[], d:number[] }} */ ray){ const q = onPlane(ray, WY), [x,z] = q && ray.d[1]>0 ? q : [ray.o[0]+ray.d[0]*HZ, ray.o[2]+ray.d[2]*HZ]; drop(clamp(x,-HX,HX), clamp(z,-HZ,HZ)); }
+  function knock(ray){ card?.hide(); fear = 1; fish.startle(new Vector3(...ray.o)); if(!OPEN){ sound.knock(ray.o[0]); return; } ripple?.(ray.o[0], ray.o[2]); sound.slap(ray.o[0]); }
+  function feed(/** @type {{ o:number[], d:number[] }} */ ray){ const q = onPlane(ray, WY), [x,z] = OPEN ? [ray.o[0], ray.o[2]] : q && ray.d[1]>0 ? q : [ray.o[0]+ray.d[0]*HZ, ray.o[2]+ray.d[2]*HZ]; drop(clamp(x,-HX,HX), clamp(z,-HZ,HZ)); }
   lure.onNibble = () => sound.sip(lure.p.x);
   addEventListener('pointerdown', ()=>sound.resume()); addEventListener('keydown', ()=>sound.resume());
   dom.addEventListener('pointermove', e=>{ if(lure.on) point(e); });

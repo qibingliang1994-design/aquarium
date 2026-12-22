@@ -1,6 +1,6 @@
 # 桌面标杆（WebGPU + TSL）
 
-高规格桌面端，九个室内缸都在这里：经典混养、荷兰草缸、珊瑚礁、岩组、苔石山、悠然、灰色山脉、锦鲤石庭、江南园林。规格见 [desktop-tank-realism-spec.md](../docs/desktop-tank-realism-spec.md)，验收见 [Phase 0 报告](../docs/desktop-poc-phase0/README.md) 与 [Phase 3 报告](../docs/desktop-phase3/README.md)（九缸已落地，进度与缺口见规格 5.1 节）。鱼类重构是 Phase 4 专项，规格见 [desktop-fish-realism-spec.md](../docs/desktop-fish-realism-spec.md)，做鱼的流程与选项见 [scripts/fish/HANDBOOK.md](scripts/fish/HANDBOOK.md)。后续各阶段见[长期计划](../docs/desktop-roadmap.md)。新一轮鱼类真实性升级规格与 Phase 0 架构门禁见 [desktop-fish-realism-v2-spec.md](../docs/desktop-fish-realism-v2-spec.md)。专业缸灯（通道调光、光周期、测光）见 [desktop-lighting-spec.md](../docs/desktop-lighting-spec.md)，九缸已实施，[总验](../docs/desktop-lighting/README.md)通过，待最终签收。three 与 vite 用仓库根目录的依赖，鱼群模拟和底层工具直接引用 `../src/`。
+高规格桌面端，九个室内缸都在这里：经典混养、荷兰草缸、珊瑚礁、岩组、苔石山、悠然、灰色山脉、锦鲤石庭、江南园林。另有一口自然水域的样板：睡莲池塘（`?scene=lotus`）。规格见 [desktop-tank-realism-spec.md](../docs/desktop-tank-realism-spec.md)，验收见 [Phase 0 报告](../docs/desktop-poc-phase0/README.md) 与 [Phase 3 报告](../docs/desktop-phase3/README.md)（九缸已落地，进度与缺口见规格 5.1 节）。鱼类重构是 Phase 4 专项，规格见 [desktop-fish-realism-spec.md](../docs/desktop-fish-realism-spec.md)，做鱼的流程与选项见 [scripts/fish/HANDBOOK.md](scripts/fish/HANDBOOK.md)。后续各阶段见[长期计划](../docs/desktop-roadmap.md)。新一轮鱼类真实性升级规格与 Phase 0 架构门禁见 [desktop-fish-realism-v2-spec.md](../docs/desktop-fish-realism-v2-spec.md)。专业缸灯（通道调光、光周期、测光）见 [desktop-lighting-spec.md](../docs/desktop-lighting-spec.md)，九缸已实施，[总验](../docs/desktop-lighting/README.md)通过，待最终签收。three 与 vite 用仓库根目录的依赖，鱼群模拟和底层工具直接引用 `../src/`。
 
 ## 运行
 
@@ -28,6 +28,8 @@ npm run build && npm run shell     # 不安装，直接开桌面壳，F11 全屏
 - 主栏“声音”：水声、吃食声，默认关，记得上次开没开。
 - 主栏“拍照”：存一张 4K 图，不带界面。装好的程序存到“图片\水族箱”，浏览器里存到下载目录。
 
+睡莲池塘是自然水域，俯身往下看，没有玻璃和灯架，有几处不同：快速点两下是拍水；“灯光”换成“天色”，有白天、傍晚、月夜和跟随时间；声音是风声加偶尔一滴水；点在岸上没有反应；暂时不能编辑造景。
+
 ## 结构
 
 | 文件 | 职责 |
@@ -38,9 +40,10 @@ npm run build && npm run shell     # 不安装，直接开桌面壳，F11 全屏
 | `gi.js` `voxelize.js` | 体素场 + 辐照度探针，多次反弹，缸内与室内各一组 |
 | `waves.js` `lamps.js` | 水面波谱与焦散图；缸灯与深度图（静物缓存，动物每帧叠加） |
 | `bc.js` | 加载期在 GPU 上把贴图压成 BC7 / BC5 |
+| `nature/` `shells/bank.js` | 自然水域：太阳与程序天空（`sun.js` `sky.js` `shade.wgsl.js`）、池底连着岸的高度场（`ground.js`）、睡莲（`lily.js`）、岸边草木和滩石（`flora.js` `scatter.js`）。`dims.js` 的 `WATERS` 登记水体尺寸，`OPEN` 为真时光学、灯光和界面走水面俯看的分支；九缸编出的着色器和没有这条分支时逐字相同 |
 | `warm.js` | 首帧前并行编译渲染管线，预热时跳过绘制与计算。升级 three 时复核 r187 WebGPU 后端的 `createRenderPipeline` 任务数组、管线错误标记和 `draw` 钩子 |
 | `dof.js` | 景深：f/8 口径，容差内完全锐利，只柔化极近 / 极远 |
-| `scenes/` `library.js` | 九个缸的布局数据（纯数据，字段说明在 `schema.js`）；资产、水草物种与软体的登记 |
+| `scenes/` `library.js` | 九个缸和睡莲池塘的布局数据（纯数据，字段说明在 `schema.js`）；资产、水草物种与软体的登记 |
 | `shells/` `room.js` | 六种缸型（缸框、柜、灯、水里的固定件）、缸背、室内 |
 | `aquascape.js` `build/` | 按布局建底床、石木、珊瑚、水草、苔藓，并给出避障实体、洞和海葵位置 |
 | `fish.js` `fish/` | 鱼群视图、零穿模碰撞、花纹；小丑鱼守海葵。巡游的快慢和去处在 `tempo.js`，追食在 `pursuit.js`，各鱼种的动作参数在 `world.js` 的 `MOVE` |
@@ -115,6 +118,7 @@ npm run build && npm run shell     # 不安装，直接开桌面壳，F11 全屏
 - `check.py` 自己打快照、起服务、三路并行，测试期间可以继续改源码。没改到的缸直接沿用上次结果：只改一口缸，其余八缸不重跑；只改注释，什么都不重跑。改公共代码时 `quick` 只跑经典、珊瑚礁、岩组三口代表缸，其余留给 `full`。
 - 资产也按缸算：改一件只有珊瑚礁用的珊瑚，只有珊瑚礁要重测；改共享室内资产会影响九缸，改鱼模型只影响加载该模型的缸。名单由 `tools/scene-assets.mjs` 从 `sceneAssets(def)` 与缸型的 `surfaces` 导出。加载资产只走 `assets.js` 与 `main.js`：别处出现加载器、名单导不出或目录对不上，就退回按全部资产算；页面实际请求了名单外的资产，那次结果不记缓存并打印出来。
 - `quick` 保留为多机位复核，在新开的页面上先取图，再退回开场状态跑全机位 T6.1，只开一次页。T6.1 与 `full` 里的是同一条，结果互相沿用。
+- 自然水域没有缸、柜、灯架和墙，漏光、反弹、灯带半影、水线、缸面波纹这些条款没有可测的东西。`check.py` 对它只取图、跑 T6.1 和零穿模，不算作豁免。
 - 汇总分三类：**通过**、**已知豁免（已核验边界）**、**新增未过 / 出错（阻断）**。默认只有第三类返回 1；加 `--strict` 按原始条款全绿才返回 0。`--plan` 会列出要跑的项和沿用结论的分类。
 - `quick` 给出四机位拼图 `.tmp/check/<场景>.jpg` 和每个机位变化的像素比例。变化是 0 的图不用看；不该变的机位变了，就是误伤。
 - 一次攒几处改动再测，别改一行测一遍。同一缸的多个机位写进一条命令，页面只开一次。

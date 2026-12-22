@@ -18,6 +18,9 @@ import { createWorld } from './world.js';
 import { installBatch } from './batch.js';
 import { buildAquascape } from './aquascape.js';
 import { buildEnv, createPipeline } from './pipeline.js';
+import { OPEN, VOLUME, WY } from './dims.js';
+import { deriveBounds } from '../../src/scenes/tank-bounds.js';
+import { buildSky } from './nature/sky.js';
 import { buildCalib, buildGauge, buildPenumbraRig } from './calib.js';
 import { createFish, fishOverride } from './fish.js';
 import { fishModels } from './fish/species.js';
@@ -47,11 +50,11 @@ async function boot(){
   renderer.setSize(...size(), !q.has('w')); await renderer.init(); installBatch(renderer);
   document.getElementById('app')?.append(renderer.domElement);
 
-  const t0 = performance.now(), bare = !!gym || q.has('manual') || q.has('perf'), def = bare ? SCENE : withSaved(SCENE, readStore().scenes[SCENE.id]), shell = await loadShell(def.shell), need = sceneAssets(def), surfNames = [...new Set([...need.surfaces, ...ROOM_SURFACES, ...shell.surfaces])];
+  const t0 = performance.now(), bare = !!gym || q.has('manual') || q.has('perf'), def = bare ? SCENE : withSaved(SCENE, readStore().scenes[SCENE.id]), shell = await loadShell(def.shell), need = sceneAssets(def), surfNames = [...new Set([...need.surfaces, ...(OPEN ? [] : ROOM_SURFACES), ...shell.surfaces])];
   const [models, surfs, hdr, mossBase, fishes] = await Promise.all([
     Promise.all(need.models.map(n=>{ const i = assetInfo(n); return loadModel(n, { leaf:i.role==='leaf', lod:i.lod, coral:i.role==='coral' || n.startsWith('coral_rock'), vdown:i.vdown, moss:need.hosts.get(n), passage:n==='prop_bridge' }); })),
-    gym ? surfNames.map(gym.surface) : Promise.all(surfNames.map(loadSurface)), gym ? gym.environment() : loadHDRI(ROOM_ENV),
-    [...need.hosts.values()].includes('moss') || Object.values(def.styles ?? {}).some(o=>o.moss) ? loadMossBase() : null,
+    gym ? surfNames.map(gym.surface) : Promise.all(surfNames.map(loadSurface)), gym ? gym.environment() : OPEN ? buildSky() : loadHDRI(ROOM_ENV),
+    [...need.hosts.values()].includes('moss') || OPEN || Object.values(def.styles ?? {}).some(o=>o.moss) ? loadMossBase(OPEN) : null,
     Promise.all((fishOverride() ? fishModels(fishOverride()) : need.fish).map(loadFishAsset))
   ]);
   await say('正在搭缸…');
@@ -64,17 +67,22 @@ async function boot(){
   const fit = () => { const [w,h] = size(); camera.aspect = w/h; camera.updateProjectionMatrix(); };
   camera.fov = def.cam.fov; fit(); camera.position.set(...def.cam.pos);
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(...def.cam.tgt); controls.enableDamping = true; controls.minDistance = 0.4; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI*0.56; controls.minAzimuthAngle = -1.25; controls.maxAzimuthAngle = 1.25; controls.update();        // 缸背靠墙，不绕到后面
+  controls.target.set(...def.cam.tgt); controls.enableDamping = true; controls.minDistance = 0.4; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI*0.56; controls.minAzimuthAngle = -1.25; controls.maxAzimuthAngle = 1.25;        // 缸背靠墙，不绕到后面
+  if(OPEN){          // 自然水域只俯看：不下到水里，不抬头看见地面尽头，也不推出这片岸
+    Object.assign(controls, { minDistance:1.4, maxDistance:8.6, minPolarAngle:0.12, maxPolarAngle:0.88, minAzimuthAngle:-0.6, maxAzimuthAngle:0.6 }); const { x, z } = def.swim, t = controls.target;
+    controls.addEventListener('change', ()=>{ const a = t.clone(); t.set(Math.min(x, Math.max(-x, t.x)), Math.min(WY, Math.max(WY-1, t.y)), Math.min(z, Math.max(-z, t.z))); camera.position.add(a.subVectors(t, a)); });
+  }                    // 自然水域只俯看：不下到水里，也不抬头看见地面尽头
+  controls.update();
 
   const yaw = uniform(def.room.yaw).setGroup(renderGroup);
   const lamps = createLamps(renderer, { col:def.lamp.col }), light = createLight({ def, lamps }), water = createWater(renderer, def.air);
-  const exterior = buildRoom(def, lib.surfaces, shell); lamps.intensity.value *= def.lamp.k;
-  const tank = buildAquascape(def, lib, shell, SCENE, gym?.flatBed);
+  const exterior = shell.land?.({ def, lib }) ?? buildRoom(def, lib.surfaces, shell); lamps.intensity.value *= def.lamp.k;
+  const tank = buildAquascape(def, lib, shell, SCENE, gym?.flatBed ?? shell.bed);
   if(gym && def.id==='gym_optics') gym.addOpticsRig(tank.group, exterior);
   const calib = buildCalib(); exterior.add(calib);
   scene.add(exterior, tank.group);
   const vox = voxelize(tank.voxParts()); fillBelow(vox, tank.bedY, tank.bedAlbedo);
-  const fish = await createFish(def.fish, { ground:tank.bedY, vox, solids:tank.solids(), passages:tank.passages(), hosts:tank.hosts() }, { assets:Object.fromEntries(fishes.map(a=>[a.name,a])) });
+  const fish = await createFish(def.fish, { ground:shell.floor?.({ def, lib, terrain:tank.terrain }) ?? tank.bedY, vox, solids:tank.solids(), passages:tank.passages(), hosts:tank.hosts(), size:def.size, bounds:OPEN ? { ...deriveBounds(VOLUME), swim:def.swim } : undefined }, { assets:Object.fromEntries(fishes.map(a=>[a.name,a])) });
   const rig = buildPenumbraRig(), gauge = bare ? buildGauge() : []; tank.group.add(...rig, ...gauge);
   const particles = gym ? [] : createParticles({ air:def.air, bedY:tank.bedY, seed:def.seed });
   for(const m of [...fish.meshes, ...particles]) tank.group.add(m);
@@ -85,9 +93,9 @@ async function boot(){
   const t2 = performance.now();
   const table = envTable(hdr.image), env = buildEnv(renderer, hdr);
   const gi = createGI(renderer, { vox, env:table, lamps, yaw });
-  const pipe = createPipeline(renderer, { scene, interior:tank.group, images, exterior, camera, lamps, gi, water, env, yaw, floor:lib.surfaces.wood_floor.alb }), world = createWorld({ tank, images, lamps, gi, fish, pipe });
+  const pipe = createPipeline(renderer, { scene, interior:tank.group, images, exterior, camera, lamps, gi, water, env, yaw, floor:lib.surfaces[OPEN ? def.bed.soil.a : 'wood_floor'].alb }), world = createWorld({ tank, images, lamps, gi, fish, pipe });
   pipe.dens.value = def.water.haze;
-  const exposure = def.exposure; pipe.exposure.value = exposure;
+  const exposure = def.exposure; pipe.exposure.value = exposure; if(def.grade){ pipe.sat.value = def.grade.sat; pipe.con.value = def.grade.con; }
   addEventListener('resize', ()=>{ renderer.setSize(...size(), !q.has('w')); fit(); });
 
   // 存档只记与预设不同的；验收页面不读存档、不建界面

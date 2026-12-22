@@ -36,7 +36,7 @@ export function buildHardscape(c){
   const { def, terrain, lib, add, rng } = c, mats = new Map(), geos = new Map(), list = /** @type {any[]} */ ([]);
   const memo = (m,k,f) => { if(!m.has(k)) m.set(k,f()); return m.get(k); };
   const material = (name, tint) => memo(mats, `${name}|${tint ?? ''}`, ()=>{
-    const i = { ...assetInfo(name), ...def.styles?.[name] }, A = lib.models[name], s = scanned(A, { k:i.k ?? 1, tint:vec3(...(tint ?? i.tint ?? [1,1,1])) });
+    const i = { ...assetInfo(name), ...def.styles?.[name] }, A = lib.models[name], raw = scanned(A, { k:i.k ?? 1, tint:vec3(...(tint ?? i.tint ?? [1,1,1])) }), s = i.aoMin ? { ...raw, ao:mix(float(i.aoMin), float(1), raw.ao) } : raw;      // 扫描件贴地的一圈遮蔽烘成了全黑，石脚露在水边时要抬起来
     if(i.role==='coral'){                                                        // 肉质：thickness 通道薄处透光，荧光只由蓝光通道激发（见 passes 的 fluor）
       return gMaterial({ albedo:s.albedo.clamp(0.02,0.8), normal:s.normal, rough:s.rough.mul(0.6).add(0.12), ao:s.ao, cavity:s.third, trans:mix(float(0.30), float(0.04), smoothstep(0.1,0.8,s.third)), fluor:A.flu, sway:soft(name, A) });
     }

@@ -6,7 +6,7 @@
  *   - 水面与侧玻璃内侧的全内反射 = 先对该平面镜像、再做同样的搬移
  * JS 版给相机裁剪与单测用，WGSL 版给顶点 / 光照用，两份公式一一对应
  * ================================================================ */
-import { HW, HD, WY, HX, HZ, IOR } from './dims.js';
+import { HW, HD, WY, HX, HZ, IOR, OPEN } from './dims.js';
 
 /** 四个入射面：外法线轴、符号、平面位置 */
 const FACES = { 1:[2,1,HD], 2:[0,1,HW], 3:[0,-1,HW], 4:[1,1,WY] };
@@ -50,6 +50,10 @@ export function boxEnters(lo, hi, cam, pane, pad=0){
 }
 /** 视线从哪一面进水；相机在水里返回 INSIDE，没碰到水体返回 -1 */
 export function entryPane(cam, dir){
+  if(OPEN){                                                             // 自然水域只有水面这一面
+    if(cam[1]<=WY) return 5; if(dir[1]>-1e-6) return -1;
+    const t = (WY-cam[1])/dir[1]; return Math.abs(cam[0]+dir[0]*t)<=HW && Math.abs(cam[2]+dir[2]*t)<=HD ? 4 : -1;
+  }
   const lo = [-HW,0,-HD], hi = [HW,WY,HD]; let tn = -Infinity, tf = Infinity, ax = 0;
   for(let i=0;i<3;i++){
     const d = Math.abs(dir[i])<1e-9 ? 1e-9 : dir[i], t1 = (lo[i]-cam[i])/d, t2 = (hi[i]-cam[i])/d;
@@ -65,6 +69,7 @@ export function entryPane(cam, dir){
 /** 给定机位要画哪些像：[入射面, 镜像面]。相机不在某面外侧时那张像不存在。
  *  缸背贴膜靠墙，相机由 main.js 限制在墙前，从背后看不受支持；[0,0] 是水线以上、没有折射的那一段，见 images.js */
 export function activeImages(cam){
+  if(OPEN) return cam[1]>WY ? [[4,0],[0,0]] : [[5,0],[5,1]];
   const inside = Math.abs(cam[0])<=HW && Math.abs(cam[2])<=HD && cam[1]<=WY && cam[1]>0;        // 恰好在界面上按水里算，不能一张像都没有
   if(inside) return [[5,0],[5,1],[5,2],[5,3],[5,4],[5,5]];
   const out = [];
@@ -83,6 +88,7 @@ function exitFace(E, d){
 }
 /** 从入射面上的 E 看进去，会看到哪几张镜像（0 总在，另加至多一张单次镜像与一张双重镜像） @returns {number[]} */
 export function mirrorsAt(E, cam, pane){
+  if(OPEN) return [0];
   const [ax, s] = FACES[pane], v = E.map((x,i)=>x-cam[i]), l = Math.hypot(...v), c = -v[ax]*s/l, e = 1/IOR, k = e*c-Math.sqrt(1-e*e*(1-c*c)), d = v.map((x,i)=>x/l*e+(i===ax ? s*k : 0));
   const [t, a] = exitFace(E, d); if(a>3) return [0];
   const r = d.map((x,i)=>i===(a===1 ? 1 : 0) ? -x : x), [, b] = exitFace(E.map((x,i)=>x+d[i]*t+r[i]*1e-4), r);
@@ -157,7 +163,11 @@ fn warpP( P: vec3f, cam: vec3f, p: f32 ) -> vec3f {
   return C + L * k + N * ( pl - d / NW );
 }
 fn entryOf( cam: vec3f, dir: vec3f ) -> vec4f {
-  let dd = select( dir, vec3f( 1e-7 ), abs( dir ) < vec3f( 1e-7 ) );
+  ${OPEN ? `if( cam.y <= ${f(WY)} ){ return vec4f( cam, 5.0 ); } if( dir.y > -1e-6 ){ return vec4f( cam, -1.0 ); }
+  let W = cam + dir * ( ( ${f(WY)} - cam.y ) / dir.y ); return vec4f( W, select( -1.0, 4.0, abs( W.x ) <= ${f(HW)} && abs( W.z ) <= ${f(HD)} ) );
+}
+fn entryBox( cam: vec3f, dir: vec3f ) -> vec4f {
+  ` : ''}let dd = select( dir, vec3f( 1e-7 ), abs( dir ) < vec3f( 1e-7 ) );
   let t1 = ( BMIN - cam ) / dd; let t2 = ( BMAX - cam ) / dd;
   let tn = min( t1, t2 ); let tf = max( t1, t2 );
   let a = max( tn.x, max( tn.y, tn.z ) ); let b = min( tf.x, min( tf.y, tf.z ) );

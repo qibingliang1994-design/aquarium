@@ -1,6 +1,10 @@
 /* 验收单独对高模建包围盒树，不使用求解器的避障球、距离场或降面模型。 */
 import { Box3, Vector3, Triangle, Ray, BoxGeometry, Matrix4, Quaternion } from 'three';
+import { HX, HZ, OPEN, WY } from '../src/dims.js';
 import { spineAt } from '../src/fish/body.js';
+
+/** 默认缸的内壁写死，不跟着源码走；自然水域按各自登记的水体 */
+const [LX, LZ, LY] = OPEN ? [HX, HZ, WY] : [2.265, 0.865, 1.84];
 
 const tri = new Triangle(), point = new Vector3(), box = new Box3(), ray = new Ray();
 const inward = new Vector3(0.2317,0.9311,0.1473).normalize();
@@ -115,14 +119,14 @@ export function inspect(d){
   }
   // 胶囊是初筛（总长 × 体高的整圆，比鱼胖）；命中后用真实网格顶点复判，仍是零容忍
   const result = { frames:3600, samples:0, meshes:trees.length, broad:{}, outside:0, hits:{}, examples:[] }, v0 = new Vector3(), v1 = new Vector3();
-  const narrow = { outside:V=>{ for(let j=0;j<V.length;j+=4) if(Math.abs(V[j])>2.265 || Math.abs(V[j+2])>.865 || V[j+3]===1 && V[j+1]>1.84 || V[j+1]<0) return true; return false; },
+  const narrow = { outside:V=>{ for(let j=0;j<V.length;j+=4) if(Math.abs(V[j])>LX || Math.abs(V[j+2])>LZ || V[j+3]===1 && V[j+1]>LY || V[j+1]<0) return true; return false; },
     bed:V=>{ let m = 0; for(let j=0;j<V.length;j+=4) m = Math.max(m, d.tank.bedY(V[j],V[j+2])-V[j+1]); result.sandDepth = Math.max(result.sandDepth ?? 0, m); return m>0; },
     solid:(V,hit)=>{
       for(let j=0;j<V.length;j+=4){ v0.set(V[j],V[j+1],V[j+2]); if(hit(v0,v0,0)) return true; }
       for(let e=0;e<V.edges.length;e+=2){ const a = V.edges[e]*4, b = V.edges[e+1]*4; v0.set(V[a],V[a+1],V[a+2]); v1.set(V[b],V[b+1],V[b+2]); if(hit(v0,v1,0)) return true; }
       return false; } };
   const a = new Vector3(), b = new Vector3(), axis = new Vector3(), q = new Quaternion();
-  const outside = (p,r)=>Math.abs(p.x)+r>2.265 || Math.abs(p.z)+r>.865 || p.y+r>1.84 || p.y-r<0;
+  const outside = (p,r)=>Math.abs(p.x)+r>LX || Math.abs(p.z)+r>LZ || p.y+r>LY || p.y-r<0;
   for(let frame=1;frame<=3600;frame++){
     // 手动页启动已推进第一帧。
     if(frame>1) d.fish.update(1/60,d.clock.t+(frame-1)/60);

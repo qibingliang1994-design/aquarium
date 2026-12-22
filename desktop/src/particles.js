@@ -5,7 +5,7 @@
 import { IcosahedronGeometry, InstancedBufferGeometry, InstancedBufferAttribute, Mesh, Sphere, Vector3 } from 'three/webgpu';
 import { attribute, float, fract, normalGeometry, positionGeometry, positionWorld, screenCoordinate, sin, smoothstep, varying, vec2, vec3 } from 'three/tsl';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HX, HZ, WY } from './dims.js';
+import { HX, HZ, REACH, WY } from './dims.js';
 import { F } from './frame.js';
 import { gMaterial } from './gbuffer.js';
 import { DYN_LAYER } from './lamps.js';
@@ -18,7 +18,7 @@ function cloud(n, detail, fill, pos, size, look, name){
   const src = mergeVertices(new IcosahedronGeometry(1,detail).deleteAttribute('uv').deleteAttribute('normal')); src.computeVertexNormals();
   const g = new InstancedBufferGeometry(); g.index = src.index; g.setAttribute('position', src.attributes.position); g.setAttribute('normal', src.attributes.normal); g.instanceCount = n;
   const a = new Float32Array(n*4); for(let i=0;i<n;i++) a.set(fill(i), i*4); g.setAttribute('aSeed', new InstancedBufferAttribute(a,4));
-  g.boundingSphere = new Sphere(new Vector3(0,WY/2,0), 2.6);
+  g.boundingSphere = new Sphere(new Vector3(0,WY/2,0), REACH);
   const s = attribute('aSeed','vec4'), at = t => positionGeometry.mul(size(s,t)).add(pos(s,t));
   const m = new Mesh(g, gMaterial({ ...look, position:at(F.time), prevPosition:at(F.ptime), normal:varying(normalGeometry).normalize() }));
   m.frustumCulled = false; m.name = name; m.layers.set(DYN_LAYER); m.matrixAutoUpdate = false; return m;

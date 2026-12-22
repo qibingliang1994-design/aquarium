@@ -2,7 +2,7 @@
 import { DodecahedronGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Sphere, Vector3 } from 'three/webgpu';
 import { attribute, float, normalGeometry, positionGeometry, varying, vec3 } from 'three/tsl';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HX, HZ, WY, cm } from './dims.js';
+import { HX, HZ, REACH, WY, cm } from './dims.js';
 import { mulberry } from './build/kit.js';
 import { gMaterial } from './gbuffer.js';
 import { DYN_LAYER } from './lamps.js';
@@ -11,14 +11,14 @@ import { swallowPoint } from './fish/pellet-contact.js';
 const N = 72, LIFE = 26, clamp = (v,a,b) => Math.min(b, Math.max(a, v));
 export function createFeed({ bedY, ripple, studio=false }){
   const src = mergeVertices(new DodecahedronGeometry(1, studio ? 2 : 0).deleteAttribute('uv').deleteAttribute('normal')); src.computeVertexNormals();
-  const g = new InstancedBufferGeometry(); g.index = src.index; g.setAttribute('position', src.attributes.position); g.setAttribute('normal', src.attributes.normal); g.instanceCount = N; g.boundingSphere = new Sphere(new Vector3(0,WY/2,0), 2.6);
+  const g = new InstancedBufferGeometry(); g.index = src.index; g.setAttribute('position', src.attributes.position); g.setAttribute('normal', src.attributes.normal); g.instanceCount = N; g.boundingSphere = new Sphere(new Vector3(0,WY/2,0), REACH);
   const now = new InstancedBufferAttribute(new Float32Array(N*4), 4), was = new InstancedBufferAttribute(new Float32Array(N*4), 4); g.setAttribute('aNow', now); g.setAttribute('aWas', was);
   const at = n => { const a = attribute(n,'vec4'); return positionGeometry.mul(a.w).add(a.xyz); };
   const mesh = new Mesh(g, gMaterial({ albedo:vec3(0.30,0.15,0.055), rough:float(0.75), position:at('aNow'), prevPosition:at('aWas'), normal:varying(normalGeometry).normalize() }));
   mesh.name = 'food'; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.layers.set(DYN_LAYER); mesh.visible = false;
   const items = /** @type {any[]} */ (Array(N).fill(null)), live = /** @type {any[]} */ ([]); let head = 0;
   const feed = {
-    mesh, get pellets(){ live.length = 0; for(const p of items) if(p && !p.eaten && p.age<LIFE) live.push(p); return live; },
+    mesh, ripple, get pellets(){ live.length = 0; for(const p of items) if(p && !p.eaten && p.age<LIFE) live.push(p); return live; },
     consume(p){ if(p.eaten) return false; p.eaten = 1e-6; return true; },
     /** 在 (x, z) 撒一撮：wafers 片沉底的给底栖鱼 */
     drop(x, z, { n=10, wafers=0, seed }={}){

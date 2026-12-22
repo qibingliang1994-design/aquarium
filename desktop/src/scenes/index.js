@@ -11,9 +11,10 @@ export const SCENES = {
   ashy:() => import('./ashy.js'),
   pond:() => import('./pond.js'),
   garden:() => import('./garden.js'),
+  lotus:() => import('./lotus.js'),
 };
 /** 界面上的缸名 */
-export const SCENE_NAMES = { classic:'经典混养', planted:'荷兰草缸', reef:'珊瑚礁', iwagumi:'ADA 岩组', donha:'苔石山', yururi:'悠然', ashy:'灰色山脉', pond:'锦鲤石庭', garden:'江南园林' };
+export const SCENE_NAMES = { classic:'经典混养', planted:'荷兰草缸', reef:'珊瑚礁', iwagumi:'ADA 岩组', donha:'苔石山', yururi:'悠然', ashy:'灰色山脉', pond:'锦鲤石庭', garden:'江南园林', lotus:'睡莲池塘' };
 /** @param {string} id */
 export const loadScene = async id => (await SCENES[Object.hasOwn(SCENES, id) ? id : 'classic']()).default;
 /** 当前场景。着色器源码在模块载入时就要用到它的水色，所以这里顶层等待 */

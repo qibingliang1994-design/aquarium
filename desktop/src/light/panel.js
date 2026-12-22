@@ -16,7 +16,7 @@ export function enter(box){ box.classList.add('enter'); setTimeout(()=>box.class
 
 /** @param {{ director:ReturnType<typeof import('./director.js').createDirector>, onSave:()=>void, onProbe:(on:boolean)=>void, onClose:()=>void, screen?:boolean }} o screen 这口缸有背光板 */
 export function createLightPanel({ director:d, onSave, onProbe, onClose, screen=false }){
-  const root = el('aside','light'); root.hidden = true; root.setAttribute('aria-label','灯光'); let probing = false, held = '', last = -1, seen = /** @type {any} */ (null), drawn = /** @type {any} */ (null);
+  const wild = d.kind==='wild', title = wild ? '天色' : '灯光', root = el('aside','light'); root.hidden = true; root.setAttribute('aria-label', title); let probing = false, held = '', last = -1, seen = /** @type {any} */ (null), drawn = /** @type {any} */ (null);
   const button = (to, text, fn, title='') => { const b = /** @type {HTMLButtonElement} */ (el('button','',text)); b.type = 'button'; if(title) b.title = title; b.addEventListener('click', fn); to.append(b); return b; };
   const section = (title) => { const s = el('section'); if(title) s.append(el('h2','',title)); root.append(s); return s; };
   const done = () => { onSave(); sync(); };
@@ -30,25 +30,25 @@ export function createLightPanel({ director:d, onSave, onProbe, onClose, screen=
     r.addEventListener('input', ()=>{ held = key; const h = Math.round(home()*100); if(drag && Math.abs(Number(r.value)-h)<=SNAP) r.value = String(h); put(Number(r.value)/100); show(r.value); sync(); }); r.addEventListener('change', ()=>{ held = ''; done(); }); r.addEventListener('blur', ()=>{ held = ''; });
     return () => { const h = Math.round(home()*100); r.classList.toggle('tick', h>5 && h<95); r.style.setProperty('--d', String(h/100)); if(held===key) return; const x = String(Math.round(get()*100)); if(r.value!==x) r.value = x; if(v.textContent!==`${x}%`) show(x); };
   };
-  const head = el('header'), state = el('span','state'), big = el('b'), small = el('span'); state.append(big, ' ', small); state.setAttribute('role','status'); head.append(el('strong','','灯光'), state);
-  const undo = button(head, '还原', ()=>{ d.reset(); done(); shut.focus({ preventScroll:true }); }, '这个预设退回原来的样子'), shut = button(head, '×', ()=>onClose(), '收起'); undo.className = 'undo'; shut.className = 'shut'; shut.setAttribute('aria-label','收起灯光面板'); root.append(head);
+  const head = el('header'), state = el('span','state'), big = el('b'), small = el('span'); state.append(big, ' ', small); state.setAttribute('role','status'); head.append(el('strong','',title), state);
+  const undo = button(head, '还原', ()=>{ d.reset(); done(); shut.focus({ preventScroll:true }); }, '这个预设退回原来的样子'), shut = button(head, '×', ()=>onClose(), '收起'); undo.className = 'undo'; shut.className = 'shut'; shut.setAttribute('aria-label',`收起${title}面板`); root.append(head);
   // ---------- 两种模式：各自只露出用得上的控件 ----------
   const seg = el('div','seg pills'); seg.style.setProperty('--n','2'); seg.setAttribute('role','group'); seg.setAttribute('aria-label','灯光模式'); root.append(seg);
-  const hand = button(seg, '手动', ()=>{ d.follow(false); done(); }, '灯一直保持选定的样子'), follow = button(seg, '跟随时间', ()=>{ d.follow(true); done(); }, '按本地时间日出、日落');
+  const hand = button(seg, '手动', ()=>{ d.follow(false); done(); }, wild ? '一直停在选定的时候' : '灯一直保持选定的样子'), follow = button(seg, '跟随时间', ()=>{ d.follow(true); done(); }, '按本地时间日出、日落');
   const chips = el('div','chips pills'); chips.setAttribute('role','group'); chips.setAttribute('aria-label','预设'); chips.style.setProperty('--n', String(Object.keys(PRESETS[d.kind]).length)); root.append(chips); const picks = Object.entries(PRESETS[d.kind]).map(([id,p])=>{ const b = button(chips, '', ()=>{ d.pick(id); done(); }); b.append(icon(/** @type {any} */ (id)), el('span','',p.name)); b.dataset.id = id; return b; });
   // ---------- 光周期 ----------
   const plan = section(''), chart = svg('svg', { viewBox:`0 0 ${W} ${H}`, role:'img', 'aria-label':'一天里各通道的亮度' }), curves = svg('g', {}), mark = svg('line', { y1:0, y2:H, class:'mark' }); chart.append(curves, mark); for(const h of [6,12,18]) chart.append(svg('line', { x1:W*h/24, x2:W*h/24, y1:0, y2:H, class:'grid' })); plan.append(chart);
   const axis = el('div','axis'); for(const t of ['0','6','12','18','24']) axis.append(el('span','',t)); plan.append(axis);
   const times = el('div','times'), clock = (name, key) => { const l = el('label','',name), i = /** @type {HTMLInputElement} */ (el('input')); i.type = 'time'; l.append(i); times.append(l); i.addEventListener('change', ()=>{ if(i.value){ d.times({ [key]:i.value.replace(/^0(?=\d:)/,'') }); done(); } }); return () => { const v = d.saved.times[key].padStart(5,'0'); if(document.activeElement!==i && i.value!==v) i.value = v; }; };
-  const rows = [clock('开灯','on'), clock('关灯','off')]; plan.append(times);
+  const rows = [clock(wild ? '日出' : '开灯','on'), clock(wild ? '日落' : '关灯','off')]; plan.append(times);
   const line = el('div','line'), play = button(line, '看一天', ()=>{ d.preview(!d.previewing); sync(); }, '60 秒看完一天的变化'), now = el('output','now'); line.append(now); plan.append(line);
   // ---------- 总亮度：两种模式都能调 ----------
-  const main = section(''); rows.push(slider(main, 'master', '总亮度', '', ()=>d.state.master, v=>d.tune({ master:v }), ()=>d.saved.mode==='plan' ? 1 : plain().master ?? 1));
+  const main = section(''); rows.push(slider(main, 'master', wild ? '阳光' : '总亮度', '', ()=>d.state.master, v=>d.tune({ master:v }), ()=>d.saved.mode==='plan' ? 1 : plain().master ?? 1));
   // ---------- 背光板：默认跟随主灯，一拖就独立 ----------
   const back = section('背光板'), tied = button(/** @type {HTMLElement} */ (back.firstChild), '跟随主灯', ()=>{ d.backlight(d.saved.screen==null ? d.glow : null); done(); }, '按下时随主灯一起明暗；松开后单独控制，换灯、跟随时间都不影响它'); tied.className = 'toggle'; back.hidden = !screen;
   if(screen){ rows.push(slider(back, 'screen', '亮度', '', ()=>d.glow, v=>d.backlight(v))); back.querySelector('input')?.setAttribute('aria-label', '背光板亮度'); }
   // ---------- 细调：通道、分区、测光，默认收着 ----------
-  const fold = button(root, '细调', ()=>{ fine.hidden = !fine.hidden; if(fine.hidden) stopProbe(); sync(); }, '通道、分区与测光'), fine = el('div'); fold.className = 'fold'; fine.hidden = true; root.append(fine);
+  const fold = button(root, '细调', ()=>{ fine.hidden = !fine.hidden; if(fine.hidden) stopProbe(); sync(); }, '通道、分区与测光'), fine = el('div'); fold.className = 'fold'; fine.hidden = true; fold.hidden = wild; root.append(fine);          // 太阳没有通道和分区可调
   const chan = section('通道'); rows.push(...d.channels.map(c=>slider(chan, c, CH[c][0], CH[c][1], ()=>d.state.ch[c], v=>d.tune({ ch:{ [c]:v } }), ()=>plain().ch[c] ?? 0)));
   const zone = section('分区'), even = button(/** @type {HTMLElement} */ (zone.firstChild), '全亮', ()=>{ d.tune({ zones:[1,1,1] }); done(); }, '三区都回到 100%'); ZONES.forEach((n,i)=>rows.push(slider(zone, `z${i}`, n, '', ()=>d.saved.zones[i], v=>d.tune({ zones:d.saved.zones.map((x,j)=>j===i ? v : x) }))));
   const meter = section('测光'), mline = el('div','line'), probe = button(mline, '放探头', ()=>{ probing = !probing; onProbe(probing); sync(); }, '点缸里任一处，读那里的光强'), value = el('output','ppfd'); mline.append(value); meter.append(mline, el('p','note','光合光强，按参考灯估算')); fine.append(chan, zone, meter);
@@ -67,7 +67,7 @@ export function createLightPanel({ director:d, onSave, onProbe, onClose, screen=
   function tick(force=false){
     if(root.hidden) return; if(d.state!==seen){ seen = d.state; for(const f of rows) f(); }                    // 渐变途中滑杆跟着灯走
     const m = d.minute, s = Math.floor(m); if(!force && s===last && !d.previewing) return; last = s; const x = (m/DAY*W).toFixed(1); mark.setAttribute('x1', x); mark.setAttribute('x2', x);
-    const at = d.saved.times, p = phaseOf(at, m), still = d.saved.mode!=='plan', name = still ? plain().name : p, more = still ? (d.tuned ? '已调整' : '') : d.previewing ? '' : p==='白天' ? `${at.off} 关灯` : p==='熄灯' || p==='月光' ? `${at.on} 开灯` : ''; if(big.textContent!==name) big.textContent = name; if(small.textContent!==more) small.textContent = more;
+    const at = d.saved.times, p = phaseOf(at, m), still = d.saved.mode!=='plan', name = still ? plain().name : p, more = still ? (d.tuned ? '已调整' : '') : d.previewing ? '' : p==='白天' ? `${at.off} ${wild ? '日落' : '关灯'}` : p==='熄灯' || p==='月光' ? `${at.on} ${wild ? '日出' : '开灯'}` : ''; if(big.textContent!==name) big.textContent = name; if(small.textContent!==more) small.textContent = more;
     const t = clockText(m); if(now.textContent!==t) now.textContent = t; if(!d.previewing && play.textContent==='停下') sync();
   }
   return {

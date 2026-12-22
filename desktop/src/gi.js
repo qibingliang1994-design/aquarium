@@ -7,15 +7,18 @@
  * ================================================================ */
 import { Vector3 } from 'three/webgpu';
 import { instancedArray, wgsl, wgslFn, instanceIndex, texture, uniform } from 'three/tsl';
-import { HW, HD, WY, HX, HZ, FLOOR_Y, WALL_Z } from './dims.js';
+import { HW, HD, WY, HX, HZ, FLOOR_Y, OPEN, WALL_Z } from './dims.js';
 import { SCENE } from './scenes/index.js';
 import { GRID } from './voxelize.js';
 import { F } from './frame.js';
 import { opticsCode } from './gbuffer.js';
-import { LAMP_Y, NEAR, FAR, SEG } from './lamps.js';
+import { LAMPS, LAMP_Y, NEAR, FAR, SEG } from './lamps.js';
+import { SUN_LAMP, skyBounce } from './nature/shade.wgsl.js';
 
-export const PT = { n:[18,10,8], lo:[-HX+0.06,0.1,-HZ+0.05], hi:[HX-0.06,WY-0.03,HZ-0.05] };
-export const PR = { n:[12,9,10], lo:[-5.2,FLOOR_Y+0.08,WALL_Z+0.06], hi:[5.2,3.6,4.6] };
+export const PT = { n:OPEN ? [22,7,16] : [18,10,8], lo:[-HX+0.06,0.1,-HZ+0.05], hi:[HX-0.06,WY-0.03,HZ-0.05] };
+export const PR = OPEN ? { n:[12,4,10], lo:[-HW-1.4,WY+0.55,-HD-1.4], hi:[HW+1.4,WY+3.0,HD+1.4] } : { n:[12,9,10], lo:[-5.2,FLOOR_Y+0.08,WALL_Z+0.06], hi:[5.2,3.6,4.6] };
+/** 追光每步多长：默认缸约一格，自然水域的格子更大，步子跟着放大 */
+const STEP = OPEN ? GRID.cell*0.95 : 0.036;
 /** 有珊瑚的缸多一份荧光体素，探针里荧光也单独记：历史里第 5 个 vec4 是总量，方向放在 L1 三项空着的 w 里（三色共用一个方向）。
  * 着色时逐像素读 8 个探针，读取和拆解都很贵，所以另存一份压好的给它读：前 4 组是灯光与荧光的总量，和没有荧光的缸同一套代码；
  * 荧光藏在空着的三个 w 里，只有缸内物件表面（giSplit）才拆开算。水体、玻璃、室内反射用总量就够。
@@ -73,13 +76,13 @@ fn giSH( P: vec3f, N: vec3f, sh: ptr<storage, array<vec4f>, read_write> ) -> SH 
 }
 fn giE( P: vec3f, N: vec3f, sh: ptr<storage, array<vec4f>, read_write> ) -> vec3f { return evalSH( giSH( P, N, sh ), N ); }
 fn linZ( d: f32 ) -> f32 { return ${f(NEAR*FAR)} / ( ${f(FAR)} - d * ${f(FAR-NEAR)} ); }
-fn lampGeom( P: vec3f, L: vec3f ) -> vec4f {                                     // xyz 指向灯的方向，w = 朗伯发光面的衰减
+${OPEN ? SUN_LAMP : `fn lampGeom( P: vec3f, L: vec3f ) -> vec4f {                                     // xyz 指向灯的方向，w = 朗伯发光面的衰减
   // 灯带是连续的一条：每组灯珠代表 ±0.62 的一段，取离受光点最近的一点（代表点法），三组之间不露出断档
   let Lx = vec3f( L.x + clamp( P.x - L.x, -0.62, 0.62 ) * 0.85, L.y, L.z );
   if( P.y > ${f(LAMP_Y-0.03)} ){ return vec4f( 0.0, 1.0, 0.0, 0.0 ); }
   let v = Lx - P; let d2 = dot( v, v ); let l = v / sqrt( d2 );
   return vec4f( l, pow( max( l.y, 0.0 ), 1.6 ) * smoothstep( 0.20, 0.82, l.y ) / max( d2, 0.05 ) );     // 无透镜的 LED 条接近朗伯出光，掠射方向缓慢收掉，墙上不该有一道硬边
-}
+}`}
 fn surfHit( P: vec3f, l: vec3f ) -> vec3f { return P + l * max( ( ${f(WY)} - P.y ) / max( l.y, 0.05 ), 0.0 ); }
 fn crossesWater( S: vec3f ) -> bool { return abs( S.x ) < ${f(HX)} && abs( S.z ) < ${f(HZ)}; }
 fn shadow1( P: vec3f, N: vec3f, M: mat4x4f, T: texture_depth_2d ) -> f32 {
@@ -102,7 +105,7 @@ const injectFn = wgslFn(/* wgsl */`fn giInject( id: u32, A: ptr<storage, array<v
   let n = (*B)[ id ]; let N = n.xyz; let leaf = n.w > 0.5 && n.w < 1.5;
   var E = vec3f( 0.0 );
   let Q = P + N * ${f(GRID.cell)};
-  for( var j = 0; j < 3; j++ ){
+  for( var j = 0; j < ${LAMPS}; j++ ){
     var L = P0; if( j == 1 ){ L = P1; } if( j == 2 ){ L = P2; }
     let q = lampGeom( P, L ); let nl = dot( N, q.xyz ); let c = select( max( nl, 0.0 ), abs( nl ) * 0.55 + 0.1, leaf );
     if( c <= 0.0 ){ continue; }
@@ -142,9 +145,9 @@ const traceFn = wgslFn(/* wgsl */`fn giTrace( id: u32, A: ptr<storage, array<vec
     if( march ){
       var first = true;
       for( var q = 0; q < 150; q++ ){
-        p += d * 0.036;
+        p += d * ${f(STEP)};
         if( p.y > ${f(WY)} ){ if( d.y < 0.661 ){ d.y = -d.y; p.y = ${f(2*WY)} - p.y; T *= 0.98; } else { outside = true; break; } }
-        if( abs( p.x ) > ${f(HX)} ){ if( abs( d.x ) < 0.661 ){ d.x = -d.x; p.x = clamp( p.x, ${f(-HX)}, ${f(HX)} ); T *= 0.96; } else { outside = true; break; } }
+        ${OPEN ? `if( abs( p.x ) > ${f(HX)} || abs( p.z ) > ${f(HZ)} ){ T = vec3f( 0.0 ); break; }` : ''}if( abs( p.x ) > ${f(HX)} ){ if( abs( d.x ) < 0.661 ){ d.x = -d.x; p.x = clamp( p.x, ${f(-HX)}, ${f(HX)} ); T *= 0.96; } else { outside = true; break; } }
         if( p.z > ${f(HZ)} ){ if( abs( d.z ) < 0.661 ){ d.z = -d.z; p.z = ${f(HZ)}; T *= 0.96; } else { outside = true; break; } }
         if( p.y < 0.0 || p.z < ${f(-HD)} ){ T = vec3f( 0.0 ); break; }
         let c = vec3i( ( p + vec3f( ${f(HW)}, 0.0, ${f(HD)} ) ) / ${f(GRID.cell)} );
@@ -155,10 +158,10 @@ const traceFn = wgslFn(/* wgsl */`fn giTrace( id: u32, A: ptr<storage, array<vec
           ${FLUOR ? 'let r = (*R)[ v ]; L += T * a * r.xyz; G += vec4f( T * (*Fl)[ v ].xyz, T.b * m.z ) * a * r.w;' : 'L += T * a * (*R)[ v ].xyz;'} T *= 1.0 - a; if( T.y < 0.02 ){ break; }
         }
         first = first && a < 0.01;
-        T *= exp( - SIG * 0.036 );
+        T *= exp( - SIG * ${f(STEP)} );
       }
     }
-    if( outside && T.y > 0.02 ){                                     // 室内：墙 / 地 / 柜用平面近似，其余看 HDRI
+    ${OPEN ? skyBounce({ PR:[i3(PR.n),v3(PR.lo),v3(PR.hi),NT], ENV_W, ENV_H }) : `if( outside && T.y > 0.02 ){                                     // 室内：墙 / 地 / 柜用平面近似，其余看 HDRI
       var t = 1e9; var alb = vec3f( 0.0 ); var N = vec3f( 0.0 );
       if( d.z < -1e-3 ){ let h = ( ${f(WALL_Z)} - p.z ) / d.z; if( h > 0.0 && h < t ){ t = h; alb = wallA; N = vec3f(0.0,0.0,1.0); } }
       if( d.y < -1e-3 ){ let h = ( ${f(FLOOR_Y)} - p.y ) / d.y; if( h > 0.0 && h < t && abs( p.x + d.x * h ) < 9.0 ){ t = h; alb = floorA; N = vec3f(0.0,1.0,0.0); } }
@@ -175,7 +178,7 @@ const traceFn = wgslFn(/* wgsl */`fn giTrace( id: u32, A: ptr<storage, array<vec
         let e = u32( min( i32( u * ${ENV_W}.0 ), ${ENV_W-1} ) + ${ENV_W} * min( i32( w * ${ENV_H}.0 ), ${ENV_H-1} ) );
         L += T * (*env)[ e ].xyz * room;
       }
-    }
+    }`}
     c0 += L; cx += L * d0.x; cy += L * d0.y; cz += L * d0.z;${FLUOR ? ' gl += G; gd += d0 * ( G.r + G.g + G.b );' : ''}
   }
   let w = ${f(4*Math.PI/RAYS)};
@@ -240,7 +243,7 @@ export function createGI(renderer, { vox, env, lamps, yaw }){
   const [l0,l1,l2] = lamps.lamps, K = lamps.K, T = lamps.lamps.map(l=>texture(l.rt.depthTexture)), age = uniform(0), blend = uniform(1), keepT = uniform(new Vector3(1,1,1)), keepR = uniform(new Vector3(1,1,1)), keepG = uniform(1), col = lamps.light;
   const Fl = FLUOR ? instancedArray(emission(vox),'vec4') : null;
   const inject = injectFn({ id:instanceIndex, A, B, R, sh, ...(Fl && { Fl, blue:F.blue }), P0:l0.pos, P1:l1.pos, P2:l2.pos, M0:l0.mat, M1:l1.mat, M2:l2.mat, T0:T[0], T1:T[1], T2:T[2], K, lampCol:col, glow:lamps.screen }).compute(cells);
-  const albedo = { wall:uniform(new Vector3(0.5,0.48,0.45)), floor:uniform(new Vector3(0.2,0.12,0.07)), cab:uniform(new Vector3(0.03,0.028,0.026)) };
+  const albedo = { wall:uniform(new Vector3(0.5,0.48,0.45)), floor:uniform(new Vector3(...(OPEN ? SCENE.land.tone : [0.2,0.12,0.07]))), cab:uniform(new Vector3(0.03,0.028,0.026)) };
   const trace = traceFn({ id:instanceIndex, A, R, ...(Fl && { Fl }), sh, shW, env:E, P0:l0.pos, M0:l0.mat, T0:T[0], K, lampCol:col, room:F.room, yaw, frame:age, blend, keepT, keepR, keepG, wallA:albedo.wall, floorA:albedo.floor, cabA:albedo.cab }).compute(NT+NR), commit = FLUOR ? packFn({ id:instanceIndex, src:shW, dst:sh }).compute(NT+NR) : copyFn({ id:instanceIndex, src:shW, dst:sh }).compute((NT+NR)*4);
   let kept = 0, hold = 0, rush = 91, was = /** @type {Lit|null} */ (null), base = was;          // 已积累的帧数；灯停稳前的倒数；刚开场或物件刚动过、还要逐帧收敛几帧；上一帧、上次追光时的灯
   const full = SEG.reduce((a,s)=>a+s.k,0), now = () => { const c = lamps.color.value, z = K.value, l = F.lamp.value*(z.x+z.y+z.z)/full, s = F.screen.value, k = F.lamp.value+(1-F.lamp.value)*s.w; return [[c.r*l,c.g*l,c.b*l], K.value.toArray(), [F.room.value], [s.x*k,s.y*k,s.z*k], [F.blue.value]]; };

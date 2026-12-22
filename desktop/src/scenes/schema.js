@@ -13,7 +13,7 @@
  * @typedef {object} SceneDef
  * @property {string} id
  * @property {string} name
- * @property {'classic'|'rimless'|'reef'|'zen'|'ming'|'ada'} shell 缸型，对应 shells/<shell>.js
+ * @property {'classic'|'rimless'|'reef'|'zen'|'ming'|'ada'|'bank'} shell 缸型，对应 shells/<shell>.js
  * @property {number} seed
  * @property {{ col:V3, k:number }} lamp col 白通道的线性灯色，k 亮度倍率。其余通道见 light/rig.js
  * @property {{ k:number, yaw:number }} room 室内环境光倍率与 HDRI 朝向（0..1 圈）
@@ -33,8 +33,26 @@
  * @property {{ x:number, z:number, rx:number, rz:number, n:number, h:number, col?:[V3,V3] }[]} [grass] 针状叶草毯
  * @property {{ x:number, z:number }|null} [air] 气石位置
  * @property {Record<string,number>} fish
+ * @property {Record<string,number>} [size] 鱼种 → 体长倍率：水面开阔，同一种鱼养得更大
  * @property {{ pos:V3, tgt:V3, fov:number }} cam
  * @property {{ w:number, col:V3 }} [edge] 从水里往外看到的缸角立柱 / 硅胶缝：宽度与反照率，缺省为无框缸的硅胶缝
- * @property {Record<string,{ tint?:V3, k?:number, film?:number, grime?:number }>} [styles] 按资产名覆盖石木的着色参数
+ * @property {Record<string,{ tint?:V3, k?:number, film?:number, grime?:number, moss?:number, mossUV?:number, mossTint?:V3, aoMin?:number }>} [styles] 按资产名覆盖石木的着色参数；aoMin = 自带遮蔽贴图的下限
+ * @property {{ sat:number, con:number }} [grade] 饱和度与反差，缺省用全局那一档
+ * @property {Land} [land] 自然水域（shell:'bank'）四周的岸
+ * @property {{ x:number, z:number }} [swim] 自然水域里鱼主要活动的半宽、半深
+ */
+/**
+ * 自然水域的岸。水体尺寸另在 dims.js 的 WATERS 登记
+ * @typedef {object} Land
+ * @property {V3} tone 岸面平均反照率，间接光射出水体后用它
+ * @property {(x:number,z:number)=>number} edge 离岸线多远：正 = 岸上
+ * @property {(x:number,z:number)=>number} [beach] 0..1，缓滩：草少石子多
+ * @property {{ x:number, z:number, rx:number, rz:number, yaw?:number, n:number, r:[number,number], root?:[number,number], pack?:number }[]} [pads] 一片睡莲：椭圆范围、叶数、叶半径、根状茎相对中心的位置
+ * @property {{ x:number, z:number, s:number, g?:number, pink?:number, shut?:boolean, y?:number }[]} [blooms] 花：g 属于哪一片，pink 0 白 1 粉，shut 半开
+ * @property {any[]} [grass] 草丛：n 丛数，h 高，band 离岸线范围，fade 往外变疏的快慢，gap 越大留空越多，blades/w/lean/bend/dead 叶数、叶宽、散开、弯度、枯叶比例，lo/hi 根色与叶色
+ * @property {any[]} [herbs] 扫描的阔叶草：a 资产，h 高，n + band + gap 成片撒，at 逐株点名 [x, z, 倍率]
+ * @property {[number,number,number,number,number][]} [iris] 鸢尾丛：[x, z, 散布半径, 株数, 叶长]
+ * @property {{ a:string, n:number, s:[number,number], band:[number,number], tint?:V3 }} [shingle] 岸线内外的石子
+ * @property {{ n:number, afloat?:number }} [litter] 落叶，afloat 片浮在水面
  */
 export {};

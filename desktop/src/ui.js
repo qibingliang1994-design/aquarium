@@ -1,6 +1,6 @@
 /* 桌面界面：全部在右侧。一条竖向主栏（换缸、灯光、喂食、逗鱼、声音、拍照、编辑），面板从按钮里长出来，几秒不动整体滑出屏幕。
  * 这里只有文字、图标和操作，玻璃由渲染管线画（glass/）。验收页面（?manual / ?perf）不建 */
-import { HX, HZ } from './dims.js';
+import { HX, HZ, OPEN } from './dims.js';
 import { createEditor } from './editor.js';
 import { createPlay } from './play.js';
 import { pickFields, readStore, writeStore } from './store.js';
@@ -16,6 +16,8 @@ import './ui.css';
 
 /** 工具栏上的快捷灯光；其余预设在灯光面板里 */
 const QUICK = ['day','dusk','night'];
+/** 太阳不测光合光强 */
+const NO_METER = { on:false, toggle(){}, put:()=>false, update(){} };
 const el = (tag, cls, text) => { const e = document.createElement(tag); if(cls) e.className = cls; if(text) e.textContent = text; return e; };
 
 export function createUI({ def, preset, camera, controls, dom, tank, world, light, lamps, renderer, gi, feed, fish, pipe, lure, photo }){
@@ -34,19 +36,19 @@ export function createUI({ def, preset, camera, controls, dom, tank, world, ligh
   tanks.addEventListener('keydown', e=>{ if(e.key==='Escape'){ e.stopPropagation(); showTanks(false); change.focus(); } });
   const change = button('tanks', '换缸', `换缸（现在是${SCENE_NAMES[def.id]}）`, ()=>showTanks(), view); change.setAttribute('aria-expanded','false'); line(view);
   const set = el('div','set pills'); set.style.setProperty('--n', String(QUICK.length+1)); view.append(set);                // 四个灯光按钮共用一个滑块
-  const lights = QUICK.map(id=>{ const { name } = PRESETS[director.kind][id], b = button(id, name, `灯光：${name}`, ()=>{ const auto = director.saved.mode==='plan'; director.pick(id); keepLight(); panel.sync(); if(auto) say(`改为手动：${name}。跟随时间已关`); }, set); b.dataset.id = id; return b; });
-  const more = button('light', '灯光', '预设、跟随时间与细调', ()=>showLight(), set); more.setAttribute('aria-expanded', 'false'); line(view);
+  const lights = QUICK.map(id=>{ const { name } = PRESETS[director.kind][id], b = button(id, name, `${OPEN ? '天色' : '灯光'}：${name}`, ()=>{ const auto = director.saved.mode==='plan'; director.pick(id); keepLight(); panel.sync(); if(auto) say(`改为手动：${name}。跟随时间已关`); }, set); b.dataset.id = id; return b; });
+  const more = button('light', OPEN ? '天色' : '灯光', OPEN ? '早晚、跟随时间' : '预设、跟随时间与细调', ()=>showLight(), set); more.setAttribute('aria-expanded', 'false'); line(view);
   const bottom = fish.schools.some(s=>s.spec.id!=='mandarin' && (s.spec.hug!=null || s.spec.bottomRest)) ? 3 : 0;   // 青麒麟不吃沉底片
-  const drop = (x, z) => { feed.drop(x, z, { wafers:bottom }); play.sound.plop(x); }, play = createPlay({ def, data, save:()=>{ writeStore(data); }, dom, camera, fish, lure, drop });
-  button('feed', '喂食', '撒一撮鱼食（也可以直接点水里）', ()=>drop((Math.random()-0.5)*HX*1.1, (Math.random()-0.3)*HZ*0.8), view); const tease = button('lure', '逗鱼', '光标变成一粒光，鱼会追着玩。再点一次或按 Esc 收起', ()=>play.tease(!lure.on), view); line(view);
+  const drop = (x, z) => { feed.drop(x, z, { wafers:bottom }); play.sound.plop(x); }, play = createPlay({ def, data, save:()=>{ writeStore(data); }, dom, camera, fish, lure, drop, ripple:feed.ripple });
+  button('feed', '喂食', '撒一撮鱼食（也可以直接点水里）', ()=>drop((Math.random()-0.5)*(OPEN ? def.swim.x*1.3 : HX*1.1), OPEN ? (Math.random()-0.5)*def.swim.z*1.2 : (Math.random()-0.3)*HZ*0.8), view); const tease = button('lure', '逗鱼', '光标变成一粒光，鱼会追着玩。再点一次或按 Esc 收起', ()=>play.tease(!lure.on), view); line(view);
   const sounds = button('mute', '声音', '水声、吃食声', ()=>{ play.listen(!play.sound.on); heard(); }, view), snap = button('photo', '拍照', '存一张高清图，不带界面', ()=>{ shoot(); }, view); for(const b of [tease, sounds]) b.classList.add('keep');
   const heard = () => { const on = play.sound.on; sounds.replaceChildren(icon(on ? 'sound' : 'mute'), el('span','','声音')); sounds.setAttribute('aria-pressed', String(on)); };
-  const editing = button('edit', '编辑', '编辑造景', ()=>{ showLight(false); showTanks(false); play.hide(); play.tease(false); editor.start(); }, view);
+  const editing = button('edit', '编辑', '编辑造景', ()=>{ showLight(false); showTanks(false); play.hide(); play.tease(false); editor.start(); }, view); if(OPEN) editing.remove();          // 自然水域的岸、草和睡莲是一体的，石头不单独挪
   // ---------- 灯光面板与测光 ----------
-  const meter = createMeter({ def, light, lamps, renderer, gi, tank, camera, dom, onReading:v=>panel.reading(v) });
+  const meter = OPEN ? NO_METER : createMeter({ def, light, lamps, renderer, gi, tank, camera, dom, onReading:v=>panel.reading(v) });
   const panel = createLightPanel({ director, screen:def.backdrop.kind==='screen', onSave:()=>keepLight(), onProbe:on=>{ meter.toggle(on); dom.style.cursor = on ? 'crosshair' : ''; }, onClose:()=>{ showLight(false); more.focus(); } });
   const dock = createDock({ camera });
-  function showLight(on=!panel.open){ if(on) showTanks(false); panel.toggle(on); dock.toggle(on, ()=>panel.root.getBoundingClientRect().left); more.setAttribute('aria-expanded', String(on)); wake(); }
+  function showLight(on=!panel.open){ if(on) showTanks(false); panel.toggle(on); if(!OPEN) dock.toggle(on, ()=>panel.root.getBoundingClientRect().left); more.setAttribute('aria-expanded', String(on)); wake(); }
   function showTanks(on=tanks.hidden){ if(on){ showLight(false); if(tanks.hidden) enter(tanks); } tanks.hidden = !on; change.setAttribute('aria-expanded', String(on)); if(on) /** @type {HTMLElement|null} */ (tanks.querySelector('[aria-current]'))?.focus({ preventScroll:true }); wake(); }
   function keepLight(){ data.lamps[def.id] = director.saved; if(!writeStore(data)) say('保存失败：本地存储不可用，灯光只在这次有效'); sync(); }
   // ---------- 编辑 ----------

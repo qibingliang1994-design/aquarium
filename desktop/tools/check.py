@@ -28,6 +28,8 @@ LEAD = ['classic','reef','iwagumi']                       # 公共代码改动�
 VIEWS = ['cam_hero','cam_wood_root','cam_oblique_45','cam_plant_macro']
 TOOL = {'T1.2':'spill','T1.3①':'bounce','T1.3②':'emission','T1.3③':'penumbra','T2.2':'tiling','T3.1':'vein','T4.1':'wetline','T5.1':'waves','T5.3':'caustic','T6.1':'clip','T6.2':'flicker','3.4':'fish'}
 FLICK = ['classic','planted','reef']
+# 自然水域没有缸、柜、灯架和墙：漏光、反弹、灯带半影、水线、缸面波纹这些条款没有被测对象，只跑出图、动态和零穿模
+OPEN_WATER = set(re.findall(r"(\w+):\{ W:", (DESK/'src/dims.js').read_text(encoding='utf8')))
 
 
 def has_sand(scene):
@@ -41,6 +43,7 @@ def has_leaf(scene):
 
 
 def clauses(scene):
+    if scene in OPEN_WATER: return ['T6.1','3.4']
     return [k for k in TOOL if k!='T6.2' and not (k=='T3.1' and not has_leaf(scene)) and not (k=='T2.2' and not has_sand(scene))]
 
 

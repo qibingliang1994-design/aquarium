@@ -3,6 +3,7 @@
  *   createFish(counts, { ground, solids, passages?, bounds? }, { rngSeed? })
  *     solids   = [{ geometry, matrix }]，缸内硬景全部网格（石、木、礁拱；碎石可给可不给，底床不用给）
  *     passages = 可穿行的洞 [{ c, n, w, h, len }]，世界坐标，格式同主应用；bounds = boundsFor(缸型)
+ *     size     = { 鱼种: 倍率 }，这一处养得比常规大
  *     hosts    = 海葵 [{ c, r }]，小丑鱼守在旁边；没有就照常游
  *   返回 { schools, meshes, OBST, update(dt, time, env?), rebuildSolids(solids, passages?), space }
  *   旧签名 createFish(counts, bedY) 仍可用：没有网格，用布局里的粗略球代替，等 rebuildSolids 再换成真形体
@@ -15,7 +16,7 @@ import { prepare, withClearance } from './fish/field.js';
 import { loadFish } from './fish/load.js';
 import { koiMesh, photoMesh } from './fish/skin.js';
 import { realMesh } from './fish/skin-real.js';
-import { SPECIES, speciesOf } from './fish/species.js';
+import { sized, SPECIES, speciesOf } from './fish/species.js';
 import { ROCKS, WOOD, rockY } from './layout.js';
 
 /** 旧签名的替身：石头一颗球，沉木沿枝四颗 */
@@ -29,9 +30,9 @@ export const fishOverride = () => { const v = new URLSearchParams(globalThis.loc
 
 /** @param {Record<string,number>} counts @param {any} scene { ground, solids, passages, bounds } 或旧签名的 ground 函数 @param {{ rngSeed?:number, assets?:Record<string,any> }} [o] assets 重做过的鱼的模型与贴图（assets.js 的 loadFishAsset） */
 export async function createFish(counts, scene, { rngSeed=40, assets={} }={}){
-  const { ground, solids:hard=[], vox, passages=[], hosts=[], bounds=DEFAULT_BOUNDS } = typeof scene==='function' && !scene.solids ? { ground:scene, solids:roughSolids() } : scene, want = fishOverride() ?? counts;
+  const { ground, solids:hard=[], vox, passages=[], hosts=[], bounds=DEFAULT_BOUNDS, size={} } = typeof scene==='function' && !scene.solids ? { ground:scene, solids:roughSolids() } : scene, want = fishOverride() ?? counts;
   for(const id of Object.keys(want)) speciesOf(id);                       // 名字写错要当场报错
-  const list = SPECIES.filter(s=>want[s.id]>0).map(s=>({ ...s, count:want[s.id] }));
+  const list = SPECIES.filter(s=>want[s.id]>0).map(s=>({ ...(size[s.id] ? sized(s, size[s.id]) : s), count:want[s.id] }));
   const solids = vox ? withClearance(hard,vox) : hard;
   const [models] = await Promise.all([ Promise.all(list.map(spec=>loadFish(spec, assets))), prepare(solids) ]);
   list.forEach((spec,i)=>{

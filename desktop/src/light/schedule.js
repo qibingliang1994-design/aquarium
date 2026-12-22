@@ -24,11 +24,11 @@ export function lightAt(points, m){
 
 /** 由作息生成时间点：日出先蓝后白，正午全开，日落反过来，之后月光，到点熄灯。熄灯后留一点室内光，能看出缸的轮廓，不是一块黑屏
  * @param {{ on:string, off:string, ramp:number, moon:number }} o ramp 日出 / 日落各几分钟，moon 日落后月光亮几分钟（0 = 不要）
- * @param {{ noon:Record<string,number>, dawn:Record<string,number>, dawnTint?:number[] }} look @returns {Point[]} 时间写错或首尾相同时返回空 */
+ * @param {{ noon:Record<string,number>, dawn:Record<string,number>, dawnTint?:number[], moon?:{ ch:Record<string,number>, room:number, tint:number[] }, dark?:number }} look moon 月光那一段另配的光，dark 熄灯后留的环境光 @returns {Point[]} 时间写错或首尾相同时返回空 */
 export function makePlan({ on, off, ramp, moon }, look){
   const a = parseClock(on), b = parseClock(off); if(!Number.isFinite(a) || !Number.isFinite(b) || a===b) return [];
   const span = (b-a+DAY)%DAY, r = Math.max(1, Math.min(ramp, span/2-1)), dark = DAY-span, hold = Math.max(0, Math.min(moon, dark-2)), at = t => ((a+t)%DAY+DAY)%DAY;
-  const zero = Object.fromEntries(Object.keys(look.noon).map(k=>[k,0])), night = { ch:{ ...zero, moon:0 }, room:0.05 }, glow = { ch:{ ...zero, moon:1 }, room:0.05 }, dawn = { ch:{ ...zero, ...look.dawn, moon:0 }, room:DUSK_ROOM, tint:look.dawnTint }, noon = { ch:{ ...look.noon, moon:0 }, room:DAY_ROOM, day:1 };
+  const zero = Object.fromEntries(Object.keys(look.noon).map(k=>[k,0])), night = { ch:{ ...zero, moon:0 }, room:look.dark ?? 0.05 }, glow = { ch:{ ...zero, ...look.moon?.ch, moon:1 }, room:look.moon?.room ?? 0.05, tint:look.moon?.tint }, dawn = { ch:{ ...zero, ...look.dawn, moon:0 }, room:DUSK_ROOM, tint:look.dawnTint }, noon = { ch:{ ...look.noon, moon:0 }, room:DAY_ROOM, day:1 };
   const list = [{ t:at(0), ...night }, { t:at(r*0.45), ...dawn }, { t:at(r), ...noon }, { t:at(span-r), ...noon }, { t:at(span-r*0.45), ...dawn }];
   if(hold>1) list.push({ t:at(span), ...glow }, { t:at(span+hold-Math.min(20,hold/2)), ...glow }, { t:at(span+hold), ...night }); else list.push({ t:at(span), ...night });
   return list.sort((x,y)=>x.t-y.t);

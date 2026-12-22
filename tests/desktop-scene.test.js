@@ -8,7 +8,7 @@ import { SCENES, loadScene } from '../desktop/src/scenes/index.js';
 import { createTerrain } from '../desktop/src/terrain.js';
 import { sceneAssets } from '../desktop/src/library.js';
 import { waveSet } from '../desktop/src/waves.js';
-import { HW, HD, HX, HZ, WY } from '../desktop/src/dims.js';
+import { HW, HD, HX, HZ, WATERS, WY } from '../desktop/src/dims.js';
 
 const I = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
 
@@ -73,7 +73,8 @@ describe('桌面端体素化', () => {
   });
 });
 
-describe.each(await Promise.all(Object.keys(SCENES).map(loadScene)))('桌面端场景数据 $id', def => {
+// 自然水域的尺寸不同，在 desktop-lotus.test.js 里另查
+describe.each(await Promise.all(Object.keys(SCENES).filter(id=>!Object.hasOwn(WATERS, id)).map(loadScene)))('桌面端场景数据 $id', def => {
   const t=createTerrain(def);
   it('底床在水下且不穿底，落地石头都埋进砂里', () => {
     for(let x=-HX;x<=HX;x+=0.05) for(let z=-HZ;z<=HZ;z+=0.05){ const h=t.bedY(x,z); expect(h).toBeGreaterThan(0.05); expect(h).toBeLessThan(WY*0.75); }

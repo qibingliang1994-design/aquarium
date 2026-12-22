@@ -15,8 +15,8 @@ const MOON = [0.35,0.55,1];
 /** @typedef {{ day?:number, master:number, zones:number[], ch:Record<string,number>, screen:{ k:number, tint?:number[], own?:number }|null, tint:number[], room:number, fluor:number }} LightState
  *   zones 左、中、右；screen 为 null 时背光屏跟随主灯，own 是独立的程度（渐变时在 0..1 之间，缺省 1）；room 室内光相对该缸默认值的倍率；fluor 诊断用，0 = 剥掉荧光 */
 
-/** @param {{ shell:string, corals?:any[] }} def */
-export const channelsOf = def => def.corals?.length || def.shell==='reef' ? ['white','blue','royal','violet','moon'] : ['white','red','green','blue','moon'];
+/** 自然水域只有太阳和月亮 @param {{ shell:string, corals?:any[] }} def */
+export const channelsOf = def => def.shell==='bank' ? ['white','moon'] : def.corals?.length || def.shell==='reef' ? ['white','blue','royal','violet','moon'] : ['white','red','green','blue','moon'];
 /** 通道表：color 最大分量为 1 的灯色（白与月光按场景白光），gain 亮度，excite 激发荧光的本领（与 color 同一尺度，皇家蓝 = 1）。
  * 白光不计激发：珊瑚底色是在白光下扫描的，白光激发的那部分已经在里面。月光同样不计
  * @param {string[]} names @param {number[]} white @returns {Record<string,{ color:number[], gain:number, excite:number }>} */

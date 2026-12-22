@@ -54,6 +54,7 @@ export function sceneAssets(def){
   const m = new Set(), s = new Set([def.bed.soil.a, def.bed.sand.a]);
   for(const l of [def.rocks, def.props, def.wood, def.corals, def.moss]) for(const o of l ?? []) m.add(o.a);
   if(def.pebbles) m.add(def.pebbles.a);
+  if(def.land?.shingle) m.add(def.land.shingle.a); for(const h of def.land?.herbs ?? []) m.add(h.a);
   for(const [sp] of def.plants ?? []){ if(!SPECIES[sp]) throw new Error(`未登记的水草物种：${sp}`); m.add(SPECIES[sp].a); }
   // 要长苔的宿主：连同撒布点一起加载（沉木 *_moss.json，苔石 *_anchors.json）
   const all = [...(def.rocks ?? []).map((o,i)=>[o.id ?? `rock-${i}`,o.a]), ...(def.wood ?? []).map((o,i)=>[o.id ?? `wood-${i}`,o.a])], hosts = new Map((def.moss ?? []).flatMap(M=>M.on).map(id=>all.find(v=>v[0]===id)?.[1]).filter(Boolean).map(a=>[a, a.startsWith('wood_') ? 'moss' : 'anchors']));

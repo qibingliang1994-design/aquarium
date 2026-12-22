@@ -20,7 +20,7 @@ export const FACTS = {
   tanichthys:{ latin:'Tanichthys albonubes', size:'3–4 厘米', zone:'中上层', food:'小型浮游动物、碎料', text:'最早在广州白云山的溪流里发现，所以又叫白云金丝。耐得住凉水。野外已经很少，野生种群是国家二级保护动物。' },
   guppy:{ latin:'Poecilia reticulata', size:'雄鱼 3–4 厘米', zone:'上层', food:'杂食', text:'直接生下小鱼，不产卵。缸里这些都是雄鱼，雌鱼个头更大，尾巴短而素。每条雄鱼的花纹都不一样。' },
   bitterling:{ latin:'Rhodeus ocellatus', size:'5–8 厘米', zone:'中下层', food:'藻类、水生小虫', text:'把卵产在活河蚌的鳃里，小鱼在蚌里长到能游才出来。雄鱼到了繁殖期，身上会泛出玫红和蓝绿。' },
-  koi:{ latin:'Cyprinus rubrofuscus', size:'可到 60 厘米以上', zone:'全层', food:'杂食', text:'由鲤鱼选育而来，照看得好能活几十年。认得喂食的人，听见动静就聚过来。缸里这几条还是幼鱼。' },
+  koi:{ latin:'Cyprinus rubrofuscus', size:'可到 60 厘米以上', zone:'全层', food:'杂食', text:'由鲤鱼选育而来，照看得好能活几十年。认得喂食的人，听见动静就聚过来。眼前这几条还没长足。' },
   gold:{ latin:'Carassius auratus', size:'10–15 厘米', zone:'中上层', food:'杂食', text:'金鱼的老品种，背高身短，尾分两叶。身子圆，游不快，靠胸鳍一下一下稳住自己。' },
   ranchu:{ latin:'Carassius auratus', size:'10–15 厘米', zone:'中下层', food:'杂食', text:'没有背鳍，背像一道拱桥，头上的肉瘤要养两三年才长满。过去养在浅盆里从上往下看。' },
 };

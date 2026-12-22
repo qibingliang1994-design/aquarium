@@ -2,8 +2,10 @@
  * 全屏 pass 的 WGSL 主体。光照只做一次（延迟着色），叶片重叠再多也不重复算 PCSS
  * ================================================================ */
 import { wgsl, wgslFn } from 'three/tsl';
-import { UNIT_M, HW, HD, WY, HX, HZ, TH, FLOOR_Y, SKIRT, WALL_Z } from './dims.js';
-import { EFF_Y, FOV, LAMP_Y, SEG, ZONE_X } from './lamps.js';
+import { UNIT_M, HW, HD, WY, HX, HZ, TH, FLOOR_Y, OPEN, SKIRT, WALL_Z } from './dims.js';
+import { EFF_Y, FOV, LAMPS, LAMP_Y, LAMP_Z, SEG, ZONE_X } from './lamps.js';
+import { NO_BACK, NO_EDGE, skyRoom, sunFace } from './nature/shade.wgsl.js';
+import { SUN } from './nature/sun.js';
 import { FLUOR, giCodeRead } from './gi.js';
 import { SCENE } from './scenes/index.js';
 import { panelsOf } from './shells/panels.js';
@@ -16,7 +18,9 @@ const EDGE = { w:0.012, col:[0.34,0.37,0.37], ...SCENE.edge };
 const PANEL_X = panelsOf(SCENE.shell).map(([x,w])=>`abs( q.x - ${f(x)} ) - ${f(w)}`).reduce((a,b)=>`min( ${a}, ${b} )`).replaceAll('- -','+ ');
 /** 弯月面爬升高度：约 3 mm */
 const MENISCUS = 0.012;
-const TAN = Math.tan(FOV*Math.PI/360);
+const TAN = Math.tan(FOV*Math.PI/360), LEAN = OPEN ? SUN.lean.map(v=>` + ${f(v)}`) : ['',''];
+/** 找遮挡物的半径（灯珠直径的倍数）。太阳的影子边窄，半径按最多两三个单位远的遮挡物给 */
+const SEARCH = f(OPEN ? 0.12 : 0.75);
 const SH = 'ptr<storage, array<vec4<f32>>, read>';
 const v3 = a => `vec3f( ${a.map(v=>f(+v.toFixed(4))).join(',')} )`, BD = SCENE.backdrop, BED = SCENE.bed;
 /** 实体灯面的本色：白光下隔着漫射罩看，比它照出来的光淡（开方）。按场景白光定成常数倍率，混色、分区、调光时灯面仍与光线性相加。
@@ -88,7 +92,7 @@ fn envSpec( d: vec3f, rough: f32, yaw: f32, T: texture_2d<f32>, S: sampler ) -> 
   return mix( textureSampleLevel( T, S, vec2f( uv.x, ( y + a ) / 6.0 ), 0.0 ).rgb, textureSampleLevel( T, S, vec2f( uv.x, ( y + min( a + 1.0, 5.0 ) ) / 6.0 ), 0.0 ).rgb, l - a );
 }
 /* 灯面在 x 处那一区的亮度倍率：全开 = 1，分界两侧各 8 mm 过渡 */
-fn zoneAt( x: f32 ) -> f32 { let z = gK * vec3f( ${SEG.map(s=>f(1/s.k)).join(', ')} ); return mix( mix( z.y, z.x, smoothstep( ${f(ZONE_X[0]-0.03)}, ${f(ZONE_X[0]+0.03)}, x ) ), z.z, smoothstep( ${f(ZONE_X[1]-0.03)}, ${f(ZONE_X[1]+0.03)}, x ) ); }
+${OPEN ? sunFace(SEG[0].k) : `fn zoneAt( x: f32 ) -> f32 { let z = gK * vec3f( ${SEG.map(s=>f(1/s.k)).join(', ')} ); return mix( mix( z.y, z.x, smoothstep( ${f(ZONE_X[0]-0.03)}, ${f(ZONE_X[0]+0.03)}, x ) ), z.z, smoothstep( ${f(ZONE_X[1]-0.03)}, ${f(ZONE_X[1]+0.03)}, x ) ); }
 /* 灯具发光面：视线从 ro 出发往上是否落在 LED 条上。返回 盖住多少, 那一区的亮度倍率 */
 fn lampPanel( ro: vec3f, rd: vec3f ) -> vec2f {
   if( rd.y < 0.02 ){ return vec2f( 0.0 ); } let t = ( ${f(LAMP_Y)} - ro.y ) / rd.y; let q = ro + rd * t; let e = vec2f( ${PANEL_X}, abs( q.z - 0.02 ) - 0.11 );
@@ -111,20 +115,20 @@ fn scaleLamp( H: vec3f, o: vec3f, rough: f32 ) -> vec3f {
           ( smoothstep( -w, w, z + 0.11 ) - smoothstep( -w, w, z - 0.11 ) );
   let bead = mix( ledBeads( H, o ), 0.49, smoothstep( 0.035, 0.085, w ) );
   return gLampE * LAMP_SEEN * bead * k * zoneAt( q.x );
-}
+}`}
 /* 隔着水看出去的窗：亮度过膝后按对数压缩，窗外树影仍有层次，不是一片死白。只用于直接看到的像，不改它照进来的光 */
 fn seenRoom( c: vec3f ) -> vec3f { let l = dot( c, vec3f( 0.2126, 0.7152, 0.0722 ) ); let k = 0.55; return c * select( 1.0, ( k + 0.28 * log( 1.0 + ( l - k ) / 0.28 ) ) / max( l, 1e-4 ), l > k ); }
 /* 从水里看水面：反射 / 折射都按波面法线走。幅度低于真实斜率，与 interface_ 里几何倒影的抖动量对齐，两边的像才接得上 */
 fn waveN( H: vec3f, tW: texture_2d<f32>, S: sampler ) -> vec3f { let g = textureSampleLevel( tW, S, H.xz / vec2f( ${f(HW*2)}, ${f(HD*2)} ) + 0.5, 0.0 ).yz * WAVE_SEEN; return normalize( vec3f( g.x, -1.0, g.y ) ); }
 /* 从水里看向侧 / 前玻璃：缸角的立柱（或硅胶缝）与水线。H 出射点，face 同 exitOf；返回 颜色, 遮住多少 */
-fn edgeSeen( H: vec3f, face: f32, sh: ptr<storage, array<vec4f>, read> ) -> vec4f {
+${OPEN ? NO_EDGE : `fn edgeSeen( H: vec3f, face: f32, sh: ptr<storage, array<vec4f>, read> ) -> vec4f {
   if( face < 1.5 || face > 8.5 ){ return vec4f( 0.0 ); }
   var d = ${f(HX)} - abs( H.x ); if( face < 3.5 ){ d = ${f(HZ)} - abs( H.z ); }
   let line = 1.0 - smoothstep( 0.004, 0.009, ${f(WY)} - H.y ); let post = 1.0 - smoothstep( ${f(EDGE.w)}, ${f(EDGE.w)} + 0.004, d );
   if( max( line, post ) <= 0.0 ){ return vec4f( 0.0 ); }
   let y = min( max( H.y, bedAt( H.xz ) + 0.14 ), ${f(WY-0.06)} ); let E = giE( vec3f( H.x * 0.97, y, H.z * 0.95 ), vec3f( 0.0, 1.0, 0.0 ), sh ) * 0.3183;        // 取样点抬到底床以上：埋在土里的探针是黑的，立柱会变成一道黑描线
   return vec4f( mix( E * 0.25, E * vec3f( ${EDGE.col.map(f).join(',')} ), post ), max( post * ${f(EDGE.w>0.013 ? 0.95 : 0.6)}, line * 0.5 ) );
-}
+}`}
 const BEDG = array<f32, ${BX*BZ}>( ${bedGrid.join(',')} );
 /* 底床在水平位置 p 处的高度（粗网格双线性） */
 fn bedAt( p: vec2f ) -> f32 {
@@ -135,15 +139,15 @@ fn bedAt( p: vec2f ) -> f32 {
 fn bedHit( p: vec3f, d: vec3f, t: f32 ) -> vec3f { var a = 0.0; var b = t; for( var i = 0; i < 7; i++ ){ let m = ( a + b ) * 0.5; let q = p + d * m; if( q.y < bedAt( q.xz ) ){ b = m; } else { a = m; } } return p + d * b; }
 /* 缸灯直射照度，不算遮挡 */
 fn lampDirect( P: vec3f, N: vec3f ) -> vec3f {
-  var s = 0.0; ${SEG.map(({ x },i)=>`{ let q = lampGeom( P, vec3f( ${f(x)}, ${f(EFF_Y)}, 0.02 ) ); s += gK.${'xyz'[i]} * q.w * max( dot( N, q.xyz ), 0.0 ); }`).join(' ')}
+  var s = 0.0; ${SEG.slice(0,LAMPS).map(({ x },i)=>`{ let q = lampGeom( P, vec3f( ${f(x)}, ${f(EFF_Y)}, ${f(LAMP_Z)} ) ); s += gK.${'xyz'[i]} * q.w * max( dot( N, q.xyz ), 0.0 ); }`).join(' ')}
   return gLampE * s * select( vec3f( 1.0 ), exp( - SIG * ( ${f(WY)} - P.y ) ), P.y < ${f(WY)} );
 }
 /* 缸背上 (x, y) 处看到的亮度，与 shells/backdrop.js 同一套参数。镜像之外的多次反射、水面以上的那一条都看得到它，却没有几何可画 */
-fn backSeen( x: f32, y: f32, sh: ptr<storage, array<vec4f>, read> ) -> vec3f {
+${OPEN ? NO_BACK : `fn backSeen( x: f32, y: f32, sh: ptr<storage, array<vec4f>, read> ) -> vec3f {
   let al = mix( ${v3(BD.bottom)}, ${v3(BD.top)}, smoothstep( 0.0, 1.0, y / ${f(TH)} ) );
   ${BD.kind==='screen' ? `let u = x / ${f(HX)}; let v = ( y / ${f(TH)} - 0.64 ) / 0.80; return al * ( 1.04 / ( u * u * 0.42 + v * v * 0.62 + 1.0 ) * ${f(BD.glow ?? 0.8)} ) * gScreen;`
     : `let P = vec3f( clamp( x, ${f(-HX+0.05)}, ${f(HX-0.05)} ), y, ${f(-HZ+0.02)} ); let N = vec3f( 0.0, 0.0, 1.0 ); return al * 0.3183 * ( giE( P, N, sh ) + lampDirect( P, N ) );`}
-}
+}`}
 /* 反射视线落进底床：按平均反照率与那一点的照度估 */
 fn bedSeen( x: f32, z: f32, y: f32, sh: ptr<storage, array<vec4f>, read> ) -> vec3f {
   let P = vec3f( x * 0.97, y + 0.06, z * 0.95 ); let N = vec3f( 0.0, 1.0, 0.0 ); return ${v3(bedTone)} * 0.3183 * ( giE( P, N, sh ) + 0.6 * lampDirect( P, N ) );
@@ -161,7 +165,7 @@ fn vogel( i: f32, n: f32, r: f32 ) -> vec2f { let a = i * 2.39996323 + r * 6.283
 /* PCSS：先找遮挡物平均深度，再按相似三角形定半影。LS = 灯珠直径（场景单位） */
 /* 灯正对下方：深度图上 uv 处的光线与受光平面求交，得到那里"本该有"的深度 → 大半影核在斜面上也不会自阴影 */
 fn planeZ( uv: vec2f, P: vec3f, N: vec3f, L: vec3f, zr: f32, lim: f32 ) -> f32 {
-  let d = vec3f( ( uv.x * 2.0 - 1.0 ) * ${f(TAN)}, -1.0, ( uv.y * 2.0 - 1.0 ) * ${f(TAN)} ); let k = dot( d, N );
+  let d = vec3f( ( uv.x * 2.0 - 1.0 ) * ${f(TAN)}${LEAN[0]}, -1.0, ( uv.y * 2.0 - 1.0 ) * ${f(TAN)}${LEAN[1]} ); let k = dot( d, N );
   return clamp( dot( P - L, N ) / select( k, -1e-4, abs( k ) < 1e-4 ), zr - lim, zr + lim );
 }
 var<private> gDeep: f32;                                                           // 鱼肉内部的透光率：沿光线穿过的厚度越短越亮，由 pcss 的鱼皮分支写入
@@ -189,7 +193,7 @@ fn pcss( P: vec3f, N: vec3f, nl: f32, M: mat4x4f, T: texture_depth_2d, LS: f32, 
   }
   if( covered ){
     // 膜后保持固定的采样盘，连续深度比较避免离散的遮挡计数造成闪烁。
-    let radius = max( LS * 0.75 * w, 2.0 / s.x );
+    let radius = max( LS * ${SEARCH} * w, 2.0 / s.x );
     var sum = 0.0;
     for( var i = 0; i < 24; i++ ){
       let t = clamp( uv + vogel( f32( i ), 24.0, 0.0 ) * radius, vec2f( 0.0 ), vec2f( 0.9999 ) );
@@ -198,7 +202,7 @@ fn pcss( P: vec3f, N: vec3f, nl: f32, M: mat4x4f, T: texture_depth_2d, LS: f32, 
     }
     return sum / 24.0;
   }
-  let rs = max( LS * 0.75 * w, 2.0 / s.x ); var zb = 0.0; var nb = 0.0;
+  let rs = max( LS * ${SEARCH} * w, 2.0 / s.x ); var zb = 0.0; var nb = 0.0;
   let nb0 = min( nt - 2, 8 );
   for( var i = 0; i < nb0; i++ ){
     let t = clamp( uv + vogel( f32( i ), f32( nb0 ), rnd ) * rs, vec2f( 0.0 ), vec2f( 0.9999 ) ); let z = linZ( textureLoad( T, vec2i( t * s ), 0 ) );
@@ -225,7 +229,7 @@ fn causticAt( P: vec3f, l: vec3f, T: texture_2d<f32>, S: sampler, k: f32, both: 
   return mix( vec2f( 1.0 ), pow( max( mix( c0, c1, lv - a ), vec2f( 0.0 ) ), vec2f( 1.55 ) ) * 0.985, k * smoothstep( 0.0, 0.25, dep ) * exp( - far * 0.08 ) );
 }
 /* 光程衰减：水下走 P→水面；缸外的受光点说明光穿过了水和玻璃 */
-fn lightAtt( P: vec3f, l: vec3f ) -> vec3f { if( inTank( P ) ){ return exp( - SIG * distance( P, surfHit( P, l ) ) ); } return exp( - SIG * 1.7 ) * 0.86; }
+fn lightAtt( P: vec3f, l: vec3f ) -> vec3f { if( inTank( P ) ){ return exp( - SIG * distance( P, surfHit( P, l ) ) ); } return ${OPEN ? 'vec3f( 1.0 )' : 'exp( - SIG * 1.7 ) * 0.86'}; }
 /* edge：掠射反射的次方。空气里是 Schlick 的 5 次方；水下折射率比只有 1.13（F0 0.0036）左右，按精确菲涅耳拟合是 7.5 次方，鱼皮的黏液约 1.04，是 12 次方。沿用 5 次方会把朝天的背脊从斜下方照成一条白带 */
 fn ggx( nl: f32, nv: f32, nh: f32, vh: f32, a: f32, f0: vec3f, edge: f32 ) -> vec3f {
   let a2 = a * a; let d = ( nh * a2 - nh ) * nh + 1.0; let D = a2 / ( 3.14159265 * d * d + 1e-7 );
@@ -237,7 +241,7 @@ fn envBrdf( r: f32, nv: f32 ) -> vec2f {
   return vec2f( -1.04, 1.04 ) * a + q.zw;
 }
 /* 室内视线：墙 / 地按平面求交取探针辐照度，其余看 HDRI。玻璃、水面的反射与出射用它 */
-fn roomRad0( ro: vec3f, rd: vec3f, rough: f32, room: f32, yaw: f32, sh: ptr<storage, array<vec4f>, read>, T: texture_2d<f32>, S: sampler, F: texture_2d<f32> ) -> vec3f {
+${OPEN ? skyRoom(SCENE.land.tone) : `fn roomRad0( ro: vec3f, rd: vec3f, rough: f32, room: f32, yaw: f32, sh: ptr<storage, array<vec4f>, read>, T: texture_2d<f32>, S: sampler, F: texture_2d<f32> ) -> vec3f {
   // 粗糙面的反射瓣有宽度：墙、地、环境之间按粗糙度过渡，不出现一刀切的"地平线"
   let sp = 0.02 + rough * rough * 0.9; var c = envSpec( rd, rough, yaw, T, S ) * room;
   let kf = smoothstep( sp, -sp, rd.y ); let kw = smoothstep( sp, -sp, rd.z );
@@ -270,11 +274,11 @@ fn roomOut( ro: vec3f, rd: vec3f, rough: f32, room: f32, yaw: f32, sh: ptr<stora
   var c = roomRad( ro, rd, rough, room, yaw, sh, T, S, F ); if( rd.y >= 0.0 ){ return c; }
   let H = ro + rd * ( ( ro.y - ${f(FLOOR_Y)} ) / max( -rd.y, 0.02 ) ); let k = smoothstep( 4.5, 8.0, abs( H.x ) ) * smoothstep( -0.3, 0.3, H.z - ${f(WALL_Z)} );
   if( k > 0.0 ){ c = mix( c, envSpec( rd, 0.05, yaw, T, S ) * room, k ); } return c;
-}
+}`}
 `, [giCodeRead]);
 
 /* 水面反上来的波光：把灯带关于水面取镜像，照到缸外墙面。波峰波谷像一片小凹凸镜，把反射光聚成缓慢游动的亮纹；背膜挡住贴着缸沿的那一段 */
-const glint = wgsl(/* wgsl */`fn waterGlint( P: vec3f, N: vec3f, L: vec3f, T: texture_2d<f32>, S: sampler, k: f32 ) -> f32 {
+const glint = wgsl(/* wgsl */`fn waterGlint( P: vec3f, N: vec3f, L: vec3f, T: texture_2d<f32>, S: sampler, k: f32 ) -> f32 {${OPEN ? ' if( k > -1.0 ){ return 0.0; }' : ''}
   let M = vec3f( L.x + clamp( P.x - L.x, -0.62, 0.62 ) * 0.85, ${f(WY*2-LAMP_Y)}, L.z ); let v = M - P; let d2 = dot( v, v ); let l = v / sqrt( d2 ); let nl = dot( N, l ); if( nl <= 0.0 || l.y > -0.03 ){ return 0.0; }
   let H = P + l * ( ( ${f(WY)} - P.y ) / l.y ); if( ! crossesWater( H ) ){ return 0.0; }
   var open = 1.0; if( P.z < ${f(-HD)} ){ open = smoothstep( ${f(TH-0.02)}, ${f(TH+0.10)}, P.y + l.y * ( ${f(-HD)} - P.z ) / l.z ); }
@@ -329,7 +333,7 @@ export const membraneFn = wgslFn(/* wgsl */`fn membrane( vivid: f32, P: vec3f, N
   let a = select( alpha, fresnelD( clamp( nv, 0.0, 1.0 ), NW / 1.54 ) * rim, eye > 0.5 );
   let tau = -log( max( 1.0 - a * visible, 0.0001 ) );
   var color = giE( P, nn, sh ) * kGI * tint * 0.31831; var glint = vec3f( 0.0 );
-  for( var j = 0; j < 3; j++ ){
+  for( var j = 0; j < ${LAMPS}; j++ ){
     let L = select( select( P0, P1, j == 1 ), P2, j == 2 );
     let q = lampGeom( P, L ); let nl = dot( nn, q.xyz );
     var s = 1.0;
@@ -412,8 +416,8 @@ export const lightFn = wgslFn(/* wgsl */`fn lighting( view: f32, fishSSS: f32, v
   }
   // 蓝带、银鳞这类带色的反光层同样提纯，白色高光的纯度低，不受影响
   let f0 = mix( vec3f( f0d ), select( base, vividOf( base, vivid ), tissue ), metal ); let a = max( nr.w * nr.w, 0.0016 );
-  var D = vec3f( 0.0 ); var even = 0.0; var spot = vec2f( 0.0 ); var exc = 0.0; let ls = LS * select( 7.0, 1.0, inTank( h.P ) );            // 墙、地离灯远，整条 4 单位长的灯带都在贡献半影，缸框的影子应该化开
-  for( var j = 0; j < 3; j++ ){
+  var D = vec3f( 0.0 ); var even = 0.0; var spot = vec2f( 0.0 ); var exc = 0.0; let ls = LS * ${OPEN ? '1.0' : 'select( 7.0, 1.0, inTank( h.P ) )'};            // 墙、地离灯远，整条 4 单位长的灯带都在贡献半影，缸框的影子应该化开
+  for( var j = 0; j < ${LAMPS}; j++ ){
     var L = P0; if( j == 1 ){ L = P1; } if( j == 2 ){ L = P2; }
     if( h.P.y > ${f(WY+0.02)} && h.pane < 0.5 && nr.w > 0.4 ){ D += lampCol * K[ j ] * dif * 0.31830989 * waterGlint( h.P, N, L, cT, cS, kCau ); }
     let q = lampGeom( h.P, L ); let nl = dot( N, q.xyz ); let back = max( -nl, 0.0 ) * trans;
@@ -734,13 +738,13 @@ export const faceFn = wgslFn(/* wgsl */`fn interface_( glassReflection: f32, uv:
     var r = reflect( dir, m ); if( h.pane > 3.5 ){ r.y = max( r.y, 0.03 ); r = normalize( r ); }            // 波面很斜时反射线会扎回水里，按贴着水面出射处理
     var refl = roomRad( h.E + m * 0.03, r, 0.0, room, yaw, sh, eT, eS, fT );
     let lp = lampPanel( h.E, r ); refl = mix( refl, gFace * ( ${f(PANEL)} * lp.y ), lp.x );                                                  // 灯具发光面的实形反射
-    if( h.pane > 3.5 && h.mir < 0.5 && dir.y > -0.2 && r.z < -0.05 ){            // 掠射时水面近乎镜子，映出的是露出水面的枝条本身：沿反射线在屏幕上走 10 步，深度对得上就取那里的颜色
-      let t = min( ( h.E.z + ${f(HZ-0.01)} ) / -r.z, 2.0 ); let a = vpj * vec4f( h.E, 1.0 ); let b = vpj * vec4f( h.E + r * t, 1.0 );
+    if( h.pane > 3.5 && h.mir < 0.5 && ${OPEN ? '' : 'dir.y > -0.2 && '}r.z < -0.05 ){            // 掠射时水面近乎镜子，映出的是露出水面的枝条本身：沿反射线在屏幕上走 10 步，深度对得上就取那里的颜色
+      let t = ${OPEN ? 'min( 2.6, 1.6 / r.y )' : `min( ( h.E.z + ${f(HZ-0.01)} ) / -r.z, 2.0 )`}; let a = vpj * vec4f( h.E, 1.0 ); let b = vpj * vec4f( h.E + r * t, 1.0 );
       let sa = vec3f( a.xy, 1.0 ) / a.w; let sb = vec3f( b.xy, 1.0 ) / b.w; var w0 = a.w;
-      for( var i = 1; i <= 10; i++ ){
-        let s = mix( sa, sb, f32( i ) / 10.0 ); let w1 = 1.0 / s.z; let q = vec2f( s.x, -s.y ) * 0.5 + 0.5; if( any( q < vec2f( 0.0 ) ) || any( q >= vec2f( 1.0 ) ) ){ break; }
+      ${OPEN ? 'let jit = ign( px, frame ); ' : ''}for( var i = 1; i <= ${OPEN ? 40 : 10}; i++ ){
+        let s = mix( sa, sb, ${OPEN ? '( f32( i ) - jit ) / 40.0' : 'f32( i ) / 10.0'} ); let w1 = 1.0 / s.z; let q = vec2f( s.x, -s.y ) * 0.5 + 0.5; if( any( q < vec2f( 0.0 ) ) || any( q >= vec2f( 1.0 ) ) ){ break; }
         let iq = vec2i( q * res ); let zq = textureLoad( tD, iq, 0 ); let wq = 2.0 / ( 40.0 - 39.95 * zq );     // 相机 near 0.05 / far 40
-        if( zq < 1.0 && wq > w0 - 0.03 && wq < w1 + 0.03 && textureLoad( tM, iq, 0 ).w < 0.004 && worldAt( q, zq, ivp ).z > ${f(0.03-HZ)} ){ refl = textureLoad( tC, iq, 0 ).rgb; break; }
+        if( zq < 1.0 && wq > w0 - 0.03 && wq < w1 + 0.03 && textureLoad( tM, iq, 0 ).w < 0.004${OPEN ? '' : ` && worldAt( q, zq, ivp ).z > ${f(0.03-HZ)}`} ){ refl = textureLoad( tC, iq, 0 ).rgb; break; }
         w0 = w1;
       }
     }
@@ -750,7 +754,7 @@ export const faceFn = wgslFn(/* wgsl */`fn interface_( glassReflection: f32, uv:
       // 弯月面：水沿玻璃爬升约 2 mm，截面是一小段凹面镜，上沿一条细亮线映出灯带，其下把背后的像倒过来压暗
       let t = ( y + 0.006 ) / 0.006; let men = select( 0.0, pow( max( t, 0.0 ), 4.0 ), y < 0.0 && t > 0.0 ); let dk = smoothstep( -0.013, -0.006, y ) * ( 1.0 - smoothstep( -0.005, -0.002, y ) );
       if( men > 0.0 || dk > 0.0 ){ col = col * ( 1.0 - 0.45 * dk ) + ( giE( vec3f( h.E.x * 0.98, ${f(WY-0.05)}, h.E.z * 0.9 ), vec3f( 0.0, 1.0, 0.0 ), sh ) * 0.22 + gFace * ( ${f(PANEL*0.0013)} * zoneAt( h.E.x ) ) ) * men; }
-    } else { col = col * ( 1.0 - R ) + min( refl, vec3f( 12.0 ) ) * R; }
+    } else { col = col * ( 1.0 - R ) + min( refl, vec3f( 12.0 ) ) * R${OPEN ? ' + min( sunGlint( r ) * R, vec3f( 40.0 ) )' : ''}; }
   }
   return vec4f( col, select( min( 0.0, cc.a ), layerTag, layerTag >= 3.0 ) );
 }`, [common, coc, behindCode]);

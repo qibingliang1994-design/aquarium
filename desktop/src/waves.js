@@ -8,7 +8,7 @@
 import { RenderTarget, HalfFloatType, RGBAFormat, RGFormat, RedFormat, NodeMaterial, QuadMesh, Scene, OrthographicCamera, Mesh, PlaneGeometry, CustomBlending, OneFactor, AddEquation,
   LinearFilter, LinearMipmapLinearFilter, NoBlending, Vector4, ClampToEdgeWrapping, WebGPUCoordinateSystem, DoubleSide } from 'three/webgpu';
 import { uniformArray, wgslFn, texture, screenCoordinate, uv, varying, vec4, vec2, vec3, positionGeometry, dFdx, dFdy, abs, min, float } from 'three/tsl';
-import { HW, HD } from './dims.js';
+import { HW, HD, OPEN } from './dims.js';
 import { F } from './frame.js';
 
 const N_WAVE = 40, N_RING = 8;
@@ -45,7 +45,7 @@ const spectrum = wgslFn(/* wgsl */`fn waveSpectrum( p: vec2f, t: f32, A: ptr<uni
     }
   }
   let o = p - vec2f( -2.2, -0.45 ); let r = length( o );               // 过滤器出水：左后角，短毛细波
-  let e = flow * 0.0011 * exp( - r * 1.5 ); let ph = 30.0 * r - 34.0 * t + 1.7 * sin( 3.1 * atan2( o.y, o.x ) );
+  let e = ${OPEN ? '0.0' : 'flow * 0.0011'} * exp( - r * 1.5 ); let ph = 30.0 * r - 34.0 * t + 1.7 * sin( 3.1 * atan2( o.y, o.x ) );
   h += e * sin( ph ); g += o / ( r + 1e-3 ) * ( e * 30.0 * cos( ph ) );
   return vec4f( h, g, 1.0 );
 }`);
@@ -54,7 +54,7 @@ export function createWater(renderer, airAt={ x:1.6, z:0.55 }){
   const W = 1024, H = Math.round(1024*HD/HW);
   const opt = { type:HalfFloatType, format:RGBAFormat, depthBuffer:false, minFilter:LinearFilter, magFilter:LinearFilter };
   const wave = new RenderTarget(W, H, opt); wave.texture.name = 'wave'; wave.texture.wrapS = wave.texture.wrapT = ClampToEdgeWrapping;
-  const A = []; for(const o of waveSet()) A.push(new Vector4(o.kx,o.kz,o.w,o.p), new Vector4(o.a,0,0,0));
+  const A = []; for(const o of waveSet(7, OPEN ? 0.032 : undefined)) A.push(new Vector4(o.kx,o.kz,o.w,o.p), new Vector4(o.a,0,0,0));
   const R = Array.from({ length:N_RING }, ()=>new Vector4(0,0,-99,0));
   const mat = new NodeMaterial(); mat.blending = NoBlending; mat.depthTest = mat.depthWrite = false;
   const p = uv().sub(0.5).mul(vec2(HW*2, HD*2));
@@ -87,7 +87,7 @@ export function createWater(renderer, airAt={ x:1.6, z:0.55 }){
     const pixel = (HW*2/CW)*(HD*2/CH);
     m.maskNode = abs(hy).lessThan(1);
     m.fragmentNode = vec4(vec3(min(oa.div(pixel), 12)), 1);
-    const mesh = new Mesh(new PlaneGeometry(1,1,400,172), m); mesh.frustumCulled = false; scene.add(mesh);
+    const mesh = new Mesh(new PlaneGeometry(1,1,...(OPEN ? [560,400] : [400,172])), m); mesh.frustumCulled = false; scene.add(mesh);
   }
   let ri = 0, next = 0, r = rng(99); const air = airAt ?? { x:9, z:9 };                       // 没有气石的缸：把冒顶涟漪移到缸外
   return {

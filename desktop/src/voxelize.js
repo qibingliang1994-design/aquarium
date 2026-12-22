@@ -2,9 +2,10 @@
  * CPU 体素化（纯函数，可单测）：缸内实体 → 反照率 / 遮挡率 / 平均法线
  * 给 gi.js 的辐照度探针追光用。叶片按覆盖面积给部分遮挡率，草丛因此是"半透"的，光能渗进去
  * ================================================================ */
-import { HW, HD } from './dims.js';
+import { HW, HD, OPEN, TH } from './dims.js';
 
-export const GRID = { x:128, y:62, z:50, cell:HW*2/128 };
+const CELL = HW*2/128;
+export const GRID = OPEN ? { x:128, y:Math.ceil((TH+0.3)/CELL), z:Math.ceil(HD*2/CELL), cell:CELL } : { x:128, y:62, z:50, cell:CELL };
 export const gridIndex = (i,j,k) => i+GRID.x*(j+GRID.y*k);
 
 /**

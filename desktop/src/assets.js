@@ -59,9 +59,9 @@ export async function loadSurface(name){
   const [alb, nor, orm, hgt] = await Promise.all([ tex(`${d}alb.jpg`, { srgb:true, repeat:true }), tex(`${d}nor.jpg`, { repeat:true }), tex(`${d}orm.jpg`, { repeat:true }), tex(`${d}hgt.jpg`, { repeat:true }) ]);
   return { name, alb, nor, orm, hgt, mean:meanAlbedo(alb) };
 }
-/** 苔藓底层：40 mm 一块的平铺微枝，v 朝下（与模型贴图同约定） */
-export async function loadMossBase(){
-  const d = 'models/moss_base/', [alb, nor, orm] = await Promise.all([ tex(`${d}alb.jpg`, { srgb:true, repeat:true }), tex(`${d}nor.jpg`, { repeat:true }), tex(`${d}orm.jpg`, { repeat:true }) ]); return { alb, nor, orm };
+/** 苔藓底层：40 mm 一块的平铺微枝，v 朝下（与模型贴图同约定）。height 连高度图一起，拿来铺地用 */
+export async function loadMossBase(height=false){
+  const d = 'models/moss_base/', [alb, nor, orm] = await Promise.all([ tex(`${d}alb.jpg`, { srgb:true, repeat:true }), tex(`${d}nor.jpg`, { repeat:true }), tex(`${d}orm.jpg`, { repeat:true }) ]); return { alb, nor, orm, ...(height && { hgt:await tex(`${d}hgt.jpg`, { repeat:true }) }) };
 }
 /** @param {{ name:string, sat:number, gain:number[] }} o sat 饱和度；gain 三通道增益（白平衡 + 亮度标定） */
 export async function loadHDRI({ name, sat, gain }){

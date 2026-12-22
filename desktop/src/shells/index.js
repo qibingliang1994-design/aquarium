@@ -4,7 +4,7 @@
 /** @type {Record<string, () => Promise<Shell>>} */
 export const SHELLS = {
   classic:() => import('./classic.js'), rimless:() => import('./rimless.js'), reef:() => import('./reef.js'),
-  zen:() => import('./zen.js'), ming:() => import('./ming.js'), ada:() => import('./ada.js'),
+  zen:() => import('./zen.js'), bank:() => import('./bank.js'), ming:() => import('./ming.js'), ada:() => import('./ada.js'),
 };
 /** @param {string} kind */
 export const loadShell = kind => SHELLS[Object.hasOwn(SHELLS, kind) ? kind : 'classic']();

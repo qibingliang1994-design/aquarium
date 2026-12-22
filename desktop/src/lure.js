@@ -1,23 +1,23 @@
 /* 逗鱼的光点：跟着光标在水里走的一小粒亮光。追逐由共用模拟的 lureAcc 算，这里只管它在哪、长什么样 */
 import { IcosahedronGeometry, Mesh, Sphere, Vector3 } from 'three/webgpu';
 import { float, positionGeometry, uniform, vec3 } from 'three/tsl';
-import { HX, HZ, WY, cm } from './dims.js';
+import { HX, HZ, OPEN, REACH, WY, cm } from './dims.js';
 import { gMaterial } from './gbuffer.js';
 import { DYN_LAYER } from './lamps.js';
 
 /** 半径约 4 毫米；活动的竖直面靠近前景，鱼从后面过来也看得清 */
-const R = cm(0.4), DEPTH = HZ*0.42, RANGE = 1.25;
+const R = cm(0.4), DEPTH = HZ*0.42, RANGE = 1.25, UNDER = WY-0.24;          // 俯看池塘时活动面是水面下一层
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /** 水里的射线落在光点活动面上的位置 @param {{ o:number[], d:number[] }} ray @returns {number[]|null} */
 export function lureSpot({ o, d }){
-  if(d[2]>-1e-3) return null; const t = Math.max(0, (DEPTH-o[2])/d[2]);
+  if(OPEN ? d[1]>-1e-3 : d[2]>-1e-3) return null; const t = Math.max(0, OPEN ? (UNDER-o[1])/d[1] : (DEPTH-o[2])/d[2]);
   return [o[0]+d[0]*t, o[1]+d[1]*t, o[2]+d[2]*t];
 }
 
 /** @param {{ bedY:(x:number,z:number)=>number }} o */
 export function createLure({ bedY }){
-  const at = uniform(new Vector3()), was = uniform(new Vector3()), size = uniform(0), before = uniform(0), glow = uniform(1), g = new IcosahedronGeometry(R, 3); g.boundingSphere = new Sphere(new Vector3(0,WY/2,0), 2.6);
+  const at = uniform(new Vector3()), was = uniform(new Vector3()), size = uniform(0), before = uniform(0), glow = uniform(1), g = new IcosahedronGeometry(R, 3); g.boundingSphere = new Sphere(new Vector3(0,WY/2,0), REACH);
   const mesh = new Mesh(g, gMaterial({ albedo:vec3(1,0.80,0.42), emissive:float(60).mul(glow), position:positionGeometry.mul(size).add(at), prevPosition:positionGeometry.mul(before).add(was) }));
   mesh.name = 'lure'; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.layers.set(DYN_LAYER); mesh.visible = false;
   const goal = new Vector3(), p = new Vector3(); let on = false, placed = false, k = 0, flash = 0; const push = new Vector3();

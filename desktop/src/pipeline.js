@@ -42,16 +42,16 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
   const [l0,l1,l2] = lamps.lamps, T = lamps.lamps.map(l=>texture(l.rt.depthTexture)), lamp = { K:lamps.K, lampCol:lamps.light, face:lamps.face, screen:lamps.screen };
   const view = uniform(0), px = screenCoordinate.xy, suv = px.div(F.res);
 
-  const reset = uniform(1), pxPerUnit = uniform(1), fishSSS = uniform(1), hasFilm = uniform(0), dof = createDof({ hist, tF:texture(face.texture), tD, reset, post, pxPerUnit, hasFilm }), tS = texture(dof.rt.texture), baseExposure = uniform(1), toneOn = uniform(1);
+  const reset = uniform(1), pxPerUnit = uniform(1), fishSSS = uniform(1), vivid = uniform(0.26), hasFilm = uniform(0), dof = createDof({ hist, tF:texture(face.texture), tD, reset, post, pxPerUnit, hasFilm }), tS = texture(dof.rt.texture), baseExposure = uniform(1), toneOn = uniform(1);
   // 日光给白砂、草冠留高光余量。诊断原图不参与，亮度金字塔和玻璃共用同一曝光。
   const exposure = baseExposure.mul(mix(1, 0.8, F.day.mul(toneOn)));
   // ---- 光照 ----
   const light = new NodeMaterial(); light.blending = NoBlending; light.depthTest = light.depthWrite = false;
-  const d0 = lightFn({ view, fishSSS, hasFilm, tFilm:tS, uv:suv, px, tA, tN, tM, tD, ivp:F.ivpj, cam:F.cam, frame:F.frame, P0:l0.pos, P1:l1.pos, P2:l2.pos, M0:l0.mat, M1:l1.mat, M2:l2.mat, T0:T[0], T1:T[1], T2:T[2],
+  const d0 = lightFn({ view, fishSSS, vivid, hasFilm, tFilm:tS, uv:suv, px, tA, tN, tM, tD, ivp:F.ivpj, cam:F.cam, frame:F.frame, P0:l0.pos, P1:l1.pos, P2:l2.pos, M0:l0.mat, M1:l1.mat, M2:l2.mat, T0:T[0], T1:T[1], T2:T[2],
     ...lamp, LS:lamps.emitter, cT, cS, eT, eS, fT, sh:gi.sh, room:F.room, yaw, kDirect:F.direct, kGI:F.gi, kCau:F.caustic, blue:F.blue, tW, wS, tP:texture(bloomRT.texture), pvp:F.pvp, res:F.res, seen:reset.oneMinus(), kP:exposure.reciprocal() }).toVar();
   const liveWater = uniform(1);
   light.fragmentNode = mrt({ direct:d0, ind:indFn(d0.w, liveWater) });
-  const forward = createForward(images,{ tD, K:lamps.K, lampCol:lamps.light, P0:l0.pos, P1:l1.pos, P2:l2.pos,
+  const forward = createForward(images,{ vivid, tD, K:lamps.K, lampCol:lamps.light, P0:l0.pos, P1:l1.pos, P2:l2.pos,
     M0:l0.mat, T0:T[0], LS:lamps.emitter, sh:gi.sh, cT, cS, kCau:F.caustic, kDirect:F.direct, kGI:F.gi });
   const qLight = new QuadMesh(light);
 
@@ -76,7 +76,7 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
   // ---- 输出：曝光 → 泛光 → AgX → sRGB ----
   const bloomK = uniform(0.04), sat = uniform(1.14), con = uniform(1.14);
   // 半分辨率取样点正落在 2×2 像素中心，双线性一次就是精确平均
-  const bright = post(Fn(()=>{ const c = tS.sample(uv()).rgb.mul(exposure).toVar(); return vec4(c.min(24),1); })());
+  const bright = post(Fn(()=>{ const c = tS.sample(uv()).rgb.mul(exposure).toVar(); return vec4(c.clamp(0,24),1); })());
   const tB = texture(bloomRT.texture);
   /** 调色：反差、饱和、AgX、sRGB。成片和界面的玻璃共用，玻璃里外颜色才接得上 */
   const grade = c => {
@@ -93,10 +93,11 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
       });
       c = graded;
     }
-    const mixd = c.max(1e-5).toVar(), l = dot(mixd, vec3(0.2126,0.7152,0.0722)).toVar();
+    // under：鱼皮和鳍膜提纯后的负分量，其余像素恒为 0。单独带过饱和一步，直接交给 AgX
+    const under = c.min(0).toVar(), mixd = c.max(1e-5).toVar(), l = dot(mixd, vec3(0.2126,0.7152,0.0722)).toVar();
     // 室内光降低后，日光在中灰以下逐渐收缓反差，保住底泥和木柜的纹理。
     const contrast = con.sub(1).sub(F.day.mul(0.44).mul(float(0.035).div(l.add(0.035))));
-    return sRGBTransferOETF(agxToneMapping(mix(vec3(l), mixd, sat).max(0).mul(pow(l.div(0.18), contrast)), float(1)).clamp(0,1));
+    return sRGBTransferOETF(agxToneMapping(mix(vec3(l), mixd, sat).max(0).add(under).mul(pow(l.div(0.18), contrast)), float(1)).clamp(0,1));
   };
   const glass = createGlass({ tC:tS, tB, res:F.res, exposure, grade, bloomK });
   const out = post(Fn(()=>{
@@ -134,7 +135,7 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
   // 全屏通道每个像素都会写到，一律不清屏。先清再画时，部分显卡在某些窗口尺寸下会把最后一个 1024 块里的零星 8×4 小块仍当成清屏色，画面上就是逐帧闪的黑斑
   const full = (rt, q, name)=>{ if(skip.has(name)) return; renderer.autoClear = false; try { renderer.setRenderTarget(rt); q.render(renderer); } finally { renderer.autoClear = true; } };
   return {
-    skip, fishSSS, glassReflection, glass, dof:dof.amount, aim:dof.aim, view, exposure:baseExposure, bloomK, toneOn, sat, con, dens, reset, stats, targets:{ g, lit, ss, vol, comp, face, hist, dof:dof.rt,
+    skip, fishSSS, vivid, glassReflection, glass, dof:dof.amount, aim:dof.aim, view, exposure:baseExposure, bloomK, toneOn, sat, con, dens, reset, stats, targets:{ g, lit, ss, vol, comp, face, hist, dof:dof.rt,
       get resolved(){ return hist[1-flip]; }, get previous(){ return hist[flip]; } },
     cut(){ reset.value = 1; },
     /** 把最近一帧的成片再输出一次到指定目标（验收回读用，与画布逐像素相同） */

@@ -20,7 +20,7 @@ export function createForward(images, light){
       const W = warpN(modelWorldMatrix.mul(vec4(positionLocal,1)).xyz,F.cam,F.pane,F.mirror);
       m.vertexNode = F.vp.mul(vec4(W,1));
       m.maskNode = keepN(varying(W),positionWorld,F.cam,F.pane,F.mirror,F.multi).greaterThan(0.5);
-      const layer = membraneFn({ ...light, P:positionWorld, N:normal, tint:color, alpha, thickness, rootDepth, projB:cameraProjectionMatrix.element(3).z, eye, px:screenCoordinate.xy,
+      const layer = membraneFn({ ...light, P:positionWorld, N:normal, pigment:color, alpha, thickness, rootDepth, projB:cameraProjectionMatrix.element(3).z, eye, px:screenCoordinate.xy,
         clip:varying(m.vertexNode), pane:F.pane, mir:F.mirror, cam:F.cam, jitter:F.jitter, res:F.res, plain:F.plain }).toVar();
       m.fragmentNode = mrt({ radiance:layer.element(0), moments:layer.element(1) });
       mats.set(o,m);

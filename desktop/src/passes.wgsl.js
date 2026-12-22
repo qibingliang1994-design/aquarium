@@ -38,6 +38,15 @@ fn sliceSkin( mt: vec4f ) -> bool {
   let idr = mt.w * 255.0;
   return ${FISH_V2} && idr - round( idr * ${f(64/255)} ) * ${f(255/64)} < -0.507 && mt.x > 0.0;
 }
+// 鱼皮和鳍膜的色素提纯。AgX 把三个通道互相掺一点白，亮处的黄、红会洗成奶油色和粉色。
+// 围绕亮度把彩度放大，最弱的通道可以略小于零，过 AgX 时正好抵掉掺进来的白。灰、白、黑不变，低彩度的褐色少动。
+fn vividOf( c: vec3f, k: f32 ) -> vec3f {
+  let top = max( c.r, max( c.g, c.b ) ); let purity = ( top - min( c.r, min( c.g, c.b ) ) ) / max( top, 1e-3 );
+  let l = dot( c, vec3f( 0.2126, 0.7152, 0.0722 ) );
+  // 正红再压暗一点：红色素吃掉大半的光，照得太亮时 AgX 会把它推向珊瑚粉
+  let red = smoothstep( 0.65, 0.97, ( c.r - c.g ) / max( top, 1e-3 ) ) * min( 4.0 * k, 1.0 );
+  return ( l + ( c - l ) * ( 1.0 + k * smoothstep( 0.25, 0.75, purity ) ) ) * ( 1.0 - 0.34 * red );
+}
 fn transmission( mt: vec4f ) -> f32 {
   return select( mt.x, max( 0.0, mt.x - 1.0 / 255.0 ), sliceSkin( mt ) );
 }
@@ -294,7 +303,7 @@ fn membraneShadow( P: vec3f, M: mat4x4f, T: texture_depth_2d, LS: f32 ) -> f32 {
   } }
   return light / 16.0;
 }`);
-export const membraneFn = wgslFn(/* wgsl */`fn membrane( P: vec3f, N: vec3f, tint: vec3f, alpha: f32, thickness: f32, rootDepth: f32, projB: f32, eye: f32, clip: vec4f, px: vec2f, pane: f32, mir: f32, cam: vec3f, jitter: vec2f, res: vec2f, plain: f32,
+export const membraneFn = wgslFn(/* wgsl */`fn membrane( vivid: f32, P: vec3f, N: vec3f, pigment: vec3f, alpha: f32, thickness: f32, rootDepth: f32, projB: f32, eye: f32, clip: vec4f, px: vec2f, pane: f32, mir: f32, cam: vec3f, jitter: vec2f, res: vec2f, plain: f32,
   tD: texture_depth_2d, K: vec3f, lampCol: vec3f, P0: vec3f, P1: vec3f, P2: vec3f, M0: mat4x4f, T0: texture_depth_2d, LS: f32, sh: ${SH}, cT: texture_2d<f32>, cS: sampler, kCau: f32, kDirect: f32, kGI: f32 ) -> mat4x4f {
   // 前向层不抖动。分别比较四个深度样本，再按投影偏移还原遮挡覆盖率。
   let pos = px + jitter - 0.5; let uv = fract( pos ); let z = clip.z / clip.w;
@@ -308,7 +317,7 @@ export const membraneFn = wgslFn(/* wgsl */`fn membrane( P: vec3f, N: vec3f, tin
     visible += select( 0.0, w.x * w.y * emergence, dz >= 0.0 );
   }}
   if( visible <= 0.0 || plain > 1.5 ){ discard; }
-  gLampE = lampCol; gK = K;
+  gLampE = lampCol; gK = K; let tint = vividOf( pigment, vivid );
   let dir = normalize( warpP( mirrorP( P, mir ), cam, pane ) - cam );
   let e = entryOf( cam, dir ); let V = -mirrorD( refrIn( dir, pane ), mir );
   let nn = select( -N, N, dot( N, V ) >= 0.0 );
@@ -348,7 +357,7 @@ export const membraneFn = wgslFn(/* wgsl */`fn membrane( P: vec3f, N: vec3f, tin
   return mat4x4f( radiance, moments, vec4f( 0.0 ), vec4f( 0.0 ) );
 }`, [common, membraneShadow]);
 
-export const lightFn = wgslFn(/* wgsl */`fn lighting( view: f32, fishSSS: f32, hasFilm: f32, tFilm: texture_2d<f32>, uv: vec2f, px: vec2f, tA: texture_2d<f32>, tN: texture_2d<f32>, tM: texture_2d<f32>, tD: texture_depth_2d, ivp: mat4x4f, cam: vec3f, frame: f32,
+export const lightFn = wgslFn(/* wgsl */`fn lighting( view: f32, fishSSS: f32, vivid: f32, hasFilm: f32, tFilm: texture_2d<f32>, uv: vec2f, px: vec2f, tA: texture_2d<f32>, tN: texture_2d<f32>, tM: texture_2d<f32>, tD: texture_depth_2d, ivp: mat4x4f, cam: vec3f, frame: f32,
   P0: vec3f, P1: vec3f, P2: vec3f, M0: mat4x4f, M1: mat4x4f, M2: mat4x4f, T0: texture_depth_2d, T1: texture_depth_2d, T2: texture_depth_2d, K: vec3f, lampCol: vec3f, face: vec3f, screen: vec3f, LS: f32,
   cT: texture_2d<f32>, cS: sampler, eT: texture_2d<f32>, eS: sampler, fT: texture_2d<f32>, sh: ${SH}, room: f32, yaw: f32, kDirect: f32, kGI: f32, kCau: f32, blue: f32, tW: texture_2d<f32>, wS: sampler, tP: texture_2d<f32>, pvp: mat4x4f, res: vec2f, seen: f32, kP: f32 ) -> vec4f {
   gLampE = lampCol; gFace = face; gK = K; gScreen = screen;
@@ -399,8 +408,10 @@ export const lightFn = wgslFn(/* wgsl */`fn lighting( view: f32, fishSSS: f32, h
     soft = smoothstep( 0.0, 0.06, trans ) * ( 1.0 - 0.75 * metal ) * top / ( top + 0.10 );
     glow = base * rich * rich;
     dif *= mix( vec3f( 1.0 ), rich, smoothstep( 0.0, 0.02, trans ) );
+    dif = vividOf( dif, vivid ); glow = vividOf( glow, vivid );
   }
-  let f0 = mix( vec3f( f0d ), base, metal ); let a = max( nr.w * nr.w, 0.0016 );
+  // 蓝带、银鳞这类带色的反光层同样提纯，白色高光的纯度低，不受影响
+  let f0 = mix( vec3f( f0d ), select( base, vividOf( base, vivid ), tissue ), metal ); let a = max( nr.w * nr.w, 0.0016 );
   var D = vec3f( 0.0 ); var even = 0.0; var spot = vec2f( 0.0 ); var exc = 0.0; let ls = LS * select( 7.0, 1.0, inTank( h.P ) );            // 墙、地离灯远，整条 4 单位长的灯带都在贡献半影，缸框的影子应该化开
   for( var j = 0; j < 3; j++ ){
     var L = P0; if( j == 1 ){ L = P1; } if( j == 2 ){ L = P2; }
@@ -518,7 +529,7 @@ export const ssgiFn = wgslFn(/* wgsl */`fn ssgi( uvh: vec2f, px: vec2f, tD: text
     }
     ao += 1.0 - f32( countOneBits( bits ) ) / 32.0;
   }
-  return vec4f( gi / f32( SL ), clamp( ao / f32( SL ) * 1.08, 0.0, 1.0 ) );
+  return vec4f( max( gi, vec3f( 0.0 ) ) / f32( SL ), clamp( ao / f32( SL ) * 1.08, 0.0, 1.0 ) );
 }`, [common]);
 
 /** 写了 water.scatter 的缸（海水）：环境内散射取各向平均辐亮度 c0 / 4π，按各通道散射系数着色（短波散得多；蓝光灯是 450 nm 窄带，比宽带蓝通道的重心 480 nm 再多散 (480/450)^4.3 ≈ 1.32 倍）；没写的沿用旧式，着色器逐字不变 */
@@ -555,7 +566,7 @@ export const volFn = wgslFn(/* wgsl */`fn volume( uvh: vec2f, px: vec2f, tD: tex
 /** 合成：直射 + 间接 ×AO + 近场反弹，水中吸收，体积光，内壁全反射 */
 export const compFn = wgslFn(/* wgsl */`fn composite( hasFilm: f32, tFilm: texture_2d<f32>, tMoment: texture_2d<f32>, tLast: texture_2d<f32>, retain: f32, frame: f32, uv: vec2f, px: vec2f, tA: texture_2d<f32>, tN: texture_2d<f32>, tM: texture_2d<f32>, tD: texture_depth_2d, tL: texture_2d<f32>, tI: texture_2d<f32>, tG: texture_2d<f32>, tV: texture_2d<f32>, lS: sampler,
   ivp: mat4x4f, cam: vec3f, res: vec2f, kSS: f32, sh: ${SH}, eT: texture_2d<f32>, eS: sampler, fT: texture_2d<f32>, room: f32, yaw: f32, view: f32, K: vec3f, lampCol: vec3f, face: vec3f, screen: vec3f, tW: texture_2d<f32>, wS: sampler ) -> vec4f {
-  gLampE = lampCol; gFace = face; gK = K; gScreen = screen; var tag = 1.0; var frontFilm = vec4f( 0.0 );
+  gLampE = lampCol; gFace = face; gK = K; gScreen = screen; var tag = 1.0; var filmed = false; var frontFilm = vec4f( 0.0 );
   let ip = vec2i( px ); let z = textureLoad( tD, ip, 0 ); let dl = textureLoad( tL, ip, 0 ); if( z >= 1.0 && entryOf( cam, normalize( worldAt( uv, 0.9999, ivp ) - cam ) ).w < 0.5 ){ return vec4f( dl.rgb, 1.0 ); }
   let nr = textureLoad( tN, ip, 0 ); let mt = textureLoad( tM, ip, 0 ); let al = textureLoad( tA, ip, 0 ); let h = rebuild( uv, z, mt.w, ivp, cam );
   // 半分辨率间接光：按平面距离与法线加权上采样
@@ -581,7 +592,7 @@ export const compFn = wgslFn(/* wgsl */`fn composite( hasFilm: f32, tFilm: textu
     if( hasFilm > 0.5 ){
       let layer = textureLoad( tFilm, ip, 0 );
       if( layer.a > 0.0001 ){
-        let m = textureLoad( tMoment, ip, 0 ).rg / layer.a; let cover = 1.0 - exp( -layer.a );
+        filmed = true; let m = textureLoad( tMoment, ip, 0 ).rg / layer.a; let cover = 1.0 - exp( -layer.a );
         // 鳍膜若在首个镜面之前，只有膜后的景物参与镜面分光与水波位移。
         let tint = layer.rgb / layer.a;
         if( h.mir > 0.5 && m.y < exitOf( h.E, -mirrorD( h.V, h.mir ) ).x ){
@@ -637,7 +648,8 @@ export const compFn = wgslFn(/* wgsl */`fn composite( hasFilm: f32, tFilm: textu
   }
   // 0–1 之间暂存镜面前的膜。二进制缩放保留半精度尾数，界面通道还原。
   if( frontFilm.a > 0.0 ){ tag /= 256.0; }
-  return vec4f( max( col, vec3f( 0.0 ) ), tag );                                 // a = 2：这个像素已按波面算过出射，界面通道不再挪它
+  // 鱼皮和鳍膜允许弱通道略小于零，见 vividOf
+  return vec4f( max( col, vec3f( select( 0.0, -4.0, sliceSkin( mt ) || filmed ) ) ), tag );                                 // a = 2：这个像素已按波面算过出射，界面通道不再挪它
 }`, [common]);
 
 /** 界面：水面波动引起的折射 / 反射抖动，玻璃与水面的外表面反射，弯月面 */
@@ -821,7 +833,7 @@ export const taaFn = wgslFn(/* wgsl */`fn taa( tL: texture_2d<f32>, tI: texture_
   // 低透光的细纹和镂空膜用四点插值，膜仍按原来的时间权重积累。
   let front = textureLoad( tM, bo, 0 ); let fm = front.w * 255.0;
   let film = fm - round( fm * ${f(64/255)} ) * ${f(255/64)} > 0.507;
-  let skin = sliceSkin( textureLoad( tM, ip, 0 ) );
+  let skin = sliceSkin( textureLoad( tM, ip, 0 ) ); let floor0 = vec3f( select( 0.0, -4.0, skin || sliceSkin( front ) ) );
   // 只补偿投影的亚像素位移，零抖动时严格取原样本，历史长度与其他不透明物体一致。
   if( skin ){ cur = select( alignedK, splineK, any( jitter != vec2f( 0.0 ) ) ); }
   let fine = front.x < 0.075 || film;
@@ -863,7 +875,7 @@ export const taaFn = wgslFn(/* wgsl */`fn taa( tL: texture_2d<f32>, tI: texture_
     }
   }
   let gain = select( 1.0, 1.0 + dg, dg > -0.5 && !gone && !fresh );
-  let hc = max( h.rgb * gain, vec3f( 0.0 ) ); let ht = hc / ( 1.0 + max( hc.r, max( hc.g, hc.b ) ) );
+  let hc = max( h.rgb * gain, floor0 ); let ht = hc / ( 1.0 + max( hc.r, max( hc.g, hc.b ) ) );
   var hk = vec3f( dot( ht, vec3f( 0.25, 0.5, 0.25 ) ), dot( ht, vec3f( 0.5, 0.0, -0.5 ) ), dot( ht, vec3f( -0.25, 0.5, -0.25 ) ) );
   let cl = clamp( hk, lo, hi );
   let hit = length( cl - hk ) < 1e-4; let gn = fract( ga ) * 32.0; let hn = mix( mix( gn.w, gn.z, historyUV.x ), mix( gn.x, gn.y, historyUV.x ), historyUV.y ); var n = min( select( hn * 0.6, hn, hit ) + 1.0, 24.0 ); hk = cl;
@@ -886,7 +898,7 @@ export const taaFn = wgslFn(/* wgsl */`fn taa( tL: texture_2d<f32>, tI: texture_
     let extra = max( 0.0, 0.125 - w ) * clamp( min( spd * 12.0, ( 0.25 - spd ) * 20.0 ), 0.0, 1.0 );
     o += extra * ( 1.25 * alignedK - 0.25 * cur - hk );
   }
-  let rgb = vec3f( o.x + o.y - o.z, o.x + o.z, o.x - o.y - o.z ); let c = max( rgb, vec3f( 0.0 ) );
+  let rgb = vec3f( o.x + o.y - o.z, o.x + o.z, o.x - o.y - o.z ); let c = max( rgb, floor0 );
   var resolved = c / max( 1.0 - max( c.r, max( c.g, c.b ) ), 1e-3 );
   if( spd == 0.0 && hn >= 1.0 && hn <= 3.0 && hn == floor( hn ) ){
     resolved = reveal( ip, mx, tL, tI, tC, mu, sd, lo, hi, n, resolved );

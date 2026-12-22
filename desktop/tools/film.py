@@ -1,5 +1,6 @@
-"""环绕视频：python tools/film.py <输出.mp4> <场景> [--cam cam_hero] [--sec 10] [--amp 28] [--port 5195]
-固定步长 60 帧模拟，1080p 成片从显存直读喂给 ffmpeg（H.264 CRF 21），不逐帧截图。一段约半分钟"""
+"""环绕视频：python tools/film.py <输出.mp4> <场景> [--cam cam_hero] [--sec 10] [--amp 28] [--zoom 1.6] [--feed 60] [--port 5195]
+固定步长 60 帧模拟，1080p 成片从显存直读喂给 ffmpeg（H.264 CRF 21），不逐帧截图。一段约半分钟
+看鱼用 --amp 0 --zoom 1.6：机位不动，缸占满画面。--feed 是第几秒往缸面撒一撮食（10 粒，有熊猫鼠的缸加沉底片）"""
 import argparse
 import subprocess
 import sys
@@ -12,8 +13,9 @@ from driver import Browser, ROOT, Run, Sink
 from flicker import pose
 from slot import hold
 
-RENDER = """async ([list,tag])=>{const d=__dt;for(const [c,i] of list){
+RENDER = """async ([list,tag,feed])=>{const d=__dt;for(const [c,i] of list){
   d.camera.position.set(...c.pos);d.controls.target.set(...c.tgt);d.camera.lookAt(...c.tgt);d.camera.fov=c.fov;d.camera.updateProjectionMatrix();
+  if(i>=0&&i===feed)d.feed.drop(0,0.1,{n:10,seed:40,wafers:d.fish.schools.some(s=>s.spec.id==='panda')?4:0});
   d.frame(1/60);if(i>=0)await d.frameTo(`${tag}-${i}`)}}"""
 
 
@@ -24,6 +26,8 @@ def main():
     ap.add_argument('--cam',default='cam_hero')
     ap.add_argument('--sec',type=float,default=10)
     ap.add_argument('--amp',type=float,default=28)
+    ap.add_argument('--zoom',type=float,default=1,help='放大倍数，只收视角不挪机位')
+    ap.add_argument('--feed',type=float,default=-1,help='第几秒撒食，缺省不撒')
     ap.add_argument('--port',type=int,default=5195)
     ap.add_argument('--fish',default='',help='换掉鱼单，如 bitterling:14')
     a = ap.parse_args()
@@ -45,7 +49,10 @@ def main():
         b = Browser(p,w,h,hold.index)
         r.open(b)
         r.ev('__dt.step(80)')
-        c = r.cams[a.cam]
+        c = dict(r.cams[a.cam])
+        if a.zoom!=1:                                            # 放大后缸心对准画面中央
+            c['fov'] = float(np.degrees(2*np.arctan(np.tan(np.radians(c['fov']/2))/a.zoom)))
+            c['tgt'] = [c['tgt'][0],0.98,c['tgt'][2]]
         r.pose(a.cam)
         t = threading.Thread(target=pump,args=(r.ev('window.__page'),))
         t.start()
@@ -54,7 +61,7 @@ def main():
             for _,i in frames[k:k+20]:
                 if i>=0:
                     room.acquire()
-            r.ev(RENDER,[frames[k:k+20],'v'])
+            r.ev(RENDER,[frames[k:k+20],'v',round(a.feed*60)])
         t.join()
         b.close()
     print(a.out,'完成' if ff.wait()==0 else '编码失败')

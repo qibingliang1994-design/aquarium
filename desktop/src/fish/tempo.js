@@ -1,0 +1,48 @@
+/* 巡游的节奏：一群鱼有时散开慢慢晃，有时一起往前赶，不会从头到尾一个速度
+ * 往前赶的时候有个去处，不然整群会一直窝在缸的一角
+ * 共用的 FishSim 只有加速、没有水的阻力，小鱼会一直顶着最高速游。这里给每条鱼一个随时间起伏的目标速度，沿身轴往上带或往下收
+ * 目标只由时间和编号算出，不留状态、不占用模拟的随机序列，回放一致。受惊、追食、换气、钻洞和趴停时都不管 */
+import { MathUtils, Vector3 } from 'three';
+
+const side = new Vector3();
+const hash = n => { const v = Math.sin(n*127.1+311.7)*43758.5453; return v-Math.floor(v); };
+/** 0–1 之间平滑起伏的噪声 @param {number} t @param {number} seed */
+export function drift(t, seed){ const k = Math.floor(t), f = t-k, w = f*f*(3-2*f); return MathUtils.lerp(hash(k+seed*57.31), hash(k+1+seed*57.31), w); }
+
+/** 赶路的劲头，0 = 散开慢游，1 = 正往前赶
+ * @param {any} C @param {number} seed @param {number} i @param {number} t */
+export function eager(C, seed, i, t){
+  const late = hash(i+seed*13.7)*0.7;                             // 有的先动有的后动，起步像波一样传过去
+  return MathUtils.smoothstep(MathUtils.lerp(drift((t-late)/C.every, seed), drift(t/C.every, seed+i*3.17+1.9), C.own), 0.38, 0.72);
+}
+/** 第 k 趟要去哪。群里一起走的共用一个地方，自己拿主意的各去各的；落在石头、水草里的换一个，都不行就留在原地。
+ * 底栖鱼只在附近挑：它贴着底走，远处多半隔着石头和草丛
+ * @param {any} C @param {number} seed @param {number} i @param {number} k @param {any} spec @param {{ x:number, z:number }} lim @param {any} space @param {number} room 离硬景至少多远 @param {Vector3} from 现在的位置 @param {Vector3} out */
+export function venue(C, seed, i, k, spec, lim, space, room, from, out){
+  const who = C.own>=0.5 ? i*7.3+1 : 0, [y0,y1] = spec.band;
+  for(let n=0;n<16;n++){
+    const h = seed+who+k*17.9+n*5.3;
+    if(spec.hug!=null) out.set(MathUtils.clamp(from.x+(hash(h)*2-1)*1.1,-lim.x*0.95,lim.x*0.95), 0, MathUtils.clamp(from.z+(hash(h+0.37)*2-1)*0.7,-lim.z*0.95,lim.z*0.95));
+    else out.set((hash(h)*2-1)*lim.x*0.88, 0, (hash(h+0.37)*2-1)*lim.z*0.7);
+    const low = space.ground(out.x,out.z);
+    out.y = spec.hug!=null ? low+spec.H*0.95 : Math.max(low+spec.H*1.2, y0+(y1-y0)*hash(h+0.71));
+    if(!space.field.count || space.field.dist(out.x,out.y,out.z)>room) return out;
+  }
+  return out.copy(from);
+}
+
+/** 这条鱼此刻想游多快（全长每秒）
+ * @param {{ slow:number, fast:number, every:number, own:number }} C slow / fast 散开时和赶路时的速度；every 多少秒换一次主意；own 自己拿主意的成分，0 = 全听群里的
+ * @param {number} seed 鱼种 @param {number} i @param {number} t */
+export function pace(C, seed, i, t){
+  return MathUtils.lerp(C.slow, C.fast, eager(C, seed, i, t))*(0.86+0.28*hash(i*2.3+seed));
+}
+
+/** @param {any} C MOVE 里的 cruise @param {Vector3} v 速度，原地改 @param {Vector3} h 身轴朝向 @param {number} want 目标速度（场景单位每秒） @param {number} dt */
+export function settlePace(C, v, h, want, dt){
+  // 侧漂很快被水挡住，速度方向贴着身轴走，不会被一点推力带着乱转
+  side.set(h.z,0,-h.x); const l = side.length(); if(l>1e-4){ side.divideScalar(l); v.addScaledVector(side, -v.dot(side)*(1-Math.exp(-dt*(C.keel ?? 1.2)))); }
+  const s = v.length(); if(s<1e-6) return;
+  if(s>want) v.multiplyScalar(1-(1-want/s)*(1-Math.exp(-dt*1.8)));
+  else v.addScaledVector(h, (want-s)*(1-Math.exp(-dt*1.2)));
+}

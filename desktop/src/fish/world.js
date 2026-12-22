@@ -19,6 +19,7 @@ import { clearance, poseShape, resolve } from './body.js';
 import { sizes } from './species.js';
 import { fitHull, pushSchoolPellet } from './pellet-contact.js';
 import { fitCapsules, schoolContact } from './school-contact.js';
+import { eager, pace, settlePace, venue } from './tempo.js';
 import { edible, pursue, reachLow } from './pursuit.js';
 /** 底床颗粒高出高度场的厚度：鱼落在颗粒上，不是陷进去 */
 const GRAIN = 0.010;
@@ -37,32 +38,33 @@ const UP = new Vector3(0,1,0);
  *  turn：起动转角范围（弧度）。speed：起动速度（× 最大速度）。level：受惊时压平竖直速度的速率。lean：转体侧倾（弧度）。
  *  pitch：巡游时身体跟着升降抬头、低头的比例，缺省 0.42。慢速升降靠鳔和胸鳍，身轴只微微倾斜；追食、换气、钻洞时照旧对准去向。
  *  aim：追食时身轴跟随升降的比例，缺省 0.54。只给离饵料不到三个体长的那几条，其余照常平游，整群就不会一起斜过来。底栖鱼低头拱食，用 1。
+ *  cruise：巡游时的快慢起伏，见 tempo.js。没写 slow 的（两种金鱼）快慢另有安排，只给去处；小丑鱼守着海葵，青麒麟一步一停，都不用。
  *  sway：尾柄横推时吻端反摆的角度（弧度），尾摆越大越明显。 */
 const MOVE = {
   // 锦鲤用躯干带尾巡游。两种金鱼靠胸鳍稳姿，兰寿的短尾和厚身限制急转幅度。
-  koi:{ amp:0.31, flap:0.24, gain:0.62, limit:1.23, rate:5, delay:0.13, curl:0.16, kick:0.32, bend:1.12, turn:[0.73,1.55], speed:1.34, level:3, lean:0.09 },
-  gold:{ amp:0.08, flap:0.78, gain:0.40, limit:0.84, rate:6, delay:0.14, curl:0.15, kick:0.31, bend:0.78, turn:[0.66,1.28], speed:1.18, level:2, lean:0.2 },
-  ranchu:{ amp:0.12, flap:0.72, gain:0.34, limit:0.72, rate:5, delay:0.16, curl:0.18, kick:0.36, bend:0.64, turn:[0.55,1.15], speed:1.12, level:2, lean:0.16 },
-  cardinal:{ amp:0.16, flap:0, gain:0.6, limit:1.3, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0 },
+  koi:{ amp:0.31, flap:0.24, gain:0.62, limit:1.23, rate:5, delay:0.13, curl:0.16, kick:0.32, bend:1.12, turn:[0.73,1.55], speed:1.34, level:3, lean:0.09, cruise:{ slow:0.22, fast:0.62, every:9, own:0.4 } },
+  gold:{ amp:0.08, flap:0.78, gain:0.40, limit:0.84, rate:6, delay:0.14, curl:0.15, kick:0.31, bend:0.78, turn:[0.66,1.28], speed:1.18, level:2, lean:0.2, cruise:{ every:8, own:0.7, pull:0.5 } },
+  ranchu:{ amp:0.12, flap:0.72, gain:0.34, limit:0.72, rate:5, delay:0.16, curl:0.18, kick:0.36, bend:0.64, turn:[0.55,1.15], speed:1.12, level:2, lean:0.16, cruise:{ every:9, own:0.9, pull:0.5 } },
+  cardinal:{ amp:0.16, flap:0, gain:0.6, limit:1.3, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, cruise:{ slow:0.6, fast:2.1, every:6, own:0.2 } },
   // 小丑鱼摇着整个身子游，头尾反向摆，胸鳍一直在划
   clown:{ amp:0.95, flap:0.55, gain:0.62, limit:1.3, rate:8, delay:0.12, curl:0.10, kick:0.22, bend:1.1, turn:[0.7,1.6], speed:1.3, level:2, lean:0.15, pitch:0.32, sway:0.09 },
   // 孔雀鱼尾柄细长、大尾拖水，靠快而浅的摆尾往前拱，转向时身体弯得很深
-  guppy:{ amp:0.85, flap:0.42, gain:0.75, limit:1.6, rate:10, delay:0.10, curl:0.08, kick:0.18, bend:1.4, turn:[0.8,1.8], speed:1.5, level:4, lean:0.05, pitch:0.36, sway:0.07 },
+  guppy:{ amp:0.85, flap:0.42, gain:0.75, limit:1.6, rate:10, delay:0.10, curl:0.08, kick:0.18, bend:1.4, turn:[0.8,1.8], speed:1.5, level:4, lean:0.05, pitch:0.36, sway:0.07, cruise:{ slow:0.8, fast:2.0, every:4, own:0.75 } },
   // 小型群游鱼：摆尾带滑行，受惊窜散
-  rummy:{ amp:0.18, flap:0, gain:0.6, limit:1.3, rate:10, delay:0.08, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, sway:0.03 },
-  harlequin:{ amp:0.18, flap:0.16, gain:0.6, limit:1.3, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.4, turn:[0.9,1.9], speed:1.6, level:5, lean:0, sway:0.03 },
-  tanichthys:{ amp:0.20, flap:0.10, gain:0.62, limit:1.35, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, sway:0.035 },
-  bitterling:{ amp:0.20, flap:0.28, gain:0.52, limit:1.1, rate:8, delay:0.11, curl:0.09, kick:0.21, bend:1.15, turn:[0.8,1.7], speed:1.4, level:4, lean:0.06, sway:0.03 },
-  panda:{ amp:0.30, flap:0.10, gain:0.6, limit:1.3, rate:9, delay:0.10, curl:0.08, kick:0.19, bend:1.25, turn:[0.8,1.7], speed:1.5, level:2, lean:0.04, pitch:0.6, aim:1, sway:0.04 },
+  rummy:{ amp:0.18, flap:0, gain:0.6, limit:1.3, rate:10, delay:0.08, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, sway:0.03, cruise:{ slow:0.9, fast:2.3, every:5, own:0.1 } },
+  harlequin:{ amp:0.18, flap:0.16, gain:0.6, limit:1.3, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.4, turn:[0.9,1.9], speed:1.6, level:5, lean:0, sway:0.03, cruise:{ slow:0.55, fast:1.9, every:7, own:0.25 } },
+  tanichthys:{ amp:0.20, flap:0.10, gain:0.62, limit:1.35, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, sway:0.035, cruise:{ slow:0.9, fast:2.3, every:5, own:0.3 } },
+  bitterling:{ amp:0.20, flap:0.28, gain:0.52, limit:1.1, rate:8, delay:0.11, curl:0.09, kick:0.21, bend:1.15, turn:[0.8,1.7], speed:1.4, level:4, lean:0.06, sway:0.03, cruise:{ slow:0.35, fast:1.3, every:6, own:0.55 } },
+  panda:{ amp:0.30, flap:0.10, gain:0.6, limit:1.3, rate:9, delay:0.10, curl:0.08, kick:0.19, bend:1.25, turn:[0.8,1.7], speed:1.5, level:2, lean:0.04, pitch:0.6, aim:1, sway:0.04, cruise:{ slow:0.35, fast:1.3, every:4, own:0.6 } },
   // 珍珠马甲慢游，胸鳍稳姿
-  pearl:{ amp:0.14, flap:0.42, gain:0.45, limit:1.0, rate:6, delay:0.15, curl:0.16, kick:0.32, bend:0.9, turn:[0.7,1.5], speed:1.2, level:2, lean:0.10 },
+  pearl:{ amp:0.14, flap:0.42, gain:0.45, limit:1.0, rate:6, delay:0.15, curl:0.16, kick:0.32, bend:0.9, turn:[0.7,1.5], speed:1.2, level:2, lean:0.10, cruise:{ slow:0.25, fast:0.75, every:7, own:0.9 } },
   // 雀鲷与两种吊主要靠胸鳍划水，尾巴只在加速时出力
-  chromis:{ amp:0.14, flap:0.52, gain:0.52, limit:1.1, rate:9, delay:0.09, curl:0.08, kick:0.19, bend:1.25, turn:[0.8,1.8], speed:1.6, level:4, lean:0.05, sway:0.025 },
-  ytang:{ amp:0.10, flap:0.62, gain:0.42, limit:0.9, rate:7, delay:0.12, curl:0.12, kick:0.26, bend:0.85, turn:[0.7,1.5], speed:1.35, level:2, lean:0.16 },
-  btang:{ amp:0.12, flap:0.60, gain:0.45, limit:0.95, rate:7, delay:0.12, curl:0.12, kick:0.26, bend:0.9, turn:[0.7,1.5], speed:1.4, level:2, lean:0.16 },
+  chromis:{ amp:0.14, flap:0.52, gain:0.52, limit:1.1, rate:9, delay:0.09, curl:0.08, kick:0.19, bend:1.25, turn:[0.8,1.8], speed:1.6, level:4, lean:0.05, sway:0.025, cruise:{ slow:0.5, fast:1.9, every:7, own:0.3 } },
+  ytang:{ amp:0.10, flap:0.62, gain:0.42, limit:0.9, rate:7, delay:0.12, curl:0.12, kick:0.26, bend:0.85, turn:[0.7,1.5], speed:1.35, level:2, lean:0.16, cruise:{ slow:0.35, fast:0.95, every:6, own:0.8 } },
+  btang:{ amp:0.12, flap:0.60, gain:0.45, limit:0.95, rate:7, delay:0.12, curl:0.12, kick:0.26, bend:0.9, turn:[0.7,1.5], speed:1.4, level:2, lean:0.16, cruise:{ slow:0.35, fast:0.95, every:6, own:0.5 } },
   // 青麒麟贴底，胸鳍不停扇动，尾巴几乎不用
   mandarin:{ amp:0.06, flap:0.72, gain:0.5, limit:1.1, rate:6, delay:0.18, curl:0.14, kick:0.28, bend:0.9, turn:[0.6,1.3], speed:1.1, level:1, lean:0.04, pitch:1, aim:1 },
-  angelfish:{ amp:0, flap:0.45, gain:0.45, limit:1.0, rate:6, delay:0.15, curl:0.18, kick:0.34, bend:0.85, turn:[0.9,1.8], speed:1.15, level:2, lean:0.38 },
+  angelfish:{ amp:0, flap:0.45, gain:0.45, limit:1.0, rate:6, delay:0.15, curl:0.18, kick:0.34, bend:0.85, turn:[0.9,1.8], speed:1.15, level:2, lean:0.38, cruise:{ slow:0.12, fast:0.42, every:8, own:0.5 } },
 };
 const AIM = 0.54;
 /** 逐条、逐次受惊的确定性随机数，不占用模拟的随机序列，回放一致 */
@@ -83,6 +85,8 @@ export class FishState {
     /** 独立样板的受惊起动：计时（秒，负数 = 还在反应延迟里）、转向侧、受惊次数、是否已平静、附加侧倾 */
     /** @type {any} */ this.contact = null;
     this.studio = false; this.flee = new Float32Array(cap).fill(9); this.turnSide = new Int8Array(cap).fill(1); this.scares = new Uint16Array(cap); this.calm = new Uint8Array(cap).fill(1); this.lean = new Float32Array(cap);
+    /** 赶路的趟次和去处 */ this.trip = new Int32Array(cap).fill(-1); this.dest = Array.from({ length:cap }, ()=>new Vector3());
+    /** 上一步是不是趴着 */ this.down = new Uint8Array(cap); /** 鱼种编号，给节奏错开用 */ this.seed = [...(spec.id ?? '')].reduce((a,c)=>(a*31+c.charCodeAt(0))%997, 7);
     /** 身轴跟随升降的比例，见 MOVE.pitch */ this.pitch = new Float32Array(cap).fill(1);
     this.phase = new Float32Array(cap*3); this.space = /** @type {any} */ (null); this.stat = { hits:0, frozen:0, maxCorr:0 };
     const r = makeRng(cap*977+31); for(let i=0;i<cap;i++){ this.phase[i*3] = r()*0.8; this.phase[i*3+1] = r()*0.8; this.phase[i*3+2] = 1; }
@@ -226,11 +230,15 @@ export class FishState {
   /** FishSim 的视图回调 @param {FishSim} sim @param {number} i @param {number} dt @param {any} ctx */
   fish(sim, i, dt, ctx){
     const { space:S, shape:sh, spec } = this, p = sim.pos[i], v = sim.vel[i], a = this.inst, o = i*STRIDE, scale = this.k*sim.growth[i], C = sim.cling?.[i];
+    const breathing = !!(sim.breath && sim.breath[i].mode);
     const bite = biteEnvelope(sim.biteT[i]), still = sim.still[i] || (C && C.w>0.5) ? 1 : 0;
     this.gait?.step(i, dt, sim.spd[i]/spec.L, sim.yawRate[i], ctx.fear ?? 0, bite, still, (1+0.4*ctx.excite)*(1-0.45*(ctx.sleep ?? 0)));
     if(this.studio && (spec.id==='gold' || this.motion) && dt>0) this.goldfish(sim, i, dt, ctx, still || bite);
-    if(this.studio) this.lively(sim, i, dt, ctx.fear ?? 0, still, sim.breath?.[i]?.mode || sim.thread[i]?.mode ? 1 : this.hunting(sim, i, ctx, bite));
-    this.orient(sim, i, ctx.time, dt); const P = this.shapeAt(sim, i, scale), breathing = !!(sim.breath && sim.breath[i].mode);
+    if(this.studio) this.settleDown(sim, i, still && !C);
+    const easy = this.studio && !still && !C?.mode && !breathing && !ctx.pellets?.length && !(ctx.fear>0.05) && this.flee[i]>=1.5 && !(ctx.lure?.k>0.02) && !sim.thread[i]?.mode && !this.press[i];
+    if(easy) this.steady(sim, i);
+    if(this.studio) this.lively(sim, i, dt, ctx.fear ?? 0, still, sim.breath?.[i]?.mode || spec.id==='mandarin' && sim.thread[i]?.mode ? 1 : sim.thread[i]?.mode===2 ? 0.6 : this.hunting(sim, i, ctx, bite));
+    this.orient(sim, i, ctx.time, dt); const P = this.shapeAt(sim, i, scale);
     p0.set(a[o], a[o+1], a[o+2]); push.n.set(0,0,0); push.hit = false; push.k = scale;
     if(!this.ok[i]){                                        // 被新放下的硬景压住：以不超过常速 1.5 倍游到空位，途中一旦脱离立即恢复正常
       this.press[i] = 0;
@@ -283,9 +291,34 @@ export class FishState {
       }
       v.clampLength(0,spec.maxSpeed);
     }
+    if(free && easy && MOVE[spec.id]?.cruise) this.travel(MOVE[spec.id].cruise, sim, i, dt, ctx);
     if(this.hosts.length && !still) this.homeward(v, p, i, dt, ctx);
     if(S.field.count && !still && sim.thread[i]?.mode!==2) this.steer(S.field, v, p, scale, spec, i, dt);
     this.write(sim, i, scale);
+  }
+  /** 快停住时朝向也稳下来。共用模拟的朝向一直追着速度方向，哪怕只剩一点点漂动，看上去就是原地打转 */
+  steady(sim, i){
+    const slow = MOVE[this.spec.id]?.cruise?.slow ?? 0.3, k = 0.12+0.88*MathUtils.smoothstep(sim.vel[i].length()/(this.spec.L*sim.growth[i]), slow*0.4, slow*1.2), h = sim.smv[i], was = this.smv[i]; if(k>0.999) return;
+    const yaw = this.yaw[i]+Math.atan2(Math.sin(sim.yaw[i]-this.yaw[i]),Math.cos(sim.yaw[i]-this.yaw[i]))*k, y = MathUtils.lerp(was.y, h.y, k), flat = Math.sqrt(1-y*y);
+    sim.yaw[i] = yaw; sim.yawRate[i] *= k; h.set(Math.sin(yaw)*flat, y, Math.cos(yaw)*flat);
+  }
+  /** 平常巡游：散开慢晃和一起赶路交替，见 tempo.js */
+  travel(M, sim, i, dt, ctx){
+    const { spec, space:S } = this, p = sim.pos[i], v = sim.vel[i], calm = 1-0.6*(ctx.sleep ?? 0), w = eager(M, this.seed, i, ctx.time)*calm, k = Math.round(ctx.time/M.every);
+    if(w>0.02){
+      if(this.trip[i]!==k){ this.trip[i] = k; venue(M, this.seed, i, k, spec, sim.lim, S, this.shape.R*this.k*sim.growth[i]*(spec.hug!=null ? 0.25 : 0.5)+(spec.hug!=null ? 0.01 : 0.05), p, this.dest[i]); }
+      dir.subVectors(this.dest[i], p); const d = dir.length(); if(d>0.25) v.addScaledVector(dir, w*dt*spec.maxSpeed*(M.pull ?? 0.9)/d);
+    }
+    if(M.slow==null) return;
+    // 前面一个身长处快贴上东西了就先慢下来，窄地方不横冲直撞
+    const L = spec.L*sim.growth[i], h = sim.smv[i], room = S.field.count ? S.field.dist(p.x+h.x*L, p.y+h.y*L, p.z+h.z*L) : L;
+    settlePace(M, v, h, pace(M, this.seed, i, ctx.time)*L*calm*(0.45+0.55*MathUtils.smoothstep(room, 0.1*L, 0.8*L)), dt);
+  }
+  /** 趴着时身子不转，起身时朝原来的方向游走。共用模拟在趴停时仍按微小的速度算朝向，会原地打转 */
+  settleDown(sim, i, down){
+    if(down || this.down[i]){ sim.smv[i].copy(this.smv[i]); sim.yaw[i] = this.yaw[i]; sim.yawRate[i] = 0; }
+    if(!down && this.down[i]) sim.vel[i].copy(sim.smv[i]).multiplyScalar(this.spec.minSpeed);
+    this.down[i] = down ? 1 : 0;
   }
   /** 金鱼共用实拍权重，兰寿保留自己的短尾推进和胸鳍节奏。 */
   goldfish(sim, i, dt, ctx, busy){
@@ -344,6 +377,12 @@ export class FishState {
       // 两种金鱼悬停靠胸鳍扇水，巡游时收回。减速时在停下之前就开始撑鳍。
       const flap = this.spec.id==='gold' || this.spec.id==='ranchu' ? M.flap*(1-MathUtils.smoothstep(G.spd[i]+0.2*G.acc[i],0.25,0.8)) : M.flap;
       if(G.flapAmp[i]<flap) G.flapAmp[i] += (flap-G.flapAmp[i])*Math.min(1,dt*4);
+    }
+    // 收速和拐弯时撑开胸鳍、竖起背鳍。大鱼收速本来就缓，按它自己的巡游速度折算，不和小灯鱼用同一把尺
+    if(!still && fear<0.1){
+      const slow = clamp(-G.acc[i]/(M.cruise?.fast ?? 0.9)*1.15-0.12,0,1), veer = clamp(Math.abs(sim.yawRate[i])/((this.spec.turn || 3.2)*0.7)-0.2,0,1), open = Math.max(0.85*slow, 0.4*veer), rise = Math.max(slow, 0.85*veer);
+      if(G.open[i]<open) G.open[i] += (open-G.open[i])*Math.min(1,dt*6);
+      if(G.dorsal[i]<rise) G.dorsal[i] += (rise-G.dorsal[i])*Math.min(1,dt*6);
     }
     const want = clamp(-sim.yawRate[i]*M.gain,-M.limit,M.limit)/len;
     if(Math.abs(want)>Math.abs(G.bend[i])) G.bend[i] += (want-G.bend[i])*Math.min(1,dt*M.rate);

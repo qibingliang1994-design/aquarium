@@ -1,9 +1,11 @@
 """查装好的桌面版：python -X utf8 tools/app.py check|soak [--exe 路径]
-  check               开、换缸、全屏、关、再开：记得住缸、窗口和灯光，两种金鱼用上实拍动作。约 1 分钟
+  check               开、换缸、全屏、关、再开：记得住缸、窗口和灯光，两种金鱼用上实拍动作，每口缸都出得了画面。约 2 分钟
   soak --hours 4      一直开着，每分钟记一次内存、显存、温度、功率、帧时。--switch 5 改成每 5 分钟换一口缸，--busy 边放边用：开着声音（静音播放），每分钟撒食、敲玻璃、逗鱼、认鱼各一次
 用临时的存档目录，不碰平时用的存档。结果写 .tmp/app/。涨没涨看开头稳定后与结尾各一段的中位数，以及全程的斜率"""
 import argparse, csv, json, os, shutil, statistics, subprocess, sys, time, urllib.request
 from pathlib import Path
+import numpy as np
+from PIL import Image
 from playwright.sync_api import Error as Lost, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]; OUT = ROOT/'.tmp/app'; PORT = 9377
@@ -68,8 +70,11 @@ def check(a):
         x = App(a.exe, data, p); want('再打开直接是上次的缸', 'scene=garden' in x.pg.url, x.pg.url); time.sleep(1); full = x.pg.evaluate('()=>[innerWidth,innerHeight,screen.width,screen.height]'); want('还是全屏', full[:2]==full[2:], full)
         want('页面存档还在', x.pg.evaluate("()=>JSON.parse(localStorage.getItem('aquarium.desktop.v1')).probe")==7)
         two = subprocess.run([str(a.exe), f'--user-data-dir={data}'], timeout=30, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); want('再点图标不会开第二个窗口', two.returncode==0 and x.proc.poll() is None)
-        for tank in TANKS: x.go(tank)                                              # 打包后的安全策略比开发服务严，每口缸都要真打开一次
-        want(f'{len(TANKS)} 口缸都打得开', True); x.pg.screenshot(path=str(OUT/f'{TANKS[-1]}.png'))
+        black = []
+        for tank in TANKS:                                                         # 打包后的安全策略比开发服务严，每口缸都要真打开、真出画面
+            x.go(tank); x.pg.wait_for_function("()=>document.getElementById('msg').classList.contains('done')", timeout=30000); time.sleep(1); shot = OUT/f'open-{tank}.png'; x.pg.screenshot(path=str(shot))
+            if (spread := np.asarray(Image.open(shot).convert('L').resize((192, 108))).std())<12: black.append((tank, round(float(spread), 1)))
+        want(f'{len(TANKS)} 口缸都打得开、有画面', not black, black)
         want('没有报错', not [m for m in x.log if 'powerPreference' not in m], x.log[:3]); x.close()
     print('全部通过' if not bad else f"没过 {len(bad)} 项：{'、'.join(bad)}"); return bool(bad)
 

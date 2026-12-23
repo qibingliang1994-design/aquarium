@@ -1,6 +1,6 @@
 # 桌面标杆（WebGPU + TSL）
 
-高规格桌面端，九个室内缸都在这里：经典混养、荷兰草缸、珊瑚礁、岩组、苔石山、悠然、灰色山脉、锦鲤石庭、江南园林。另有三口自然水域：睡莲池塘（`?scene=lotus`，水面约 5.2×3.6 米）、林间小河（`?scene=river`，约 7.8 米长、两米来宽，有水流）和山间溪流（`?scene=stream`，约 6.8 米长，有急滩和白水）。规格见 [desktop-tank-realism-spec.md](../docs/desktop-tank-realism-spec.md)，验收见 [Phase 0 报告](../docs/desktop-poc-phase0/README.md) 与 [Phase 3 报告](../docs/desktop-phase3/README.md)（九缸已落地，进度与缺口见规格 5.1 节）。鱼类重构是 Phase 4 专项，规格见 [desktop-fish-realism-spec.md](../docs/desktop-fish-realism-spec.md)，做鱼的流程与选项见 [scripts/fish/HANDBOOK.md](scripts/fish/HANDBOOK.md)。后续各阶段见[长期计划](../docs/desktop-roadmap.md)。新一轮鱼类真实性升级规格与 Phase 0 架构门禁见 [desktop-fish-realism-v2-spec.md](../docs/desktop-fish-realism-v2-spec.md)。专业缸灯（通道调光、光周期、测光）见 [desktop-lighting-spec.md](../docs/desktop-lighting-spec.md)，九缸已实施，[总验](../docs/desktop-lighting/README.md)通过，待最终签收。three 与 vite 用仓库根目录的依赖，鱼群模拟和底层工具直接引用 `../src/`。
+高规格桌面端，九个室内缸都在这里：经典混养、荷兰草缸、珊瑚礁、岩组、苔石山、悠然、灰色山脉、锦鲤石庭、江南园林。另有四口自然水域：睡莲池塘（`?scene=lotus`，水面约 5.2×3.6 米）、林间小河（`?scene=river`，约 7.8 米长、两米来宽，有水流）、山间溪流（`?scene=stream`，约 6.8 米长，有急滩和白水）和大户外池塘（`?scene=outdoor`，水面约 6.1×3.9 米，石砌岸，有松、枫和石灯）。规格见 [desktop-tank-realism-spec.md](../docs/desktop-tank-realism-spec.md)，验收见 [Phase 0 报告](../docs/desktop-poc-phase0/README.md) 与 [Phase 3 报告](../docs/desktop-phase3/README.md)（九缸已落地，进度与缺口见规格 5.1 节）。鱼类重构是 Phase 4 专项，规格见 [desktop-fish-realism-spec.md](../docs/desktop-fish-realism-spec.md)，做鱼的流程与选项见 [scripts/fish/HANDBOOK.md](scripts/fish/HANDBOOK.md)。后续各阶段见[长期计划](../docs/desktop-roadmap.md)。新一轮鱼类真实性升级规格与 Phase 0 架构门禁见 [desktop-fish-realism-v2-spec.md](../docs/desktop-fish-realism-v2-spec.md)。专业缸灯（通道调光、光周期、测光）见 [desktop-lighting-spec.md](../docs/desktop-lighting-spec.md)，九缸已实施，[总验](../docs/desktop-lighting/README.md)通过，待最终签收。three 与 vite 用仓库根目录的依赖，鱼群模拟和底层工具直接引用 `../src/`。
 
 ## 运行
 
@@ -28,7 +28,7 @@ npm run build && npm run shell     # 不安装，直接开桌面壳，F11 全屏
 - 主栏“声音”：水声、吃食声，默认关，记得上次开没开。
 - 主栏“拍照”：存一张 4K 图，不带界面。装好的程序存到“图片\水族箱”，浏览器里存到下载目录。
 
-睡莲池塘、林间小河和山间溪流是自然水域，俯身往下看，没有玻璃和灯架，有几处不同：快速点两下是拍水；“灯光”换成“天色”，有白天、傍晚、月夜和跟随时间；声音是风声加偶尔一滴水，小河和溪流另有流水声，鱼食也会顺水漂走；点在岸上没有反应；暂时不能编辑造景。
+睡莲池塘、林间小河、山间溪流和大户外池塘是自然水域，俯身往下看，没有玻璃和灯架，有几处不同：快速点两下是拍水；“灯光”换成“天色”，有白天、傍晚、月夜和跟随时间；声音是风声加偶尔一滴水，小河和溪流另有流水声，鱼食也会顺水漂走；点在岸上没有反应；暂时不能编辑造景。
 
 ## 结构
 
@@ -40,7 +40,7 @@ npm run build && npm run shell     # 不安装，直接开桌面壳，F11 全屏
 | `gi.js` `voxelize.js` | 体素场 + 辐照度探针，多次反弹，缸内与室内各一组 |
 | `waves.js` `lamps.js` | 水面波谱与焦散图；缸灯与深度图（静物缓存，动物每帧叠加） |
 | `bc.js` | 加载期在 GPU 上把贴图压成 BC7 / BC5 |
-| `nature/` `shells/bank.js` | 自然水域：太阳与程序天空（`sun.js` `sky.js` `shade.wgsl.js`）、池底连着岸的高度场（`ground.js`）、睡莲（`lily.js`）、岸边草木和滩石（`flora.js` `scatter.js`，小石子由 `coarse.js` 减面）。有水流的场景写 `land.flow`，另有流速图（`current.js`）、河面波纹（`riffle.js`）、白水（`foam.js`，`flow.foam` 写了才有）、顺流的水草（`weed.js`）和漂着的落叶（`drift.js`）。`dims.js` 的 `WATERS` 登记水体尺寸，`OPEN` 为真时光学、灯光和界面走水面俯看的分支；九缸编出的着色器和没有这条分支时逐字相同 |
+| `nature/` `shells/bank.js` | 自然水域：太阳与程序天空（`sun.js` `sky.js` `shade.wgsl.js`）、池底连着岸的高度场（`ground.js`）、睡莲（`lily.js`）、岸边草木和滩石（`flora.js` `scatter.js`，小石子由 `coarse.js` 减面）、庭院的树、石灯和压岸石（`garden.js`）。有水流的场景写 `land.flow`，另有流速图（`current.js`）、河面波纹（`riffle.js`）、白水（`foam.js`，`flow.foam` 写了才有）、顺流的水草（`weed.js`）和漂着的落叶（`drift.js`）。`dims.js` 的 `WATERS` 登记水体尺寸，`OPEN` 为真时光学、灯光和界面走水面俯看的分支；九缸编出的着色器和没有这条分支时逐字相同 |
 | `warm.js` | 首帧前并行编译渲染管线，预热时跳过绘制与计算。升级 three 时复核 r187 WebGPU 后端的 `createRenderPipeline` 任务数组、管线错误标记和 `draw` 钩子 |
 | `dof.js` | 景深：f/8 口径，容差内完全锐利，只柔化极近 / 极远 |
 | `scenes/` `library.js` | 九个缸和睡莲池塘的布局数据（纯数据，字段说明在 `schema.js`）；资产、水草物种与软体的登记 |

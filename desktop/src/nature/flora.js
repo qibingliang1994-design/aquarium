@@ -13,6 +13,7 @@ import { gMaterial, scanned } from '../gbuffer.js';
 import { DYN_LAYER } from '../lamps.js';
 import { aged, noise3, rooted, sunk } from '../build/kit.js';
 import { coarse } from './coarse.js';
+import { curbMat, curbOf } from './garden.js';
 import { blade, breeze, leaf, outside, phase, pose, strew } from './scatter.js';
 
 const TAU = Math.PI*2, tall = g => { const r = rooted(g), k = 1/r.boundingBox.max.y; r.scale(k,k,k); r.computeBoundingBox(); return r; };
@@ -90,7 +91,7 @@ const SPARE = 0.02;
 /** 鱼能贴多近：水底连同石子的高度，再按鱼身的半粗 round 滚一遍圆球。陡岸和石子棱上只看正下方的高度会蹭到 @param {{ def:any, lib:any, terrain:any }} c */
 export function swimFloor({ def, lib, terrain }, round=0.16, step=0.045){
   const nx = Math.ceil(HX*2/step)+1, nz = Math.ceil(HZ*2/step)+1, h = new Float32Array(nx*nz), out = new Float32Array(nx*nz), K = Math.ceil(round/step), v = new Vector3(); for(let j=0;j<nz;j++) for(let i=0;i<nx;i++) h[j*nx+i] = terrain.bedY(-HX+i*step, -HZ+j*step);
-  for(const one of [def.land.shingle, def.land.cobble]){ if(!one) continue; const { G, by } = shingleOf({ def, lib, terrain }, one); by.forEach((l,k)=>{ const P = G[k].attributes.position; for(const o of l){ if(o.d>0) continue; const m = pose(o, terrain); for(let t=0;t<P.count;t+=2){ v.fromBufferAttribute(P,t).applyMatrix4(m); const i = Math.round((v.x+HX)/step), j = Math.round((v.z+HZ)/step); if(i>=0 && j>=0 && i<nx && j<nz) h[j*nx+i] = Math.max(h[j*nx+i], v.y); } } }); }
+  for(const one of [def.land.shingle, def.land.cobble, def.land.curb]){ if(!one) continue; const { G, by } = one===def.land.curb ? curbOf({ def, lib, terrain }) : shingleOf({ def, lib, terrain }, one); by.forEach((l,k)=>{ const P = G[k].attributes.position; for(const o of l){ if(o.d>0) continue; const m = pose(o, terrain); for(let t=0;t<P.count;t+=2){ v.fromBufferAttribute(P,t).applyMatrix4(m); const i = Math.round((v.x+HX)/step), j = Math.round((v.z+HZ)/step); if(i>=0 && j>=0 && i<nx && j<nz) h[j*nx+i] = Math.max(h[j*nx+i], v.y); } } }); }
   const ball = []; for(let b=-K;b<=K;b++) for(let a=-K;a<=K;a++){ const d = Math.hypot(a,b)*step; if(d<=round) ball.push([a,b,Math.sqrt(round*round-d*d)-round]); }
   for(let j=0;j<nz;j++) for(let i=0;i<nx;i++){ let m = -1e9; for(const [a,b,y] of ball){ const x = i+a, z = j+b; if(x>=0 && z>=0 && x<nx && z<nz) m = Math.max(m, h[z*nx+x]+y); } out[j*nx+i] = m+SPARE; }
   return (x, z) => { const u = Math.min(nx-1.001, Math.max(0,(x+HX)/step)), w = Math.min(nz-1.001, Math.max(0,(z+HZ)/step)), i = u|0, j = w|0, a = u-i, b = w-j, o = j*nx+i; return (out[o]*(1-a)+out[o+1]*a)*(1-b)+(out[o+nx]*(1-a)+out[o+nx+1]*a)*b; };
@@ -113,6 +114,7 @@ export function margin({ def, lib, terrain, group }){
     const k = uv().x.floor(), ph = varying(attribute('aPh','vec4')), n = noise3(positionGeometry.mul(vec3(90,60,90)).add(ph.x.mul(50)));
     put(batch(spike, b, gMaterial({ albedo:mix(vec3(0.135,0.165,0.060), mix(vec3(0.090,0.042,0.018), vec3(0.150,0.078,0.034), ph.z), smoothstep(0.5,1.0,k)).mul(n.mul(0.5).add(0.75)), rough:mix(float(0.55), float(0.92), smoothstep(0.5,1.0,k)), sway:breeze(0.045) }), phase, o=>pose(o)), 'plant', DYN_LAYER);
   }
+  if(def.land.curb){ const { G, by } = curbOf({ def, lib, terrain }), cut = bins(G, by, HX, HZ, 6, 4); put(batch(cut.variants, cut.by, curbMat(lib.models[def.land.curb.a], def.land.curb), phase, o=>pose(o)), 'pebble'); }
   for(const shingle of [def.land.shingle, def.land.cobble]){
     if(!shingle) continue; const A = lib.models[shingle.a], { G, by } = shingleOf({ def, lib, terrain }, shingle), cut = bins(G, by, HX, HZ, Math.round(HX*0.4), 3);
     const ph = varying(attribute('aPh','vec4')), c = aged(sunk(scanned(A, { tint:vec3(...(shingle.tint ?? [1,1,1])) }), shingle.sunk), { film:0.25, grime:0.45 }); put(batch(cut.variants, cut.by, gMaterial({ ...c, albedo:c.albedo.mul(mix(vec3(0.62,0.60,0.58), vec3(1.30,1.22,1.06), ph.z)).clamp(0.02,0.8), twoSided:false }), phase, o=>pose(o, terrain)), 'pebble');

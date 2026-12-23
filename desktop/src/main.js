@@ -73,13 +73,13 @@ async function boot(){
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(...def.cam.tgt); controls.enableDamping = true; controls.minDistance = 0.4; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI*0.56; controls.minAzimuthAngle = -1.25; controls.maxAzimuthAngle = 1.25;        // 缸背靠墙，不绕到后面
   if(OPEN){          // 自然水域只俯看：不下到水里，不抬头看见地面尽头，也不推出这片岸
-    Object.assign(controls, { minDistance:1.4, maxDistance:17, minPolarAngle:0.12, maxPolarAngle:0.98, minAzimuthAngle:-0.7, maxAzimuthAngle:0.7 }); const [x, z] = def.swim.pan ?? [def.swim.x, def.swim.z], t = controls.target;
+    Object.assign(controls, { minDistance:1.4, maxDistance:def.cam.far ?? 17, minPolarAngle:0.12, maxPolarAngle:0.98, minAzimuthAngle:-0.7, maxAzimuthAngle:0.7 }); const [x, z] = def.swim.pan ?? [def.swim.x, def.swim.z], t = controls.target;
     controls.addEventListener('change', ()=>{ const a = t.clone(); t.set(Math.min(x, Math.max(-x, t.x)), Math.min(WY, Math.max(WY-1, t.y)), Math.min(z, Math.max(-z, t.z))); camera.position.add(a.subVectors(t, a)); });
   }
   controls.update();
 
   const yaw = uniform(def.room.yaw).setGroup(renderGroup);
-  const lamps = createLamps(renderer, { col:def.lamp.col, ...(OPEN && { size:3584 }) }), light = createLight({ def, lamps }), water = createWater(renderer, def.air, def.land?.flow?.speed, !!def.land?.flow?.foam);
+  const lamps = createLamps(renderer, { col:def.lamp.col, ...(OPEN && { size:3584 }) }), light = createLight({ def, lamps }), water = createWater(renderer, def.air, def.land?.flow?.speed, !!def.land?.flow?.foam, def.water.slope);
   const exterior = shell.land?.({ def, lib }) ?? buildRoom(def, lib.surfaces, shell); lamps.intensity.value *= def.lamp.k;
   const tank = buildAquascape(def, lib, shell, SCENE, gym?.flatBed ?? shell.bed);
   if(gym && def.id==='gym_optics') gym.addOpticsRig(tank.group, exterior);

@@ -42,9 +42,9 @@ it('光源按尺寸与位置关系认：灯面、背光条算，墙面、地面�
   expect(isLampPlane(plane(40,14,[0,LAMP_Y,-1.35]))).toBe(false);
 });
 
-it('化妆砂看砂路权重：只有悠然没有',async()=>{
+it('化妆砂看砂路权重：悠然全是水草泥，大户外池塘铺卵石，其余都有',async()=>{
   const none = []; for(const [id,load] of Object.entries(SCENES)) if(!hasSand((await load()).default)) none.push(id);
-  expect(none).toEqual(['yururi']);
+  expect(none).toEqual(['yururi','outdoor']);
 });
 
 describe('桌面验收的胶囊与网格相交',()=>{

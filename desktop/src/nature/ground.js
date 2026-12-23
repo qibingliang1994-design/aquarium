@@ -18,14 +18,14 @@ export const LAND = { x:23, back:-28, front:15 };
 function material(c, interior){
   const p = positionWorld, N0 = normalize(normalWorldGeometry), out = { alb:property('vec3','gdA'), par:property('vec3','gdB'), nor:property('vec3','gdC') };
   const bare = c.def.land.bare ? varying(attribute('aBare','float')) : null;
-  const run = Fn(()=>{
+  const turf = c.def.land.turf ?? [[0.50,0.62,0.30],[1.10,1.12,0.46]], run = Fn(()=>{
     const base = groundOf(c)(p.xz, N0, true), alb = base.albedo.toVar(), up = p.y.sub(WY);
     const slow = varying(noise3(p.mul(0.8).add(3)).mul(0.34).add(noise3(p.mul(2.1)).mul(0.36)).add(noise3(p.mul(6.1)).mul(0.30))), fine = varying(noise3(p.mul(17)));
     // 淤泥：积在深处和平缓处，薄薄一层，石子半露
-    const silt = smoothstep(-0.25, -1.0, up).mul(smoothstep(0.80, 0.97, N0.y)).mul(smoothstep(0.32, 0.72, slow.add(fine.sub(0.5).mul(0.35)))).mul(base.cavity.oneMinus().mul(0.7).add(0.3)).mul(0.62).toVar();
+    const silt = smoothstep(-0.25, -1.0, up).mul(smoothstep(0.80, 0.97, N0.y)).mul(smoothstep(0.32, 0.72, slow.add(fine.sub(0.5).mul(0.35)))).mul(base.cavity.oneMinus().mul(0.7).add(0.3)).mul(c.def.land.silt ?? 0.62).toVar();
     const land = smoothstep(-0.03, 0.05, up.add(fine.sub(0.5).mul(0.07))).toVar();
     const moss = hexTiled(c.lib.mossBase, p.xz, 0.27, { on:land.greaterThan(0.01) }), grown = smoothstep(0.36, 0.60, slow.add(smoothstep(0.02, 0.22, up).mul(0.26)).add(moss.height.sub(0.5).mul(0.30))).mul(land), cover = (bare ? grown.mul(smoothstep(0.35, 0.75, bare.add(fine.sub(0.5).mul(0.5))).oneMinus()) : grown).toVar();
-    const green = moss.albedo.mul(mix(vec3(0.50,0.62,0.30), vec3(1.10,1.12,0.46), slow)), humus = mix(vec3(0.050,0.036,0.023), vec3(0.125,0.092,0.058), fine).mul(base.cavity.mul(0.8).add(0.55)), algae = alb.mul(vec3(0.78,0.84,0.56));
+    const green = moss.albedo.mul(mix(vec3(...turf[0]), vec3(...turf[1]), slow)), humus = mix(vec3(0.050,0.036,0.023), vec3(0.125,0.092,0.058), fine).mul(base.cavity.mul(0.8).add(0.55)), algae = alb.mul(vec3(0.78,0.84,0.56));
     const tone = mix(mix(mix(mix(alb, algae, smoothstep(-0.10,-0.7,up).mul(slow)), vec3(0.070,0.058,0.034), silt), bare ? mix(mix(humus, alb.mul(vec3(0.62,0.55,0.44)), 0.30), alb.mul(vec3(1.75,1.80,1.85)), smoothstep(0.25, 0.70, bare.add(slow.sub(0.5).mul(0.4)))) : mix(humus, alb.mul(vec3(0.62,0.55,0.44)), 0.30), land), green, cover).clamp(0.015,0.8);
     // 只有贴着水的两三厘米是湿的。土和苔吸水，湿了变深，但不像石头那样反光
     const under = smoothstep(-0.002, 0.004, up).oneMinus(), damp = smoothstep(0.02, 0.10, up.sub(fine.sub(0.4).mul(0.06))).oneMinus().mul(under.oneMinus()), rough = mix(base.rough, float(0.86), cover.max(silt).max(land.mul(0.7)));

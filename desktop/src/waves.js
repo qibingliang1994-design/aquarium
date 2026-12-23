@@ -51,12 +51,12 @@ const spectrum = wgslFn(/* wgsl */`fn waveSpectrum( p: vec2f, t: f32, A: ptr<uni
   return vec4f( h, g, 1.0 );
 }`);
 
-/** @param {any} renderer @param {{ x:number, z:number }|null} [airAt] @param {number} [flow] 有水流的水域：平均流速。载入完造景后用 stream() 交来流速图 @param {boolean} [foam] 有白水 */
-export function createWater(renderer, airAt={ x:1.6, z:0.55 }, flow=0, foam=false){
+/** @param {any} renderer @param {{ x:number, z:number }|null} [airAt] @param {number} [flow] 有水流的水域：平均流速。载入完造景后用 stream() 交来流速图 @param {boolean} [foam] 有白水 @param {number} [slope] 波面斜率的均方根，场景写了才换 */
+export function createWater(renderer, airAt={ x:1.6, z:0.55 }, flow=0, foam=false, slope=OPEN ? 0.032 : undefined){
   const W = OPEN ? 2048 : 1024, H = Math.round(W*HD/HW);
   const opt = { type:HalfFloatType, format:RGBAFormat, depthBuffer:false, minFilter:LinearFilter, magFilter:LinearFilter };
   const wave = new RenderTarget(W, H, opt); wave.texture.name = 'wave'; wave.texture.wrapS = wave.texture.wrapT = ClampToEdgeWrapping;
-  const A = []; for(const o of waveSet(7, OPEN ? 0.032 : undefined)) A.push(new Vector4(o.kx,o.kz,o.w+o.kx*flow,o.p), new Vector4(o.a,0,0,0));                    // 水整体在走，波跟着被带走
+  const A = []; for(const o of waveSet(7, slope)) A.push(new Vector4(o.kx,o.kz,o.w+o.kx*flow,o.p), new Vector4(o.a,0,0,0));                    // 水整体在走，波跟着被带走
   const R = Array.from({ length:N_RING }, ()=>new Vector4(0,0,-99,0));
   const mat = new NodeMaterial(); mat.blending = NoBlending; mat.depthTest = mat.depthWrite = false;
   const p = uv().sub(0.5).mul(vec2(HW*2, HD*2));

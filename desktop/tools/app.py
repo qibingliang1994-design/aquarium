@@ -10,7 +10,7 @@ from playwright.sync_api import Error as Lost, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]; OUT = ROOT/'.tmp/app'; PORT = 9377
 HOME = Path(os.environ.get('AQ_INSTALL', 'D:/Program Files/Aquarium'))
-TANKS = ['classic', 'planted', 'reef', 'iwagumi', 'donha', 'yururi', 'ashy', 'pond', 'garden', 'lotus', 'river', 'stream']
+TANKS = ['classic', 'planted', 'reef', 'iwagumi', 'donha', 'yururi', 'ashy', 'pond', 'garden', 'lotus', 'river', 'stream', 'outdoor']
 PLAY = '''async()=>{
   const p = __dt.ui.play, nap = ms => new Promise(r=>setTimeout(r,ms)), w = innerWidth, h = innerHeight, dom = __dt.renderer.domElement; if(!p.sound.on) p.listen(true);
   [...document.querySelectorAll('button')].find(b=>b.textContent==='喂食').click(); await nap(6000);

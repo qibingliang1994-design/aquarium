@@ -408,7 +408,7 @@ class Waivers(unittest.TestCase):
                 self.assertEqual(self.kind(scene,clause,d),'new')
 
     def test_table(self):
-        self.assertEqual(sorted(self.table),sorted([(s,c) for s in ('iwagumi','donha','yururi','ashy') for c in ('T1.2','T5.1')]+[('donha','T5.3'),('ashy','T5.3'),('classic','T6.2'),('planted','T6.2'),('pond','L2.1'),('garden','L2.1')]))
+        self.assertEqual(sorted(self.table),sorted([(s,c) for s in ('iwagumi','donha','yururi','ashy') for c in ('T1.2','T5.1')]+[('donha','T5.3'),('ashy','T5.3'),('pond','L2.1'),('garden','L2.1')]))
         for w in self.table.values():
             for f in w['evidence']:
                 self.assertTrue((waivers.ROOT/f.split('#')[0]).is_file(),f)
@@ -436,13 +436,19 @@ class Waivers(unittest.TestCase):
             没有对照=lambda d:d['data'].pop('plain'),对照没量到鱼=lambda d:d['data']['plain'].pop('fish'),灯色不符=at('duv',red=.01),非有限值=at('sum',fish=float('nan')),报错=lambda d:d.update(errors=['x']))
         self.assertEqual(self.kind('planted','L2.1',d),'new')
 
+    def lend(self, scene, limits):
+        """表里现在没有 T6.2 的豁免（12-23 重测全过，负责人同意删掉）；规则留着，用当时的条目验它的边界"""
+        self.table[scene,'T6.2'] = dict(clause='T6.2',scenes=[scene],rule='flicker_segments',reason='旧条目',limits=dict(requireMatchedFish=True,**limits))
+
     def test_flicker_segments(self):
+        self.lend('classic',dict(segments={'cam_oblique_45-fixed-60':8,'cam_oblique_45-fixed-180':8}))
         at = lambda k,**v: lambda d: d['segments'][k]['current'].update(v)
         self.broken('classic','T6.2',self.t62,新版变差=at('cam_oblique_45-fixed-180',p99=9),缺鱼=lambda d:d.update(lacks=['cardinal']),跳变超标=at('cam_oblique_45-fixed-60',jump=.011),
             别的段未过=lambda d:d['segments']['cam_hero-fixed-60'].update(passed=False),缺数据=lambda d:d['segments']['cam_oblique_45-fixed-60'].pop('current'))
         self.assertEqual(self.kind('reef','T6.2',self.t62),'new')
 
     def test_planted_requires_matching_fish(self):
+        self.lend('planted',dict(segments={'cam_wood_root-fixed-60':51,'cam_wood_root-fixed-180':50},jump={'cam_wood_root-fixed-60':.016,'cam_wood_root-fixed-180':.015}))
         data = dict(passed=False,lacks=[],standins={},segments={
             'cam_wood_root-fixed-180':dict(passed=False,current=dict(p99=50,jump=.01454),baseline=dict(p99=71,jump=.0286))})
         seg = lambda side,**v: lambda d: d['segments']['cam_wood_root-fixed-180'][side].update(v)

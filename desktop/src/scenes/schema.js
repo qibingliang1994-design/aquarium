@@ -39,8 +39,9 @@
  * @property {Record<string,{ tint?:V3, k?:number, film?:number, grime?:number, moss?:number, mossUV?:number, mossTint?:V3, aoMin?:number }>} [styles] 按资产名覆盖石木的着色参数；aoMin = 自带遮蔽贴图的下限
  * @property {{ sat:number, con:number }} [grade] 饱和度与反差，缺省用全局那一档
  * @property {Land} [land] 自然水域（shell:'bank'）四周的岸
- * @property {{ x:number, z:number, tour?:number[][] }} [swim] 自然水域里鱼主要活动的半宽、半深；tour = 绕池一圈的站点 [x, z]，要离岸半米以上，鱼分几小群沿着它走
+ * @property {{ x:number, z:number, tour?:number[][], pan?:[number,number] }} [swim] 自然水域里鱼主要活动的半宽、半深；tour = 绕池一圈的站点 [x, z]，要离岸半米以上，鱼分几小群沿着它走；pan = 镜头目标能推到哪，缺省同半宽、半深
  */
+/** @typedef {{ a:string, n:number, s:[number,number], band:[number,number], tint?:V3, tris?:[number,number], tip?:number }} Stones s 大小，band 离岸线范围，tris 大的和小的各减到多少面，tip 歪多少 */
 /**
  * 自然水域的岸。水体尺寸另在 dims.js 的 WATERS 登记
  * @typedef {object} Land
@@ -55,7 +56,10 @@
  * @property {any[]} [herbs] 扫描的阔叶草：a 资产，h 高，n + band + gap 成片撒，at 逐株点名 [x, z, 倍率]，fade 往外变疏的快慢
  * @property {[number,number,number,number,number][]} [iris] 鸢尾丛：[x, z, 散布半径, 株数, 叶长]
  * @property {[number,number,number,number,number][]} [reeds] 香蒲丛：同上，四成带蒲棒
- * @property {{ a:string, n:number, s:[number,number], band:[number,number], tint?:V3 }} [shingle] 岸线内外的石子
- * @property {{ n:number, afloat?:number }} [litter] 落叶，afloat 片浮在水面
+ * @property {Stones & { deep?:number }} [shingle] 岸线内外的石子；deep 深水处留几成，缺省 0.16
+ * @property {Stones & { where:(x:number,z:number,d:number)=>number }} [cobble] 河床上成片的卵石（一件资产是一小片），where 每处的疏密 0..1
+ * @property {{ speed:number, mid:(x:number)=>number }} [flow] 有水流：深处的平均流速（场景单位每秒）和河心线，水往 +x 走。流速图在载入时解，见 nature/current.js
+ * @property {{ n:number, len:[number,number], where:(x:number,z:number)=>number, blades?:number, w?:number, rise?:number }} [weed] 顺流的长水草：丛数、长度范围、长在哪；要有 flow
+ * @property {{ n:number, afloat?:number, drift?:number }} [litter] 落叶，afloat 片停在水面，drift 片顺着水流漂
  */
 export {};

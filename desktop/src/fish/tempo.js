@@ -31,10 +31,18 @@ export function venue(C, seed, i, k, spec, lim, space, room, from, out){
   return out.copy(from);
 }
 /** 大水面的巡游路线：几小群各从路线上不同的地方出发，其中一群反着走。到了一站再去下一站，不看时间，游得慢也不会抄近路全挤到中间
- * @param {number[][]} tour 一圈站点 [x, z] @param {number} seed @param {number} i @param {number} k 走到第几站 @param {any} spec @param {any} space @param {Vector3} out */
-export function leg(tour, seed, i, k, spec, space, out){
-  const g = i%3, n = tour.length, at = tour[((Math.floor(g*n/3)+(g===1 ? -k : k))%n+n)%n], h = seed+i*7.3+k*17.9, a = hash(h)*Math.PI*2, r = Math.sqrt(hash(h+0.37))*0.75, [y0,y1] = spec.band;
+ * @param {number[][]} tour 一圈站点 [x, z] @param {number} seed @param {number} i @param {number} k 走到第几站 @param {any} spec @param {any} space @param {Vector3} out @param {number} [wide] 离站点最多散开多远 */
+export function leg(tour, seed, i, k, spec, space, out, wide=0.75){
+  const g = i%3, n = tour.length, at = tour[((Math.floor(g*n/3)+(g===1 ? -k : k))%n+n)%n], h = seed+i*7.3+k*17.9, a = hash(h)*Math.PI*2, r = Math.sqrt(hash(h+0.37))*wide, [y0,y1] = spec.band;
   out.set(at[0]+Math.cos(a)*r, 0, at[1]+Math.sin(a)*r); out.y = Math.max(space.ground(out.x,out.z)+spec.H*1.2, y0+(y1-y0)*hash(h+0.71)); return out;
+}
+
+/** 有水流时在第 k 站停多久（秒）：同一小群差不多一起走，几条先走几条后走 @param {number} seed @param {number} i @param {number} k */
+export function stay(seed, i, k){ return 7+13*hash(seed+(i%3)*5.1+k*3.3)+4*hash(i*3.7+k); }
+/** 离这条鱼最近的站是它路线上的第几站（和 leg 用同一套编号） @param {number[][]} tour @param {number} i @param {Vector3} p */
+export function nearest(tour, i, p){
+  const g = i%3, n = tour.length, from = Math.floor(g*n/3); let best = 0, d = Infinity; tour.forEach(([x,z],k)=>{ const q = Math.hypot(x-p.x, z-p.z); if(q<d){ d = q; best = k; } });
+  return (((g===1 ? from-best : best-from)%n)+n)%n;
 }
 
 /** 这条鱼此刻想游多快（全长每秒）

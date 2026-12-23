@@ -20,7 +20,7 @@ import { sizes } from './species.js';
 import { fitHull, pushSchoolPellet } from './pellet-contact.js';
 import { fitCapsules, schoolContact } from './school-contact.js';
 import { LOOK, lag, shore, turn, yieldTo } from './helm.js';
-import { eager, leg, pace, settlePace, venue } from './tempo.js';
+import { eager, leg, nearest, pace, settlePace, stay, venue } from './tempo.js';
 import { edible, pursue, reachLow } from './pursuit.js';
 /** 底床颗粒高出高度场的厚度：鱼落在颗粒上，不是陷进去 */
 const GRAIN = 0.010;
@@ -31,6 +31,7 @@ const dummy = new Object3D(), ahead = new Vector3(), p0 = new Vector3(), side = 
 const PIVOT = [1.5,-1.5,0.75,-0.75,0,-1.5,1.5,-0.75,0.75];
 // 平常巡游时转得慢，先顺着选定的一侧，不行就保持朝向，最后才换边
 const CALM = [0.6,0.3,0,-0.3,-0.6,-0.6,0.6,-0.3,0.3];
+/** 这条鱼所在处的水流；没有水把它带走时该在的位置 */ const U = new Vector3(), base = new Vector3(), toward = new Vector3();
 const push = { n:new Vector3(), hit:false, k:1 };
 /** 让位时的两条鱼，每帧上千次，复用同一对对象 */ const SELF = /** @type {any} */ ({}), OTHER = /** @type {any} */ ({});
 const clamp = (v,a,b) => v<a ? a : v>b ? b : v, { smoothstep } = MathUtils;
@@ -90,7 +91,7 @@ export class FishState {
     /** @type {any} */ this.contact = null;
     this.tap = /** @type {Vector3|null} */ (null); this.studio = false; this.flee = new Float32Array(cap).fill(9); this.turnSide = new Int8Array(cap).fill(1); this.scares = new Uint16Array(cap); this.calm = new Uint8Array(cap).fill(1); this.lean = new Float32Array(cap);
     /** 赶路的趟次和去处 */ this.trip = new Int32Array(cap).fill(-1); this.dest = Array.from({ length:cap }, ()=>new Vector3());
-    /** 舵：上一步末的速度、正在转的角速度、到边时选定的拐弯方向；活动范围（见 createWorld） */ this.vel0 = Array.from({ length:cap }, ()=>new Vector3()); this.rate = new Float32Array(cap); this.veer = new Int8Array(cap); /** 是不是平常巡游 */ this.easy = new Uint8Array(cap); /** 顶住硬景后往一侧让开，还要让几秒，正负是方向 */ this.peel = new Float32Array(cap); /** 连着卡了多久；还要倒退几秒 */ this.jam = new Float32Array(cap); this.astern = new Float32Array(cap); this.lim = /** @type {any} */ (null); this.mates = /** @type {any[]} */ ([]);
+    /** 舵：上一步末的速度、正在转的角速度、到边时选定的拐弯方向；活动范围（见 createWorld） */ this.vel0 = Array.from({ length:cap }, ()=>new Vector3()); this.rate = new Float32Array(cap); this.veer = new Int8Array(cap); /** 有水流时停在原处要游多快 */ this.need = new Float32Array(cap); /** 到站后停了多久；离站多久了还没到 */ this.held = new Float32Array(cap); this.late = new Float32Array(cap); /** 是不是平常巡游 */ this.easy = new Uint8Array(cap); /** 顶住硬景后往一侧让开，还要让几秒，正负是方向 */ this.peel = new Float32Array(cap); /** 连着卡了多久；还要倒退几秒 */ this.jam = new Float32Array(cap); this.astern = new Float32Array(cap); this.lim = /** @type {any} */ (null); this.mates = /** @type {any[]} */ ([]);
     /** 上一步是不是趴着 */ this.down = new Uint8Array(cap); /** 鱼种编号，给节奏错开用 */ this.seed = [...(spec.id ?? '')].reduce((a,c)=>(a*31+c.charCodeAt(0))%997, 7);
     /** 身轴跟随升降的比例，见 MOVE.pitch */ this.pitch = new Float32Array(cap).fill(1);
     this.phase = new Float32Array(cap*3); this.space = /** @type {any} */ (null); this.stat = { hits:0, frozen:0, maxCorr:0 };
@@ -203,6 +204,7 @@ export class FishState {
   settle(sim, i, rng){
     const p = sim.pos[i], [y0,y1] = sim.spec.band, scale = this.k*sim.growth[i]; push.k = scale; if(this.hosts.length) this.spot(i, 0, p); else if(this.space.tour) leg(this.space.tour, this.seed, i, 0, sim.spec, this.space, p);
     const gold = this.studio && this.spec.id==='gold';
+    if(this.space.flow){ this.space.flow(p, U); if(U.length()>1e-3){ const h = sim.smv[i].copy(U).multiplyScalar(-1).normalize(); sim.yaw[i] = Math.atan2(h.x,h.z); sim.vel[i].copy(U).multiplyScalar(-1); } }
     if(gold){
       // 沿缸长分散起游，保留各自的进深方向。
       const h = sim.smv[i];
@@ -247,6 +249,8 @@ export class FishState {
     const food = ctx.pellets?.length && huntTarget(p, ctx.pellets, spec.senseR*(ctx.appetite ?? 1), reachLow(spec), spec.hug!=null);
     const own = this.studio && free && !food && !(ctx.fear>0.05) && this.flee[i]>=1.5 && !(ctx.lure?.k>0.02), cave = !!sim.thread?.[i]?.mode, easy = own && !cave;
     if(this.studio){ this.easy[i] = easy ? 1 : 0; if(dt>0) this.helm(sim, i, dt, ctx, own, cave); }
+    // 鱼的速度是相对水说的，水再带着它走
+    U.set(0,0,0); if(S.flow && free){ S.flow(p, U); p.x = clamp(p.x+U.x*dt, -sim.lim.x, sim.lim.x); p.z = clamp(p.z+U.z*dt, -sim.lim.z, sim.lim.z); }
     this.gait?.step(i, dt, sim.spd[i]/spec.L, sim.yawRate[i], ctx.fear ?? 0, bite, still, (1+0.4*ctx.excite)*(1-0.45*(ctx.sleep ?? 0)));
     if(this.studio && (spec.id==='gold' || this.motion) && dt>0) this.goldfish(sim, i, dt, ctx, still || bite);
     if(this.studio) this.settleDown(sim, i, still && !C);
@@ -268,7 +272,7 @@ export class FishState {
     }
     // 走得快时分段推进，避免一步跨过细枝
     // FishSim 在习性切换时（离开玻璃、换完气）会把鱼硬钳回活动范围，一帧跳出两三厘米（实物尺寸）：按速度上限摊开
-    const cap = spec.maxSpeed*(1.15+1.6*(ctx.fear ?? 0)+0.8*ctx.excite)*dt+1e-4; let far = p.distanceTo(p0); if(far>cap){ p.lerpVectors(p0, p, cap/far); far = cap; }
+    const cap = spec.maxSpeed*(1.15+1.6*(ctx.fear ?? 0)+0.8*ctx.excite)*dt+1e-4+U.length()*dt; base.copy(p0).addScaledVector(U, dt); let far = p.distanceTo(p0); if(far>cap){ p.lerpVectors(p0, p, cap/far); far = cap; }
     const steps = Math.max(1, Math.ceil(far/0.02)); let ok = true, corr = 0;
     if(steps===1){ g.copy(p); ok = resolve(S, sh, P, p, !breathing, push); corr = p.distanceTo(g); }
     else { dir.subVectors(p, p0).divideScalar(steps); p.copy(p0); for(let t=0;t<steps && ok;t++){ p.add(dir); g.copy(p); ok = resolve(S, sh, P, p, !breathing, push); corr += p.distanceTo(g); } }
@@ -277,16 +281,16 @@ export class FishState {
     if(push.hit){ this.stat.hits++; if(n.lengthSq()>1e-9){ n.normalize(); const c = v.dot(n); if(c<0) v.addScaledVector(n, -c); } }
     if(!ok || p.distanceTo(p0)>cap*1.6){
       this.press[i] = 0; this.jam[i] += dt*1.4;
-      if(!free || cap>0.02) return this.back(sim, i, dt, n, cap, breathing);
+      if(!free || cap>0.02) return this.back(sim, i, dt, n, cap, breathing, ctx.time);
       side.copy(n); // 重试会改写 push.n，保留第一次受力方向给回退
-      if(!this.turnClear(sim, i, dt, ctx.time, scale, cap)) return this.back(sim, i, dt, side, cap, breathing);
+      if(!this.turnClear(sim, i, dt, ctx.time, scale, cap)) return this.back(sim, i, dt, side, cap, breathing, ctx.time);
     }
     this.stuck[i] = 0;
     // 鱼心被活动边界钳住或整鱼被推出，速度仍可持续顶墙。只在受阻且持续失速时按实际位移卸力。
     const blocked = corr || Math.abs(p.x)>=sim.lim.x+0.06 || Math.abs(p.z)>=sim.lim.z+0.06 || p.y>=sim.yCeil || Math.abs(p.y-p0.y-v.y*dt)>1e-6;
-    if(free && dt>0 && blocked && (p.distanceToSquared(p0)<(spec.minSpeed*dt*0.5)**2 || v.dot(dir.subVectors(p,p0))<v.lengthSq()*dt*0.5)){
+    if(free && dt>0 && blocked && (p.distanceToSquared(base)<(spec.minSpeed*dt*0.5)**2 || v.dot(dir.subVectors(p,base))<v.lengthSq()*dt*0.5)){
       this.press[i] += dt;
-      if(this.press[i]>0.1) v.lerp(dir.subVectors(p,p0).divideScalar(dt), 0.9);
+      if(this.press[i]>0.1) v.lerp(dir.subVectors(p,base).divideScalar(dt), 0.9);
     }else this.press[i] = 0;
     // 底栖鱼沿砂面巡游。只给下一步的速度目标，现有整鱼避障与速度上限继续生效。
     if(forage && free && spec.id!=='mandarin'){
@@ -303,7 +307,7 @@ export class FishState {
       }
       v.clampLength(0,spec.maxSpeed);
     }
-    const M = MOVE[spec.id]?.cruise; if(easy && M && M.pull!==0) this.travel(M, sim, i, dt, ctx);
+    const M = MOVE[spec.id]?.cruise; if(easy && M && M.pull!==0){ if(S.flow) this.hold(sim, i, dt, ctx); else this.travel(M, sim, i, dt, ctx); }
     if(this.hosts.length && !still) this.homeward(v, p, i, dt, ctx);
     if(S.field.count && !still && sim.thread[i]?.mode!==2) this.steer(S.field, v, p, scale, spec, i, dt);
     if(this.studio && free && !sim.thread[i]?.mode) this.foresee(sim, i, dt, ctx, easy);
@@ -325,10 +329,10 @@ export class FishState {
   }
   /** 看路：给同伴让位、快到边时早点拐。加的是下一步的推力 */
   foresee(sim, i, dt, ctx, easy){
-    const { spec, lim } = this, p = sim.pos[i], v = sim.vel[i], h = sim.smv[i], L = spec.L*sim.growth[i], me = SELF; me.p = p; me.v = v; me.h = h; me.L = L; me.key = sim; g.set(0,0,0);
+    const { spec, lim, space:S } = this, p = sim.pos[i], v = sim.vel[i], h = sim.smv[i], L = spec.L*sim.growth[i], me = SELF; me.p = p; me.v = v; me.h = h; me.L = L; me.key = sim; g.set(0,0,0);
     for(const s of this.mates) for(let j=0;j<s.spec.count;j++) if(s.sim!==sim || j!==i){ OTHER.p = s.sim.pos[j]; OTHER.v = s.sim.vel[j]; OTHER.L = s.spec.L*s.sim.growth[j]; OTHER.key = s.sim; yieldTo(me, OTHER, 5.5*(spec.wSep/2.2), g); }
     v.addScaledVector(g, dt);
-    const near = shore(p, v, lim, L, this.space.ground, sim.yCeil, spec.H*sim.growth[i]*(this.space.tour ? 2.4 : 1.3), side); if(!(near>0)){ this.veer[i] = 0; return; }
+    const near = shore(p, S.flow ? toward.addVectors(v, U) : v, lim, L, this.space.ground, sim.yCeil, spec.H*sim.growth[i]*(this.space.tour ? 2.4 : 1.3), side); if(!(near>0)){ this.veer[i] = 0; return; }
     const out = -(side.x*h.x+side.z*h.z), lat = side.x*h.z-side.z*h.x;
     if(!this.veer[i]) this.veer[i] = Math.abs(lat)>0.12 ? Math.sign(lat) : Math.sign(this.rate[i]) || (i%2 ? 1 : -1);
     const max = (spec.turn || 3.2)*LOOK.max, ref = Math.max(v.length(), spec.maxSpeed), k = near*smoothstep(out,-0.5,0.25)*(easy ? 1.6 : 1)*max*ref*dt*this.veer[i]; v.x += h.z*k; v.z -= h.x*k;
@@ -344,12 +348,27 @@ export class FishState {
       dir.subVectors(this.dest[i], p); const d = dir.length(); if(d>0.25) v.addScaledVector(dir, w*dt*spec.maxSpeed*(M.pull ?? 0.9)/d);
     }
   }
+  /** 有水流：迎着水停在一处，隔一会儿换个地方。往上游顶着水慢慢挪，往下游头朝上游、让水带着退 */
+  hold(sim, i, dt, ctx){
+    const { spec, space:S } = this, p = sim.pos[i], v = sim.vel[i], L = spec.L*sim.growth[i], at = this.dest[i], away = Math.hypot(at.x-p.x, at.z-p.z);
+    // 到了、停够了才去下一站：站与站之间都绕开了石头，隔着几站直奔过去会顶在石头后面。停的地方要够深、离石头够远，不行就往站点正中收
+    if(away<0.7+0.6*L) this.held[i] += dt; else this.late[i] += dt;
+    if(this.trip[i]<0 || this.held[i]>stay(this.seed, i, this.trip[i]) || this.late[i]>16 || away>4.8){
+      // 被鱼食引开、或半天到不了：先去最近的一站，再接着绕
+      let k = this.trip[i]+1; if(this.trip[i]>=0 && this.held[i]<=0.5){ const c = nearest(S.tour, i, p), n = S.tour.length; k = (this.trip[i]%n+n)%n===c && this.late[i]>16 ? c+1 : c; } this.trip[i] = k; this.held[i] = this.late[i] = 0; for(const wide of [0.75,0.45,0.2,0]){ leg(S.tour, this.seed, i, k, spec, S, at, wide); if(S.top-S.ground(at.x,at.z)>spec.H*3 && S.field.dist(at.x,at.y,at.z)>Math.min(0.36, L*0.4)) break; } }
+    // 停着也不是钉住：在那一片慢慢左右游移，偶尔往前拱一下
+    const a = ctx.time*(0.23+0.06*(i%4))+i*2.4, sway = 0.55*L+0.12; dir.subVectors(this.dest[i], p); dir.x += Math.sin(a*0.71)*sway*0.8; dir.z += (Math.sin(a)+0.45*Math.sin(a*2.3+i))*sway; const up = dir.y, d = Math.hypot(dir.x, dir.z), go = Math.min(d*0.4, 0.28*L+0.10)/Math.max(d,1e-6), s = U.length(), idle = 0.16*L; toward.set(dir.x*go-U.x, 0, dir.z*go-U.z);
+    // 水浅了往深处让，别搁在滩上
+    const need = spec.H*sim.growth[i]*3.2, depth = S.top-S.ground(p.x,p.z); if(depth<need){ const e = 0.25, low = S.ground; g.set(low(p.x-e,p.z)-low(p.x+e,p.z), 0, low(p.x,p.z-e)-low(p.x,p.z+e)); if(g.lengthSq()>1e-8) toward.addScaledVector(g.normalize(), spec.maxSpeed*0.9*(1-depth/need)); }
+    if(s>1e-3 && toward.length()<idle) toward.addScaledVector(U, -idle/s).setLength(idle);      // 缓水里也头朝上游，轻轻划着
+    const h = sim.smv[i]; this.need[i] = clamp((toward.x*h.x+toward.z*h.z)*1.08, 0.12*L, spec.maxSpeed*0.96); const w = 1-Math.exp(-dt*1.6); v.x += (toward.x-v.x)*w; v.z += (toward.z-v.z)*w; v.y += clamp(up,-1,1)*dt*spec.maxSpeed*0.25;
+  }
   /** 快慢。只改沿身子走的速度，要在转向之后、下一步的推力之前做，不然收速会被当成有东西顶着 */
   tempo(M, sim, i, dt, ctx){
     const { spec, space:S } = this, p = sim.pos[i], v = sim.vel[i], calm = 1-0.6*(ctx.sleep ?? 0);
     // 前面一个身长处快贴上东西了就先慢下来，窄地方不横冲直撞
     const L = spec.L*sim.growth[i], h = sim.smv[i], room = S.field.count ? S.field.dist(p.x+h.x*L, p.y+h.y*L, p.z+h.z*L) : L;
-    settlePace(M, v, h, pace(M, this.seed, i, ctx.time)*L*calm*(0.45+0.55*MathUtils.smoothstep(room, 0.1*L, 0.8*L)), dt);
+    settlePace(M, v, h, (S.flow ? this.need[i]*(0.93+0.14*Math.sin(ctx.time*0.9+i*2.1)) : pace(M, this.seed, i, ctx.time)*L*calm)*(S.flow ? 0.7+0.3*MathUtils.smoothstep(room, 0.08*L, Math.min(0.5*L, 0.36)) : 0.45+0.55*MathUtils.smoothstep(room, 0.1*L, 0.8*L)), dt);
   }
   /** 趴着时身子不转，起身时朝原来的方向游走。共用模拟在趴停时仍按微小的速度算朝向，会原地打转 */
   settleDown(sim, i, down){
@@ -474,23 +493,30 @@ export class FishState {
     return false;
   }
   /** 夹在缝里或转身扫到石头：朝向与鳍姿退回上一帧（必然合法），身子慢慢挪出来；先顺着受力方向，不行就倒退，再不行往上 */
-  back(sim, i, dt, n, cap, breathing){
+  back(sim, i, dt, n, cap, breathing, time=0){
     const { shape:sh, spec } = this, p = sim.pos[i], v = sim.vel[i], a = this.inst, o = i*STRIDE, G = this.gait, t = this.stuck[i]++; this.stat.frozen++;
     sim.yaw[i] = this.yaw[i]; sim.bank[i] = this.bank[i]; sim.smv[i].copy(this.smv[i]); if(G){ G.tail[i] = a[o+8]; G.amp[i] = a[o+9]; G.bend[i] = a[o+10]; G.open[i] = a[o+11]; }
+    // 自然水域的浅处：身子斜着会同时顶住水底和水面，一直保持原来的姿态就出不来。先慢慢放平
+    if(this.space.tour && t>20 && Math.abs(sim.smv[i].y)>0.02){
+      const h = sim.smv[i]; h.y *= Math.exp(-dt*3); h.normalize(); this.orient(sim, i, time, dt); p.copy(p0);
+      if(resolve(this.space, sh, this.shapeAt(sim, i, a[o+3]), p, !breathing, push) && p.distanceTo(p0)<=cap){ v.set(0,0,0); this.vel0[i].copy(v); this.write(sim, i, a[o+3]); return; }
+      h.copy(this.smv[i]);
+    }
     const tour = this.space.tour, m = Math.floor(t/15)%(tour ? 4 : 3); if(m===0 && n.lengthSq()>1e-9) dir.copy(n); else if(m===2) dir.set(0,1,0); else dir.copy(this.smv[i]).multiplyScalar(-1);
     // 搁在岸坡的浅水里：往深处滑
     if(m===3){ const e = 0.15, low = this.space.ground; dir.set(low(p0.x-e,p0.z)-low(p0.x+e,p0.z), 0, low(p0.x,p0.z-e)-low(p0.x,p0.z+e)); if(dir.lengthSq()<1e-10) dir.set(-p0.x,0,-p0.z); dir.normalize(); }
     const P = poseShape(sh, dummy.quaternion.set(a[o+4],a[o+5],a[o+6],a[o+7]), a[o+3], G ? a[o+8] : 0, G ? a[o+9] : 0, G ? a[o+10] : 0);
-    p.copy(p0).addScaledVector(dir, cap*0.4); if(!resolve(this.space, sh, P, p, !breathing, push) || p.distanceTo(p0)>cap) p.copy(p0);
+    p.copy(p0).addScaledVector(dir, cap*0.4); if(!resolve(this.space, sh, P, p, !breathing, push, tour && t>30 ? 80 : 14) || p.distanceTo(p0)>cap) p.copy(p0);
     a[o] = p.x; a[o+1] = p.y; a[o+2] = p.z; v.lerp(dir.multiplyScalar(spec.maxSpeed*0.5), Math.min(1, dt*6));
   }
   /** 提前拐弯：看前方半个身长 + 半秒路程，快碰到时沿表面切向转开，碰撞求解只做兜底 */
   steer(field, v, p, scale, spec, i, dt){
-    const s = v.length(); if(s<1e-4) return; dir.copy(v).divideScalar(s);
+    // 有水流时看的是实际去的方向：让水带着往后退，挡在身后的石头也要躲
+    const drift = this.space?.flow, m0 = v.length(), s = drift ? dir.addVectors(v, U).length() : m0; if(s<1e-4) return; if(!drift) dir.copy(v); dir.divideScalar(s);
     const l = spec.L*0.55+s*0.45, x = p.x+dir.x*l, y = p.y+dir.y*l, z = p.z+dir.z*l, need = this.shape.R*scale*0.45+0.05, d = field.dist(x,y,z); if(d>=need || field.grad(g,x,y,z)<1e-9) return;
     const w = clamp((need-d)/need, 0, 1), f = g.dot(dir); g.addScaledVector(dir, -f);
     if(g.length()<0.25){ side.set(dir.z, 0, -dir.x); if(side.lengthSq()<1e-4) side.set(1,0,0); g.addScaledVector(side.normalize(), g.dot(side)<-0.02 || (Math.abs(g.dot(side))<=0.02 && i%2) ? -0.5 : 0.5); }
-    v.addScaledVector(g.normalize(), w*spec.maxSpeed*4.5*dt).multiplyScalar(1-Math.max(0,-f)*w*1.2*dt); const m = Math.max(s, spec.minSpeed); v.clampLength(0, m);
+    v.addScaledVector(g.normalize(), w*spec.maxSpeed*4.5*dt).multiplyScalar(1-Math.max(0,-f)*w*1.2*dt); const m = Math.max(m0, spec.minSpeed); v.clampLength(0, m);
   }
   finish(sim, dt, ctx){
     if(!this.clips) return; const T = this.phase, a = this.inst, c = this.clips, k = dt*(0.75+1.5*(sim.avgSpeed/sim.spec.maxSpeed)+0.9*ctx.excite)*(1-0.5*(ctx.sleep ?? 0)), fw = clamp((ctx.fear ?? 0)*1.5, 0, 1);
@@ -505,11 +531,13 @@ export class FishState {
 
 /**
  * @param {{ spec:any, shape:import('./body.js').Shape, k:number, swim?:any, clips?:any }[]} kinds spec.count 已定
- * @param {{ ground:(x:number,z:number)=>number, solids?:import('./field.js').Solid[], bounds?:import('../../../src/scenes/tank-bounds.js').TankBounds, passages?:any[], hosts?:{ c:Vector3, r:number }[], rngSeed?:number }} o solids 的距离场必须已备好（prepare / prepareSync）
+ * @param {{ flow?:import('../nature/current.js').Current|null, ground:(x:number,z:number)=>number, solids?:import('./field.js').Solid[], bounds?:import('../../../src/scenes/tank-bounds.js').TankBounds, passages?:any[], hosts?:{ c:Vector3, r:number }[], rngSeed?:number }} o solids 的距离场必须已备好（prepare / prepareSync）
  */
-export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS, passages=[], hosts=[], rngSeed=40 }){
+export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS, passages=[], hosts=[], flow=null, rngSeed=40 }){
   seedRandom(rngSeed); const rng = makeRng(rngSeed*131+7), half = { x:b.glassInner.x-0.003, z:b.glassInner.z-0.003 }, floor = heightMap(ground, b.glassInner); setGround(floor);
   const field = createField({ x:b.glassInner.x, y:b.waterY, z:b.glassInner.z }, floor), mk = (x,y,z,r) => ({ c:new Vector3(x,y,z), r }), space = { field, ground:(x,z)=>floor(x,z)+GRAIN, rise:(x,z)=>{ const e = 0.0125; return Math.hypot(1, (floor(x+e,z)-floor(x-e,z))/(2*e), (floor(x,z+e)-floor(x,z-e))/(2*e)); }, half, top:b.waterY-0.004, tour:b.swim.tour ?? null };
+  // 水流：贴着底慢、靠近水面快，鱼待在低处省力
+  if(flow) space.flow = (/** @type {Vector3} */ p, /** @type {Vector3} */ out) => { const low = floor(p.x,p.z), h = clamp((p.y-low)/Math.max(b.waterY-low, 0.05), 0, 1); return flow.at(p.x, p.z, out).multiplyScalar(0.40+0.70*Math.pow(h, 0.45)); };
   prepareSync(solids); field.set(solids, mk);
   const homes = list => { for(const s of schools) if(HOME_FISH.has(s.spec.id)) s.view.hosts = list; };
   const slice = kinds.some(s=>s.spec.slice);
@@ -520,8 +548,8 @@ export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS,
     const state = new FishState(kd.spec, kd.shape, kd), sim = new FishSim(kd.spec, field.spheres, { growth:kd.spec.cv ? sizes(kd.spec) : undefined, swim:b.swim, yCeil:b.yCeil, waterY, glass:b.glassInner }); sim.thrust = state.gait?.thrust ?? null; state.space = space; if(home) state.hosts = hosts;
     state.forage = slice && kd.spec.bottomRest; state.studio = !!(kd.meta?.studio && state.jaw);
     state.motion = !!kd.motion;
-    // 舵自己管到边和让位：共用模拟的边界弹簧退到玻璃外面，它的分离力关掉（见 helm.js）
-    state.lim = sim.lim; if(state.studio){ sim.lim = { x:sim.lim.x+0.49, z:sim.lim.z+0.14 }; sim.spec = { ...sim.spec, wSep:0 }; state.mates = schools; }
+    // 舵自己管到边和让位：共用模拟的边界弹簧退到玻璃外面，它的分离力关掉（见 helm.js）。有水流时各小群守各处，也不往全体的中心聚，不然顶水往上的几条老被拽回去
+    state.lim = sim.lim; if(state.studio){ sim.lim = { x:sim.lim.x+0.49, z:sim.lim.z+0.14 }; sim.spec = { ...sim.spec, wSep:0, ...(flow && { wCoh:0, wAli:0 }) }; state.mates = schools; }
     if(state.studio && kd.spec.id==='gold') state.gait.burst = 0; // 琉金单独安排推力，不叠加灯鱼的冲刺
     /** 鱼间接触用的胶囊外形，独立模型共用（见 school-contact.js） */ state.contact = state.studio && kd.geometry ? fitCapsules(kd.geometry, kd.swim) : null;
     /** 小丑鱼与神仙鱼推开饵料用的侧影厚度图 */ state.hull = kd.meta?.studio && (kd.spec.id==='clown' || kd.spec.id==='angelfish') && kd.geometry ? fitHull(kd.geometry, kd.swim) : null;
@@ -541,6 +569,7 @@ export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS,
     /** env：可选的缸况（fear / sleep / excite / appetite / current / pellets / feeder / lure …），字段同主应用 ctx */
     step(dt, time, env=null){
       const d = Math.min(dt, 0.05), ctx = { obstacles:field.spheres, passages:holes, pellets:[], feeder, excite:0, time, schools, current:slice ? 0.032+0.012*Math.sin(time*0.31) : 0, appetite:1, fear:0, sleep:0, grid, ...env };
+      if(space.flow) ctx.current = 0;                       // 共用模拟里那股缸内水流会把鱼的速度往静止拉；这里有真的水流
       rebuildFishGrid(grid, schools);
       // 饵料落到石头、沉木上就顺着表面滑开，不穿进去：穿进去的那几粒谁也吃不到
       if(field.count) for(const { p, r, eaten } of ctx.pellets) if(!eaten){

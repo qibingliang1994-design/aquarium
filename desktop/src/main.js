@@ -18,7 +18,10 @@ import { createWorld } from './world.js';
 import { installBatch } from './batch.js';
 import { buildAquascape } from './aquascape.js';
 import { buildEnv, createPipeline } from './pipeline.js';
-import { EYE, OPEN, VOLUME, WY } from './dims.js';
+import { EYE, HX, HZ, OPEN, VOLUME, WY } from './dims.js';
+import { solveCurrent, waterline } from './nature/current.js';
+import { createDrift } from './nature/drift.js';
+import { buildWeed } from './nature/weed.js';
 import { deriveBounds } from '../../src/scenes/tank-bounds.js';
 import { buildSky } from './nature/sky.js';
 import { buildCalib, buildGauge, buildPenumbraRig } from './calib.js';
@@ -69,25 +72,27 @@ async function boot(){
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(...def.cam.tgt); controls.enableDamping = true; controls.minDistance = 0.4; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI*0.56; controls.minAzimuthAngle = -1.25; controls.maxAzimuthAngle = 1.25;        // 缸背靠墙，不绕到后面
   if(OPEN){          // 自然水域只俯看：不下到水里，不抬头看见地面尽头，也不推出这片岸
-    Object.assign(controls, { minDistance:1.4, maxDistance:17, minPolarAngle:0.12, maxPolarAngle:0.98, minAzimuthAngle:-0.7, maxAzimuthAngle:0.7 }); const { x, z } = def.swim, t = controls.target;
+    Object.assign(controls, { minDistance:1.4, maxDistance:17, minPolarAngle:0.12, maxPolarAngle:0.98, minAzimuthAngle:-0.7, maxAzimuthAngle:0.7 }); const [x, z] = def.swim.pan ?? [def.swim.x, def.swim.z], t = controls.target;
     controls.addEventListener('change', ()=>{ const a = t.clone(); t.set(Math.min(x, Math.max(-x, t.x)), Math.min(WY, Math.max(WY-1, t.y)), Math.min(z, Math.max(-z, t.z))); camera.position.add(a.subVectors(t, a)); });
   }
   controls.update();
 
   const yaw = uniform(def.room.yaw).setGroup(renderGroup);
-  const lamps = createLamps(renderer, { col:def.lamp.col, ...(OPEN && { size:3584 }) }), light = createLight({ def, lamps }), water = createWater(renderer, def.air);
+  const lamps = createLamps(renderer, { col:def.lamp.col, ...(OPEN && { size:3584 }) }), light = createLight({ def, lamps }), water = createWater(renderer, def.air, def.land?.flow?.speed);
   const exterior = shell.land?.({ def, lib }) ?? buildRoom(def, lib.surfaces, shell); lamps.intensity.value *= def.lamp.k;
   const tank = buildAquascape(def, lib, shell, SCENE, gym?.flatBed ?? shell.bed);
   if(gym && def.id==='gym_optics') gym.addOpticsRig(tank.group, exterior);
   const calib = buildCalib(); exterior.add(calib);
   scene.add(exterior, tank.group);
+  const current = def.land?.flow ? solveCurrent({ depth:(x,z)=>WY-tank.bedY(x,z), stones:waterline(tank.solids(), WY), speed:def.land.flow.speed, HX, HZ }) : null; if(current) water.stream(current);
   const vox = voxelize(tank.voxParts()); fillBelow(vox, tank.bedY, tank.bedAlbedo);
-  const fish = await createFish(def.fish, { ground:shell.floor?.({ def, lib, terrain:tank.terrain }) ?? tank.bedY, vox, solids:tank.solids(), passages:tank.passages(), hosts:tank.hosts(), size:def.size, bounds:OPEN ? { ...deriveBounds(VOLUME), swim:def.swim } : undefined }, { assets:Object.fromEntries(fishes.map(a=>[a.name,a])) });
+  const fish = await createFish(def.fish, { ground:shell.floor?.({ def, lib, terrain:tank.terrain }) ?? tank.bedY, vox, solids:tank.solids(), passages:tank.passages(), hosts:tank.hosts(), flow:current, size:def.size, bounds:OPEN ? { ...deriveBounds(VOLUME), swim:def.swim } : undefined }, { assets:Object.fromEntries(fishes.map(a=>[a.name,a])) });
   const rig = buildPenumbraRig(), gauge = bare ? buildGauge() : []; tank.group.add(...rig, ...gauge);
   const particles = gym ? [] : createParticles({ air:def.air, bedY:tank.bedY, seed:def.seed });
   for(const m of [...fish.meshes, ...particles]) tank.group.add(m);
   const studio = fishes.some(a=>a.meta?.studio);
-  const feed = createFeed({ bedY:tank.bedY, ripple:water.ripple, studio }); tank.group.add(feed.mesh);
+  const drift = current && def.land.litter?.drift ? createDrift({ def, current }) : null; if(drift) exterior.add(...drift.meshes); if(current && def.land.weed) tank.group.add(...buildWeed({ def, terrain:tank.terrain, current }));
+  const feed = createFeed({ bedY:tank.bedY, ripple:water.ripple, studio, ...(current && { flow:current, reach:def.swim.x+0.8 }) }); tank.group.add(feed.mesh);
   const lure = bare ? null : createLure({ bedY:tank.bedY }); if(lure) tank.group.add(lure.mesh);
   const images = createImages(tank.group); scene.add(images.root);
   const t2 = performance.now();
@@ -113,7 +118,7 @@ async function boot(){
     }
   };
   const frame = dt => {
-    clock.t += dt; if(!clock.manual) controls.update(); ui?.update(dt); feed.update(dt, clock.t); lure?.update(dt, clock.t); ui?.play.spark(pipe.spark.value);
+    clock.t += dt; if(!clock.manual) controls.update(); ui?.update(dt); feed.update(dt, clock.t); lure?.update(dt, clock.t); drift?.update(dt); ui?.play.spark(pipe.spark.value);
     const env = ui?.env() ?? { pellets:feed.pellets, feeder:feed };
     env.onGulp = onGulp; fish.update(dt, clock.t, env); if(studio) feed.sync(); pipe.render(clock.t);
   };

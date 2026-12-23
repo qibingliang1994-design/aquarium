@@ -9,7 +9,9 @@ import { DYN_LAYER } from './lamps.js';
 import { swallowPoint } from './fish/pellet-contact.js';
 
 const N = 72, LIFE = 26, clamp = (v,a,b) => Math.min(b, Math.max(a, v));
-export function createFeed({ bedY, ripple, studio=false }){
+/** @param {{ bedY:(x:number,z:number)=>number, ripple?:any, studio?:boolean, flow?:import('./nature/current.js').Current|null, reach?:number }} o flow：有水流就跟着漂，漂过 reach 不算了 */
+export function createFeed({ bedY, ripple, studio=false, flow=null, reach=HX }){
+  const q = new Vector3();
   const src = mergeVertices(new DodecahedronGeometry(1, studio ? 2 : 0).deleteAttribute('uv').deleteAttribute('normal')); src.computeVertexNormals();
   const g = new InstancedBufferGeometry(); g.index = src.index; g.setAttribute('position', src.attributes.position); g.setAttribute('normal', src.attributes.normal); g.instanceCount = N; g.boundingSphere = new Sphere(new Vector3(0,WY/2,0), REACH);
   const now = new InstancedBufferAttribute(new Float32Array(N*4), 4), was = new InstancedBufferAttribute(new Float32Array(N*4), 4); g.setAttribute('aNow', now); g.setAttribute('aWas', was);
@@ -37,6 +39,7 @@ export function createFeed({ bedY, ripple, studio=false }){
           else if(!p.mouth) s *= 1-p.eaten*8;
         } else { s *= clamp((LIFE+2-p.age)/2, 0, 1);
           const floor = bedY(p.p.x,p.p.z)+p.r+0.010;
+          if(flow && p.p.y>floor+0.004){ const d = WY-floor, h = clamp((p.p.y-floor)/Math.max(d,0.05),0,1); flow.at(p.p.x, p.p.z, q); q.multiplyScalar((0.40+0.70*h**0.45)*dt); p.p.x += q.x; p.p.z += q.z; if(p.p.x>reach){ items[i] = null; now.array[i*4+3] = 0; continue; } }
           if(p.p.y>floor){ p.v.y += ((p.bottom ? -0.34 : -0.10)-p.v.y)*Math.min(1,dt*2.2); p.p.x = clamp(p.p.x+Math.sin(t*1.7+p.ph)*dt*0.02, -HX+0.05, HX-0.05); p.p.z = clamp(p.p.z+Math.cos(t*1.3+p.ph)*dt*0.014, -HZ+0.05, HZ-0.05); p.p.y = Math.max(floor, p.p.y+p.v.y*dt); }
         }
         if(s<=0){ items[i] = null; now.array[i*4+3] = 0; continue; }

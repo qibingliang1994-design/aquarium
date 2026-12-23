@@ -5,10 +5,11 @@
  *   气石冒顶：每个气泡破裂发一圈衰减波包；过滤器出水口：沿 +x 的短毛细波随距离衰减
  *   焦散：把水面网格按折射方向投到三个深度层，亮度 = 原面积 / 投影面积，加法叠加（折叠处自然变亮）
  * ================================================================ */
-import { RenderTarget, HalfFloatType, RGBAFormat, RGFormat, RedFormat, NodeMaterial, QuadMesh, Scene, OrthographicCamera, Mesh, PlaneGeometry, CustomBlending, OneFactor, AddEquation,
-  LinearFilter, LinearMipmapLinearFilter, NoBlending, Vector4, ClampToEdgeWrapping, WebGPUCoordinateSystem, DoubleSide } from 'three/webgpu';
-import { uniformArray, wgslFn, texture, screenCoordinate, uv, varying, vec4, vec2, vec3, positionGeometry, dFdx, dFdy, abs, min, float } from 'three/tsl';
+import { DataTexture, FloatType, RenderTarget, HalfFloatType, RGBAFormat, RGFormat, RedFormat, NodeMaterial, QuadMesh, Scene, OrthographicCamera, Mesh, PlaneGeometry, CustomBlending, OneFactor, AddEquation,
+  LinearFilter, LinearMipmapLinearFilter, NoBlending, Vector3, Vector4, ClampToEdgeWrapping, WebGPUCoordinateSystem, DoubleSide } from 'three/webgpu';
+import { uniformArray, wgslFn, sampler, texture, screenCoordinate, uv, varying, vec4, vec2, vec3, positionGeometry, dFdx, dFdy, abs, min, float } from 'three/tsl';
 import { HW, HD, OPEN } from './dims.js';
+import { N_STONE, chop, riverWave, stoneTable } from './nature/riffle.js';
 import { F } from './frame.js';
 
 const N_WAVE = 40, N_RING = 8;
@@ -50,15 +51,17 @@ const spectrum = wgslFn(/* wgsl */`fn waveSpectrum( p: vec2f, t: f32, A: ptr<uni
   return vec4f( h, g, 1.0 );
 }`);
 
-export function createWater(renderer, airAt={ x:1.6, z:0.55 }){
+/** @param {any} renderer @param {{ x:number, z:number }|null} [airAt] @param {number} [flow] 有水流的水域：平均流速。载入完造景后用 stream() 交来流速图 */
+export function createWater(renderer, airAt={ x:1.6, z:0.55 }, flow=0){
   const W = OPEN ? 2048 : 1024, H = Math.round(W*HD/HW);
   const opt = { type:HalfFloatType, format:RGBAFormat, depthBuffer:false, minFilter:LinearFilter, magFilter:LinearFilter };
   const wave = new RenderTarget(W, H, opt); wave.texture.name = 'wave'; wave.texture.wrapS = wave.texture.wrapT = ClampToEdgeWrapping;
-  const A = []; for(const o of waveSet(7, OPEN ? 0.032 : undefined)) A.push(new Vector4(o.kx,o.kz,o.w,o.p), new Vector4(o.a,0,0,0));
+  const A = []; for(const o of waveSet(7, OPEN ? 0.032 : undefined)) A.push(new Vector4(o.kx,o.kz,o.w+o.kx*flow,o.p), new Vector4(o.a,0,0,0));                    // 水整体在走，波跟着被带走
   const R = Array.from({ length:N_RING }, ()=>new Vector4(0,0,-99,0));
   const mat = new NodeMaterial(); mat.blending = NoBlending; mat.depthTest = mat.depthWrite = false;
   const p = uv().sub(0.5).mul(vec2(HW*2, HD*2));
-  mat.fragmentNode = spectrum(p, F.time, uniformArray(A,'vec4'), uniformArray(R,'vec4'), F.flow);
+  const still = spectrum(p, F.time, uniformArray(A,'vec4'), uniformArray(R,'vec4'), F.flow), S = Array.from({ length:N_STONE*2 }, ()=>new Vector4()), blank = new DataTexture(new Float32Array(4), 1, 1, RGBAFormat, FloatType); blank.needsUpdate = true; const tFlow = texture(blank), tChop = flow ? texture(chop()) : null;
+  mat.fragmentNode = flow ? riverWave({ still, p, t:F.time, tF:tFlow, sF:sampler(tFlow), tN:tChop, sN:sampler(/** @type {any} */ (tChop)), S:uniformArray(S,'vec4') }) : still;
   const quad = new QuadMesh(mat);
 
   // 焦散图集：3 个深度层竖排，每层 W×H；uv.y 分层
@@ -89,15 +92,18 @@ export function createWater(renderer, airAt={ x:1.6, z:0.55 }){
     m.fragmentNode = vec4(vec3(min(oa.div(pixel), 12)), 1);
     const mesh = new Mesh(new PlaneGeometry(1,1,...(OPEN ? [600,420] : [400,172])), m); mesh.frustumCulled = false; scene.add(mesh);
   }
-  let ri = 0, next = 0, r = rng(99); const air = airAt ?? { x:9, z:9 };                       // 没有气石的缸：把冒顶涟漪移到缸外
+  let ri = 0, next = 0, r = rng(99); const air = airAt ?? (flow ? { x:99, z:99 } : { x:9, z:9 }), q = new Vector3(); let current = /** @type {import('./nature/current.js').Current|null} */ (null), last = 0;                       // 没有气石的缸：把冒顶涟漪移到缸外
   return {
     wave:wave.texture, caustic:caustic.texture, rt:caustic, depths, air,
+    /** 交来流速图和露出水面的石头，水面从此往下游走 @param {import('./nature/current.js').Current} c */
+    stream(c){ current = c; const m = new DataTexture(c.data, c.nx, c.nz, RGBAFormat, FloatType); m.minFilter = m.magFilter = LinearFilter; m.needsUpdate = true; tFlow.value = m; stoneTable(c.stones).forEach((v,i)=>S[i].fromArray(v)); },
     /** 水面某处冒一圈涟漪（撒食） */
     ripple(x, z){ R[ri++%N_RING].set(x, z, F.time.value, 0.0042); },
     /** 倒带同时重置涟漪和两帧焦散，第一次更新先清空上一帧。 */
     reset(){ flip = 0; init = true; ri = next = 0; r = rng(99); for(const v of R) v.set(0,0,-99,0); },
     update(time){
       if(time<next-5) next = 0;
+      if(current){ const dt = Math.min(0.1, Math.max(0, time-last)); last = time; for(const v of R) if(time-v.z<2.4){ current.at(v.x, v.y, q); v.x += q.x*dt; v.y += q.z*dt; } }      // 涟漪圈也被水带着走
       while(time>=next){ R[ri++%N_RING].set(air.x+(r()-0.5)*0.16, air.z+(r()-0.5)*0.12, next, 0.0016+0.0022*r()); next += 0.09+0.3*r(); }
       renderer.setMRT(null);
       renderer.setRenderTarget(wave); quad.render(renderer);

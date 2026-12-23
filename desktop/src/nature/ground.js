@@ -2,7 +2,7 @@
  * 池塘的地面：水底、岸坡和岸上是同一张高度场，岸线就是它穿出水面的那条线
  *   水体范围内的一块属于 interior（要折射、跨水线画两次），外面一圈属于 exterior。两块用同一套颜色，接缝压在 5 厘米宽的重叠里
  * ================================================================ */
-import { BufferAttribute, BufferGeometry, Matrix4, Mesh } from 'three/webgpu';
+import { Box3, BufferAttribute, BufferGeometry, Matrix4, Mesh, Vector3 } from 'three/webgpu';
 import { Fn, float, mix, normalize, normalWorldGeometry, positionWorld, property, smoothstep, varying, vec3 } from 'three/tsl';
 import { HX, HZ, WY } from '../dims.js';
 import { groundOf } from '../build/bed.js';
@@ -42,10 +42,17 @@ function sheet(xz, index, terrain, lower){
 /** flip：一圈一圈往外铺的那块绕向相反 */
 const quads = (nx, nz, flip=false) => { const id = []; for(let j=0;j<nz;j++) for(let i=0;i<nx;i++){ const a = j*(nx+1)+i, b = a+1, d = a+nx+1; if(flip) id.push(a,b,d,b,d+1,d); else id.push(a,d,b,b,d,d+1); } return id; };
 
+const at = new Vector3();
+/** 每格约 2.5 个单位见方，各自带一个包围盒，镜头照不到的格子不画。整块画的话，凑近看一小片也要把全部顶点过一遍 */
+function tiles(nx, nz){
+  const T = Math.round(2.5/CELL), parts = [], index = []; for(let b=0;b<nz;b+=T) for(let a=0;a<nx;a+=T){ const w = Math.min(T,nx-a), h = Math.min(T,nz-b), base = b*(nx+1)+a, first = index.length; for(let j=0;j<h;j++) for(let i=0;i<w;i++){ const o = base+j*(nx+1)+i, d = o+nx+1; index.push(o,d,o+1,o+1,d,d+1); } parts.push({ first, count:index.length-first, start:0, n:1, lod:0, src:{ boundingBox:new Box3() } }); }
+  return { index, parts, fit(/** @type {Float32Array} */ pos){ for(const p of parts){ const B = p.src.boundingBox.makeEmpty(); for(let k=p.first;k<p.first+p.count;k++) B.expandByPoint(at.fromArray(pos, index[k]*3)); } } };
+}
 /** 水体范围内的那块，接口同 buildBed */
 export function pondBed(c){
   const xz = new Float32Array((NX+1)*(NZ+1)*2); for(let j=0;j<=NZ;j++) for(let i=0;i<=NX;i++){ const o = (j*(NX+1)+i)*2; xz[o] = (i/NX*2-1)*HX; xz[o+1] = (j/NZ*2-1)*HZ; }
-  const { geometry, refresh } = sheet(xz, quads(NX,NZ), c.terrain, ()=>0); c.add(geometry, material(c, true), new Matrix4(), 'bed'); return { refresh };
+  const { index, parts, fit } = tiles(NX,NZ), { geometry, refresh } = sheet(xz, index, c.terrain, ()=>0), again = () => { refresh(); fit(geometry.attributes.position.array); }; fit(geometry.attributes.position.array);
+  const mesh = c.add(geometry, material(c, true), new Matrix4(), 'bed'); mesh.parts = parts; mesh.drawn = [{ first:0, count:index.length, start:0, n:1 }]; return { refresh:again };
 }
 /** 外面一圈：从水体边框往外放射，越远越疏；内沿伸进去 5 厘米，压在水体那块底下，到边上两块重新齐平 @param {{ def:any, lib:any, terrain:any }} c */
 export function outerLand(c){

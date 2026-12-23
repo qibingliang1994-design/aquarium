@@ -14,7 +14,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /** @param {{ def:any, data:any, save:()=>void, dom:HTMLElement, camera:any, fish:any, lure:any, drop:(x:number,z:number)=>void, ripple?:(x:number,z:number)=>void }} o drop 撒一撮鱼食；ripple 水面起一圈波；save 写存档 */
 export function createPlay({ def, data, save, dom, camera, fish, lure, drop, ripple }){
-  const sound = createSound({ air:!!def.air, wild:OPEN, seed:def.seed, HX }), field = fish.space.field, v = new Vector3(), side = new Vector3();
+  const sound = createSound({ air:!!def.air, wild:OPEN, flow:!!def.land?.flow, seed:def.seed, HX }), field = fish.space.field, v = new Vector3(), side = new Vector3();
   let fear = 0, card = /** @type {ReturnType<typeof createCard>|null} */ (null), last = { t:-1e9, x:0, y:0, timer:0 };
   /** 屏幕上的点 → 水里的射线，没点到缸返回 null @param {number} x @param {number} y */
   const dirAt = (x, y) => { const r = dom.getBoundingClientRect(); return v.set((x-r.left)/r.width*2-1, 1-(y-r.top)/r.height*2, 0.5).unproject(camera).sub(camera.position).normalize().toArray(); }, rayAt = (x, y) => { const r = waterRay(camera.position.toArray(), dirAt(x, y)); return r && OPEN && def.land.edge(r.o[0], r.o[2])>0 ? null : r; };          // 点在岸上不算点到水

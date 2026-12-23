@@ -7,7 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute, clamp, float, fract, mix, positionGeometry, pow, smoothstep, uv, varying, vec3 } from 'three/tsl';
 import { vnoise } from '../../../src/utils.js';
 import { makeRng } from '../../../src/systems/random.js';
-import { batch } from '../batch.js';
+import { batch, bins } from '../batch.js';
 import { HX, HZ, WY } from '../dims.js';
 import { gMaterial, scanned } from '../gbuffer.js';
 import { DYN_LAYER } from '../lamps.js';
@@ -77,10 +77,10 @@ export function shoreline({ def, lib, terrain }){
   return out;
 }
 /** 石子的几何与摆位；画面和鱼的避让读同一份 @param {{ def:any, lib:any, terrain:any }} c */
-export function shingleOf({ def, lib, terrain }){
-  const { edge, shingle } = def.land, away = rocksAway(def), rng = makeRng(def.seed*23+9), A = lib.models[shingle.a], big = (A.lods.length ? A.lods : A.geos).map(rooted), G = [...big, ...big.map(g=>coarse(g, 150))], by = G.map(()=>/** @type {any[]} */ ([])), high = G.map(g=>g.boundingBox.max.y);
-  for(const o of strew({ rng, edge, n:shingle.n, band:shingle.band, area:[-HX+0.05,HX-0.05,-HZ+0.05,HZ-0.05], keep:(x,z,d)=>(0.14+0.86*(def.land.beach?.(x,z) ?? 0))*(d>-0.25 ? 1 : 0.16+0.84*Math.exp(-(((d+0.25)/0.45)**2)))*Math.min(1, 0.2+1.6*vnoise(x*2.3+8, z*2.3)), clear:(x,z)=>away(x,z,-0.05) })){
-    const v = Math.floor(rng()*big.length), s = shingle.s[0]+(shingle.s[1]-shingle.s[0])*rng()**3, k = s<0.48 ? v+big.length : v; by[k].push({ ...o, k, y:terrain.bedY(o.x,o.z)-high[k]*s*(0.22+0.25*rng()), e:[(rng()-0.5)*0.5, rng()*TAU, (rng()-0.5)*0.5], lean:0.9, s, ph:life(rng) });
+export function shingleOf({ def, lib, terrain }, shingle=def.land.shingle){
+  const { edge } = def.land, away = rocksAway(def), rng = makeRng(def.seed*23+9+(shingle.where ? 5 : 0)), A = lib.models[shingle.a], [near, far] = shingle.tris ?? [0,150], big = (A.lods.length ? A.lods : A.geos).map(rooted).map((/** @type {any} */ g)=>near ? coarse(g, near) : g), G = [...big, ...big.map((/** @type {any} */ g)=>coarse(g, far))], by = G.map(()=>/** @type {any[]} */ ([])), high = G.map(g=>g.boundingBox.max.y);
+  for(const o of strew({ rng, edge, n:shingle.n, band:shingle.band, area:[-HX+0.05,HX-0.05,-HZ+0.05,HZ-0.05], keep:shingle.where ?? ((x,z,d)=>(0.14+0.86*(def.land.beach?.(x,z) ?? 0))*(d>-0.25 ? 1 : (shingle.deep ?? 0.16)+(1-(shingle.deep ?? 0.16))*Math.exp(-(((d+0.25)/0.45)**2)))*Math.min(1, 0.2+1.6*vnoise(x*2.3+8, z*2.3))), clear:(x,z)=>away(x,z,-0.05) })){
+    const v = Math.floor(rng()*big.length), s = shingle.s[0]+(shingle.s[1]-shingle.s[0])*rng()**3, k = s<0.48 ? v+big.length : v; by[k].push({ ...o, k, y:terrain.bedY(o.x,o.z)-high[k]*s*(0.22+0.25*rng()), e:[(rng()-0.5)*(shingle.tip ?? 0.5), rng()*TAU, (rng()-0.5)*(shingle.tip ?? 0.5)], lean:0.9, s, ph:life(rng) });
   }
   return { G, by };
 }
@@ -89,14 +89,14 @@ const SPARE = 0.02;
 /** 鱼能贴多近：水底连同石子的高度，再按鱼身的半粗 round 滚一遍圆球。陡岸和石子棱上只看正下方的高度会蹭到 @param {{ def:any, lib:any, terrain:any }} c */
 export function swimFloor({ def, lib, terrain }, round=0.16, step=0.045){
   const nx = Math.ceil(HX*2/step)+1, nz = Math.ceil(HZ*2/step)+1, h = new Float32Array(nx*nz), out = new Float32Array(nx*nz), K = Math.ceil(round/step), v = new Vector3(); for(let j=0;j<nz;j++) for(let i=0;i<nx;i++) h[j*nx+i] = terrain.bedY(-HX+i*step, -HZ+j*step);
-  if(def.land.shingle){ const { G, by } = shingleOf({ def, lib, terrain }); by.forEach((l,k)=>{ const P = G[k].attributes.position; for(const o of l){ if(o.d>0) continue; const m = pose(o, terrain); for(let t=0;t<P.count;t+=2){ v.fromBufferAttribute(P,t).applyMatrix4(m); const i = Math.round((v.x+HX)/step), j = Math.round((v.z+HZ)/step); if(i>=0 && j>=0 && i<nx && j<nz) h[j*nx+i] = Math.max(h[j*nx+i], v.y); } } }); }
+  for(const one of [def.land.shingle, def.land.cobble]){ if(!one) continue; const { G, by } = shingleOf({ def, lib, terrain }, one); by.forEach((l,k)=>{ const P = G[k].attributes.position; for(const o of l){ if(o.d>0) continue; const m = pose(o, terrain); for(let t=0;t<P.count;t+=2){ v.fromBufferAttribute(P,t).applyMatrix4(m); const i = Math.round((v.x+HX)/step), j = Math.round((v.z+HZ)/step); if(i>=0 && j>=0 && i<nx && j<nz) h[j*nx+i] = Math.max(h[j*nx+i], v.y); } } }); }
   const ball = []; for(let b=-K;b<=K;b++) for(let a=-K;a<=K;a++){ const d = Math.hypot(a,b)*step; if(d<=round) ball.push([a,b,Math.sqrt(round*round-d*d)-round]); }
   for(let j=0;j<nz;j++) for(let i=0;i<nx;i++){ let m = -1e9; for(const [a,b,y] of ball){ const x = i+a, z = j+b; if(x>=0 && z>=0 && x<nx && z<nz) m = Math.max(m, h[z*nx+x]+y); } out[j*nx+i] = m+SPARE; }
   return (x, z) => { const u = Math.min(nx-1.001, Math.max(0,(x+HX)/step)), w = Math.min(nz-1.001, Math.max(0,(z+HZ)/step)), i = u|0, j = w|0, a = u-i, b = w-j, o = j*nx+i; return (out[o]*(1-a)+out[o+1]*a)*(1-b)+(out[o+nx]*(1-a)+out[o+nx+1]*a)*b; };
 }
 /** 跨水线的：鸢尾丛、香蒲和滩石 @param {{ def:any, lib:any, terrain:any, group:any }} c */
 export function margin({ def, lib, terrain, group }){
-  const { iris=[], reeds=[], shingle } = def.land, away = rocksAway(def), put = (b, name, layer) => { if(!b) return; const m = b.mesh; m.matrixAutoUpdate = false; m.name = name; if(layer) m.layers.set(layer); group.add(m); };
+  const { iris=[], reeds=[] } = def.land, away = rocksAway(def), put = (b, name, layer) => { if(!b) return; const m = b.mesh; m.matrixAutoUpdate = false; m.name = name; if(layer) m.layers.set(layer); group.add(m); };
   if(iris.length){
     const rng = makeRng(def.seed*19+2), G = Array.from({ length:6 }, ()=>tuft(rng, { n:9, w:0.021, spread:0.055, lean:0.20, bend:0.26, dead:0.10 })), by = G.map(()=>/** @type {any[]} */ ([]));
     for(const [x0,z0,r,n,h] of iris) for(let i=0;i<n;i++){ const a = rng()*TAU, d = Math.sqrt(rng())*r, x = x0+Math.cos(a)*d, z = z0+Math.sin(a)*d; if(!away(x,z,-0.05)) continue; by[i%6].push({ x, z, y:terrain.bedY(x,z)-0.03, e:[(rng()-0.5)*0.24, rng()*TAU, (rng()-0.5)*0.24], s:h*(0.7+0.45*rng()), ph:life(rng) }); }
@@ -112,8 +112,8 @@ export function margin({ def, lib, terrain, group }){
     const k = uv().x.floor(), ph = varying(attribute('aPh','vec4')), n = noise3(positionGeometry.mul(vec3(90,60,90)).add(ph.x.mul(50)));
     put(batch(spike, b, gMaterial({ albedo:mix(vec3(0.135,0.165,0.060), mix(vec3(0.090,0.042,0.018), vec3(0.150,0.078,0.034), ph.z), smoothstep(0.5,1.0,k)).mul(n.mul(0.5).add(0.75)), rough:mix(float(0.55), float(0.92), smoothstep(0.5,1.0,k)), sway:breeze(0.045) }), phase, o=>pose(o)), 'plant', DYN_LAYER);
   }
-  if(shingle){
-    const A = lib.models[shingle.a], { G, by } = shingleOf({ def, lib, terrain });
-    const ph = varying(attribute('aPh','vec4')), c = aged(scanned(A, { tint:vec3(...(shingle.tint ?? [1,1,1])) }), { film:0.25, grime:0.45 }); put(batch(G, by, gMaterial({ ...c, albedo:c.albedo.mul(mix(vec3(0.62,0.60,0.58), vec3(1.30,1.22,1.06), ph.z)).clamp(0.02,0.8), twoSided:false }), phase, o=>pose(o, terrain)), 'pebble');
+  for(const shingle of [def.land.shingle, def.land.cobble]){
+    if(!shingle) continue; const A = lib.models[shingle.a], { G, by } = shingleOf({ def, lib, terrain }, shingle), cut = bins(G, by, HX, HZ, Math.round(HX*0.4), 3);
+    const ph = varying(attribute('aPh','vec4')), c = aged(scanned(A, { tint:vec3(...(shingle.tint ?? [1,1,1])) }), { film:0.25, grime:0.45 }); put(batch(cut.variants, cut.by, gMaterial({ ...c, albedo:c.albedo.mul(mix(vec3(0.62,0.60,0.58), vec3(1.30,1.22,1.06), ph.z)).clamp(0.02,0.8), twoSided:false }), phase, o=>pose(o, terrain)), 'pebble');
   }
 }

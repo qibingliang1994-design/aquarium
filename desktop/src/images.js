@@ -22,8 +22,8 @@ const MOVING = new Set(['fish','bubble','mote','food','lure']);
 /** @param {Group} interior 原件（只参与阴影） */
 export function createImages(interior){
   const root = new Group(); root.name = 'images';
-  /** 合批的每一段各算一个世界包围盒：取该段所有实例 */
-  const box1 = new Box3(), mt = new Matrix4(), measurePart = (o, p) => { const box = new Box3(); for(let i=0;i<p.n;i++){ o.getMatrixAt(p.start+i, mt); box.union(box1.copy(p.src.boundingBox).applyMatrix4(mt)); } return { p, box, s:box.getBoundingSphere(new Sphere()), cross:box.max.y>WY }; };
+  /** 合批的每一段各算一个世界包围盒：取该段所有实例。不是实例的（自然水域的水底）按格子分段，矩阵只有一份 */
+  const box1 = new Box3(), mt = new Matrix4(), measurePart = (o, p) => { const box = new Box3(); for(let i=0;i<p.n;i++){ if(o.isInstancedMesh) o.getMatrixAt(p.start+i, mt); else mt.copy(o.matrix); box.union(box1.copy(p.src.boundingBox).applyMatrix4(mt)); } return { p, box, s:box.getBoundingSphere(new Sphere()), cross:box.max.y>WY }; };
   const measure = o => {
     if(o.parts){ const parts = o.parts.map(p=>measurePart(o,p)); return { parts, lods:o.parts.some(p=>p.lod>0), cross:parts.some(p=>p.cross) }; }
     const inst = o.isInstancedMesh; if(inst){ o.computeBoundingSphere(); o.computeBoundingBox(); } else { if(!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if(!o.geometry.boundingBox) o.geometry.computeBoundingBox(); }

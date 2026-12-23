@@ -15,8 +15,8 @@ export function bubble(out, sr, at, mm, gain, pan, rise){
 }
 
 /** 一段可循环的水声
- * @param {{ sr:number, sec:number, seed:number, air:boolean, wild?:boolean }} o air：缸里有气石，气泡更密、声音更亮；wild：池塘边，风吹草叶加偶尔一滴水 @returns {Float32Array[]} */
-export function waterLoop({ sr, sec, seed, air, wild=false }){
+ * @param {{ sr:number, sec:number, seed:number, air:boolean, wild?:boolean, flow?:boolean }} o air：缸里有气石，气泡更密、声音更亮；wild：池塘边，风吹草叶加偶尔一滴水；flow：河边，石头间哗哗的流水，几处轻重不一地咕噜 @returns {Float32Array[]} */
+export function waterLoop({ sr, sec, seed, air, wild=false, flow=false }){
   const N = Math.round(sr*sec), out = [new Float32Array(N), new Float32Array(N)], r = rng(seed);
   // 滤水口的水流：两声道互不相关的低频噪声，首尾交叠成环
   const lap = Math.round(sr*0.8);
@@ -30,6 +30,12 @@ export function waterLoop({ sr, sec, seed, air, wild=false }){
   for(let k=0;k<count;k++){
     let at = r()*sec; if(r()<0.6) at = (Math.floor(at/1.7)+0.5+(r()+r()+r()-1.5)*0.35)*1.7; at = ((at%sec)+sec)%sec;
     const mm = air ? 1.1+2.2*r()**1.6 : 1.6+3.4*r()**1.3; bubble(out, sr, at, mm, (0.006+0.020*r()**3)*(mm/2.2)**0.8, side+(r()-0.5)*0.5, 0.02+0.08*r());
+  }
+  // 流水：大半是看不见的小气泡密密地连成一片，几处石头后面各有自己的轻重节奏，低处垫一层闷的水声
+  if(flow){
+    const NOOK = Array.from({ length:6 }, ()=>({ pan:r()*1.6-0.8, mm:2.0+3.6*r(), beat:2+Math.floor(r()*5), ph:r()*TAU })), n = Math.round(sec*150);
+    for(let k=0;k<n;k++){ const o = NOOK[Math.floor(r()*NOOK.length)], at = r()*sec, swell = 0.55+0.45*Math.sin(TAU*at/sec*o.beat+o.ph), mm = Math.max(0.9, o.mm*(0.45+0.9*r()**1.4)); bubble(out, sr, at, mm, 0.0085*swell*(0.35+r()**2)*(mm/3)**0.7, Math.max(-1, Math.min(1, o.pan+(r()-0.5)*0.3)), 0.03+0.07*r()); }
+    for(const ch of out){ let a = 0; const raw = new Float32Array(N+lap); for(let i=0;i<raw.length;i++){ a += (r()*2-1-a)*0.055; raw[i] = a*(0.85+0.15*Math.sin(TAU*i/N*3+seed)); } let e = 0; for(const v of raw) e += v*v; const g = 0.016/Math.sqrt(e/raw.length); for(let i=0;i<N;i++) ch[i] += (i<lap ? raw[i]*Math.sqrt(i/lap)+raw[N+i]*Math.sqrt(1-i/lap) : raw[i])*g; }
   }
   return out;
 }
@@ -66,13 +72,13 @@ export function slapClip(sr, seed){
   for(const ch of out) for(let i=0;i<N;i++) ch[i] *= Math.min(1, (N-i)/(sr*0.04));
   return out;
 }
-/** @param {{ air:boolean, wild?:boolean, seed:number, HX:number }} o HX：缸长的一半，定左右声像用 */
-export function createSound({ air, wild=false, seed, HX }){
+/** @param {{ air:boolean, wild?:boolean, flow?:boolean, seed:number, HX:number }} o HX：缸长的一半，定左右声像用 */
+export function createSound({ air, wild=false, flow=false, seed, HX }){
   let ctx = /** @type {AudioContext|null} */ (null), master = /** @type {any} */ (null), on = false, volume = 0.6, water = /** @type {any} */ (null), last = -1; const clips = { sip:/** @type {AudioBuffer[]} */ ([]), knock:/** @type {AudioBuffer[]} */ ([]), plop:/** @type {AudioBuffer[]} */ ([]), slap:/** @type {AudioBuffer[]} */ ([]) };
   const buffer = pair => { const c = /** @type {AudioContext} */ (ctx), b = c.createBuffer(2, pair[0].length, c.sampleRate); pair.forEach((d,i)=>b.copyToChannel(d, i)); return b; };
   function open(){
     if(ctx) return; ctx = new AudioContext({ latencyHint:'playback' }); const sr = ctx.sampleRate; master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
-    water = ctx.createBufferSource(); water.buffer = buffer(waterLoop({ sr, sec:14, seed, air, wild })); water.loop = true; water.connect(master); water.start();
+    water = ctx.createBufferSource(); water.buffer = buffer(waterLoop({ sr, sec:14, seed, air, wild, flow })); water.loop = true; water.connect(master); water.start();
     clips.sip = [1,2,3,4,5].map(k=>buffer(sipClip(sr, seed+k))); clips.knock = [1,2,3].map(k=>buffer(knockClip(sr, seed+k))); clips.plop = [1,2,3].map(k=>buffer(plopClip(sr, seed+k))); if(wild) clips.slap = [1,2,3].map(k=>buffer(slapClip(sr, seed+k)));
   }
   const fade = () => { if(!ctx) return; const g = master.gain, t = ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(on ? volume : 0, t+0.5); };

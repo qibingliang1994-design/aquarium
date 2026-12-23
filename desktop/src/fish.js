@@ -30,7 +30,7 @@ export const fishOverride = () => { const v = new URLSearchParams(globalThis.loc
 
 /** @param {Record<string,number>} counts @param {any} scene { ground, solids, passages, bounds } 或旧签名的 ground 函数 @param {{ rngSeed?:number, assets?:Record<string,any> }} [o] assets 重做过的鱼的模型与贴图（assets.js 的 loadFishAsset） */
 export async function createFish(counts, scene, { rngSeed=40, assets={} }={}){
-  const { ground, solids:hard=[], vox, passages=[], hosts=[], bounds=DEFAULT_BOUNDS, size={} } = typeof scene==='function' && !scene.solids ? { ground:scene, solids:roughSolids() } : scene, want = fishOverride() ?? counts;
+  const { ground, solids:hard=[], vox, passages=[], hosts=[], flow=null, bounds=DEFAULT_BOUNDS, size={} } = typeof scene==='function' && !scene.solids ? { ground:scene, solids:roughSolids() } : scene, want = fishOverride() ?? counts;
   for(const id of Object.keys(want)) speciesOf(id);                       // 名字写错要当场报错
   const list = SPECIES.filter(s=>want[s.id]>0).map(s=>({ ...(size[s.id] ? sized(s, size[s.id]) : s), count:want[s.id], ...(bounds.swim.tour && { senseR:7 }) }));             // 大水面的鱼认得撒食的动静，隔着大半口池也赶过来
   const solids = vox ? withClearance(hard,vox) : hard;
@@ -42,7 +42,7 @@ export async function createFish(counts, scene, { rngSeed=40, assets={} }={}){
       if(spec.id==='gold' && models[i].meta.studio){ spec.wCoh = 0.18; spec.wAli = 0.3; }
     }
   });
-  const world = createWorld(list.map((spec,i)=>({ spec, ...models[i] })), { ground, solids, bounds, passages, hosts, rngSeed });
+  const world = createWorld(list.map((spec,i)=>({ spec, ...models[i] })), { ground, solids, bounds, passages, hosts, flow, rngSeed });
   const views = world.schools.map((s,i)=>({ koi:koiMesh, photo:photoMesh, real:realMesh })[models[i].kind](s.spec, models[i], s.view));
   const upload = ()=>{ for(const v of views){ v.inst.value.needsUpdate = true; if(v.jaw) v.jaw.value.needsUpdate = true; } };
   return {

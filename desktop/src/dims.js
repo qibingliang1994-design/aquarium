@@ -5,7 +5,7 @@
 import { TANK } from '../../src/scene/tank-dims.js';
 
 /** 自然水域的水体。没列出的场景都是默认玻璃缸。尺寸编进着色器常量，所以和 scenes/index.js 一样认地址里的 ?scene= */
-export const WATERS = { lotus:{ W:20, H:2.2, D:14, glass:0.01, waterY:TANK.waterY } };
+export const WATERS = { lotus:{ W:20, H:2.2, D:14, glass:0.01, waterY:TANK.waterY }, river:{ W:30, H:2.2, D:16, glass:0.01, waterY:TANK.waterY } };
 const scene = new URLSearchParams(globalThis.location?.search).get('scene') ?? '';
 /** 自然水域：没有玻璃和灯架，只从水面看进去，四周是岸，光来自太阳和天空 */
 export const OPEN = Object.hasOwn(WATERS, scene);

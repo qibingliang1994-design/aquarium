@@ -1,6 +1,7 @@
 """正式帧循环和受控测量分开；仅全机位 4K 正式循环可用于门禁。自动独占显卡槽，等别的取图、验收都停下才开测。
 开测前先看环境安不安静（quiet.py），不安静就立刻退出（退出码 3）；--allow-dirty-env 硬跑，结果标记为不可用于门禁。
-平时只看正式循环：--modes official（约省三分之二时间）；查原因再加 manual（CPU 提交、在途队列）与 gpu（时间戳）。"""
+平时只看正式循环：--modes official（约省三分之二时间）；查原因再加 manual（CPU 提交、在途队列）与 gpu（时间戳）。
+--ablate 找时间花在哪：每个机位逐个跳过渲染环节、逐类藏物件，打印显卡时间少了多少；只打印，不出门禁结果。"""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -119,12 +120,33 @@ def fish_perf(r, n):
                 passed=total+geometry<=300_000_000 and all(v['gate34'] for v in views.values()))
 
 
+PASSES = ('shadow','water','gi','light','ssgi','volume','composite','taa','dof','bloom','output')
+
+ABLATE = """async n=>{const a=[];__dt.step(12);await __dt.gpuTime();
+  for(let i=0;i<n;i++){__dt.frame(1/60);const t=await __dt.gpuTime();a.push(t.render+t.compute)}return a}"""
+
+
+def ablate(r, cams, n):
+    """显卡时间戳之差。各环节有重叠，相加不等于总数；0.2 ms 以内当噪声。"""
+    go = lambda: statistics.median(r.ev(ABLATE,n))
+    r.ev("""()=>{const o=window.__kinds={};__dt.scene.traverse(m=>{if(m.isMesh&&m.visible)(o[m.name||m.type]??=[]).push(m)})}""")
+    for cam in cams:
+        r.pose(cam); r.ev('__dt.step(60)'); base = go(); rows = []
+        for s in PASSES:
+            r.ev(f"__dt.pipe.skip.add('{s}')"); rows.append((base-go(),'跳过 '+s)); r.ev(f"__dt.pipe.skip.delete('{s}')")
+        for k in r.ev('Object.keys(__kinds)'):
+            tris = r.ev("k=>{let t=0;for(const m of __kinds[k]){t+=(m.drawn?m.drawn.reduce((s,p)=>s+p.count*p.n,0):(m.geometry.index?.count??m.geometry.attributes.position.count)*(m.count??1))/3;m.visible=false}return t}",k)
+            rows.append((base-go(),f'藏 {k}　{tris/1000:.0f}k 三角形')); r.ev('k=>{for(const m of __kinds[k])m.visible=true}',k)
+        print(f'{cam}　显卡 {base:.2f} ms，复测 {go():.2f}'); [print(f'  {d:6.2f}  {w}') for d,w in sorted(rows,reverse=True) if d>0.15]
+
+
 def main():
     ap = parser('3840x2160')
     ap.add_argument('--n',type=int,default=240)
     ap.add_argument('--cams')
     ap.add_argument('--fish',action='store_true',help='追加 F6.1，逐种计时八个特写并统计实际鱼贴图容量')
     ap.add_argument('--modes',default='official,manual,gpu')
+    ap.add_argument('--ablate',action='store_true',help='逐个环节、逐类物件去掉，看各占多少显卡时间')
     ap.add_argument('--allow-dirty-env',action='store_true',help='环境不安静也跑，结果不能用于门禁')
     a = ap.parse_args()
     if a.n<1:
@@ -149,6 +171,11 @@ def main():
     cams = a.cams.split(',') if a.cams else all_cams
     if set(cams)-set(all_cams) or len(cams)!=len(set(cams)):
         ap.error('机位须来自场景机位表且不重复')
+    if a.ablate:
+        with sync_playwright() as p:
+            b = Browser(p,r.w,r.h,'perf',['--disable-gpu-vsync','--disable-frame-rate-limit'])
+            r.open(b,'gpu'); ablate(r,cams,40); b.close()
+        return
     results = dict(envCheck=dict(before=env,quiet=False,bypassed=a.allow_dirty_env),eligible=False,before=clocks(),during={},data={},size=a.size,order=cams)
     path = r.out/'perf.json'
     with sync_playwright() as p, ThreadPoolExecutor(1) as executor:

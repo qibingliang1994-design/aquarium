@@ -32,7 +32,7 @@ export function venue(C, seed, i, k, spec, lim, space, room, from, out){
 }
 
 /** 这条鱼此刻想游多快（全长每秒）
- * @param {{ slow:number, fast:number, every:number, own:number }} C slow / fast 散开时和赶路时的速度；every 多少秒换一次主意；own 自己拿主意的成分，0 = 全听群里的
+ * @param {{ slow:number, fast:number, every:number, own:number }} C slow / fast 散开时和赶路时的速度；every 多少秒换一次主意；own 自己拿主意的成分，0 = 全听群里的；drag 收速多快
  * @param {number} seed 鱼种 @param {number} i @param {number} t */
 export function pace(C, seed, i, t){
   return MathUtils.lerp(C.slow, C.fast, eager(C, seed, i, t))*(0.86+0.28*hash(i*2.3+seed));
@@ -43,6 +43,6 @@ export function settlePace(C, v, h, want, dt){
   // 侧漂很快被水挡住，速度方向贴着身轴走，不会被一点推力带着乱转
   side.set(h.z,0,-h.x); const l = side.length(); if(l>1e-4){ side.divideScalar(l); v.addScaledVector(side, -v.dot(side)*(1-Math.exp(-dt*(C.keel ?? 1.2)))); }
   const s = v.length(); if(s<1e-6) return;
-  if(s>want) v.multiplyScalar(1-(1-want/s)*(1-Math.exp(-dt*1.8)));
+  if(s>want) v.multiplyScalar(1-(1-want/s)*(1-Math.exp(-dt*(C.drag ?? 1.8))));
   else v.addScaledVector(h, (want-s)*(1-Math.exp(-dt*1.2)));
 }

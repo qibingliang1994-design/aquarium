@@ -4,6 +4,8 @@ cruise  平常巡游，逐种报：
   间距   同种最近一条的距离 ÷ 全长：中位、一成位；叠影 = 正面看去身体挡住同伴一半以上的时间占比
   速度   全长每秒：中位、九五位；停 = 慢于 0.15 的时间占比
   转向   水平转角速度（度/秒）九五位；每条每分钟转过 90° 以上的次数；仰俯 = 身轴仰俯角九五位（度）
+  摇头   一秒内左摆右摆各 8° 以上就反向，每条每分钟几次：开阔处 / 贴边处（离活动边界半个缸深以内）；贴边 = 在边上的时间占比
+  急     转向加速度（度/秒²）九五位，同样分开阔处 / 贴边处。生硬的转向这里最高
   鳍     胸鳍划幅中位；巡游与减速时鳍面张开程度的中位
 feed    往缸面撒一撮食，报吃掉几粒、沉底片几片、5 秒和 10 秒剩多少，各种鱼吃了几口、抢食时仰俯角九五位
 每个种子换一次撒食位置。数是排查线索，好不好看以录像为准（fishclip.py）"""
@@ -22,15 +24,19 @@ HEAD = """const d=__dt, S=d.fish.schools, dt=1/60, env=()=>({ pellets:d.feed.pel
   const at=(v,q)=>{ if(!v.length) return 0; v.sort((a,b)=>a-b); return v[Math.min(v.length-1,Math.floor(v.length*q))]; };"""
 CRUISE = "([sec,warm])=>{" + HEAD + """
   for(let f=0;f<warm*60;f++) step();
-  const R=S.map(()=>({ gap:[], low:0, near:[], hide:0, v:[], still:0, yaw:[], turns:0, tilt:[], flap:[], open:[], brake:[], n:0 })), was=S.map(s=>({ yaw:s.sim.yaw.slice(), v:new Float32Array(s.spec.count) })), sum=S.map(s=>new Float32Array(s.spec.count));
+  const R=S.map(()=>({ gap:[], low:0, near:[], hide:0, v:[], still:0, yaw:[], turns:0, tilt:[], flap:[], open:[], brake:[], n:0, shake:[0,0], time:[0,0], jerk:[[],[]] })), was=S.map(s=>({ yaw:s.sim.yaw.slice(), v:new Float32Array(s.spec.count), rate:new Float32Array(s.spec.count), far:new Float32Array(s.spec.count), sign:new Int8Array(s.spec.count), at:new Float32Array(s.spec.count).fill(-9), ang:new Float32Array(s.spec.count) })), sum=S.map(s=>new Float32Array(s.spec.count));
   for(let f=0;f<sec*60;f++){ step(); S.forEach((s,k)=>{ const r=R[k], w=was[k], sim=s.sim, B=s.view.inst, L0=s.spec.L;
     for(let i=0;i<s.spec.count;i++){ const g=sim.growth[i], L=L0*g, p=sim.pos[i], dy=((sim.yaw[i]-w.yaw[i]+9.42478)%6.28319-3.14159); w.yaw[i]=sim.yaw[i];
       // 转过 90°：把同向的转角累加，反向或停下就清零
       const a=sum[k]; a[i]=a[i]*dy<0 || Math.abs(dy)<0.0015 ? 0 : a[i]+dy; if(Math.abs(a[i])>1.571){ r.turns++; a[i]=0; }
+      // 摇头：记走向的极值，回摆超过 8° 算一次反向；两次反向隔不到一秒才计数。jerk 用 0.1 秒窗口的角速度差
+      const lim=s.view.lim ?? sim.lim, side=Math.min(lim.x-Math.abs(p.x),(lim.z-Math.abs(p.z))*2)<0.45 ? 1 : 0; r.time[side]++; w.ang[i]+=dy; const back=w.ang[i]-w.far[i];
+      if(w.sign[i]*back>0 || !w.sign[i]){ w.far[i]=w.ang[i]; w.sign[i]||=Math.sign(back); } else if(Math.abs(back)>0.14){ if(f-w.at[i]<60) r.shake[side]++; w.at[i]=f; w.sign[i]=Math.sign(back); w.far[i]=w.ang[i]; }
+      if(f%6===0){ const q=sim.yawRate[i]; r.jerk[side].push(Math.abs(q-w.rate[i])*573); w.rate[i]=q; }
       if(f%6) continue; const o=i*32, v=sim.vel[i].length()/L, h=(p.y-s.view.space.ground(p.x,p.z))/(s.spec.H*g); r.n++;
       r.gap.push(h); if(h<1.5) r.low++; r.v.push(v); if(v<0.15) r.still++; r.yaw.push(Math.abs(dy/dt)*57.3); r.tilt.push(tilt(B,o)); r.flap.push(B[o+13]); (v<w.v[i]-0.05 ? r.brake : r.open).push(B[o+11]); w.v[i]=v;
       let m=9, hid=false; const fx=1-2*(B[o+5]**2+B[o+6]**2); for(let j=0;j<s.spec.count;j++) if(j!==i){ const q=sim.pos[j], e=p.distanceTo(q); if(e<m) m=e; hid ||= Math.abs(p.x-q.x)<L*0.5*Math.max(0.3,Math.abs(fx)) && Math.abs(p.y-q.y)<s.spec.H*0.5; } r.near.push(m/L); if(hid) r.hide++; } }); }
-  return S.map((s,k)=>{ const r=R[k], n=r.n||1, x=(v,q,c=2)=>+at(v,q).toFixed(c); return { id:s.spec.id, gap:[x(r.gap,.5),x(r.gap,.9)], low:r.low/n, near:[x(r.near,.5),x(r.near,.1)], hide:r.hide/n, v:[x(r.v,.5),x(r.v,.95)], still:r.still/n, yaw:x(r.yaw,.95,0), turns:r.turns/s.spec.count/sec*60, tilt:x(r.tilt,.95,0), flap:x(r.flap,.5), open:[x(r.open,.5),x(r.brake,.5)] }; }); }"""
+  return S.map((s,k)=>{ const r=R[k], n=r.n||1, x=(v,q,c=2)=>+at(v,q).toFixed(c); return { id:s.spec.id, gap:[x(r.gap,.5),x(r.gap,.9)], low:r.low/n, near:[x(r.near,.5),x(r.near,.1)], hide:r.hide/n, v:[x(r.v,.5),x(r.v,.95)], still:r.still/n, yaw:x(r.yaw,.95,0), shake:r.shake.map((c,j)=>+(c/Math.max(1,r.time[j])*3600).toFixed(1)), side:r.time[1]/(r.time[0]+r.time[1]), jerk:r.jerk.map(v=>x(v,.95,0)), turns:r.turns/s.spec.count/sec*60, tilt:x(r.tilt,.95,0), flap:x(r.flap,.5), open:[x(r.open,.5),x(r.brake,.5)] }; }); }"""
 FEED = "([n,seed,x,z,sec])=>{" + HEAD + """ const out={ bites:{}, tilt:{}, left:[] };
   for(let f=0;f<240;f++) step();
   const hug=S.filter(s=>s.spec.hug!=null && s.spec.id!=='mandarin').length; d.feed.drop(x,z,{ n, seed, wafers:hug ? 6 : 0 });
@@ -51,7 +57,7 @@ def main():
             b = browser(p, r, hold.index, False); r.open(b)
             if a.mode=='cruise':
                 for q in r.ev(CRUISE, [a.sec or 60, 8]):
-                    print(f"{scene:8}{q['id']:11}离底 {q['gap'][0]:5} {q['gap'][1]:5} 贴底 {q['low']:4.0%}｜间距 {q['near'][0]:4} {q['near'][1]:4} 叠影 {q['hide']:4.0%}｜速度 {q['v'][0]:4} {q['v'][1]:4} 停 {q['still']:4.0%}｜转向 {q['yaw']:4.0f} 掉头 {q['turns']:4.1f}/分 仰俯 {q['tilt']:3.0f}｜划幅 {q['flap']} 张鳍 {q['open'][0]}→{q['open'][1]}", flush=True)
+                    print(f"{scene:8}{q['id']:11}离底 {q['gap'][0]:5} {q['gap'][1]:5} 贴底 {q['low']:4.0%}｜间距 {q['near'][0]:4} {q['near'][1]:4} 叠影 {q['hide']:4.0%}｜速度 {q['v'][0]:4} {q['v'][1]:4} 停 {q['still']:4.0%}｜转向 {q['yaw']:4.0f} 掉头 {q['turns']:4.1f}/分 仰俯 {q['tilt']:3.0f}｜摇头 {q['shake'][0]:5} /{q['shake'][1]:5} 贴边 {q['side']:4.0%} 急 {q['jerk'][0]:4.0f} /{q['jerk'][1]:4.0f}｜划幅 {q['flap']} 张鳍 {q['open'][0]}→{q['open'][1]}", flush=True)
             else:
                 R = []
                 for k in range(a.seeds): r.ev('()=>__dt.reset()'); R.append(r.ev(FEED, [a.n, 40+k, [0,-.7,.7][k%3], [0,.2,-.2][k%3], a.sec or 20]))

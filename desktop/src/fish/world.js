@@ -19,6 +19,7 @@ import { clearance, poseShape, resolve, spineAt } from './body.js';
 import { sizes } from './species.js';
 import { fitHull, pushSchoolPellet } from './pellet-contact.js';
 import { fitCapsules, schoolContact } from './school-contact.js';
+import { LOOK, lag, shore, turn, yieldTo } from './helm.js';
 import { eager, pace, settlePace, venue } from './tempo.js';
 import { edible, pursue, reachLow } from './pursuit.js';
 /** 底床颗粒高出高度场的厚度：鱼落在颗粒上，不是陷进去 */
@@ -28,8 +29,11 @@ export const STRIDE = 32, HALF = 16;
 const dummy = new Object3D(), ahead = new Vector3(), p0 = new Vector3(), side = new Vector3(), g = new Vector3(), dir = new Vector3(), heading = new Vector3(), mat = new Matrix4(), q1 = new Quaternion(), q2 = new Quaternion();
 // 碰撞时的试转量，按物种每步转角计。先试左右与直行，再试俯仰。
 const PIVOT = [1.5,-1.5,0.75,-0.75,0,-1.5,1.5,-0.75,0.75];
+// 平常巡游时转得慢，先顺着选定的一侧，不行就保持朝向，最后才换边
+const CALM = [0.6,0.3,0,-0.3,-0.6,-0.6,0.6,-0.3,0.3];
 const push = { n:new Vector3(), hit:false, k:1 };
-const clamp = (v,a,b) => v<a ? a : v>b ? b : v;
+/** 让位时的两条鱼，每帧上千次，复用同一对对象 */ const SELF = /** @type {any} */ ({}), OTHER = /** @type {any} */ ({});
+const clamp = (v,a,b) => v<a ? a : v>b ? b : v, { smoothstep } = MathUtils;
 const UP = new Vector3(0,1,0);
 /** 独立样板的动作补充（只作用于 studio 资产，默认的 Phase 4 鱼不经过这里）。共用步态按速度和转向连续混合，三处读起来像木偶：
  *  巡游时躯干和胸鳍几乎不动；转向时弯体又慢又浅，像直棍整体转；受惊只改节奏，没有 C 形起动，整群同一帧同向。
@@ -38,32 +42,32 @@ const UP = new Vector3(0,1,0);
  *  turn：起动转角范围（弧度）。speed：起动速度（× 最大速度）。level：受惊时压平竖直速度的速率。lean：转体侧倾（弧度）。
  *  pitch：巡游时身体跟着升降抬头、低头的比例，缺省 0.42。慢速升降靠鳔和胸鳍，身轴只微微倾斜；追食、换气、钻洞时照旧对准去向。
  *  aim：追食时身轴跟随升降的比例，缺省 0.54。只给离饵料不到三个体长的那几条，其余照常平游，整群就不会一起斜过来。底栖鱼低头拱食，用 1。
- *  cruise：巡游时的快慢起伏，见 tempo.js。没写 slow 的（两种金鱼）快慢另有安排，只给去处；小丑鱼守着海葵，青麒麟一步一停，都不用。
+ *  cruise：巡游时的快慢起伏，见 tempo.js。小丑鱼守着海葵，青麒麟一步一停，只用快慢、不给去处（pull:0）；琉金一拍一滑，收速放缓（drag）。
  *  sway：尾柄横推时吻端反摆的角度（弧度），尾摆越大越明显。 */
 const MOVE = {
   // 锦鲤用躯干带尾巡游。两种金鱼靠胸鳍稳姿，兰寿的短尾和厚身限制急转幅度。
   koi:{ amp:0.31, flap:0.24, gain:0.62, limit:1.23, rate:5, delay:0.13, curl:0.16, kick:0.32, bend:1.12, turn:[0.73,1.55], speed:1.34, level:3, lean:0.09, cruise:{ slow:0.22, fast:0.62, every:9, own:0.4 } },
-  gold:{ amp:0.08, flap:0.78, gain:0.40, limit:0.84, rate:6, delay:0.14, curl:0.15, kick:0.31, bend:0.78, turn:[0.66,1.28], speed:1.18, level:2, lean:0.2, cruise:{ every:8, own:0.7, pull:0.5 } },
-  ranchu:{ amp:0.12, flap:0.72, gain:0.34, limit:0.72, rate:5, delay:0.16, curl:0.18, kick:0.36, bend:0.64, turn:[0.55,1.15], speed:1.12, level:2, lean:0.16, cruise:{ every:9, own:0.9, pull:0.5 } },
-  cardinal:{ amp:0.16, flap:0, gain:0.6, limit:1.3, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, cruise:{ slow:0.6, fast:2.1, every:6, own:0.2 } },
+  gold:{ amp:0.08, flap:0.78, gain:0.40, limit:0.84, rate:6, delay:0.14, curl:0.15, kick:0.31, bend:0.78, turn:[0.66,1.28], speed:1.18, level:2, lean:0.2, cruise:{ slow:0.35, fast:0.95, every:8, own:0.7, pull:0.5, drag:0.4 } },
+  ranchu:{ amp:0.12, flap:0.72, gain:0.34, limit:0.72, rate:5, delay:0.16, curl:0.18, kick:0.36, bend:0.64, turn:[0.55,1.15], speed:1.12, level:2, lean:0.16, cruise:{ slow:0.3, fast:0.8, every:9, own:0.9, pull:0.5, drag:0.8 } },
+  cardinal:{ amp:0.16, flap:0, gain:0.6, limit:1.3, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, cruise:{ slow:0.8, fast:2.2, every:6, own:0.2 } },
   // 小丑鱼摇着整个身子游，头尾反向摆，胸鳍一直在划
-  clown:{ amp:0.95, flap:0.55, gain:0.62, limit:1.3, rate:8, delay:0.12, curl:0.10, kick:0.22, bend:1.1, turn:[0.7,1.6], speed:1.3, level:2, lean:0.15, pitch:0.32, sway:0.09 },
+  clown:{ amp:0.95, flap:0.55, gain:0.62, limit:1.3, rate:8, delay:0.12, curl:0.10, kick:0.22, bend:1.1, turn:[0.7,1.6], speed:1.3, level:2, lean:0.15, pitch:0.32, sway:0.09, cruise:{ slow:0.5, fast:1.5, every:3, own:0.9, pull:0 } },
   // 孔雀鱼尾柄细长、大尾拖水，靠快而浅的摆尾往前拱，转向时身体弯得很深
   guppy:{ amp:0.85, flap:0.42, gain:0.75, limit:1.6, rate:10, delay:0.10, curl:0.08, kick:0.18, bend:1.4, turn:[0.8,1.8], speed:1.5, level:4, lean:0.05, pitch:0.36, sway:0.07, cruise:{ slow:0.8, fast:2.0, every:4, own:0.75 } },
   // 小型群游鱼：摆尾带滑行，受惊窜散
-  rummy:{ amp:0.18, flap:0, gain:0.6, limit:1.3, rate:10, delay:0.08, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, sway:0.03, cruise:{ slow:0.9, fast:2.3, every:5, own:0.1 } },
-  harlequin:{ amp:0.18, flap:0.16, gain:0.6, limit:1.3, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.4, turn:[0.9,1.9], speed:1.6, level:5, lean:0, sway:0.03, cruise:{ slow:0.55, fast:1.9, every:7, own:0.25 } },
-  tanichthys:{ amp:0.20, flap:0.10, gain:0.62, limit:1.35, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, sway:0.035, cruise:{ slow:0.9, fast:2.3, every:5, own:0.3 } },
-  bitterling:{ amp:0.20, flap:0.28, gain:0.52, limit:1.1, rate:8, delay:0.11, curl:0.09, kick:0.21, bend:1.15, turn:[0.8,1.7], speed:1.4, level:4, lean:0.06, sway:0.03, cruise:{ slow:0.35, fast:1.3, every:6, own:0.55 } },
+  rummy:{ amp:0.18, flap:0, gain:0.6, limit:1.3, rate:10, delay:0.08, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, sway:0.03, cruise:{ slow:1.1, fast:2.4, every:5, own:0.1 } },
+  harlequin:{ amp:0.18, flap:0.16, gain:0.6, limit:1.3, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.4, turn:[0.9,1.9], speed:1.6, level:5, lean:0, sway:0.03, cruise:{ slow:0.75, fast:2.0, every:7, own:0.25 } },
+  tanichthys:{ amp:0.20, flap:0.10, gain:0.62, limit:1.35, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, sway:0.035, cruise:{ slow:1.1, fast:2.4, every:5, own:0.3 } },
+  bitterling:{ amp:0.20, flap:0.28, gain:0.52, limit:1.1, rate:8, delay:0.11, curl:0.09, kick:0.21, bend:1.15, turn:[0.8,1.7], speed:1.4, level:4, lean:0.06, sway:0.03, cruise:{ slow:0.45, fast:1.35, every:6, own:0.55 } },
   panda:{ amp:0.30, flap:0.10, gain:0.6, limit:1.3, rate:9, delay:0.10, curl:0.08, kick:0.19, bend:1.25, turn:[0.8,1.7], speed:1.5, level:2, lean:0.04, pitch:0.6, aim:1, sway:0.04, cruise:{ slow:0.35, fast:1.3, every:4, own:0.6 } },
   // 珍珠马甲慢游，胸鳍稳姿
   pearl:{ amp:0.14, flap:0.42, gain:0.45, limit:1.0, rate:6, delay:0.15, curl:0.16, kick:0.32, bend:0.9, turn:[0.7,1.5], speed:1.2, level:2, lean:0.10, cruise:{ slow:0.25, fast:0.75, every:7, own:0.9 } },
   // 雀鲷与两种吊主要靠胸鳍划水，尾巴只在加速时出力
-  chromis:{ amp:0.14, flap:0.52, gain:0.52, limit:1.1, rate:9, delay:0.09, curl:0.08, kick:0.19, bend:1.25, turn:[0.8,1.8], speed:1.6, level:4, lean:0.05, sway:0.025, cruise:{ slow:0.5, fast:1.9, every:7, own:0.3 } },
+  chromis:{ amp:0.14, flap:0.52, gain:0.52, limit:1.1, rate:9, delay:0.09, curl:0.08, kick:0.19, bend:1.25, turn:[0.8,1.8], speed:1.6, level:4, lean:0.05, sway:0.025, cruise:{ slow:0.7, fast:2.0, every:7, own:0.3 } },
   ytang:{ amp:0.10, flap:0.62, gain:0.42, limit:0.9, rate:7, delay:0.12, curl:0.12, kick:0.26, bend:0.85, turn:[0.7,1.5], speed:1.35, level:2, lean:0.16, cruise:{ slow:0.35, fast:0.95, every:6, own:0.8 } },
   btang:{ amp:0.12, flap:0.60, gain:0.45, limit:0.95, rate:7, delay:0.12, curl:0.12, kick:0.26, bend:0.9, turn:[0.7,1.5], speed:1.4, level:2, lean:0.16, cruise:{ slow:0.35, fast:0.95, every:6, own:0.5 } },
   // 青麒麟贴底，胸鳍不停扇动，尾巴几乎不用
-  mandarin:{ amp:0.06, flap:0.72, gain:0.5, limit:1.1, rate:6, delay:0.18, curl:0.14, kick:0.28, bend:0.9, turn:[0.6,1.3], speed:1.1, level:1, lean:0.04, pitch:1, aim:1 },
+  mandarin:{ amp:0.06, flap:0.72, gain:0.5, limit:1.1, rate:6, delay:0.18, curl:0.14, kick:0.28, bend:0.9, turn:[0.6,1.3], speed:1.1, level:1, lean:0.04, pitch:1, aim:1, cruise:{ slow:0.25, fast:0.85, every:2, own:1, pull:0 } },
   angelfish:{ amp:0, flap:0.45, gain:0.45, limit:1.0, rate:6, delay:0.15, curl:0.18, kick:0.34, bend:0.85, turn:[0.9,1.8], speed:1.15, level:2, lean:0.38, cruise:{ slow:0.12, fast:0.42, every:8, own:0.5 } },
 };
 const AIM = 0.54;
@@ -86,6 +90,7 @@ export class FishState {
     /** @type {any} */ this.contact = null;
     this.tap = /** @type {Vector3|null} */ (null); this.studio = false; this.flee = new Float32Array(cap).fill(9); this.turnSide = new Int8Array(cap).fill(1); this.scares = new Uint16Array(cap); this.calm = new Uint8Array(cap).fill(1); this.lean = new Float32Array(cap);
     /** 赶路的趟次和去处 */ this.trip = new Int32Array(cap).fill(-1); this.dest = Array.from({ length:cap }, ()=>new Vector3());
+    /** 舵：上一步末的速度、正在转的角速度、到边时选定的拐弯方向；活动范围（见 createWorld） */ this.vel0 = Array.from({ length:cap }, ()=>new Vector3()); this.rate = new Float32Array(cap); this.veer = new Int8Array(cap); /** 是不是平常巡游 */ this.easy = new Uint8Array(cap); /** 顶住硬景后往一侧让开，还要让几秒，正负是方向 */ this.peel = new Float32Array(cap); /** 连着卡了多久；还要倒退几秒 */ this.jam = new Float32Array(cap); this.astern = new Float32Array(cap); this.lim = /** @type {any} */ (null); this.mates = /** @type {any[]} */ ([]);
     /** 上一步是不是趴着 */ this.down = new Uint8Array(cap); /** 鱼种编号，给节奏错开用 */ this.seed = [...(spec.id ?? '')].reduce((a,c)=>(a*31+c.charCodeAt(0))%997, 7);
     /** 身轴跟随升降的比例，见 MOVE.pitch */ this.pitch = new Float32Array(cap).fill(1);
     this.phase = new Float32Array(cap*3); this.space = /** @type {any} */ (null); this.stat = { hits:0, frozen:0, maxCorr:0 };
@@ -212,7 +217,7 @@ export class FishState {
         const crowded = gold && t<24 && sim.pos.some((q,j)=>j<i && Math.hypot(p.x-q.x,(p.y-q.y)*0.75)<this.spec.L*(1.6-0.03*t));
         if(!crowded){ this.ok[i] = 1; break; }
       }
-      p.set((rng()*2-1)*sim.lim.x*0.9, y0+(y1-y0)*rng(), (rng()*2-1)*sim.lim.z*0.9);
+      p.set((rng()*2-1)*this.lim.x*0.9, y0+(y1-y0)*rng(), (rng()*2-1)*this.lim.z*0.9);
     }
     this.orient(sim, i, 0); this.write(sim, i, scale); this.inst.copyWithin(i*STRIDE+HALF, i*STRIDE, i*STRIDE+HALF);
   }
@@ -222,7 +227,7 @@ export class FishState {
       const a = this.inst, o = i*STRIDE, scale = a[o+3], q = dummy.quaternion.set(a[o+4],a[o+5],a[o+6],a[o+7]), G = this.gait, P = poseShape(this.shape, q, scale, G ? a[o+8] : 0, G ? a[o+9] : 0, G ? a[o+10] : 0);
       const c = clearance(this.space, this.shape, P, sim.pos[i]); this.ok[i] = Math.min(c.solid, c.sand)>-1e-3 ? 1 : 0; this.goal[i] = null; if(this.ok[i]) continue;
       const best = new Vector3(), t = new Vector3(); let bd = Infinity; push.k = scale;
-      for(let k=0;k<260;k++){ const r = 0.05+1.6*(k/260); t.set(rng()*2-1, rng()*2-1, rng()*2-1).normalize().multiplyScalar(r).add(sim.pos[i]); t.x = clamp(t.x,-sim.lim.x,sim.lim.x); t.z = clamp(t.z,-sim.lim.z,sim.lim.z); if(!resolve(this.space, this.shape, P, t, true, push, 20)) continue; const d = t.distanceTo(sim.pos[i]); if(d<bd){ bd = d; best.copy(t); } if(bd<r) break; }
+      for(let k=0;k<260;k++){ const r = 0.05+1.6*(k/260); t.set(rng()*2-1, rng()*2-1, rng()*2-1).normalize().multiplyScalar(r).add(sim.pos[i]); t.x = clamp(t.x,-this.lim.x,this.lim.x); t.z = clamp(t.z,-this.lim.z,this.lim.z); if(!resolve(this.space, this.shape, P, t, true, push, 20)) continue; const d = t.distanceTo(sim.pos[i]); if(d<bd){ bd = d; best.copy(t); } if(bd<r) break; }
       if(bd<Infinity) this.goal[i] = best;
     }
   }
@@ -238,11 +243,13 @@ export class FishState {
     const { space:S, shape:sh, spec } = this, p = sim.pos[i], v = sim.vel[i], a = this.inst, o = i*STRIDE, scale = this.k*sim.growth[i], C = sim.cling?.[i];
     const breathing = !!(sim.breath && sim.breath[i].mode);
     const bite = biteEnvelope(sim.biteT[i]), still = sim.still[i] || (C && C.w>0.5) ? 1 : 0;
+    const free = !still && !C?.mode && !(C?.w>0.002) && !breathing;
+    const food = ctx.pellets?.length && huntTarget(p, ctx.pellets, spec.senseR*(ctx.appetite ?? 1), reachLow(spec), spec.hug!=null);
+    const own = this.studio && free && !food && !(ctx.fear>0.05) && this.flee[i]>=1.5 && !(ctx.lure?.k>0.02), cave = !!sim.thread?.[i]?.mode, easy = own && !cave;
+    if(this.studio){ this.easy[i] = easy ? 1 : 0; if(dt>0) this.helm(sim, i, dt, ctx, own, cave); }
     this.gait?.step(i, dt, sim.spd[i]/spec.L, sim.yawRate[i], ctx.fear ?? 0, bite, still, (1+0.4*ctx.excite)*(1-0.45*(ctx.sleep ?? 0)));
     if(this.studio && (spec.id==='gold' || this.motion) && dt>0) this.goldfish(sim, i, dt, ctx, still || bite);
     if(this.studio) this.settleDown(sim, i, still && !C);
-    const easy = this.studio && !still && !C?.mode && !breathing && !ctx.pellets?.length && !(ctx.fear>0.05) && this.flee[i]>=1.5 && !(ctx.lure?.k>0.02) && !sim.thread[i]?.mode && !this.press[i];
-    if(easy) this.steady(sim, i);
     if(this.studio) this.lively(sim, i, dt, ctx.fear ?? 0, still, sim.breath?.[i]?.mode || spec.id==='mandarin' && sim.thread[i]?.mode ? 1 : sim.thread[i]?.mode===2 ? 0.6 : this.hunting(sim, i, ctx, bite));
     this.orient(sim, i, ctx.time, dt); const P = this.shapeAt(sim, i, scale);
     p0.set(a[o], a[o+1], a[o+2]); push.n.set(0,0,0); push.hit = false; push.k = scale;
@@ -268,9 +275,8 @@ export class FishState {
     const n = push.n;
     if(ok && corr>this.stat.maxCorr) this.stat.maxCorr = corr;
     if(push.hit){ this.stat.hits++; if(n.lengthSq()>1e-9){ n.normalize(); const c = v.dot(n); if(c<0) v.addScaledVector(n, -c); } }
-    const free = !still && !C?.mode && !(C?.w>0.002) && !breathing;
     if(!ok || p.distanceTo(p0)>cap*1.6){
-      this.press[i] = 0;
+      this.press[i] = 0; this.jam[i] += dt*1.4;
       if(!free || cap>0.02) return this.back(sim, i, dt, n, cap, breathing);
       side.copy(n); // 重试会改写 push.n，保留第一次受力方向给回退
       if(!this.turnClear(sim, i, dt, ctx.time, scale, cap)) return this.back(sim, i, dt, side, cap, breathing);
@@ -297,25 +303,49 @@ export class FishState {
       }
       v.clampLength(0,spec.maxSpeed);
     }
-    if(free && easy && MOVE[spec.id]?.cruise) this.travel(MOVE[spec.id].cruise, sim, i, dt, ctx);
+    const M = MOVE[spec.id]?.cruise; if(easy && M && M.pull!==0) this.travel(M, sim, i, dt, ctx);
     if(this.hosts.length && !still) this.homeward(v, p, i, dt, ctx);
     if(S.field.count && !still && sim.thread[i]?.mode!==2) this.steer(S.field, v, p, scale, spec, i, dt);
+    if(this.studio && free && !sim.thread[i]?.mode) this.foresee(sim, i, dt, ctx, easy);
     this.write(sim, i, scale);
   }
-  /** 快停住时朝向也稳下来。共用模拟的朝向一直追着速度方向，哪怕只剩一点点漂动，看上去就是原地打转 */
-  steady(sim, i){
-    const slow = MOVE[this.spec.id]?.cruise?.slow ?? 0.3, k = 0.12+0.88*MathUtils.smoothstep(sim.vel[i].length()/(this.spec.L*sim.growth[i]), slow*0.4, slow*1.2), h = sim.smv[i], was = this.smv[i]; if(k>0.999) return;
-    const yaw = this.yaw[i]+Math.atan2(Math.sin(sim.yaw[i]-this.yaw[i]),Math.cos(sim.yaw[i]-this.yaw[i]))*k, y = MathUtils.lerp(was.y, h.y, k), flat = Math.sqrt(1-y*y);
-    sim.yaw[i] = yaw; sim.yawRate[i] *= k; h.set(Math.sin(yaw)*flat, y, Math.cos(yaw)*flat);
+  /** 掌舵，见 helm.js：这一帧速度的变化算作推力，换成转弯和横移，身子沿头的方向走。追食、受惊、换气时照共用模拟的来；钻洞时照样掌舵，只是不管快慢 */
+  helm(sim, i, dt, ctx, on, cave){
+    const { spec } = this, v = sim.vel[i], u = this.vel0[i], L = spec.L*sim.growth[i], max = (spec.turn || 3.2)*LOOK.max;
+    if(!on){ this.rate[i] = clamp(sim.yawRate[i],-max,max); this.veer[i] = this.peel[i] = this.jam[i] = this.astern[i] = 0; u.copy(v); return; }
+    const p = sim.pos[i], h = sim.smv[i], yaw0 = this.yaw[i], fx = Math.sin(yaw0), fz = Math.cos(yaw0), ax = (v.x-u.x)/dt, az = (v.z-u.z)/dt, lat = ax*fz-az*fx, along = ax*fx+az*fz, go = Math.max(0, u.x*fx+u.z*fz);
+    const out = this.peel[i]; this.peel[i] = Math.sign(out)*Math.max(0, Math.abs(out)-dt);
+    // 钻进死角转不开身：像真鱼那样用胸鳍倒着退出来，再接着拐
+    this.jam[i] = Math.max(0, this.jam[i]-dt*0.4); if(this.jam[i]>0.3 && !cave){ this.jam[i] = 0; this.astern[i] = 0.9; } const aft = this.astern[i] = Math.max(0, this.astern[i]-dt);
+    const side = Math.sign(out) || this.veer[i] || Math.sign(Math.abs(this.rate[i])>0.05 ? this.rate[i] : lat) || 1, w = this.rate[i] = turn(this.rate[i], aft ? 0 : out ? side*spec.maxSpeed*2 : lat, aft ? 0 : -along, Math.max(go, spec.maxSpeed), side, max, lag(L), dt);
+    const yaw = sim.yaw[i] = Math.atan2(Math.sin(yaw0+w*dt), Math.cos(yaw0+w*dt)), sx = Math.sin(yaw), sz = Math.cos(yaw), run = aft ? -L*0.4*Math.min(1, aft*3) : Math.max(0, go+Math.max(along,along*0.5)*dt), drift = clamp(((u.x*fz-u.z*fx)+lat*dt*0.5)*Math.exp(-dt*LOOK.still), -L*LOOK.slip, L*LOOK.slip);
+    const x = sx*run+sz*drift, z = sz*run-sx*drift; p.x = clamp(p.x+(x-v.x)*dt, -sim.lim.x, sim.lim.x); p.z = clamp(p.z+(z-v.z)*dt, -sim.lim.z, sim.lim.z); v.x = x; v.z = z;
+    const flat = Math.sqrt(Math.max(0, 1-h.y*h.y)); h.set(sx*flat, h.y, sz*flat); sim.yawRate[i] = w; sim.bank[i] = this.bank[i]+(clamp(-w*0.45,-0.6,0.6)-this.bank[i])*(1-Math.exp(-dt*5)); sim.spd[i] = aft ? L*0.08 : v.length(); if(aft){ u.copy(v); return; }
+    const M = MOVE[spec.id]?.cruise; if(M && !cave) this.tempo(M, sim, i, dt, ctx); u.copy(v);
+  }
+  /** 看路：给同伴让位、快到边时早点拐。加的是下一步的推力 */
+  foresee(sim, i, dt, ctx, easy){
+    const { spec, lim } = this, p = sim.pos[i], v = sim.vel[i], h = sim.smv[i], L = spec.L*sim.growth[i], me = SELF; me.p = p; me.v = v; me.h = h; me.L = L; me.key = sim; g.set(0,0,0);
+    for(const s of this.mates) for(let j=0;j<s.spec.count;j++) if(s.sim!==sim || j!==i){ OTHER.p = s.sim.pos[j]; OTHER.v = s.sim.vel[j]; OTHER.L = s.spec.L*s.sim.growth[j]; OTHER.key = s.sim; yieldTo(me, OTHER, 5.5*(spec.wSep/2.2), g); }
+    v.addScaledVector(g, dt);
+    const near = shore(p, v, lim, L, this.space.ground, sim.yCeil, spec.H*sim.growth[i]*1.3, side); if(!(near>0)){ this.veer[i] = 0; return; }
+    const out = -(side.x*h.x+side.z*h.z), lat = side.x*h.z-side.z*h.x;
+    if(!this.veer[i]) this.veer[i] = Math.abs(lat)>0.12 ? Math.sign(lat) : Math.sign(this.rate[i]) || (i%2 ? 1 : -1);
+    const max = (spec.turn || 3.2)*LOOK.max, ref = Math.max(v.length(), spec.maxSpeed), k = near*smoothstep(out,-0.5,0.25)*(easy ? 1.6 : 1)*max*ref*dt*this.veer[i]; v.x += h.z*k; v.z -= h.x*k;
+    // 已经过了边：轻轻往里带
+    v.x -= Math.sign(p.x)*Math.max(0, Math.abs(p.x)-lim.x)*7*dt; v.z -= Math.sign(p.z)*Math.max(0, Math.abs(p.z)-lim.z)*7*dt;
   }
   /** 平常巡游：散开慢晃和一起赶路交替，见 tempo.js */
   travel(M, sim, i, dt, ctx){
-    const { spec, space:S } = this, p = sim.pos[i], v = sim.vel[i], calm = 1-0.6*(ctx.sleep ?? 0), w = eager(M, this.seed, i, ctx.time)*calm, k = Math.round(ctx.time/M.every);
+    const { spec, space:S } = this, p = sim.pos[i], v = sim.vel[i], w = eager(M, this.seed, i, ctx.time)*(1-0.6*(ctx.sleep ?? 0)), k = Math.round(ctx.time/M.every);
     if(w>0.02){
-      if(this.trip[i]!==k){ this.trip[i] = k; venue(M, this.seed, i, k, spec, sim.lim, S, this.shape.R*this.k*sim.growth[i]*(spec.hug!=null ? 0.25 : 0.5)+(spec.hug!=null ? 0.01 : 0.05), p, this.dest[i]); }
+      if(this.trip[i]!==k){ this.trip[i] = k; venue(M, this.seed, i, k, spec, this.lim, S, this.shape.R*this.k*sim.growth[i]*(spec.hug!=null ? 0.25 : 0.5)+(spec.hug!=null ? 0.01 : 0.05), p, this.dest[i]); }
       dir.subVectors(this.dest[i], p); const d = dir.length(); if(d>0.25) v.addScaledVector(dir, w*dt*spec.maxSpeed*(M.pull ?? 0.9)/d);
     }
-    if(M.slow==null) return;
+  }
+  /** 快慢。只改沿身子走的速度，要在转向之后、下一步的推力之前做，不然收速会被当成有东西顶着 */
+  tempo(M, sim, i, dt, ctx){
+    const { spec, space:S } = this, p = sim.pos[i], v = sim.vel[i], calm = 1-0.6*(ctx.sleep ?? 0);
     // 前面一个身长处快贴上东西了就先慢下来，窄地方不横冲直撞
     const L = spec.L*sim.growth[i], h = sim.smv[i], room = S.field.count ? S.field.dist(p.x+h.x*L, p.y+h.y*L, p.z+h.z*L) : L;
     settlePace(M, v, h, pace(M, this.seed, i, ctx.time)*L*calm*(0.45+0.55*MathUtils.smoothstep(room, 0.1*L, 0.8*L)), dt);
@@ -348,7 +378,7 @@ export class FishState {
       v.addScaledVector(side,-v.dot(side)*(1-Math.exp(-dt*0.85)));
       // 水流会把鱼拉回原地。开阔水域保留一部分纵向惯性，接近端壁时让位给转向。
       if(ctx.current){
-        const room = sim.lim.x-Math.abs(sim.pos[i].x);
+        const room = this.lim.x-Math.abs(sim.pos[i].x);
         v.x += v.x*dt*0.75*MathUtils.smoothstep(room,0.55,1.1);
       }
     }
@@ -422,10 +452,10 @@ export class FishState {
   /** 头尾同时顶住两面时平移可能无解。从上一帧朝向向切线试转，保留本帧步态，逐次复判整鱼。 */
   turnClear(sim, i, dt, time, scale, cap){
     const { spec, space:S, shape:sh } = this, h = this.smv[i], p = sim.pos[i];
-    const turn = (spec.turn || 3.2)*dt, sign = Math.sign((side.z*h.x-side.x*h.z)*side.dot(h)) || 1;
+    const turn = (spec.turn || 3.2)*dt, easy = this.studio && this.easy[i], sign = Math.sign(easy && this.peel[i] || (side.z*h.x-side.x*h.z)*side.dot(h)) || 1;
     sim.bank[i] = this.bank[i];
     for(let j=0;j<PIVOT.length;j++){
-      const angle = sign*PIVOT[j]*turn;
+      const angle = sign*(easy ? CALM : PIVOT)[j]*turn;
       if(j<5) dir.set(0,1,0); else dir.set(h.z,0,-h.x).normalize();
       sim.smv[i].copy(h).applyAxisAngle(dir, angle);
       if(Math.abs(sim.smv[i].y)>0.668) continue; // 同 smoothHeading 的俯仰上限
@@ -434,7 +464,9 @@ export class FishState {
       else p.copy(p0).addScaledVector(sim.smv[i], spec.minSpeed*dt);
       this.orient(sim, i, time, dt);
       if(resolve(S, sh, this.shapeAt(sim, i, scale), p, true, push) && p.distanceTo(p0)<=cap){
-        sim.vel[i].copy(sim.smv[i]).applyAxisAngle(dir, Math.sign(angle)*Math.PI/3).multiplyScalar(spec.maxSpeed*0.5);
+        // 平常巡游时慢慢转出去，定了方向就转到底；受惊、追食时照旧往外窜
+        if(easy){ sim.vel[i].copy(sim.smv[i]).multiplyScalar(spec.minSpeed); this.vel0[i].copy(sim.vel[i]); if(!this.peel[i]) this.peel[i] = Math.sign(angle || this.rate[i] || sign)*1.2; }
+        else sim.vel[i].copy(sim.smv[i]).applyAxisAngle(dir, Math.sign(angle)*Math.PI/3).multiplyScalar(spec.maxSpeed*0.5);
         return true;
       }
     }
@@ -485,6 +517,8 @@ export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS,
     const state = new FishState(kd.spec, kd.shape, kd), sim = new FishSim(kd.spec, field.spheres, { growth:kd.spec.cv ? sizes(kd.spec) : undefined, swim:b.swim, yCeil:b.yCeil, waterY, glass:b.glassInner }); sim.thrust = state.gait?.thrust ?? null; state.space = space; if(home) state.hosts = hosts;
     state.forage = slice && kd.spec.bottomRest; state.studio = !!(kd.meta?.studio && state.jaw);
     state.motion = !!kd.motion;
+    // 舵自己管到边和让位：共用模拟的边界弹簧退到玻璃外面，它的分离力关掉（见 helm.js）
+    state.lim = sim.lim; if(state.studio){ sim.lim = { x:sim.lim.x+0.49, z:sim.lim.z+0.14 }; sim.spec = { ...sim.spec, wSep:0 }; state.mates = schools; }
     if(state.studio && kd.spec.id==='gold') state.gait.burst = 0; // 琉金单独安排推力，不叠加灯鱼的冲刺
     /** 鱼间接触用的胶囊外形，独立模型共用（见 school-contact.js） */ state.contact = state.studio && kd.geometry ? fitCapsules(kd.geometry, kd.swim) : null;
     /** 小丑鱼与神仙鱼推开饵料用的侧影厚度图 */ state.hull = kd.meta?.studio && (kd.spec.id==='clown' || kd.spec.id==='angelfish') && kd.geometry ? fitHull(kd.geometry, kd.swim) : null;
@@ -521,7 +555,7 @@ export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS,
         }else if(hunting && !feeding && s.view.studio){
           for(let i=0;i<s.spec.count;i++) s.sim.gulpCool[i] = Math.max(s.sim.gulpCool[i],0.9*chance(i,0,1)**2);
         }
-        s.sim.step(d, hunting ? { ...own, feeder } : own, s.view, s);
+        s.sim.step(d, { ...own, ...(hunting ? { feeder } : {}), ...(s.view.studio ? { grid:null, schools:[] } : {}) }, s.view, s);
         if(hunting && !separate) s.view.feed(s,own,d);
       }
       feeding = ctx.pellets.length>0;

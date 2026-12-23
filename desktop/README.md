@@ -46,7 +46,7 @@ npm run build && npm run shell     # 不安装，直接开桌面壳，F11 全屏
 | `scenes/` `library.js` | 九个缸和睡莲池塘的布局数据（纯数据，字段说明在 `schema.js`）；资产、水草物种与软体的登记 |
 | `shells/` `room.js` | 六种缸型（缸框、柜、灯、水里的固定件）、缸背、室内 |
 | `aquascape.js` `build/` | 按布局建底床、石木、珊瑚、水草、苔藓，并给出避障实体、洞和海葵位置 |
-| `fish.js` `fish/` | 鱼群视图、零穿模碰撞、花纹；小丑鱼守海葵。巡游的快慢和去处在 `tempo.js`，追食在 `pursuit.js`，各鱼种的动作参数在 `world.js` 的 `MOVE` |
+| `fish.js` `fish/` | 鱼群视图、零穿模碰撞、花纹；小丑鱼守海葵。巡游的快慢和去处在 `tempo.js`，转弯、到边拐弯和相遇让位在 `helm.js`，追食在 `pursuit.js`，各鱼种的动作参数在 `world.js` 的 `MOVE` |
 | `light/` | 缸灯：`rig.js` 灯状态的唯一写入口（改灯只走 `light.set`，不直接写 uniform）、`spectrum.js` 光谱、`presets.js` 预设与存档清洗、`schedule.js` 光周期、`director.js` 控制器、`panel.js` 面板、`dock.js` 面板打开时给它让位、`probe.js` `photometry.js` `meter.js` 测光 |
 | `glass/` `icons.js` | 液态玻璃界面：`pass.js` 折射通道（成片之后，只画界面那一块）、`stage.js` 把 DOM 位置变成玻璃形状、`motion.js` 弹簧与形变（纯函数）；主栏图标 |
 | `ui.js` `editor.js` `pick.js` `store.js` `feed.js` | 界面、编辑、折射拾取、存档（`aquarium.desktop.v1`）、喂食。青麒麟不吃人工饲料 |
@@ -105,7 +105,7 @@ npm run build && npm run shell     # 不安装，直接开桌面壳，F11 全屏
 | 定位渲染问题 | `python -X utf8 tools/fishgate.py cardinal`（鳑鲏加 `--scene ashy`）：灰鱼对灰球、关灯与减半、转身色变、眼睛视差、白底黑底鳍缘、贴玻璃、最大弯曲、个体差异（F2.2、F2.3、F3.3、F4.1、F4.2、F5.1、F5.2）。`--only light,rim` 只跑几项；`--bad` 用同一把尺子量故意做坏的版本，每条都必须抓住 | 结果与图在 `.tmp/fish/<种>/gate.json`、`gate/` |
 | 检查鱼游开后的历史残留 | `python -X utf8 tools/fishmove.py ../.tmp/鱼后背景 --scene ashy --id goby --history --fresh`（桌面服务默认 5195），十档各测一次静止背景重露。`exposed` 是上帧含运动且当前 3×3 速度全零的像素数，`missed` 是未从第 1 帧重积的数量。另报 `slow` 与 `slowMissed`，指九宫格有运动、最大速度低于 0.25 px/帧且上一档下界超过该最大速度两倍的候选点及漏清数。静止重露合计无样本或两类任一漏清返回非零，仍须按 F5.3 另查边缘残影 ≤ 4 px 和网点 ≤ 6 级。JSON 的 `ghost` 和 `noise` 保留原始精度，判定前不取整。加 `--pair` 会按相同抖动相位再走一遍无鱼画面，报 `nofish`（无鱼也有的差异）、`synced`（对同步无鱼）和 `fishTrail`（同时不同于冻结与同步两张无鱼图，才算鱼留下的）。这三项只作归因，不顶替 `ghost` | 4K，保留参照图和 JSON |
 | 看整缸的动态 | `python -X utf8 tools/film.py <输出.mp4> donha --amp 0 --zoom 1.45 --sec 75 --feed 60`，机位不动、缸占满画面，第 60 秒撒食 |
-| 鱼的习性不对劲，先看数 | `python -X utf8 tools/habit.py`（巡游：离底、间距、快慢、掉头、仰俯、鳍）或 `habit.py feed`（吃掉几粒、剩几粒），只跑模拟，九缸约两分半 |
+| 鱼的习性不对劲，先看数 | `python -X utf8 tools/habit.py`（巡游：离底、间距、快慢、掉头、仰俯、摇头和急转、鳍）或 `habit.py feed`（吃掉几粒、剩几粒），只跑模拟，九缸约两分半 |
 | 需要连续动作或阶段审片 | `python -X utf8 tools/fishclip.py <目录> --id cardinal`（鳑鲏加 `--scene ashy`）跟拍一条鱼，录巡航、急转、抢食各 3 秒，加 `--measure` 只量身轴仰俯角和吃食效率；四视角与通道图用 `fishshot.py --kinds side,top,front,backlit --views albedo,normal,roughness,transmission` 拍（规格 4.2） | 1080p60 视频，每种约 1 分钟 |
 | 要看鱼贴玻璃、穿过明暗交界（规格 T5.2、T6.3） | `python -X utf8 tools/fishevent.py <目录> glass --scene classic --id cardinal`，第二个参数换成 `light` 看穿影；鱼不肯靠近玻璃时加 `--feed`，往前玻璃边撒食引过来 | 先空跑一分钟找时机，再跟拍 4 秒，并量轮廓黑线、双影、鱼与背景的明暗。只报数和出图，结论由人看。一段约 2 分钟 |
 | 多机位或裁切复核 | `python -X utf8 tools/check.py quick [场景]` | 一缸约 28 秒（合并开页前 51 秒），九缸约 1.9 分钟 |

@@ -38,7 +38,7 @@ class App:
 
     def ready(s):
         s.pg.wait_for_function('()=>window.__dtReady||window.__dtError', timeout=120000)
-        if e := s.pg.evaluate('()=>window.__dtError ?? null'): raise SystemExit(f'页面出错：{e}')
+        if e := s.pg.evaluate('()=>window.__dtError ?? null'): s.proc.terminate(); raise SystemExit(f'页面出错：{s.pg.url}　{e}')
 
     def go(s, tank): s.pg.evaluate('t=>{const u=new URL(location.href);u.searchParams.set("scene",t);setTimeout(()=>location.assign(u),50)}', tank); s.pg.wait_for_url(f'**scene={tank}*'); s.ready()
 
@@ -68,6 +68,8 @@ def check(a):
         x = App(a.exe, data, p); want('再打开直接是上次的缸', 'scene=garden' in x.pg.url, x.pg.url); time.sleep(1); full = x.pg.evaluate('()=>[innerWidth,innerHeight,screen.width,screen.height]'); want('还是全屏', full[:2]==full[2:], full)
         want('页面存档还在', x.pg.evaluate("()=>JSON.parse(localStorage.getItem('aquarium.desktop.v1')).probe")==7)
         two = subprocess.run([str(a.exe), f'--user-data-dir={data}'], timeout=30, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); want('再点图标不会开第二个窗口', two.returncode==0 and x.proc.poll() is None)
+        for tank in TANKS: x.go(tank)                                              # 打包后的安全策略比开发服务严，每口缸都要真打开一次
+        want(f'{len(TANKS)} 口缸都打得开', True); x.pg.screenshot(path=str(OUT/f'{TANKS[-1]}.png'))
         want('没有报错', not [m for m in x.log if 'powerPreference' not in m], x.log[:3]); x.close()
     print('全部通过' if not bad else f"没过 {len(bad)} 项：{'、'.join(bad)}"); return bool(bad)
 

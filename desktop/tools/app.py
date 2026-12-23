@@ -4,7 +4,7 @@
 用临时的存档目录，不碰平时用的存档。结果写 .tmp/app/。涨没涨看开头稳定后与结尾各一段的中位数，以及全程的斜率"""
 import argparse, csv, json, os, shutil, statistics, subprocess, sys, time, urllib.request
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Error as Lost, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]; OUT = ROOT/'.tmp/app'; PORT = 9377
 HOME = Path(os.environ.get('AQ_INSTALL', 'D:/Program Files/Aquarium'))
@@ -40,7 +40,7 @@ class App:
         s.pg.wait_for_function('()=>window.__dtReady||window.__dtError', timeout=120000)
         if e := s.pg.evaluate('()=>window.__dtError ?? null'): raise SystemExit(f'页面出错：{e}')
 
-    def go(s, tank): s.pg.evaluate('t=>{const u=new URL(location.href);u.searchParams.set("scene",t);location.assign(u)}', tank); s.pg.wait_for_url(f'**scene={tank}*'); s.ready()
+    def go(s, tank): s.pg.evaluate('t=>{const u=new URL(location.href);u.searchParams.set("scene",t);setTimeout(()=>location.assign(u),50)}', tank); s.pg.wait_for_url(f'**scene={tank}*'); s.ready()
 
     def close(s):
         try: s.pg.evaluate('()=>window.close()')
@@ -97,22 +97,26 @@ def soak(a):
     data = OUT/'soak-profile'; shutil.rmtree(data, ignore_errors=True); data.mkdir(parents=True); f = OUT/(a.name+'.csv'); rows = []; t0 = time.time(); n = 0
     head = ['minutes', 'tank', 'private_mb', 'vram_mb', 'js_mb', 'gpu_c', 'gpu_w', 'gpu_mhz', 'gpu_pct', 'frame_ms', 'p95_ms']
     with sync_playwright() as p, open(f, 'w', newline='', encoding='utf8') as h:
-        w = csv.writer(h); w.writerow(head); x = App(a.exe, data, p, ['--mute-audio'] if a.busy else []); x.go(a.tank); tank = a.tank; swap = time.time(); played = []
+        w = csv.writer(h); w.writerow(head); x = App(a.exe, data, p, ['--mute-audio'] if a.busy else []); x.go(a.tank); tank = a.tank; swap = time.time(); played = []; cut = ''
+        label = lambda: x.pg.evaluate("()=>{document.title='正在长开测试，请不要操作或关闭'}"); label()
         while time.time()-t0<a.hours*3600:
-            time.sleep(max(1, 60-(time.time()-t0)%60))
-            if a.switch and time.time()-swap>=a.switch*60: n += 1; tank = TANKS[n%len(TANKS)]; x.go(tank); swap = time.time(); time.sleep(20)
-            if a.busy: played.append(x.pg.evaluate(PLAY))
-            t = x.pg.evaluate('async()=>{const t=[];let l=performance.now();for(let i=0;i<240;i++){await new Promise(requestAnimationFrame);const n=performance.now();t.push(n-l);l=n}t.sort((a,b)=>a-b);return [t[120],t[228],performance.memory.usedJSHeapSize/2**20]}')
-            g = subprocess.run(['nvidia-smi', '--query-gpu=temperature.gpu,power.draw,clocks.gr,utilization.gpu', '--format=csv,noheader,nounits'], capture_output=True, text=True).stdout.split(','); mem = tree(x.proc.pid)
-            row = [round((time.time()-t0)/60, 1), tank, round(mem[0]), round(mem[1]), round(t[2]), *[float(v) for v in g], round(t[0], 2), round(t[1], 2)]; rows.append(row); w.writerow(row); h.flush()
-        x.close()
+            try:
+                time.sleep(max(1, 60-(time.time()-t0)%60))
+                if a.switch and time.time()-swap>=a.switch*60: n += 1; tank = TANKS[n%len(TANKS)]; x.go(tank); label(); swap = time.time(); time.sleep(20)
+                if a.busy: played.append(x.pg.evaluate(PLAY))
+                t = x.pg.evaluate('async()=>{const t=[];let l=performance.now();for(let i=0;i<240;i++){await new Promise(requestAnimationFrame);const n=performance.now();t.push(n-l);l=n}t.sort((a,b)=>a-b);return [t[120],t[228],performance.memory.usedJSHeapSize/2**20]}')
+                g = subprocess.run(['nvidia-smi', '--query-gpu=temperature.gpu,power.draw,clocks.gr,utilization.gpu', '--format=csv,noheader,nounits'], capture_output=True, text=True).stdout.split(','); mem = tree(x.proc.pid)
+                row = [round((time.time()-t0)/60, 1), tank, round(mem[0]), round(mem[1]), round(t[2]), *[float(v) for v in g], round(t[0], 2), round(t[1], 2)]; rows.append(row); w.writerow(row); h.flush()
+            except Lost as e: cut = str(e).splitlines()[0]; print(f'第 {(time.time()-t0)/60:.0f} 分钟窗口被关掉或换了页，按已有数据算：{cut}'); break
+        try: x.close()
+        except (subprocess.TimeoutExpired, Lost): x.proc.terminate()                # 只收自己开的这个
     lines = []
     for k, name, most in ((2, '内存', 1.05), (3, '显存', 1.05), (4, 'JS 堆', 1.25)):
         a0, a1, y = ends(rows, k, bool(a.switch), min(15, a.hours*60/4))
         lines.append(f"{'过' if a1<=a0*most+20 else '没过'}　{name}：开头 {a0:.0f} MB，结尾 {a1:.0f} MB，最高 {max(y):.0f} MB")
     lines.append(f"温度最高 {max(r[5] for r in rows):.0f} ℃，功率中位 {statistics.median(r[6] for r in rows):.0f} W，帧时中位 {statistics.median(r[9] for r in rows):.1f} ms，P95 中位 {statistics.median(r[10] for r in rows):.1f} ms，报错 {len([m for m in x.log if 'powerPreference' not in m])} 条")
     if a.busy: lines.append(f"互动 {len(played)} 轮：声音开着 {sum(q['sound'] for q in played)}，敲玻璃受惊 {sum(q['fear']>0 for q in played)}，认鱼出卡 {sum(q['card'] for q in played)}")
-    print('\n'.join(lines)); (OUT/(a.name+'.txt')).write_text('\n'.join(lines), 'utf8'); return any(l.startswith('没过') for l in lines)
+    print('\n'.join(lines)); (OUT/(a.name+'.txt')).write_text('\n'.join(lines), 'utf8'); return bool(cut) or any(l.startswith('没过') for l in lines)
 
 
 def main():

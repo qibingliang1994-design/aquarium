@@ -20,7 +20,7 @@ import { sizes } from './species.js';
 import { fitHull, pushSchoolPellet } from './pellet-contact.js';
 import { fitCapsules, schoolContact } from './school-contact.js';
 import { LOOK, lag, shore, turn, yieldTo } from './helm.js';
-import { eager, leg, nearest, pace, settlePace, stay, venue } from './tempo.js';
+import { eager, leg, nearest, pace, rank, settlePace, stay, venue } from './tempo.js';
 import { edible, pursue, reachLow } from './pursuit.js';
 /** 底床颗粒高出高度场的厚度：鱼落在颗粒上，不是陷进去 */
 const GRAIN = 0.010;
@@ -94,7 +94,7 @@ export class FishState {
     /** 舵：上一步末的速度、正在转的角速度、到边时选定的拐弯方向；活动范围（见 createWorld） */ this.vel0 = Array.from({ length:cap }, ()=>new Vector3()); this.rate = new Float32Array(cap); this.veer = new Int8Array(cap); /** 有水流时停在原处要游多快 */ this.need = new Float32Array(cap); /** 到站后停了多久；离站多久了还没到 */ this.held = new Float32Array(cap); this.late = new Float32Array(cap); /** 是不是平常巡游 */ this.easy = new Uint8Array(cap); /** 顶住硬景后往一侧让开，还要让几秒，正负是方向 */ this.peel = new Float32Array(cap); /** 连着卡了多久；还要倒退几秒 */ this.jam = new Float32Array(cap); this.astern = new Float32Array(cap); this.lim = /** @type {any} */ (null); this.mates = /** @type {any[]} */ ([]);
     /** 上一步是不是趴着 */ this.down = new Uint8Array(cap); /** 鱼种编号，给节奏错开用 */ this.seed = [...(spec.id ?? '')].reduce((a,c)=>(a*31+c.charCodeAt(0))%997, 7);
     /** 身轴跟随升降的比例，见 MOVE.pitch */ this.pitch = new Float32Array(cap).fill(1);
-    this.phase = new Float32Array(cap*3); this.space = /** @type {any} */ (null); this.stat = { hits:0, frozen:0, maxCorr:0 };
+    this.phase = new Float32Array(cap*3); this.space = /** @type {any} */ (null); /** 顶流排队的队形，见 tempo.js 的 rank */ this.rank = /** @type {import('./tempo.js').Rank|null} */ (null); this.stat = { hits:0, frozen:0, maxCorr:0 };
     const r = makeRng(cap*977+31); for(let i=0;i<cap;i++){ this.phase[i*3] = r()*0.8; this.phase[i*3+1] = r()*0.8; this.phase[i*3+2] = 1; }
   }
   /** 吻端朝向，和画面上的身轴一致。压平过俯仰的鱼按压平后的方向算，嘴才不会离开饵料 */
@@ -202,7 +202,7 @@ export class FishState {
   }
   /** 开场 / 入缸：原地推不出来就在活动范围里另找一处 */
   settle(sim, i, rng){
-    const p = sim.pos[i], [y0,y1] = sim.spec.band, scale = this.k*sim.growth[i]; push.k = scale; if(this.hosts.length) this.spot(i, 0, p); else if(this.space.tour) leg(this.space.tour, this.seed, i, 0, sim.spec, this.space, p);
+    const p = sim.pos[i], [y0,y1] = sim.spec.band, scale = this.k*sim.growth[i]; push.k = scale; if(this.hosts.length) this.spot(i, 0, p); else if(this.rank) rank(this.rank, this.seed, i, 0, sim.spec.count, sim.spec, this.space, p); else if(this.space.tour) leg(this.space.tour, this.seed, i, 0, sim.spec, this.space, p);
     const gold = this.studio && this.spec.id==='gold';
     if(this.space.flow){ this.space.flow(p, U); if(U.length()>1e-3){ const h = sim.smv[i].copy(U).multiplyScalar(-1).normalize(); sim.yaw[i] = Math.atan2(h.x,h.z); sim.vel[i].copy(U).multiplyScalar(-1); } }
     if(gold){
@@ -352,12 +352,12 @@ export class FishState {
   hold(sim, i, dt, ctx){
     const { spec, space:S } = this, p = sim.pos[i], v = sim.vel[i], L = spec.L*sim.growth[i], at = this.dest[i], away = Math.hypot(at.x-p.x, at.z-p.z);
     // 到了、停够了才去下一站：站与站之间都绕开了石头，隔着几站直奔过去会顶在石头后面。停的地方要够深、离石头够远，不行就往站点正中收
-    if(away<0.7+0.6*L) this.held[i] += dt; else this.late[i] += dt;
-    if(this.trip[i]<0 || this.held[i]>stay(this.seed, i, this.trip[i]) || this.late[i]>16 || away>4.8){
+    const R = this.rank, tour = R?.tour ?? S.tour; if(away<0.7+0.6*L) this.held[i] += dt; else this.late[i] += dt;
+    if(this.trip[i]<0 || this.held[i]>stay(this.seed, i, this.trip[i], R) || this.late[i]>16 || away>4.8){
       // 被鱼食引开、或半天到不了：先去最近的一站，再接着绕
-      let k = this.trip[i]+1; if(this.trip[i]>=0 && this.held[i]<=0.5){ const c = nearest(S.tour, i, p), n = S.tour.length; k = (this.trip[i]%n+n)%n===c && this.late[i]>16 ? c+1 : c; } this.trip[i] = k; this.held[i] = this.late[i] = 0; for(const wide of [0.75,0.45,0.2,0]){ leg(S.tour, this.seed, i, k, spec, S, at, wide); if(S.top-S.ground(at.x,at.z)>spec.H*3 && S.field.dist(at.x,at.y,at.z)>Math.min(0.36, L*0.4)) break; } }
+      let k = this.trip[i]+1; if(this.trip[i]>=0 && this.held[i]<=0.5){ const c = nearest(tour, i, p, R), n = tour.length; k = (this.trip[i]%n+n)%n===c && this.late[i]>16 ? c+1 : c; } this.trip[i] = k; this.held[i] = this.late[i] = 0; for(const wide of R ? [1,0.8,0.6,0.35,0] : [0.75,0.45,0.2,0]){ if(R) rank(R, this.seed, i, k, spec.count, spec, S, at, wide); else leg(tour, this.seed, i, k, spec, S, at, wide); if(S.top-S.ground(at.x,at.z)>spec.H*3 && S.field.dist(at.x,at.y,at.z)>Math.min(0.36, L*0.4)) break; } }
     // 停着也不是钉住：在那一片慢慢左右游移，偶尔往前拱一下
-    const a = ctx.time*(0.23+0.06*(i%4))+i*2.4, sway = 0.55*L+0.12; dir.subVectors(this.dest[i], p); dir.x += Math.sin(a*0.71)*sway*0.8; dir.z += (Math.sin(a)+0.45*Math.sin(a*2.3+i))*sway; const up = dir.y, d = Math.hypot(dir.x, dir.z), go = Math.min(d*0.4, 0.28*L+0.10)/Math.max(d,1e-6), s = U.length(), idle = 0.16*L; toward.set(dir.x*go-U.x, 0, dir.z*go-U.z);
+    const a = ctx.time*(0.23+0.06*(i%4))+i*2.4, sway = (0.55*L+0.12)*(R ? 0.45 : 1); dir.subVectors(this.dest[i], p); dir.x += Math.sin(a*0.71)*sway*0.8; dir.z += (Math.sin(a)+0.45*Math.sin(a*2.3+i))*sway; const up = dir.y, d = Math.hypot(dir.x, dir.z), go = Math.min(d*0.4, 0.28*L+0.10)/Math.max(d,1e-6), s = U.length(), idle = 0.16*L; toward.set(dir.x*go-U.x, 0, dir.z*go-U.z);
     // 水浅了往深处让，别搁在滩上
     const need = spec.H*sim.growth[i]*3.2, depth = S.top-S.ground(p.x,p.z); if(depth<need){ const e = 0.25, low = S.ground; g.set(low(p.x-e,p.z)-low(p.x+e,p.z), 0, low(p.x,p.z-e)-low(p.x,p.z+e)); if(g.lengthSq()>1e-8) toward.addScaledVector(g.normalize(), spec.maxSpeed*0.9*(1-depth/need)); }
     if(s>1e-3 && toward.length()<idle) toward.addScaledVector(U, -idle/s).setLength(idle);      // 缓水里也头朝上游，轻轻划着
@@ -535,7 +535,7 @@ export class FishState {
  */
 export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS, passages=[], hosts=[], flow=null, rngSeed=40 }){
   seedRandom(rngSeed); const rng = makeRng(rngSeed*131+7), half = { x:b.glassInner.x-0.003, z:b.glassInner.z-0.003 }, floor = heightMap(ground, b.glassInner); setGround(floor);
-  const field = createField({ x:b.glassInner.x, y:b.waterY, z:b.glassInner.z }, floor), mk = (x,y,z,r) => ({ c:new Vector3(x,y,z), r }), space = { field, ground:(x,z)=>floor(x,z)+GRAIN, rise:(x,z)=>{ const e = 0.0125; return Math.hypot(1, (floor(x+e,z)-floor(x-e,z))/(2*e), (floor(x,z+e)-floor(x,z-e))/(2*e)); }, half, top:b.waterY-0.004, tour:b.swim.tour ?? null };
+  const field = createField({ x:b.glassInner.x, y:b.waterY, z:b.glassInner.z }, floor), mk = (x,y,z,r) => ({ c:new Vector3(x,y,z), r }), space = { field, ground:(x,z)=>floor(x,z)+GRAIN, rise:(x,z)=>{ const e = 0.0125; return Math.hypot(1, (floor(x+e,z)-floor(x-e,z))/(2*e), (floor(x,z+e)-floor(x,z-e))/(2*e)); }, half, top:b.waterY-0.004, tour:b.swim.tour ?? null, shoals:b.swim.shoals ?? null };
   // 水流：贴着底慢、靠近水面快，鱼待在低处省力
   if(flow) space.flow = (/** @type {Vector3} */ p, /** @type {Vector3} */ out) => { const low = floor(p.x,p.z), h = clamp((p.y-low)/Math.max(b.waterY-low, 0.05), 0, 1); return flow.at(p.x, p.z, out).multiplyScalar(0.40+0.70*Math.pow(h, 0.45)); };
   prepareSync(solids); field.set(solids, mk);
@@ -545,7 +545,7 @@ export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS,
     const home = HOME_FISH.has(raw.spec.id) && hosts.length>0, kd = home ? { ...raw, spec:{ ...raw.spec, wCoh:0, wAli:0.1, band:[Math.max(0.15, Math.min(...hosts.map(h=>h.c.y))-0.15), Math.min(b.waterY-0.1, Math.max(...hosts.map(h=>h.c.y))+0.5)] } } : raw;
     // 换气用鱼心寻位，默认只留 0.35 个体高。珍珠马甲仰头时吻端比这个位置还高约 0.2 个全长。碰撞仍取真实水面。
     const waterY = b.waterY-(kd.spec.gulpOffset ?? 0)*kd.spec.L;
-    const state = new FishState(kd.spec, kd.shape, kd), sim = new FishSim(kd.spec, field.spheres, { growth:kd.spec.cv ? sizes(kd.spec) : undefined, swim:b.swim, yCeil:b.yCeil, waterY, glass:b.glassInner }); sim.thrust = state.gait?.thrust ?? null; state.space = space; if(home) state.hosts = hosts;
+    const state = new FishState(kd.spec, kd.shape, kd), sim = new FishSim(kd.spec, field.spheres, { growth:kd.spec.cv ? sizes(kd.spec) : undefined, swim:b.swim, yCeil:b.yCeil, waterY, glass:b.glassInner }); sim.thrust = state.gait?.thrust ?? null; state.space = space; state.rank = space.shoals?.[kd.spec.id] ?? null; if(home) state.hosts = hosts;
     state.forage = slice && kd.spec.bottomRest; state.studio = !!(kd.meta?.studio && state.jaw);
     state.motion = !!kd.motion;
     // 舵自己管到边和让位：共用模拟的边界弹簧退到玻璃外面，它的分离力关掉（见 helm.js）。有水流时各小群守各处，也不往全体的中心聚，不然顶水往上的几条老被拽回去

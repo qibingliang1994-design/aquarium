@@ -37,12 +37,23 @@ export function leg(tour, seed, i, k, spec, space, out, wide=0.75){
   out.set(at[0]+Math.cos(a)*r, 0, at[1]+Math.sin(a)*r); out.y = Math.max(space.ground(out.x,out.z)+spec.H*1.2, y0+(y1-y0)*hash(h+0.71)); return out;
 }
 
-/** 有水流时在第 k 站停多久（秒）：同一小群差不多一起走，几条先走几条后走 @param {number} seed @param {number} i @param {number} k */
-export function stay(seed, i, k){ return 7+13*hash(seed+(i%3)*5.1+k*3.3)+4*hash(i*3.7+k); }
-/** 离这条鱼最近的站是它路线上的第几站（和 leg 用同一套编号） @param {number[][]} tour @param {number} i @param {Vector3} p */
-export function nearest(tour, i, p){
-  const g = i%3, n = tour.length, from = Math.floor(g*n/3); let best = 0, d = Infinity; tour.forEach(([x,z],k)=>{ const q = Math.hypot(x-p.x, z-p.z); if(q<d){ d = q; best = k; } });
-  return (((g===1 ? from-best : best-from)%n)+n)%n;
+/** @typedef {{ tour:number[][], groups:number, long:number, wide:number }} Rank 顶流排队：分几群，每群各绕各的站点；队伍顺着水流的半长和横着的半宽 */
+const lane = new Vector3(), way = new Vector3();
+/** 顶流排队的位次：同一群共用一站，每条鱼有固定的位子，铺满一块顺着水流弯过去的长条，不会挤成一团
+ * @param {Rank} R @param {number} seed @param {number} i @param {number} k 走到第几站 @param {number} count 这种鱼共几条 @param {any} spec @param {any} space @param {Vector3} out @param {number} [tight] 队伍收紧到几成 */
+export function rank(R, seed, i, k, count, spec, space, out, tight=1){
+  const g = i%R.groups, j = Math.floor(i/R.groups), m = Math.ceil((count-g)/R.groups), n = R.tour.length, at = R.tour[((Math.floor(g*n/R.groups)+k)%n+n)%n];
+  const u = ((j*0.618+0.31)%1*2-1)*R.long*tight, w = ((j+0.5)/m*2-1)*R.wide*tight, [y0,y1] = spec.band; lane.set(at[0], space.top-0.3, at[1]); way.set(1,0,0);
+  for(let s=0;s<=8;s++){ space.flow(lane, out); const l = Math.hypot(out.x, out.z); if(l>1e-3) way.set(out.x/l, 0, out.z/l); if(s<8) lane.addScaledVector(way, u/8); }
+  out.set(lane.x-way.z*w, 0, lane.z+way.x*w); const low = space.ground(out.x,out.z); out.y = Math.max(low+spec.H*1.2, y0+(y1-y0)*hash(seed+i*7.3)); return out;
+}
+
+/** 有水流时在第 k 站停多久（秒）：同一小群差不多一起走，几条先走几条后走 @param {number} seed @param {number} i @param {number} k @param {Rank} [R] */
+export function stay(seed, i, k, R){ return R ? 16+18*hash(seed+(i%R.groups)*5.1+k*3.3)+2.5*hash(i*3.7+k) : 7+13*hash(seed+(i%3)*5.1+k*3.3)+4*hash(i*3.7+k); }
+/** 离这条鱼最近的站是它路线上的第几站（和 leg、rank 用同一套编号） @param {number[][]} tour @param {number} i @param {Vector3} p @param {Rank} [R] */
+export function nearest(tour, i, p, R){
+  const g = i%(R?.groups ?? 3), n = tour.length, from = Math.floor(g*n/(R?.groups ?? 3)); let best = 0, d = Infinity; tour.forEach(([x,z],k)=>{ const q = Math.hypot(x-p.x, z-p.z); if(q<d){ d = q; best = k; } });
+  return (((g===1 && !R ? from-best : best-from)%n)+n)%n;
 }
 
 /** 这条鱼此刻想游多快（全长每秒）

@@ -9,7 +9,8 @@ import { gMaterial, scanned } from '../gbuffer.js';
 import { SOFT, assetInfo } from '../library.js';
 import { F } from '../frame.js';
 import { topAt } from './column.js';
-import { aged, compose, noise3, rooted, waterline, weathered } from './kit.js';
+import { coarse } from '../nature/coarse.js';
+import { aged, compose, noise3, rooted, sunk, waterline, weathered } from './kit.js';
 
 /** 扫描枝件沿 z 轴躺着：把粗端挪到原点、枝梢朝 +z */
 function limb(src, flip=false){
@@ -36,7 +37,7 @@ export function buildHardscape(c){
   const { def, terrain, lib, add, rng } = c, mats = new Map(), geos = new Map(), list = /** @type {any[]} */ ([]);
   const memo = (m,k,f) => { if(!m.has(k)) m.set(k,f()); return m.get(k); };
   const material = (name, tint) => memo(mats, `${name}|${tint ?? ''}`, ()=>{
-    const i = { ...assetInfo(name), ...def.styles?.[name] }, A = lib.models[name], raw = scanned(A, { k:i.k ?? 1, tint:vec3(...(tint ?? i.tint ?? [1,1,1])) }), s = i.aoMin ? { ...raw, ao:mix(float(i.aoMin), float(1), raw.ao) } : raw;      // 扫描件贴地的一圈遮蔽烘成了全黑，石脚露在水边时要抬起来
+    const i = { ...assetInfo(name), ...def.styles?.[name] }, A = lib.models[name], raw = scanned(A, { k:i.k ?? 1, tint:vec3(...(tint ?? i.tint ?? [1,1,1])) }), s = sunk(i.aoMin ? { ...raw, ao:mix(float(i.aoMin), float(1), raw.ao) } : raw, i.sunk);      // 扫描件贴地的一圈遮蔽烘成了全黑，石脚露在水边时要抬起来
     if(i.role==='coral'){                                                        // 肉质：thickness 通道薄处透光，荧光只由蓝光通道激发（见 passes 的 fluor）
       return gMaterial({ albedo:s.albedo.clamp(0.02,0.8), normal:s.normal, rough:s.rough.mul(0.6).add(0.12), ao:s.ao, cavity:s.third, trans:mix(float(0.30), float(0.04), smoothstep(0.1,0.8,s.third)), fluor:A.flu, sway:soft(name, A) });
     }
@@ -56,7 +57,7 @@ export function buildHardscape(c){
     const a = aged(s, age);
     return gMaterial(A.flu ? { ...a, fluor:A.flu, fluorK:smoothstep(0.50, 0.78, varying(noise3(positionWorld.mul(7)))).mul(0.55) } : a);                         // 活石上的珊瑚藻只在蓝光下零星发光
   });
-  const geo = (name, lod, piece, w) => memo(geos, `${name}|${lod}|${piece ?? 0}|${w ? `limb${!!w.flip}` : ''}`, ()=>{ const A = lib.models[name], g = (lod && A.lods.length ? A.lods : A.geos)[piece ?? 0]; return w ? limb(g, w.flip) : rooted(g); });
+  const geo = (name, lod, piece, w) => memo(geos, `${name}|${lod}|${piece ?? 0}|${w ? `limb${!!w.flip}` : ''}`, ()=>{ const A = lib.models[name], raw = (lod && A.lods.length ? A.lods : A.geos)[piece ?? 0], most = def.styles?.[name]?.tris, g = most ? coarse(raw, most) : raw; return w ? limb(g, w.flip) : rooted(g); });
 
   /** 竖直向下落到已摆好的硬景表面（on:true 的物件） */
   const drop = (x, z, me) => { const k = list.indexOf(me); return topAt(list.slice(0, k<0 ? list.length : k).flatMap(e=>e.hi ?? []), x, z, !!me) ?? terrain.bedY(x,z); };

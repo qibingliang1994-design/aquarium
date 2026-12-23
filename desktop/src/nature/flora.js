@@ -11,7 +11,7 @@ import { batch, bins } from '../batch.js';
 import { HX, HZ, WY } from '../dims.js';
 import { gMaterial, scanned } from '../gbuffer.js';
 import { DYN_LAYER } from '../lamps.js';
-import { aged, noise3, rooted } from '../build/kit.js';
+import { aged, noise3, rooted, sunk } from '../build/kit.js';
 import { coarse } from './coarse.js';
 import { blade, breeze, leaf, outside, phase, pose, strew } from './scatter.js';
 
@@ -78,9 +78,10 @@ export function shoreline({ def, lib, terrain }){
 }
 /** 石子的几何与摆位；画面和鱼的避让读同一份 @param {{ def:any, lib:any, terrain:any }} c */
 export function shingleOf({ def, lib, terrain }, shingle=def.land.shingle){
+  const thin = shingle.thin ?? (()=>1);
   const { edge } = def.land, away = rocksAway(def), rng = makeRng(def.seed*23+9+(shingle.where ? 5 : 0)), A = lib.models[shingle.a], [near, far] = shingle.tris ?? [0,150], big = (A.lods.length ? A.lods : A.geos).map(rooted).map((/** @type {any} */ g)=>near ? coarse(g, near) : g), G = [...big, ...big.map((/** @type {any} */ g)=>coarse(g, far))], by = G.map(()=>/** @type {any[]} */ ([])), high = G.map(g=>g.boundingBox.max.y);
-  for(const o of strew({ rng, edge, n:shingle.n, band:shingle.band, area:[-HX+0.05,HX-0.05,-HZ+0.05,HZ-0.05], keep:shingle.where ?? ((x,z,d)=>(0.14+0.86*(def.land.beach?.(x,z) ?? 0))*(d>-0.25 ? 1 : (shingle.deep ?? 0.16)+(1-(shingle.deep ?? 0.16))*Math.exp(-(((d+0.25)/0.45)**2)))*Math.min(1, 0.2+1.6*vnoise(x*2.3+8, z*2.3))), clear:(x,z)=>away(x,z,-0.05) })){
-    const v = Math.floor(rng()*big.length), s = shingle.s[0]+(shingle.s[1]-shingle.s[0])*rng()**3, k = s<0.48 ? v+big.length : v; by[k].push({ ...o, k, y:terrain.bedY(o.x,o.z)-high[k]*s*(0.22+0.25*rng()), e:[(rng()-0.5)*(shingle.tip ?? 0.5), rng()*TAU, (rng()-0.5)*(shingle.tip ?? 0.5)], lean:0.9, s, ph:life(rng) });
+  for(const o of strew({ rng, edge, n:shingle.n, band:shingle.band, area:[-HX+0.05,HX-0.05,-HZ+0.05,HZ-0.05], keep:shingle.where ?? ((x,z,d)=>(0.14+0.86*(def.land.beach?.(x,z) ?? 0))*(d>-0.25 ? 1 : (shingle.deep ?? 0.16)+(1-(shingle.deep ?? 0.16))*Math.exp(-(((d+0.25)/0.45)**2)))*Math.min(1, 0.2+1.6*vnoise(x*2.3+8, z*2.3))*thin(x,z)), clear:(x,z)=>away(x,z,-0.05) })){
+    const v = Math.floor(rng()*big.length), s = shingle.s[0]+(shingle.s[1]-shingle.s[0])*rng()**3, k = s<(shingle.small ?? 0.48) ? v+big.length : v; by[k].push({ ...o, k, y:terrain.bedY(o.x,o.z)-high[k]*s*(0.22+0.25*rng()), e:[(rng()-0.5)*(shingle.tip ?? 0.5), rng()*TAU, (rng()-0.5)*(shingle.tip ?? 0.5)], lean:0.9, s, ph:life(rng) });
   }
   return { G, by };
 }
@@ -114,6 +115,6 @@ export function margin({ def, lib, terrain, group }){
   }
   for(const shingle of [def.land.shingle, def.land.cobble]){
     if(!shingle) continue; const A = lib.models[shingle.a], { G, by } = shingleOf({ def, lib, terrain }, shingle), cut = bins(G, by, HX, HZ, Math.round(HX*0.4), 3);
-    const ph = varying(attribute('aPh','vec4')), c = aged(scanned(A, { tint:vec3(...(shingle.tint ?? [1,1,1])) }), { film:0.25, grime:0.45 }); put(batch(cut.variants, cut.by, gMaterial({ ...c, albedo:c.albedo.mul(mix(vec3(0.62,0.60,0.58), vec3(1.30,1.22,1.06), ph.z)).clamp(0.02,0.8), twoSided:false }), phase, o=>pose(o, terrain)), 'pebble');
+    const ph = varying(attribute('aPh','vec4')), c = aged(sunk(scanned(A, { tint:vec3(...(shingle.tint ?? [1,1,1])) }), shingle.sunk), { film:0.25, grime:0.45 }); put(batch(cut.variants, cut.by, gMaterial({ ...c, albedo:c.albedo.mul(mix(vec3(0.62,0.60,0.58), vec3(1.30,1.22,1.06), ph.z)).clamp(0.02,0.8), twoSided:false }), phase, o=>pose(o, terrain)), 'pebble');
   }
 }

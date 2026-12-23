@@ -29,6 +29,8 @@ export function weathered(s, { film=0.16, film_c=vec3(0.135,0.15,0.075), grime=0
   a = a.mul(mix(float(1), smoothstep(0.1, 0.55, s.third).mul(grime).add(1-grime), k));
   return { albedo:a, rough:s.rough, sub:s.rough.mul(0.62).add(0.02).sub(exposed.mul(0.10)) };
 }
+/** 常年泡在水里的石头长一层褐绿的藻，露出来的部分还是石头本色。没写 tone 就原样返回 @param {any} s @param {number[]} [tone] */
+export const sunk = (s, tone) => tone ? { ...s, albedo:s.albedo.mul(mix(vec3(...tone), vec3(1), smoothstep(-0.07, 0.01, positionWorld.y.sub(WY).add(varying(noise3(positionWorld.mul(7))).sub(0.5).mul(0.08))))) } : s;
 /** 干 / 湿 / 浸没：木、石、苔、器物共用这一条水线，最后一步才套上。pale = 干透后的提亮 */
 export function waterline({ albedo, rough, sub }, pale=1.28){
   const wl = positionWorld.y.sub(WY).sub(varying(noise3(positionWorld.mul(9))).sub(0.4).mul(0.11)), dry = smoothstep(0.03, 0.20, wl), band = smoothstep(-0.002, 0.004, positionWorld.y.sub(WY)).mul(dry.oneMinus());

@@ -1,7 +1,7 @@
 /* ================================================================
  * 自然水域替换掉的那几段着色：太阳代替灯带，天空和岸代替房间。同名函数、同样的参数，passes 与 gi 的其余部分不用改
  * ================================================================ */
-import { WY } from '../dims.js';
+import { HD, HW, WY } from '../dims.js';
 import { SUN, SUN_AIR, SUN_WATER } from './sun.js';
 
 const f = v => { const s = String(v); return /[.e]/.test(s) ? s : `${s}.0`; }, v3 = a => `vec3f( ${a.map(v=>f(+v.toFixed(5))).join(', ')} )`;
@@ -38,7 +38,16 @@ export const sunFace = k0 => /* wgsl */`fn zoneAt( x: f32 ) -> f32 { return gK.x
 fn lampPanel( ro: vec3f, rd: vec3f ) -> vec2f { return vec2f( 0.0 ); }
 fn lampSeen( c: vec3f, H: vec3f, o: vec3f ) -> vec3f { return c; }
 fn scaleLamp( H: vec3f, o: vec3f, rough: f32 ) -> vec3f { return vec3f( 0.0 ); }
-fn sunGlint( r: vec3f ) -> vec3f { let a2 = 0.0009; return gLampE * ( gK.x * ${f(SUN.k)} * 0.31830989 / a2 ) * exp( -2.0 * ( 1.0 - dot( r, ${v3(SUN_AIR)} ) ) / a2 ); }`;
+fn sunGlint( r: vec3f, a2: f32 ) -> vec3f { return gLampE * ( gK.x * ${f(SUN.k)} * 0.31830989 / a2 ) * exp( -2.0 * ( 1.0 - dot( r, ${v3(SUN_AIR)} ) ) / a2 ); }`;
+/** 白水盖在水面上的那一层：泡沫自己受光（太阳加天光），盖住多少写在水面贴图的第 4 个数里。E 水面上的点，n 波面法线 */
+export const foamOver = /* wgsl */`{
+      let fo = textureSampleLevel( tW, cS, h.E.xz / vec2f( ${f(HW*2)}, ${f(HD*2)} ) + 0.5, 0.0 ).w;
+      if( fo > 0.004 ){
+        let up = normalize( n * vec3f( 2.2, 1.0, 2.2 ) ); let E = h.E + vec3f( 0.0, 0.03, 0.0 ); let q = lampGeom( E, ${v3(SUN.pos)} );
+        let irr = giE( E + vec3f( 0.0, 0.5, 0.0 ), vec3f( 0.0, 1.0, 0.0 ), sh ) + gLampE * ( gK.x * q.w * max( dot( up, ${v3(SUN_AIR)} ), 0.0 ) * shadow1( E, vec3f( 0.0, 1.0, 0.0 ), M0, T0 ) );
+        col = mix( col, irr * ( 0.31830989 * 0.66 ), min( fo, 0.90 ) );
+      }
+    }`;
 /** 没有玻璃立柱，也没有背膜 */
 export const NO_EDGE = /* wgsl */`fn edgeSeen( H: vec3f, face: f32, sh: ptr<storage, array<vec4f>, read> ) -> vec4f { return vec4f( 0.0 ); }`;
 export const NO_BACK = /* wgsl */`fn backSeen( x: f32, y: f32, sh: ptr<storage, array<vec4f>, read> ) -> vec3f { return vec3f( 0.0 ); }`;

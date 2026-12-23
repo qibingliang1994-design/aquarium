@@ -51,8 +51,8 @@ const spectrum = wgslFn(/* wgsl */`fn waveSpectrum( p: vec2f, t: f32, A: ptr<uni
   return vec4f( h, g, 1.0 );
 }`);
 
-/** @param {any} renderer @param {{ x:number, z:number }|null} [airAt] @param {number} [flow] 有水流的水域：平均流速。载入完造景后用 stream() 交来流速图 */
-export function createWater(renderer, airAt={ x:1.6, z:0.55 }, flow=0){
+/** @param {any} renderer @param {{ x:number, z:number }|null} [airAt] @param {number} [flow] 有水流的水域：平均流速。载入完造景后用 stream() 交来流速图 @param {boolean} [foam] 有白水 */
+export function createWater(renderer, airAt={ x:1.6, z:0.55 }, flow=0, foam=false){
   const W = OPEN ? 2048 : 1024, H = Math.round(W*HD/HW);
   const opt = { type:HalfFloatType, format:RGBAFormat, depthBuffer:false, minFilter:LinearFilter, magFilter:LinearFilter };
   const wave = new RenderTarget(W, H, opt); wave.texture.name = 'wave'; wave.texture.wrapS = wave.texture.wrapT = ClampToEdgeWrapping;
@@ -61,7 +61,7 @@ export function createWater(renderer, airAt={ x:1.6, z:0.55 }, flow=0){
   const mat = new NodeMaterial(); mat.blending = NoBlending; mat.depthTest = mat.depthWrite = false;
   const p = uv().sub(0.5).mul(vec2(HW*2, HD*2));
   const still = spectrum(p, F.time, uniformArray(A,'vec4'), uniformArray(R,'vec4'), F.flow), S = Array.from({ length:N_STONE*2 }, ()=>new Vector4()), blank = new DataTexture(new Float32Array(4), 1, 1, RGBAFormat, FloatType); blank.needsUpdate = true; const tFlow = texture(blank), tChop = flow ? texture(chop()) : null;
-  mat.fragmentNode = flow ? riverWave({ still, p, t:F.time, tF:tFlow, sF:sampler(tFlow), tN:tChop, sN:sampler(/** @type {any} */ (tChop)), S:uniformArray(S,'vec4') }) : still;
+  mat.fragmentNode = flow ? riverWave(foam)({ still, p, t:F.time, tF:tFlow, sF:sampler(tFlow), tN:tChop, sN:sampler(/** @type {any} */ (tChop)), S:uniformArray(S,'vec4') }) : still;
   const quad = new QuadMesh(mat);
 
   // 焦散图集：3 个深度层竖排，每层 W×H；uv.y 分层

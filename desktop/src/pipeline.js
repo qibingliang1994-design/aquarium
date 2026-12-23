@@ -11,7 +11,7 @@ import { createForward } from './fish/forward.js';
 import { createDof } from './dof.js';
 import { createGlass } from './glass/pass.js';
 import { activeImages } from './optics.js';
-import { lightFn, indFn, ssgiFn, volFn, compFn, faceFn, taaFn, prefilterFn } from './passes.wgsl.js';
+import { FOAM, lightFn, indFn, ssgiFn, volFn, compFn, faceFn, taaFn, prefilterFn } from './passes.wgsl.js';
 
 export const VIEWS = { final:0, albedo:1, normal:2, roughness:3, indirect:4, transmission:5, ao:6, direct:7, specular:8, scatter:9 };
 
@@ -67,7 +67,7 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
   const qComp = post(compFn({ hasFilm, tFilm:tS, tMoment:texture(dof.map.texture), tLast:tF, retain, frame:F.frame, uv:suv, px, tA, tN, tM, tD, tL, tI, tG:texture(ss.texture), tV:texture(vol.texture), lS:sampler(tL), ivp:F.ivpj, cam:F.cam, res:F.res, kSS:F.ssgi, sh:gi.sh, eT, eS, fT, room:F.room, yaw, view, ...lamp, tW, wS }));
   const tC = texture(comp.texture);
   const glassReflection = uniform(1);
-  const qFace = post(faceFn({ glassReflection, uv:suv, px, tC, cS:sampler(tC), tM, tD, tW, tN, ivp:F.ivpj, cam:F.cam, res:F.res, sh:gi.sh, eT, eS, fT, room:F.room, yaw, ...lamp, view, vpj:F.vpj, frame:F.frame, tO0:texture(dof.focus[0].texture), tO1:texture(dof.focus[1].texture), odd, nf:dof.nf, coc:vec2(dof.k, dof.scale) }));
+  const qFace = post(faceFn({ glassReflection, uv:suv, px, tC, cS:sampler(tC), tM, tD, tW, tN, ivp:F.ivpj, cam:F.cam, res:F.res, sh:gi.sh, eT, eS, fT, room:F.room, yaw, ...lamp, view, vpj:F.vpj, frame:F.frame, tO0:texture(dof.focus[0].texture), tO1:texture(dof.focus[1].texture), odd, nf:dof.nf, coc:vec2(dof.k, dof.scale), ...(FOAM && { M0:l0.mat, T0:T[0] }) }));
   void wS;
   const tH = hist.map(h=>texture(h.texture));
   const raw = post(tF.sample(uv()));

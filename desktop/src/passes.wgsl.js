@@ -4,7 +4,7 @@
 import { wgsl, wgslFn } from 'three/tsl';
 import { EYE, UNIT_M, HW, HD, WY, HX, HZ, TH, FLOOR_Y, OPEN, SKIRT, WALL_Z } from './dims.js';
 import { EFF_Y, FOV, LAMPS, LAMP_Y, LAMP_Z, SEG, ZONE_X } from './lamps.js';
-import { NO_BACK, NO_EDGE, skyRoom, sunFace } from './nature/shade.wgsl.js';
+import { NO_BACK, NO_EDGE, foamOver, skyRoom, sunFace } from './nature/shade.wgsl.js';
 import { SUN } from './nature/sun.js';
 import { FLUOR, giCodeRead } from './gi.js';
 import { SCENE } from './scenes/index.js';
@@ -677,8 +677,10 @@ fn behindFin( ip: vec2i, px: vec2f, mx: vec2i, z: f32, blur: f32, frame: f32, fo
 fn filmAtCode( w: f32 ) -> bool { let m = w * 255.0; return m - round( m * ${f(64/255)} ) * ${f(255/64)} > 0.507; }
 `, [coc]);
 
+/** 有白水的水域，界面通道要多给一张太阳的阴影图 */
+export const FOAM = OPEN && !!SCENE.land?.flow?.foam;
 export const faceFn = wgslFn(/* wgsl */`fn interface_( glassReflection: f32, uv: vec2f, px: vec2f, tC: texture_2d<f32>, cS: sampler, tM: texture_2d<f32>, tD: texture_depth_2d, tW: texture_2d<f32>, tN: texture_2d<f32>, ivp: mat4x4f, cam: vec3f, res: vec2f,
-  sh: ${SH}, eT: texture_2d<f32>, eS: sampler, fT: texture_2d<f32>, room: f32, yaw: f32, K: vec3f, lampCol: vec3f, face: vec3f, screen: vec3f, view: f32, vpj: mat4x4f, frame: f32, tO0: texture_2d<f32>, tO1: texture_2d<f32>, odd: f32, nf: vec2f, coc: vec2f ) -> vec4f {
+  sh: ${SH}, eT: texture_2d<f32>, eS: sampler, fT: texture_2d<f32>, room: f32, yaw: f32, K: vec3f, lampCol: vec3f, face: vec3f, screen: vec3f, view: f32, vpj: mat4x4f, frame: f32, tO0: texture_2d<f32>, tO1: texture_2d<f32>, odd: f32, nf: vec2f, coc: vec2f${FOAM ? ', M0: mat4x4f, T0: texture_depth_2d' : ''} ) -> vec4f {
   gLampE = lampCol; gFace = face; gK = K; gScreen = screen;
   let ip = vec2i( px ); let z = textureLoad( tD, ip, 0 ); let code = textureLoad( tM, ip, 0 ).w; let cc = textureLoad( tC, ip, 0 ); var col = cc.rgb;
   let h = rebuild( uv, z, code, ivp, cam ); if( view > 0.5 ){ return vec4f( col, 1.0 ); }                    // 通道诊断图不叠界面反射
@@ -754,7 +756,7 @@ export const faceFn = wgslFn(/* wgsl */`fn interface_( glassReflection: f32, uv:
       // 弯月面：水沿玻璃爬升约 2 mm，截面是一小段凹面镜，上沿一条细亮线映出灯带，其下把背后的像倒过来压暗
       let t = ( y + 0.006 ) / 0.006; let men = select( 0.0, pow( max( t, 0.0 ), 4.0 ), y < 0.0 && t > 0.0 ); let dk = smoothstep( -0.013, -0.006, y ) * ( 1.0 - smoothstep( -0.005, -0.002, y ) );
       if( men > 0.0 || dk > 0.0 ){ col = col * ( 1.0 - 0.45 * dk ) + ( giE( vec3f( h.E.x * 0.98, ${f(WY-0.05)}, h.E.z * 0.9 ), vec3f( 0.0, 1.0, 0.0 ), sh ) * 0.22 + gFace * ( ${f(PANEL*0.0013)} * zoneAt( h.E.x ) ) ) * men; }
-    } else { col = col * ( 1.0 - R ) + min( refl, vec3f( 12.0 ) ) * R${OPEN ? ' + min( sunGlint( r ) * R, vec3f( 40.0 ) )' : ''}; }
+    } else { col = col * ( 1.0 - R ) + min( refl, vec3f( 12.0 ) ) * R${OPEN ? ` + min( sunGlint( r, ${FOAM ? '0.0045' : '0.0009'} ) * R, vec3f( 40.0 ) )` : ''}; ${FOAM ? foamOver : ''}}
   }
   return vec4f( col, select( min( 0.0, cc.a ), layerTag, layerTag >= 3.0 ) );
 }`, [common, coc, behindCode]);

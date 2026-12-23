@@ -15,11 +15,18 @@ export const N_STONE = 14;
 /** 细纹一格多大（场景单位），一份漂多久换另一份（秒） */
 const TILE = 2.6, SPAN = 2.2;
 
-/** 可平铺的碎波：h, dh/dx, dh/dz。整数波数，四边接得上；斜率按均方根归一到 1 @param {number} [N] */
+/** 可平铺的沫子花纹 0..1：大小两层泡，泡壁亮、泡心空，再被一层慢噪声弄得有厚有薄。值按名次摊匀，阈值取几成就露出几成 @param {number} N */
+function froth(N){
+  const r = mulberry(57), cells = (/** @type {number} */ n) => { const P = Array.from({ length:n*n }, ()=>[r(),r()]); return (/** @type {number} */ x, /** @type {number} */ y) => { const u = x*n, v = y*n, i = Math.floor(u), j = Math.floor(v); let a = 9, b = 9; for(let q=-1;q<=1;q++) for(let p=-1;p<=1;p++){ const c = P[((j+q+n)%n)*n+(i+p+n)%n], d = Math.hypot(i+p+c[0]-u, j+q+c[1]-v); if(d<a){ b = a; a = d; } else if(d<b) b = d; } return b-a; }; };
+  const big = cells(13), small = cells(40), W = Array.from({ length:14 }, ()=>({ i:Math.round(r()*8-4), j:Math.round(r()*8-4), p:r()*6.283 })), v = new Float32Array(N*N);
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++){ const s = x/N, t = y/N; let slow = 0; for(const w of W) slow += Math.sin((w.i*s+w.j*t)*6.2832+w.p); v[y*N+x] = 0.9*Math.exp(-big(s,t)*4.5)+0.6*Math.exp(-small(s,t)*4)+0.16*slow; }
+  const order = Array.from(v.keys()).sort((a,b)=>v[a]-v[b]), out = new Float32Array(N*N); order.forEach((o,k)=>{ out[o] = k/(N*N-1); }); return out;
+}
+/** 可平铺的碎波：h, dh/dx, dh/dz，第 4 个数是沫子花纹。整数波数，四边接得上；斜率按均方根归一到 1 @param {number} [N] */
 export function chop(N=256){
   const r = mulberry(31), W = Array.from({ length:46 }, ()=>{ const k = 4+22*r()**1.5, a = r()*Math.PI*2, i = Math.round(k*Math.cos(a)), j = Math.round(k*Math.sin(a)); return { i, j, a:Math.hypot(i,j)**-1.55*(0.6+0.8*r()), p:r()*Math.PI*2 }; }).filter(w=>w.i||w.j), f = new Float32Array(N*N*3), K = Math.PI*2/TILE; let s = 0;
   for(let y=0;y<N;y++) for(let x=0;x<N;x++){ let h = 0, gx = 0, gz = 0; for(const w of W){ const q = (w.i*x+w.j*y)/N*Math.PI*2+w.p, c = Math.cos(q)*w.a; h += Math.sin(q)*w.a; gx += c*w.i*K; gz += c*w.j*K; } const o = (y*N+x)*3; f[o] = h; f[o+1] = gx; f[o+2] = gz; s += gx*gx+gz*gz; }
-  const k = 1/Math.sqrt(s/(N*N)), out = new Uint16Array(N*N*4); for(let i=0;i<N*N;i++){ for(let c=0;c<3;c++) out[i*4+c] = DataUtils.toHalfFloat(f[i*3+c]*k); out[i*4+3] = DataUtils.toHalfFloat(1); }
+  const k = 1/Math.sqrt(s/(N*N)), lace = froth(N), out = new Uint16Array(N*N*4); for(let i=0;i<N*N;i++){ for(let c=0;c<3;c++) out[i*4+c] = DataUtils.toHalfFloat(f[i*3+c]*k); out[i*4+3] = DataUtils.toHalfFloat(lace[i]); }
   const t = new DataTexture(out, N, N, RGBAFormat, HalfFloatType); t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
 }
 /** 石头 → 着色器用的表：[x, z, 半径, 强度] [朝下游的方向 x, z, 相位, 0] @param {import('./current.js').Current['stones']} stones */
@@ -28,14 +35,18 @@ export function stoneTable(stones){
 }
 
 const f = (/** @type {number} */ v) => { const s = String(v); return /[.e]/.test(s) ? s : `${s}.0`; };
-export const riverWave = wgslFn(/* wgsl */`fn riverWave( still: vec4f, p: vec2f, t: f32, tF: texture_2d<f32>, sF: sampler, tN: texture_2d<f32>, sN: sampler, S: ptr<uniform, array<vec4<f32>, ${N_STONE*2}>> ) -> vec4f {
+/** @param {boolean} foam 有白水：流速图第 4 个数是白沫的多少，盖住水面的份额写在结果的第 4 个数里 */
+export const riverWave = foam => wgslFn(/* wgsl */`fn riverWave( still: vec4f, p: vec2f, t: f32, tF: texture_2d<f32>, sF: sampler, tN: texture_2d<f32>, sN: sampler, S: ptr<uniform, array<vec4<f32>, ${N_STONE*2}>> ) -> vec4f {
   let F = textureSampleLevel( tF, sF, p / vec2f( ${f(HW*2)}, ${f(HD*2)} ) + 0.5, 0.0 );
   var h = still.x; var g = still.yz;
   // 顺流漂的碎波
   let a = fract( t / ${f(SPAN)} ); let b = fract( a + 0.5 ); let ka = floor( t / ${f(SPAN)} ); let kb = floor( t / ${f(SPAN)} + 0.5 );
-  let na = textureSampleLevel( tN, sN, ( p - F.xy * ( a - 0.5 ) * ${f(SPAN)} ) / ${f(TILE)} + ka * vec2f( 0.371, 0.617 ), 0.0 ).xyz;
-  let nb = textureSampleLevel( tN, sN, ( p - F.xy * ( b - 0.5 ) * ${f(SPAN)} ) / ${f(TILE)} + kb * vec2f( 0.371, 0.617 ) + 0.43, 0.0 ).xyz;
-  let wa = 1.0 - abs( 2.0 * a - 1.0 ); let wb = 1.0 - wa; let c = ( na * wa + nb * wb ) / sqrt( wa * wa + wb * wb ) * ( 0.022 + 0.050 * F.z + 0.018 * min( F.w, 2.0 ) );
+  let na = textureSampleLevel( tN, sN, ( p - F.xy * ( a - 0.5 ) * ${f(SPAN)} ) / ${f(TILE)} + ka * vec2f( 0.371, 0.617 ), 0.0 );
+  let nb = textureSampleLevel( tN, sN, ( p - F.xy * ( b - 0.5 ) * ${f(SPAN)} ) / ${f(TILE)} + kb * vec2f( 0.371, 0.617 ) + 0.43, 0.0 );
+  let wa = 1.0 - abs( 2.0 * a - 1.0 ); let wb = 1.0 - wa; let c = ( na.xyz * wa + nb.xyz * wb ) / sqrt( wa * wa + wb * wb ) * ( ${foam ? '0.018 + 0.125 * F.z' : '0.022 + 0.050 * F.z + 0.018 * min( F.w, 2.0 )'} );${foam ? `
+  let thin = 1.0 - F.w; // 沫子花纹另取一次，顺着水流压长，拖成条
+  let la = textureSampleLevel( tN, sN, ( p - F.xy * ( a - 0.5 ) * ${f(SPAN)} ) * vec2f( 0.62, 1.55 ) / ${f(TILE)} + ka * vec2f( 0.371, 0.617 ), 0.0 ).w; let lb = textureSampleLevel( tN, sN, ( p - F.xy * ( b - 0.5 ) * ${f(SPAN)} ) * vec2f( 0.62, 1.55 ) / ${f(TILE)} + kb * vec2f( 0.371, 0.617 ) + 0.43, 0.0 ).w;
+  let lace = max( la * smoothstep( 0.0, 0.6, wa ), lb * smoothstep( 0.0, 0.6, wb ) ); let froth = 0.78 * smoothstep( thin, thin + 0.47, lace ) * smoothstep( 0.03, 0.45, F.w ) + 0.16 * F.w; // 一颗颗的沫子，底下衬一层裹着细气泡的水` : ''}
   h += c.x; g += c.yz;
   for( var i = 0; i < ${N_STONE}; i++ ){
     let q = (*S)[ i * 2 ]; let v = p - q.xy; let r = q.z; let d = length( v ); if( q.w <= 0.0 || d > r * 7.0 + 1.2 ){ continue; }
@@ -50,5 +61,5 @@ export const riverWave = wgslFn(/* wgsl */`fn riverWave( still: vec4f, p: vec2f,
       let p2 = k2 * across + sway * 0.8 + 1.2; h += a2 * cos( p2 ); g -= ( e.xy * n2.x + side * ( s * n2.y ) ) * ( a2 * k2 * sin( p2 ) );
     }
   }
-  return vec4f( h, g, 1.0 );
+  return vec4f( h, g, ${foam ? 'froth' : '1.0'} );
 }`);

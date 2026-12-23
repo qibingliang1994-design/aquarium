@@ -20,6 +20,7 @@ import { buildAquascape } from './aquascape.js';
 import { buildEnv, createPipeline } from './pipeline.js';
 import { EYE, HX, HZ, OPEN, VOLUME, WY } from './dims.js';
 import { solveCurrent, waterline } from './nature/current.js';
+import { aerate } from './nature/foam.js';
 import { createDrift } from './nature/drift.js';
 import { buildWeed } from './nature/weed.js';
 import { deriveBounds } from '../../src/scenes/tank-bounds.js';
@@ -78,13 +79,15 @@ async function boot(){
   controls.update();
 
   const yaw = uniform(def.room.yaw).setGroup(renderGroup);
-  const lamps = createLamps(renderer, { col:def.lamp.col, ...(OPEN && { size:3584 }) }), light = createLight({ def, lamps }), water = createWater(renderer, def.air, def.land?.flow?.speed);
+  const lamps = createLamps(renderer, { col:def.lamp.col, ...(OPEN && { size:3584 }) }), light = createLight({ def, lamps }), water = createWater(renderer, def.air, def.land?.flow?.speed, !!def.land?.flow?.foam);
   const exterior = shell.land?.({ def, lib }) ?? buildRoom(def, lib.surfaces, shell); lamps.intensity.value *= def.lamp.k;
   const tank = buildAquascape(def, lib, shell, SCENE, gym?.flatBed ?? shell.bed);
   if(gym && def.id==='gym_optics') gym.addOpticsRig(tank.group, exterior);
   const calib = buildCalib(); exterior.add(calib);
   scene.add(exterior, tank.group);
-  const current = def.land?.flow ? solveCurrent({ depth:(x,z)=>WY-tank.bedY(x,z), stones:waterline(tank.solids(), WY), speed:def.land.flow.speed, HX, HZ }) : null; if(current) water.stream(current);
+  const depth = (/** @type {number} */ x, /** @type {number} */ z) => WY-tank.bedY(x,z), current = def.land?.flow ? solveCurrent({ depth, stones:waterline(tank.solids(), WY), speed:def.land.flow.speed, HX, HZ }) : null;
+  if(current && def.land.flow.foam) aerate(current, { depth, drowned:waterline(tank.solids(), WY-0.14).filter(o=>current.stones.every(s=>Math.hypot(s.x-o.x, s.z-o.z)>s.r+o.r*0.6)), HX, HZ, amount:def.land.flow.foam });
+  if(current) water.stream(current);
   const vox = voxelize(tank.voxParts()); fillBelow(vox, tank.bedY, tank.bedAlbedo);
   const fish = await createFish(def.fish, { ground:shell.floor?.({ def, lib, terrain:tank.terrain }) ?? tank.bedY, vox, solids:tank.solids(), passages:tank.passages(), hosts:tank.hosts(), flow:current, size:def.size, bounds:OPEN ? { ...deriveBounds(VOLUME), swim:def.swim } : undefined }, { assets:Object.fromEntries(fishes.map(a=>[a.name,a])) });
   const rig = buildPenumbraRig(), gauge = bare ? buildGauge() : []; tank.group.add(...rig, ...gauge);

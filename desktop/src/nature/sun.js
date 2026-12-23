@@ -11,7 +11,7 @@ const rad = Math.PI/180, toward = zen => [Math.sin(zen)*Math.cos(AZIMUTH*rad), M
 /** 指向太阳的单位向量：空气里、水里 */
 export const SUN_AIR = toward(ZENITH*rad), SUN_WATER = toward(Math.asin(Math.sin(ZENITH*rad)/IOR));
 /** 灯离水底多高；深度图要盖住水体外多宽的一圈岸（投影到水底的那一层） */
-const H = 32, SHORE = 1.6, half = Math.max(HW,HD)+SHORE;
+const H = 32, SHORE = 2.8, half = Math.max(HW,HD)+SHORE;
 export const SUN = {
   pos:[SUN_WATER[0]/SUN_WATER[1]*H, 1+H, SUN_WATER[2]/SUN_WATER[1]*H],
   /** 视锥半角正切，视线中心的斜率 */

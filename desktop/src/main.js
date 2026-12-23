@@ -18,7 +18,7 @@ import { createWorld } from './world.js';
 import { installBatch } from './batch.js';
 import { buildAquascape } from './aquascape.js';
 import { buildEnv, createPipeline } from './pipeline.js';
-import { OPEN, VOLUME, WY } from './dims.js';
+import { EYE, OPEN, VOLUME, WY } from './dims.js';
 import { deriveBounds } from '../../src/scenes/tank-bounds.js';
 import { buildSky } from './nature/sky.js';
 import { buildCalib, buildGauge, buildPenumbraRig } from './calib.js';
@@ -62,20 +62,20 @@ async function boot(){
   for(const a of [...models, ...(gym ? [] : surfs), ...fishes, ...(mossBase ? [mossBase] : [])]) compress(a, bc);
   const lib = { models:Object.fromEntries(models.map(a=>[a.name,a])), surfaces:Object.fromEntries(surfs.map(a=>[a.name,a])), mossBase };
   const t1 = performance.now();
-  const scene = new Scene(), camera = new PerspectiveCamera(30, 1, 0.05, 40);
+  const scene = new Scene(), camera = new PerspectiveCamera(30, 1, EYE.near, EYE.far);
   camera.coordinateSystem = WebGPUCoordinateSystem; camera.layers.enable(LAYER); camera.layers.enable(IMAGE_LAYER);
   const fit = () => { const [w,h] = size(); camera.aspect = w/h; camera.updateProjectionMatrix(); };
   camera.fov = def.cam.fov; fit(); camera.position.set(...def.cam.pos);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(...def.cam.tgt); controls.enableDamping = true; controls.minDistance = 0.4; controls.maxDistance = 14; controls.maxPolarAngle = Math.PI*0.56; controls.minAzimuthAngle = -1.25; controls.maxAzimuthAngle = 1.25;        // 缸背靠墙，不绕到后面
   if(OPEN){          // 自然水域只俯看：不下到水里，不抬头看见地面尽头，也不推出这片岸
-    Object.assign(controls, { minDistance:1.4, maxDistance:8.6, minPolarAngle:0.12, maxPolarAngle:0.88, minAzimuthAngle:-0.6, maxAzimuthAngle:0.6 }); const { x, z } = def.swim, t = controls.target;
+    Object.assign(controls, { minDistance:1.4, maxDistance:17, minPolarAngle:0.12, maxPolarAngle:0.98, minAzimuthAngle:-0.7, maxAzimuthAngle:0.7 }); const { x, z } = def.swim, t = controls.target;
     controls.addEventListener('change', ()=>{ const a = t.clone(); t.set(Math.min(x, Math.max(-x, t.x)), Math.min(WY, Math.max(WY-1, t.y)), Math.min(z, Math.max(-z, t.z))); camera.position.add(a.subVectors(t, a)); });
-  }                    // 自然水域只俯看：不下到水里，也不抬头看见地面尽头
+  }
   controls.update();
 
   const yaw = uniform(def.room.yaw).setGroup(renderGroup);
-  const lamps = createLamps(renderer, { col:def.lamp.col }), light = createLight({ def, lamps }), water = createWater(renderer, def.air);
+  const lamps = createLamps(renderer, { col:def.lamp.col, ...(OPEN && { size:3584 }) }), light = createLight({ def, lamps }), water = createWater(renderer, def.air);
   const exterior = shell.land?.({ def, lib }) ?? buildRoom(def, lib.surfaces, shell); lamps.intensity.value *= def.lamp.k;
   const tank = buildAquascape(def, lib, shell, SCENE, gym?.flatBed ?? shell.bed);
   if(gym && def.id==='gym_optics') gym.addOpticsRig(tank.group, exterior);

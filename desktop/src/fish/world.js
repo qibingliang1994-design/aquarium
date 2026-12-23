@@ -20,7 +20,7 @@ import { sizes } from './species.js';
 import { fitHull, pushSchoolPellet } from './pellet-contact.js';
 import { fitCapsules, schoolContact } from './school-contact.js';
 import { LOOK, lag, shore, turn, yieldTo } from './helm.js';
-import { eager, pace, settlePace, venue } from './tempo.js';
+import { eager, leg, pace, settlePace, venue } from './tempo.js';
 import { edible, pursue, reachLow } from './pursuit.js';
 /** 底床颗粒高出高度场的厚度：鱼落在颗粒上，不是陷进去 */
 const GRAIN = 0.010;
@@ -201,7 +201,7 @@ export class FishState {
   }
   /** 开场 / 入缸：原地推不出来就在活动范围里另找一处 */
   settle(sim, i, rng){
-    const p = sim.pos[i], [y0,y1] = sim.spec.band, scale = this.k*sim.growth[i]; push.k = scale; if(this.hosts.length) this.spot(i, 0, p);
+    const p = sim.pos[i], [y0,y1] = sim.spec.band, scale = this.k*sim.growth[i]; push.k = scale; if(this.hosts.length) this.spot(i, 0, p); else if(this.space.tour) leg(this.space.tour, this.seed, i, 0, sim.spec, this.space, p);
     const gold = this.studio && this.spec.id==='gold';
     if(gold){
       // 沿缸长分散起游，保留各自的进深方向。
@@ -328,7 +328,7 @@ export class FishState {
     const { spec, lim } = this, p = sim.pos[i], v = sim.vel[i], h = sim.smv[i], L = spec.L*sim.growth[i], me = SELF; me.p = p; me.v = v; me.h = h; me.L = L; me.key = sim; g.set(0,0,0);
     for(const s of this.mates) for(let j=0;j<s.spec.count;j++) if(s.sim!==sim || j!==i){ OTHER.p = s.sim.pos[j]; OTHER.v = s.sim.vel[j]; OTHER.L = s.spec.L*s.sim.growth[j]; OTHER.key = s.sim; yieldTo(me, OTHER, 5.5*(spec.wSep/2.2), g); }
     v.addScaledVector(g, dt);
-    const near = shore(p, v, lim, L, this.space.ground, sim.yCeil, spec.H*sim.growth[i]*1.3, side); if(!(near>0)){ this.veer[i] = 0; return; }
+    const near = shore(p, v, lim, L, this.space.ground, sim.yCeil, spec.H*sim.growth[i]*(this.space.tour ? 2.4 : 1.3), side); if(!(near>0)){ this.veer[i] = 0; return; }
     const out = -(side.x*h.x+side.z*h.z), lat = side.x*h.z-side.z*h.x;
     if(!this.veer[i]) this.veer[i] = Math.abs(lat)>0.12 ? Math.sign(lat) : Math.sign(this.rate[i]) || (i%2 ? 1 : -1);
     const max = (spec.turn || 3.2)*LOOK.max, ref = Math.max(v.length(), spec.maxSpeed), k = near*smoothstep(out,-0.5,0.25)*(easy ? 1.6 : 1)*max*ref*dt*this.veer[i]; v.x += h.z*k; v.z -= h.x*k;
@@ -337,9 +337,10 @@ export class FishState {
   }
   /** 平常巡游：散开慢晃和一起赶路交替，见 tempo.js */
   travel(M, sim, i, dt, ctx){
-    const { spec, space:S } = this, p = sim.pos[i], v = sim.vel[i], w = eager(M, this.seed, i, ctx.time)*(1-0.6*(ctx.sleep ?? 0)), k = Math.round(ctx.time/M.every);
+    const { spec, space:S } = this, p = sim.pos[i], v = sim.vel[i], w = Math.max(S.tour ? 0.4 : 0, eager(M, this.seed, i, ctx.time))*(1-0.6*(ctx.sleep ?? 0)), k = Math.round(ctx.time/M.every);
     if(w>0.02){
-      if(this.trip[i]!==k){ this.trip[i] = k; venue(M, this.seed, i, k, spec, this.lim, S, this.shape.R*this.k*sim.growth[i]*(spec.hug!=null ? 0.25 : 0.5)+(spec.hug!=null ? 0.01 : 0.05), p, this.dest[i]); }
+      if(S.tour){ const at = this.dest[i]; if(this.trip[i]<0 || Math.hypot(at.x-p.x,at.z-p.z)<1.2) leg(S.tour, this.seed, i, ++this.trip[i], spec, S, at); }
+      else if(this.trip[i]!==k){ this.trip[i] = k; venue(M, this.seed, i, k, spec, this.lim, S, this.shape.R*this.k*sim.growth[i]*(spec.hug!=null ? 0.25 : 0.5)+(spec.hug!=null ? 0.01 : 0.05), p, this.dest[i]); }
       dir.subVectors(this.dest[i], p); const d = dir.length(); if(d>0.25) v.addScaledVector(dir, w*dt*spec.maxSpeed*(M.pull ?? 0.9)/d);
     }
   }
@@ -476,7 +477,9 @@ export class FishState {
   back(sim, i, dt, n, cap, breathing){
     const { shape:sh, spec } = this, p = sim.pos[i], v = sim.vel[i], a = this.inst, o = i*STRIDE, G = this.gait, t = this.stuck[i]++; this.stat.frozen++;
     sim.yaw[i] = this.yaw[i]; sim.bank[i] = this.bank[i]; sim.smv[i].copy(this.smv[i]); if(G){ G.tail[i] = a[o+8]; G.amp[i] = a[o+9]; G.bend[i] = a[o+10]; G.open[i] = a[o+11]; }
-    const m = Math.floor(t/15)%3; if(m===0 && n.lengthSq()>1e-9) dir.copy(n); else if(m===2) dir.set(0,1,0); else dir.copy(this.smv[i]).multiplyScalar(-1);
+    const tour = this.space.tour, m = Math.floor(t/15)%(tour ? 4 : 3); if(m===0 && n.lengthSq()>1e-9) dir.copy(n); else if(m===2) dir.set(0,1,0); else dir.copy(this.smv[i]).multiplyScalar(-1);
+    // 搁在岸坡的浅水里：往深处滑
+    if(m===3){ const e = 0.15, low = this.space.ground; dir.set(low(p0.x-e,p0.z)-low(p0.x+e,p0.z), 0, low(p0.x,p0.z-e)-low(p0.x,p0.z+e)); if(dir.lengthSq()<1e-10) dir.set(-p0.x,0,-p0.z); dir.normalize(); }
     const P = poseShape(sh, dummy.quaternion.set(a[o+4],a[o+5],a[o+6],a[o+7]), a[o+3], G ? a[o+8] : 0, G ? a[o+9] : 0, G ? a[o+10] : 0);
     p.copy(p0).addScaledVector(dir, cap*0.4); if(!resolve(this.space, sh, P, p, !breathing, push) || p.distanceTo(p0)>cap) p.copy(p0);
     a[o] = p.x; a[o+1] = p.y; a[o+2] = p.z; v.lerp(dir.multiplyScalar(spec.maxSpeed*0.5), Math.min(1, dt*6));
@@ -506,7 +509,7 @@ export class FishState {
  */
 export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS, passages=[], hosts=[], rngSeed=40 }){
   seedRandom(rngSeed); const rng = makeRng(rngSeed*131+7), half = { x:b.glassInner.x-0.003, z:b.glassInner.z-0.003 }, floor = heightMap(ground, b.glassInner); setGround(floor);
-  const field = createField({ x:b.glassInner.x, y:b.waterY, z:b.glassInner.z }, floor), mk = (x,y,z,r) => ({ c:new Vector3(x,y,z), r }), space = { field, ground:(x,z)=>floor(x,z)+GRAIN, rise:(x,z)=>{ const e = 0.0125; return Math.hypot(1, (floor(x+e,z)-floor(x-e,z))/(2*e), (floor(x,z+e)-floor(x,z-e))/(2*e)); }, half, top:b.waterY-0.004 };
+  const field = createField({ x:b.glassInner.x, y:b.waterY, z:b.glassInner.z }, floor), mk = (x,y,z,r) => ({ c:new Vector3(x,y,z), r }), space = { field, ground:(x,z)=>floor(x,z)+GRAIN, rise:(x,z)=>{ const e = 0.0125; return Math.hypot(1, (floor(x+e,z)-floor(x-e,z))/(2*e), (floor(x,z+e)-floor(x,z-e))/(2*e)); }, half, top:b.waterY-0.004, tour:b.swim.tour ?? null };
   prepareSync(solids); field.set(solids, mk);
   const homes = list => { for(const s of schools) if(HOME_FISH.has(s.spec.id)) s.view.hosts = list; };
   const slice = kinds.some(s=>s.spec.slice);

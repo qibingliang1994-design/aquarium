@@ -42,7 +42,7 @@ export function leaf(rng){
   return mesh(p, null, t, id);
 }
 
-/** 在岸线附近撒点。band = 离岸线的距离范围（正 = 岸上），inside 给定时先按它筛 @param {any} o */
-export function strew({ rng, edge, n, band, area=[-9,9,-10,5.6], keep=()=>1, clear=()=>true }){
+/** 在岸线附近撒点。band = 离岸线的距离范围（正 = 岸上），area = 在哪块矩形里撒 @param {any} o */
+export function strew({ rng, edge, n, band, area, keep=()=>1, clear=()=>true }){
   const out = []; for(let tries=0;out.length<n && tries<n*60;tries++){ const x = area[0]+(area[1]-area[0])*rng(), z = area[2]+(area[3]-area[2])*rng(), d = edge(x,z); if(d<band[0] || d>band[1] || rng()>keep(x,z,d) || !clear(x,z)) continue; out.push({ x, z, d }); } return out;
 }

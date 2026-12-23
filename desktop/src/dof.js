@@ -4,8 +4,9 @@
  *   2. 对焦取画面中部的平均视距（按 1/z 平均），不追单条鱼，鱼游过时焦点不跳
  * 先按 16 像素一块求最大弥散圆，附近都清楚的像素原样输出，所以主视几乎不花时间
  * ================================================================ */
-import { HalfFloatType, NearestFilter, RGBAFormat, RenderTarget, LinearFilter, Vector2 } from 'three/webgpu';
+import { HalfFloatType, LinearFilter, MathUtils, NearestFilter, RGBAFormat, RenderTarget, Vector2, Vector3 } from 'three/webgpu';
 import { screenCoordinate, texture, uniform, wgslFn } from 'three/tsl';
+import { OPEN, WY } from './dims.js';
 import { F } from './frame.js';
 
 const TILE = 16, MAX_R = 9, TOL = 1.2;                                  // 半径上限与容差：4K 像素
@@ -54,8 +55,8 @@ const mapFn = wgslFn(/* wgsl */`fn cocMap( tF: texture_2d<f32>, px: vec2f, tD: t
   }
   return vec4f( cocOf( z, textureLoad( tO, vec2i( 0 ), 0 ).r, nf, k, scale ), R, 0.0, 1.0 );
 }`, [coc]);
-const dofFn = wgslFn(/* wgsl */`fn dof( px: vec2f, tC: texture_2d<f32>, tM: texture_2d<f32>, res: vec2f ) -> vec4f {
-  let ip = vec2i( px ); let c0 = textureLoad( tC, ip, 0 ); let m0 = textureLoad( tM, ip, 0 ).rg; let R = m0.y; if( R < 0.6 ){ return c0; }
+const dofFn = wgslFn(/* wgsl */`fn dof( px: vec2f, tC: texture_2d<f32>, tM: texture_2d<f32>, res: vec2f${OPEN ? ', live: f32' : ''} ) -> vec4f {
+  let ip = vec2i( px ); let c0 = textureLoad( tC, ip, 0 );${OPEN ? ' if( live <= 0.0 ){ return c0; }' : ''} let m0 = textureLoad( tM, ip, 0 ).rg; let R = m0.y; if( R < 0.6 ){ return c0; }
   let r0 = abs( m0.x ); let mx = vec2i( res ) - 1; var w = 1.0 / max( r0 * r0, 1.0 ); var c = min( c0.rgb, vec3f( 40.0 ) ) * w; var fw = 0.0; var fc = vec3f( 0.0 );
   let m = i32( clamp( 8.0 + R * R * 0.22, 10.0, 26.0 ) ); let n = f32( m );                                        // 抽样数随弥散圆面积走
   for( var i = 0; i < m; i++ ){
@@ -73,12 +74,14 @@ export function createDof({ hist, tF, tD, reset, post, pxPerUnit, hasFilm }){
   const rt = new RenderTarget(1, 1, { ...opt, minFilter:LinearFilter, magFilter:LinearFilter }), tile = new RenderTarget(1, 1, near), map = new RenderTarget(1, 1, near), foc = [new RenderTarget(1, 1, near), new RenderTarget(1, 1, near)];
   const px = screenCoordinate.xy, nf = uniform(new Vector2(0.05, 40)), amount = uniform(1), live = uniform(1), aim = uniform(0), k = pxPerUnit.mul(APERTURE*0.5).mul(amount).mul(live), scale = F.res.y.div(2160), tO = foc.map(t=>texture(t.texture)), tH = hist.map(t=>texture(t.texture));
   const qF = [0,1].map(i=>post(focusFn({ tD, res:F.res, nf, tP:tO[1-i], reset, aim }))), qT = tO.map(t=>post(tileFn({ tF, px, tD, res:F.res, nf, tO:t, k, scale, film:hasFilm })));
-  const qM = tO.map(t=>post(mapFn({ tF, px, tD, tT:texture(tile.texture), tO:t, res:F.res, nf, k, scale }))), qD = tH.map(t=>post(dofFn({ px, tC:t, tM:texture(map.texture), res:F.res })));
+  const qM = tO.map(t=>post(mapFn({ tF, px, tD, tT:texture(tile.texture), tO:t, res:F.res, nf, k, scale }))), qD = tH.map(t=>post(dofFn({ px, tC:t, tM:texture(map.texture), res:F.res, ...(OPEN && { live }) })));
+  /** 自然水域离得远时谁都清楚：弥散圆够不着容差，几道全屏通道却照跑，要一毫秒。按看到水面的视距收掉，凑近了再打开 */
+  const ahead = new Vector3(), near01 = c => 1-MathUtils.smoothstep((c.position.y-WY)/Math.max(0.2, -c.getWorldDirection(ahead).y), 3, 4.5);
   return {
     map,
     /** 0 = 关（关景深对照帧），1 = 标定光圈 */ amount, /** 对焦视距，0 = 自动 */ aim, rt, focus:foc, /** 给界面通道：远近裁面、弥散圆系数与像素比例，算法与这里同一条 cocOf */ nf, k, scale,
     resize(w, h){ rt.setSize(w,h); map.setSize(w,h); tile.setSize(Math.ceil(w/TILE), Math.ceil(h/TILE)); return [rt, map, tile]; },
     /** on = false：通道诊断图，原样通过 */
-    render(full, flip, camera, on){ live.value = on ? 1 : 0; nf.value.set(camera.near, camera.far); full(foc[flip], qF[flip], 'dof'); full(tile, qT[flip], 'dof'); full(map, qM[flip], 'dof'); full(rt, qD[flip], 'dof'); },
+    render(full, flip, camera, on){ live.value = on ? OPEN ? near01(camera) : 1 : 0; nf.value.set(camera.near, camera.far); full(foc[flip], qF[flip], 'dof'); if(!OPEN || live.value>0){ full(tile, qT[flip], 'dof'); full(map, qM[flip], 'dof'); } full(rt, qD[flip], 'dof'); },
   };
 }

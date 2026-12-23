@@ -2,13 +2,23 @@
  * 自然水域替换掉的那几段着色：太阳代替灯带，天空和岸代替房间。同名函数、同样的参数，passes 与 gi 的其余部分不用改
  * ================================================================ */
 import { WY } from '../dims.js';
-import { SUN, SUN_AIR } from './sun.js';
+import { SUN, SUN_AIR, SUN_WATER } from './sun.js';
 
 const f = v => { const s = String(v); return /[.e]/.test(s) ? s : `${s}.0`; }, v3 = a => `vec3f( ${a.map(v=>f(+v.toFixed(5))).join(', ')} )`;
 /** 岸面的平均高度 */
 const GROUND = WY+0.22;
-/** 平行光：各处照度相同，不随远近衰减 */
-export const SUN_LAMP = /* wgsl */`fn lampGeom( P: vec3f, L: vec3f ) -> vec4f { return vec4f( normalize( L - P ), ${f(SUN.k)} ); }`;
+/** 平行光：不随远近衰减。岸边有树时，头顶的树冠把阳光筛成一块块软边的光斑：顺着光线走到树冠那么高，在那里查两层噪声，一层管哪里有树，一层管叶隙
+ * @param {{ y:number, cover:number, dark:number, clear:number[] }} [c] y 树冠高度；cover 越大树荫越多；dark 荫里还剩几成阳光；clear = [x, z, 半宽, 半深] 池心上方敞开的一块 */
+export const sunLamp = c => c ? /* wgsl */`fn leafHash( p: vec2f ) -> f32 { var q = fract( p.xyx * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
+fn leafNoise( p: vec2f ) -> f32 { let i = floor( p ); let t = p - i; let u = t * t * ( 3.0 - 2.0 * t ); return mix( mix( leafHash( i ), leafHash( i + vec2f( 1.0, 0.0 ) ), u.x ), mix( leafHash( i + vec2f( 0.0, 1.0 ) ), leafHash( i + vec2f( 1.0, 1.0 ) ), u.x ), u.y ); }
+fn leafShade( P: vec3f ) -> f32 {
+  let q = P.xz + vec2f( ${f(+(SUN_WATER[0]/SUN_WATER[1]).toFixed(5))}, ${f(+(SUN_WATER[2]/SUN_WATER[1]).toFixed(5))} ) * ( ${f(c.y)} - P.y ) + 64.0; let o = ( P.xz - vec2f( ${f(c.clear[0])}, ${f(c.clear[1])} ) ) / vec2f( ${f(c.clear[2])}, ${f(c.clear[3])} );
+  let r = mat2x2f( 0.8, 0.6, -0.6, 0.8 ) * q;                      // 隔层转个角度，光斑才不会顺着噪声的方格子排
+  let tree = smoothstep( 0.0, 0.24, leafNoise( r * 0.17 ) * 0.68 + leafNoise( q * 0.43 + 9.0 ) * 0.32 + ${f(c.cover)} - 0.85 * exp( - dot( o, o ) ) );
+  if( tree <= 0.0 ){ return 1.0; }
+  return mix( 1.0, ${f(c.dark)} + ${f(1-c.dark)} * smoothstep( 0.42, 0.70, leafNoise( q * 0.85 + 3.0 ) * 0.5 + leafNoise( r * 2.1 + 17.0 ) * 0.5 ), tree );
+}
+fn lampGeom( P: vec3f, L: vec3f ) -> vec4f { return vec4f( normalize( L - P ), ${f(SUN.k)} * leafShade( P ) ); }` : /* wgsl */`fn lampGeom( P: vec3f, L: vec3f ) -> vec4f { return vec4f( normalize( L - P ), ${f(SUN.k)} ); }`;
 
 /** 探针的光线离开水面之后：往上是天空，往下落在岸上 @param {{ PR:any[], ENV_W:number, ENV_H:number }} o PR = 水上探针组的格数、范围、起始编号 */
 export const skyBounce = ({ PR:[n,lo,hi,off], ENV_W, ENV_H }) => /* wgsl */`if( outside && T.y > 0.02 ){

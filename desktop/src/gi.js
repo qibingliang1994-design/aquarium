@@ -13,10 +13,10 @@ import { GRID } from './voxelize.js';
 import { F } from './frame.js';
 import { opticsCode } from './gbuffer.js';
 import { LAMPS, LAMP_Y, NEAR, FAR, SEG } from './lamps.js';
-import { SUN_LAMP, skyBounce } from './nature/shade.wgsl.js';
+import { skyBounce, sunLamp } from './nature/shade.wgsl.js';
 
-export const PT = { n:OPEN ? [22,7,16] : [18,10,8], lo:[-HX+0.06,0.1,-HZ+0.05], hi:[HX-0.06,WY-0.03,HZ-0.05] };
-export const PR = OPEN ? { n:[12,4,10], lo:[-HW-1.4,WY+0.55,-HD-1.4], hi:[HW+1.4,WY+3.0,HD+1.4] } : { n:[12,9,10], lo:[-5.2,FLOOR_Y+0.08,WALL_Z+0.06], hi:[5.2,3.6,4.6] };
+export const PT = { n:OPEN ? [32,6,23] : [18,10,8], lo:[-HX+0.06,0.1,-HZ+0.05], hi:[HX-0.06,WY-0.03,HZ-0.05] };
+export const PR = OPEN ? { n:[14,4,11], lo:[-HW-1.4,WY+0.55,-HD-1.4], hi:[HW+1.4,WY+3.0,HD+1.4] } : { n:[12,9,10], lo:[-5.2,FLOOR_Y+0.08,WALL_Z+0.06], hi:[5.2,3.6,4.6] };
 /** 追光每步多长：默认缸约一格，自然水域的格子更大，步子跟着放大 */
 const STEP = OPEN ? GRID.cell*0.95 : 0.036;
 /** 有珊瑚的缸多一份荧光体素，探针里荧光也单独记：历史里第 5 个 vec4 是总量，方向放在 L1 三项空着的 w 里（三色共用一个方向）。
@@ -76,7 +76,7 @@ fn giSH( P: vec3f, N: vec3f, sh: ptr<storage, array<vec4f>, read_write> ) -> SH 
 }
 fn giE( P: vec3f, N: vec3f, sh: ptr<storage, array<vec4f>, read_write> ) -> vec3f { return evalSH( giSH( P, N, sh ), N ); }
 fn linZ( d: f32 ) -> f32 { return ${f(NEAR*FAR)} / ( ${f(FAR)} - d * ${f(FAR-NEAR)} ); }
-${OPEN ? SUN_LAMP : `fn lampGeom( P: vec3f, L: vec3f ) -> vec4f {                                     // xyz 指向灯的方向，w = 朗伯发光面的衰减
+${OPEN ? sunLamp(SCENE.land.canopy) : `fn lampGeom( P: vec3f, L: vec3f ) -> vec4f {                                     // xyz 指向灯的方向，w = 朗伯发光面的衰减
   // 灯带是连续的一条：每组灯珠代表 ±0.62 的一段，取离受光点最近的一点（代表点法），三组之间不露出断档
   let Lx = vec3f( L.x + clamp( P.x - L.x, -0.62, 0.62 ) * 0.85, L.y, L.z );
   if( P.y > ${f(LAMP_Y-0.03)} ){ return vec4f( 0.0, 1.0, 0.0, 0.0 ); }

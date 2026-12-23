@@ -39,7 +39,7 @@
  * @property {Record<string,{ tint?:V3, k?:number, film?:number, grime?:number, moss?:number, mossUV?:number, mossTint?:V3, aoMin?:number }>} [styles] 按资产名覆盖石木的着色参数；aoMin = 自带遮蔽贴图的下限
  * @property {{ sat:number, con:number }} [grade] 饱和度与反差，缺省用全局那一档
  * @property {Land} [land] 自然水域（shell:'bank'）四周的岸
- * @property {{ x:number, z:number }} [swim] 自然水域里鱼主要活动的半宽、半深
+ * @property {{ x:number, z:number, tour?:number[][] }} [swim] 自然水域里鱼主要活动的半宽、半深；tour = 绕池一圈的站点 [x, z]，要离岸半米以上，鱼分几小群沿着它走
  */
 /**
  * 自然水域的岸。水体尺寸另在 dims.js 的 WATERS 登记
@@ -49,9 +49,12 @@
  * @property {(x:number,z:number)=>number} [beach] 0..1，缓滩：草少石子多
  * @property {{ x:number, z:number, rx:number, rz:number, yaw?:number, n:number, r:[number,number], root?:[number,number], pack?:number }[]} [pads] 一片睡莲：椭圆范围、叶数、叶半径、根状茎相对中心的位置
  * @property {{ x:number, z:number, s:number, g?:number, pink?:number, shut?:boolean, y?:number }[]} [blooms] 花：g 属于哪一片，pink 0 白 1 粉，shut 半开
- * @property {any[]} [grass] 草丛：n 丛数，h 高，band 离岸线范围，fade 往外变疏的快慢，gap 越大留空越多，blades/w/lean/bend/dead 叶数、叶宽、散开、弯度、枯叶比例，lo/hi 根色与叶色
- * @property {any[]} [herbs] 扫描的阔叶草：a 资产，h 高，n + band + gap 成片撒，at 逐株点名 [x, z, 倍率]
+ * @property {[number,number,number,number]} area 草木撒在哪块矩形里：[x0, x1, z0, z1]，行里可以另写 area 收窄
+ * @property {{ y:number, cover:number, dark:number, clear:[number,number,number,number] }} [canopy] 头顶的树冠筛下来的光斑，见 nature/shade.wgsl.js
+ * @property {any[]} [grass] 草丛：n 丛数，h 高，band 离岸线范围，fade 往外变疏的快慢，gap 越大留空越多，blades/w/lean/bend/dead 叶数、叶宽、散开、弯度、枯叶比例，lo/hi 根色与叶色，seg 每片叶几段（远处用 3），still 影子不逐帧重画
+ * @property {any[]} [herbs] 扫描的阔叶草：a 资产，h 高，n + band + gap 成片撒，at 逐株点名 [x, z, 倍率]，fade 往外变疏的快慢
  * @property {[number,number,number,number,number][]} [iris] 鸢尾丛：[x, z, 散布半径, 株数, 叶长]
+ * @property {[number,number,number,number,number][]} [reeds] 香蒲丛：同上，四成带蒲棒
  * @property {{ a:string, n:number, s:[number,number], band:[number,number], tint?:V3 }} [shingle] 岸线内外的石子
  * @property {{ n:number, afloat?:number }} [litter] 落叶，afloat 片浮在水面
  */

@@ -10,9 +10,9 @@ import { noise3 } from '../build/kit.js';
 import { gMaterial, normalFromMap } from '../gbuffer.js';
 import { hexTiled } from '../surface.js';
 
-const NX = 480, NZ = 344;
+const CELL = 0.034, NX = Math.round(HX*2/CELL), NZ = Math.round(HZ*2/CELL);
 /** 外圈铺到多远：俯看时画面上沿要全是地 */
-export const LAND = { x:13, back:-14, front:8 };
+export const LAND = { x:23, back:-28, front:15 };
 
 /** 水下是砾石、细砂和淤泥，出水先是湿泥，再往上长苔。分支和取样都在一个 Fn 里做完，结果写进变量给材质各槽用 @param {{ def:any, lib:any }} c @param {boolean} interior */
 function material(c, interior){
@@ -49,7 +49,7 @@ export function pondBed(c){
 }
 /** 外面一圈：从水体边框往外放射，越远越疏；内沿伸进去 5 厘米，压在水体那块底下，到边上两块重新齐平 @param {{ def:any, lib:any, terrain:any }} c */
 export function outerLand(c){
-  const M = 720, R = 64, ix = HX-0.2, iz = HZ-0.2, xz = new Float32Array((M+1)*(R+1)*2);
+  const M = 960, R = 96, ix = HX-0.2, iz = HZ-0.2, xz = new Float32Array((M+1)*(R+1)*2);
   for(let k=0;k<=R;k++) for(let i=0;i<=M;i++){
     const a = i/M*Math.PI*2, cx = Math.cos(a), cz = Math.sin(a), box = (hx, hz) => { const t = 1/Math.max(Math.abs(cx)/hx, Math.abs(cz)/hz); return [cx*t, cz*t]; };
     const [x0,z0] = box(ix, iz), [x1,z1] = box(LAND.x, cz<0 ? -LAND.back : LAND.front), t = (k/R)**1.7, o = (k*(M+1)+i)*2; xz[o] = x0+(x1-x0)*t; xz[o+1] = z0+(z1-z0)*t;

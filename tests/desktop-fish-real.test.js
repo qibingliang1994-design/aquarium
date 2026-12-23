@@ -175,7 +175,7 @@ describe('桌面版鱼种表', () => {
     ashy:{ bitterling:12, panda:6 },
     pond:{ koi:5 },
     garden:{ gold:6, ranchu:2 },
-    lotus:{ koi:7 },
+    lotus:{ koi:12 },
   };
   it.each(Object.keys(SCENES))('%s 放养与当前鱼单一致，水温有交集，资产覆盖每种鱼', async id=>{
     const def = (await SCENES[id]()).default;

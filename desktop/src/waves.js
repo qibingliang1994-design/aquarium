@@ -51,7 +51,7 @@ const spectrum = wgslFn(/* wgsl */`fn waveSpectrum( p: vec2f, t: f32, A: ptr<uni
 }`);
 
 export function createWater(renderer, airAt={ x:1.6, z:0.55 }){
-  const W = 1024, H = Math.round(1024*HD/HW);
+  const W = OPEN ? 2048 : 1024, H = Math.round(W*HD/HW);
   const opt = { type:HalfFloatType, format:RGBAFormat, depthBuffer:false, minFilter:LinearFilter, magFilter:LinearFilter };
   const wave = new RenderTarget(W, H, opt); wave.texture.name = 'wave'; wave.texture.wrapS = wave.texture.wrapT = ClampToEdgeWrapping;
   const A = []; for(const o of waveSet(7, OPEN ? 0.032 : undefined)) A.push(new Vector4(o.kx,o.kz,o.w,o.p), new Vector4(o.a,0,0,0));
@@ -61,8 +61,8 @@ export function createWater(renderer, airAt={ x:1.6, z:0.55 }){
   mat.fragmentNode = spectrum(p, F.time, uniformArray(A,'vec4'), uniformArray(R,'vec4'), F.flow);
   const quad = new QuadMesh(mat);
 
-  // 焦散图集：3 个深度层竖排，每层 1024×(H)；uv.y 分层
-  const CW = 1024, CH = H, caustic = new RenderTarget(CW, CH*3, { ...opt, format:RGFormat, generateMipmaps:true, minFilter:LinearMipmapLinearFilter });
+  // 焦散图集：3 个深度层竖排，每层 W×H；uv.y 分层
+  const CW = W, CH = H, caustic = new RenderTarget(CW, CH*3, { ...opt, format:RGFormat, generateMipmaps:true, minFilter:LinearMipmapLinearFilter });
   caustic.texture.name = 'caustic';
   // 两帧都按原来的单色强度叠加，生成 mip 前把前后帧放在同一纹素，光照一次取齐。
   const raw = [0,1].map(()=>new RenderTarget(CW, CH*3, { ...opt, format:RedFormat }));
@@ -87,7 +87,7 @@ export function createWater(renderer, airAt={ x:1.6, z:0.55 }){
     const pixel = (HW*2/CW)*(HD*2/CH);
     m.maskNode = abs(hy).lessThan(1);
     m.fragmentNode = vec4(vec3(min(oa.div(pixel), 12)), 1);
-    const mesh = new Mesh(new PlaneGeometry(1,1,...(OPEN ? [560,400] : [400,172])), m); mesh.frustumCulled = false; scene.add(mesh);
+    const mesh = new Mesh(new PlaneGeometry(1,1,...(OPEN ? [600,420] : [400,172])), m); mesh.frustumCulled = false; scene.add(mesh);
   }
   let ri = 0, next = 0, r = rng(99); const air = airAt ?? { x:9, z:9 };                       // 没有气石的缸：把冒顶涟漪移到缸外
   return {

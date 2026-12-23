@@ -4,8 +4,8 @@
  * ================================================================ */
 import { HW, HD, OPEN, TH } from './dims.js';
 
-const CELL = HW*2/128;
-export const GRID = OPEN ? { x:128, y:Math.ceil((TH+0.3)/CELL), z:Math.ceil(HD*2/CELL), cell:CELL } : { x:128, y:62, z:50, cell:CELL };
+const NX = OPEN ? 192 : 128, CELL = HW*2/NX;
+export const GRID = OPEN ? { x:NX, y:Math.ceil((TH+0.3)/CELL), z:Math.ceil(HD*2/CELL), cell:CELL } : { x:128, y:62, z:50, cell:CELL };
 export const gridIndex = (i,j,k) => i+GRID.x*(j+GRID.y*k);
 
 /**

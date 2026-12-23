@@ -2,7 +2,7 @@
  * 全屏 pass 的 WGSL 主体。光照只做一次（延迟着色），叶片重叠再多也不重复算 PCSS
  * ================================================================ */
 import { wgsl, wgslFn } from 'three/tsl';
-import { UNIT_M, HW, HD, WY, HX, HZ, TH, FLOOR_Y, OPEN, SKIRT, WALL_Z } from './dims.js';
+import { EYE, UNIT_M, HW, HD, WY, HX, HZ, TH, FLOOR_Y, OPEN, SKIRT, WALL_Z } from './dims.js';
 import { EFF_Y, FOV, LAMPS, LAMP_Y, LAMP_Z, SEG, ZONE_X } from './lamps.js';
 import { NO_BACK, NO_EDGE, skyRoom, sunFace } from './nature/shade.wgsl.js';
 import { SUN } from './nature/sun.js';
@@ -741,9 +741,9 @@ export const faceFn = wgslFn(/* wgsl */`fn interface_( glassReflection: f32, uv:
     if( h.pane > 3.5 && h.mir < 0.5 && ${OPEN ? '' : 'dir.y > -0.2 && '}r.z < -0.05 ){            // 掠射时水面近乎镜子，映出的是露出水面的枝条本身：沿反射线在屏幕上走 10 步，深度对得上就取那里的颜色
       let t = ${OPEN ? 'min( 2.6, 1.6 / r.y )' : `min( ( h.E.z + ${f(HZ-0.01)} ) / -r.z, 2.0 )`}; let a = vpj * vec4f( h.E, 1.0 ); let b = vpj * vec4f( h.E + r * t, 1.0 );
       let sa = vec3f( a.xy, 1.0 ) / a.w; let sb = vec3f( b.xy, 1.0 ) / b.w; var w0 = a.w;
-      ${OPEN ? 'let jit = ign( px, frame ); ' : ''}for( var i = 1; i <= ${OPEN ? 40 : 10}; i++ ){
-        let s = mix( sa, sb, ${OPEN ? '( f32( i ) - jit ) / 40.0' : 'f32( i ) / 10.0'} ); let w1 = 1.0 / s.z; let q = vec2f( s.x, -s.y ) * 0.5 + 0.5; if( any( q < vec2f( 0.0 ) ) || any( q >= vec2f( 1.0 ) ) ){ break; }
-        let iq = vec2i( q * res ); let zq = textureLoad( tD, iq, 0 ); let wq = 2.0 / ( 40.0 - 39.95 * zq );     // 相机 near 0.05 / far 40
+      ${OPEN ? 'let jit = ign( px, frame ); ' : ''}for( var i = 1; i <= ${OPEN ? 28 : 10}; i++ ){
+        let s = mix( sa, sb, ${OPEN ? '( f32( i ) - jit ) / 28.0' : 'f32( i ) / 10.0'} ); let w1 = 1.0 / s.z; let q = vec2f( s.x, -s.y ) * 0.5 + 0.5; if( any( q < vec2f( 0.0 ) ) || any( q >= vec2f( 1.0 ) ) ){ break; }
+        let iq = vec2i( q * res ); let zq = textureLoad( tD, iq, 0 ); let wq = ${f(+(EYE.near*EYE.far).toFixed(4))} / ( ${f(EYE.far)} - ${f(+(EYE.far-EYE.near).toFixed(4))} * zq );     // 相机 near ${EYE.near} / far ${EYE.far}
         if( zq < 1.0 && wq > w0 - 0.03 && wq < w1 + 0.03 && textureLoad( tM, iq, 0 ).w < 0.004${OPEN ? '' : ` && worldAt( q, zq, ivp ).z > ${f(0.03-HZ)}`} ){ refl = textureLoad( tC, iq, 0 ).rgb; break; }
         w0 = w1;
       }

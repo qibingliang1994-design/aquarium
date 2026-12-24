@@ -1,5 +1,5 @@
 /* 桌面标杆入口：加载资产 → 搭场景 → 帧循环。验收工具通过 window.__dt 驱动（见 debug.js） */
-import { WebGPURenderer, Scene, PerspectiveCamera, WebGPUCoordinateSystem, NoToneMapping, LinearSRGBColorSpace } from 'three/webgpu';
+import { WebGPURenderer, Scene, PerspectiveCamera, WebGPUCoordinateSystem, NoToneMapping, LinearSRGBColorSpace, Vector2 } from 'three/webgpu';
 import { uniform, renderGroup } from 'three/tsl';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadModel, loadFishAsset, loadSurface, loadHDRI, loadMossBase, compress } from './assets.js';
@@ -18,7 +18,7 @@ import { createWorld } from './world.js';
 import { installBatch } from './batch.js';
 import { buildAquascape } from './aquascape.js';
 import { buildEnv, createPipeline } from './pipeline.js';
-import { EYE, HX, HZ, OPEN, VOLUME, WY } from './dims.js';
+import { EYE, GLOW, HX, HZ, OPEN, VOLUME, WY } from './dims.js';
 import { solveCurrent, waterline } from './nature/current.js';
 import { aerate } from './nature/foam.js';
 import { createDrift } from './nature/drift.js';
@@ -96,7 +96,7 @@ async function boot(){
   const studio = fishes.some(a=>a.meta?.studio);
   const drift = current && def.land.litter?.drift ? createDrift({ def, current }) : null; if(drift) exterior.add(...drift.meshes); if(current && def.land.weed) tank.group.add(...buildWeed({ def, terrain:tank.terrain, current }));
   const feed = createFeed({ bedY:tank.bedY, ripple:water.ripple, studio, ...(current && { flow:current, reach:def.swim.x+0.8 }) }); tank.group.add(feed.mesh);
-  const lure = bare ? null : createLure({ bedY:tank.bedY }); if(lure) tank.group.add(lure.mesh);
+  const lure = bare && !GLOW ? null : createLure({ bedY:tank.bedY }); if(lure) tank.group.add(lure.mesh);
   const images = createImages(tank.group); scene.add(images.root);
   const t2 = performance.now();
   const table = envTable(hdr.image), env = buildEnv(renderer, hdr);
@@ -104,7 +104,9 @@ async function boot(){
   const pipe = createPipeline(renderer, { scene, interior:tank.group, images, exterior, camera, lamps, gi, water, env, yaw, floor:lib.surfaces[OPEN ? def.bed.soil.a : 'wood_floor'].alb }), world = createWorld({ tank, images, lamps, gi, fish, pipe });
   pipe.dens.value = def.water.haze;
   const exposure = def.exposure; pipe.exposure.value = exposure; if(def.grade){ pipe.sat.value = def.grade.sat; pipe.con.value = def.grade.con; }
-  addEventListener('resize', ()=>{ renderer.setSize(...size(), !q.has('w')); fit(); });
+  const refit = ()=>{ renderer.setSize(...size(), !q.has('w')); fit(); }; addEventListener('resize', refit);
+  // 桌面壳在加载途中才把窗口最大化，那次 resize 发生在监听之前，这里补上
+  const [w0, h0] = size(), box = renderer.getSize(new Vector2()); if(box.x!==w0 || box.y!==h0) refit();
 
   // 存档只记与预设不同的；验收页面不读存档、不建界面
   const LISTS = { rock:SCENE.rocks, wood:SCENE.wood, prop:SCENE.props, coral:SCENE.corals }, preset = new Map(Object.entries(LISTS).flatMap(([k,l])=>(l ?? []).map((o,i)=>[o.id ?? `${k}-${i}`, pickFields(o)])));
@@ -122,14 +124,14 @@ async function boot(){
   };
   const frame = dt => {
     clock.t += dt; if(!clock.manual) controls.update(); ui?.update(dt); feed.update(dt, clock.t); lure?.update(dt, clock.t); drift?.update(dt); ui?.play.spark(pipe.spark.value);
-    const env = ui?.env() ?? { pellets:feed.pellets, feeder:feed };
-    env.onGulp = onGulp; fish.update(dt, clock.t, env); if(studio) feed.sync(); pipe.render(clock.t);
+    const env = ui?.env() ?? { pellets:feed.pellets, feeder:feed, ...(lure && { lure }) };
+    env.onGulp = onGulp; fish.update(dt, clock.t, env); if(studio) feed.sync(); if(GLOW) lure?.shed(camera.position.toArray()); pipe.render(clock.t);
   };
   // 编译时走的两帧不留痕迹：所有状态退回，正式第一帧与没编过时逐像素相同
   const t3 = performance.now(); await say('正在编译着色器…');
   if(!q.has('nowarm')){ const back = keepFrame(); const extra = [feed.mesh, ...(lure ? [lure.mesh] : [])]; for(const m of extra) m.visible = true; images.showAll(true); await warm(renderer, ()=>pipe.render(clock.t)); for(const m of extra) m.visible = false; images.showAll(false); back(); lamps.reset(); gi.restart(); water.reset(); pipe.cut(); }
   const t4 = performance.now();
-  installDebug({ def, ui, feed, world, exposure, renderer, scene, camera, controls, pipe, gi, lamps, water, calibGroup:calib, rig, gauge, tank, fish, fishes, bc, images, exterior, clock, frame, env:table, yaw, light, lampCol:lamps.color, load:{ assets:t1-t0, build:t2-t1, setup:t3-t2, compile:t4-t3 } });
+  installDebug({ def, ui, feed, lure, world, exposure, renderer, scene, camera, controls, pipe, gi, lamps, water, calibGroup:calib, rig, gauge, tank, fish, fishes, bc, images, exterior, clock, frame, env:table, yaw, light, lampCol:lamps.color, load:{ assets:t1-t0, build:t2-t1, setup:t3-t2, compile:t4-t3 } });
   if(clock.manual || gym){
     frame(1/60);
     if(gym && def.id==='gym_fish') gym.showFish(window.__dt);

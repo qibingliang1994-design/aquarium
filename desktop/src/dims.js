@@ -9,6 +9,8 @@ export const WATERS = { lotus:{ W:20, H:2.2, D:14, glass:0.01, waterY:TANK.water
 const scene = new URLSearchParams(globalThis.location?.search).get('scene') ?? '';
 /** 自然水域：没有玻璃和灯架，只从水面看进去，四周是岸，光来自太阳和天空 */
 export const OPEN = Object.hasOwn(WATERS, scene);
+/** 拍片用：地址带 ?glow 时，逗鱼光点真的发光，照亮身边的鱼、珊瑚和水。不带时着色器只多几个空行，画面不变 */
+export const GLOW = new URLSearchParams(globalThis.location?.search).has('glow');
 /** 当前水体，格式同主应用的 TankVolume */
 export const VOLUME = OPEN ? WATERS[/** @type {keyof typeof WATERS} */ (scene)] : TANK;
 

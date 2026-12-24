@@ -4,6 +4,7 @@
  * ================================================================ */
 import { Matrix4, Vector2, Vector3, Vector4 } from 'three/webgpu';
 import { uniform, renderGroup } from 'three/tsl';
+import { GLOW } from './dims.js';
 
 const u = (v, type) => uniform(v, type).setGroup(renderGroup);
 
@@ -35,6 +36,7 @@ export const F = {
   sandTint:u(new Vector3(1,1,1)),   // 化妆砂反照率倍率：验收用白砂 / 黑砂对照量反弹（改后要 __dt.world.relight()）
   plain: u(0),                      // 1 = 重做过的鱼换成 18% 灰素模：量光照与石头是否一致、查有没有公式画的花纹；2 = 素模且不要鳍
   direct:u(1), gi:u(1), ssgi:u(1), caustic:u(1), weather:u(1), wetline:u(0),
+  ...(GLOW && { glow:u(new Vector4()), glowAt:u(new Vector4()) }),      // 发光的逗鱼光点：位置与光强；隔着水面看到的视位置
 };
 
 /** 记下全部 uniform，返回退回去的函数。逐物件的两个不算 */

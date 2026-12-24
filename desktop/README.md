@@ -10,6 +10,7 @@ npm install          # Electron 与减面工具
 npm run assets       # 下载扫描原件→ 加工 → 减面 → 石、木、草、珊瑚 → 审计；需要 Python + Pillow + numpy，木、草、珊瑚和新版鱼还要 Blender 5.3（环境变量 BLENDER 指定路径）
 npm run dev          # http://127.0.0.1:5195/?scene=reef ，需要支持 WebGPU 的 Chrome / Edge；不带参数是经典混养
 npm run install:local     # 构建并装到本机，桌面放图标；更新就是再跑一次。改安装位置设 AQ_INSTALL，默认 D:\Program Files\Aquarium
+python -X utf8 tools/portable/build.py     # 把装好的那一版做成单个 exe 放到桌面，第一次打开解到 %LOCALAPPDATA%\AquariumPortable；加 --small 压到 1 GB 以内，加 --no-motion 不带两种金鱼的实拍动作
 npm run build && npm run shell     # 不安装，直接开桌面壳，F11 全屏
 ```
 
@@ -231,3 +232,29 @@ python -X utf8 tools/promo/clips.py [镜头名] [--still]    # 拍素材；带 o
 python -X utf8 tools/promo/score.py                        # 配乐，公式合成，没有外来素材
 python -X utf8 tools/promo/cut.py <输出目录> [--at 秒,秒]  # 剪辑与字幕；--at 只出静帧预览
 ```
+
+竖屏短片“一粒光”（26.3 秒 1080×1920，[导演阐述](../docs/promo/一粒光/导演阐述.md)）。运镜、光点路线、焦点和灯光都在 `light_shots.py`：
+
+```bash
+python -X utf8 tools/promo/cine.py reef --draft            # 小样；--track 只记鱼位，--at 1.2,3.5 出高清静帧
+python -X utf8 tools/promo/cine.py reef --span 0,250 --n 96   # 正片按格号分段拍；pond 的 0–24 格用 --n 240，光斑才圆
+python -X utf8 tools/promo/cine.py pond --span 117,294 --size 3200x1800 --n 12   # 横幅画面，放进屏幕里
+python -X utf8 tools/promo/light_cut.py screen             # 拆成屏幕贴图并画上鼠标箭头
+blender -b --factory-startup -P tools/promo/room.py -- ../.tmp/promo/film/screen ../.tmp/promo/film/room   # 房间那一镜，约 12 分钟
+python -X utf8 tools/promo/light_score.py                  # 配乐版与只有环境声的版本；鱼碰光的铃声按 reef --track 记下的时刻落
+python -X utf8 tools/promo/light_cut.py cut                # 合成出片；cut 帧号,帧号 只出静帧
+```
+
+拍片页面带 `?glow`：逗鱼光点会真的照亮周围。平时不带，着色器和画面不变。
+
+界面短片“水族箱”（36 秒 1080×1920 60 帧，[导演阐述](../docs/promo/水族箱/导演阐述.md)）。带界面的正常页面配真的鼠标事件，时间一格一格推；鼠标怎么走、点哪里写在 `desk_shots.py`：
+
+```bash
+python -X utf8 tools/promo/desk.py classic --at 0,7.2,10    # 只看几个时刻的静帧；--draft 出 1080p 30 帧小样
+python -X utf8 tools/promo/desk.py classic reef outdoor planted iwagumi donha yururi ashy pond lotus river stream   # 正片 4K 60 帧，可分几路同时录
+python -X utf8 tools/promo/desk.py end cover                 # 片尾照片墙和横版封面底图，要用前面各场存下的照片，最后录
+python -X utf8 tools/promo/desk_score.py                     # 配乐版与只有操作声的版本，时刻取自录制时的 json
+python -X utf8 tools/promo/desk_cut.py cut                   # 合成出片；plan 看时间表，at 帧号,帧号 出静帧，cover 出封面
+```
+
+界面录像里不能用 Playwright 的 `wait_for_function`：它靠页面的动画帧轮询，而动画帧由录制器推进，会一直等到超时。

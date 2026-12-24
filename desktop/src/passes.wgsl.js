@@ -2,7 +2,7 @@
  * 全屏 pass 的 WGSL 主体。光照只做一次（延迟着色），叶片重叠再多也不重复算 PCSS
  * ================================================================ */
 import { wgsl, wgslFn } from 'three/tsl';
-import { EYE, UNIT_M, HW, HD, WY, HX, HZ, TH, FLOOR_Y, OPEN, SKIRT, WALL_Z } from './dims.js';
+import { EYE, GLOW, UNIT_M, HW, HD, WY, HX, HZ, TH, FLOOR_Y, OPEN, SKIRT, WALL_Z } from './dims.js';
 import { EFF_Y, FOV, LAMPS, LAMP_Y, LAMP_Z, SEG, ZONE_X } from './lamps.js';
 import { NO_BACK, NO_EDGE, foamOver, skyRoom, sunFace } from './nature/shade.wgsl.js';
 import { SUN } from './nature/sun.js';
@@ -307,8 +307,26 @@ fn membraneShadow( P: vec3f, M: mat4x4f, T: texture_depth_2d, LS: f32 ) -> f32 {
   } }
   return light / 16.0;
 }`);
+/** 拍片用的点光（?glow，见 lure.js）。平方反比，光源半径以内压平；阴影在屏幕空间里往光点走几步，逐帧抖动，多帧平均后就是软影 */
+const glowCode = GLOW ? wgsl(/* wgsl */`
+const GLOW_COL = vec3f( 1.0, 0.66, 0.30 );
+fn glowOn( P: vec3f, g: vec4f ) -> vec4f { let L = g.xyz - P; let d2 = dot( L, L ); let d = sqrt( d2 ); return vec4f( L / max( d, 1e-4 ), g.w / ( d2 + 0.0036 ) ); }
+fn glowE( P: vec3f, g: vec4f, w: f32 ) -> vec3f { return GLOW_COL * w * exp( - SIG * distance( P, g.xyz ) ); }
+fn glowShade( W: vec3f, N: vec3f, at: vec3f, tD: texture_depth_2d, vpj: mat4x4f, ivp: mat4x4f, cam: vec3f, px: vec2f, frame: f32 ) -> f32 {
+  let j = ign( px, frame + 3.0 ); let k = vec3f( ign( px.yx + 11.0, frame + 5.0 ), ign( px + 57.0, frame + 9.0 ), ign( px.yx + 131.0, frame + 2.0 ) ) - 0.5;
+  let o = W + N * 0.006; let to = at + k * 0.13 - o; let far = length( to ); let run = min( far - 0.05, 1.1 ); if( run <= 0.0 ){ return 1.0; } let t = to / far;
+  for( var i = 0; i < 14; i++ ){
+    let q = ( f32( i ) + j ) / 14.0; let s = run * q * sqrt( q ) + 0.004; let p = o + t * s; let c = vpj * vec4f( p, 1.0 ); if( c.w <= 0.02 ){ break; }
+    let uv = vec2f( 0.5 + 0.5 * c.x / c.w, 0.5 - 0.5 * c.y / c.w ); if( any( uv <= vec2f( 0.0 ) ) || any( uv >= vec2f( 1.0 ) ) ){ break; }
+    let z = textureLoad( tD, vec2i( uv * vec2f( textureDimensions( tD ) ) ), 0 ); if( z >= 1.0 ){ continue; }
+    let gap = distance( p, cam ) - distance( worldAt( uv, z, ivp ), cam ); if( gap > 0.005 + 0.02 * s && gap < 0.16 ){ return 0.0; }
+  }
+  return 1.0;
+}`, [common]) : null;
+/** 带上点光的依赖；不开时原样返回 */
+const lit = (/** @type {any[]} */ list) => glowCode ? [...list, glowCode] : list;
 export const membraneFn = wgslFn(/* wgsl */`fn membrane( vivid: f32, P: vec3f, N: vec3f, pigment: vec3f, alpha: f32, thickness: f32, rootDepth: f32, projB: f32, eye: f32, clip: vec4f, px: vec2f, pane: f32, mir: f32, cam: vec3f, jitter: vec2f, res: vec2f, plain: f32,
-  tD: texture_depth_2d, K: vec3f, lampCol: vec3f, P0: vec3f, P1: vec3f, P2: vec3f, M0: mat4x4f, T0: texture_depth_2d, LS: f32, sh: ${SH}, cT: texture_2d<f32>, cS: sampler, kCau: f32, kDirect: f32, kGI: f32 ) -> mat4x4f {
+  tD: texture_depth_2d, K: vec3f, lampCol: vec3f, P0: vec3f, P1: vec3f, P2: vec3f, M0: mat4x4f, T0: texture_depth_2d, LS: f32, sh: ${SH}, cT: texture_2d<f32>, cS: sampler, kCau: f32, kDirect: f32, kGI: f32${GLOW ? ', glow: vec4f' : ''} ) -> mat4x4f {
   // 前向层不抖动。分别比较四个深度样本，再按投影偏移还原遮挡覆盖率。
   let pos = px + jitter - 0.5; let uv = fract( pos ); let z = clip.z / clip.w;
   var visible = 0.0;
@@ -351,6 +369,11 @@ export const membraneFn = wgslFn(/* wgsl */`fn membrane( vivid: f32, P: vec3f, N
       glint += E * 0.021 * ( nl * ggx( nl, max( nv, 0.05 ), max( dot( nn, Hh ), 0.0 ), max( dot( V, Hh ), 0.0 ), 0.06, vec3f( 1.0 ), 7.5 ) + 8.1 * pow( max( dot( R, q.xyz ), 0.0 ), 48.0 ) );
     }
   }
+  ${GLOW ? `if( glow.w > 0.0 ){                                                          // 点光：透过鳍膜，也在角膜上点一颗眼神光
+    let q = glowOn( P, glow ); let nl = dot( nn, q.xyz ); let E = glowE( P, glow, q.w );
+    color += E * tint * ( 0.12 + 0.88 * abs( nl ) ) * ( 1.0 - thickness * ( 1.0 - smoothstep( -0.35, 0.35, nl ) ) ) * 0.31831;
+    if( eye > 0.5 && nl > 0.0 ){ glint += min( E, vec3f( 40.0 ) ) * 0.021 * 60.0 * pow( max( dot( R, q.xyz ), 0.0 ), 260.0 ); }
+  }` : ''}
   if( eye > 0.5 ){
     // 其余方向只映出缸内环境。两项都随灯光与间接光归零；视线正对瞳孔时反射方向水平，瞳孔心保持漆黑。
     // 环境反射按裸角膜对水的界面（1.376）计，不用高光那套放大过的反射率：放大后瞳孔心会被缸内环境垫亮，V3.2 超线（实测 0.095）。
@@ -359,11 +382,11 @@ export const membraneFn = wgslFn(/* wgsl */`fn membrane( vivid: f32, P: vec3f, N
   let radiance = vec4f( color * exp( -SIG * len ) * tau, tau );
   let moments = vec4f( tau * ( 1.0 - z ), tau * len, 0.0, 0.0 );
   return mat4x4f( radiance, moments, vec4f( 0.0 ), vec4f( 0.0 ) );
-}`, [common, membraneShadow]);
+}`, lit([common, membraneShadow]));
 
 export const lightFn = wgslFn(/* wgsl */`fn lighting( view: f32, fishSSS: f32, vivid: f32, hasFilm: f32, tFilm: texture_2d<f32>, uv: vec2f, px: vec2f, tA: texture_2d<f32>, tN: texture_2d<f32>, tM: texture_2d<f32>, tD: texture_depth_2d, ivp: mat4x4f, cam: vec3f, frame: f32,
   P0: vec3f, P1: vec3f, P2: vec3f, M0: mat4x4f, M1: mat4x4f, M2: mat4x4f, T0: texture_depth_2d, T1: texture_depth_2d, T2: texture_depth_2d, K: vec3f, lampCol: vec3f, face: vec3f, screen: vec3f, LS: f32,
-  cT: texture_2d<f32>, cS: sampler, eT: texture_2d<f32>, eS: sampler, fT: texture_2d<f32>, sh: ${SH}, room: f32, yaw: f32, kDirect: f32, kGI: f32, kCau: f32, blue: f32, tW: texture_2d<f32>, wS: sampler, tP: texture_2d<f32>, pvp: mat4x4f, res: vec2f, seen: f32, kP: f32 ) -> vec4f {
+  cT: texture_2d<f32>, cS: sampler, eT: texture_2d<f32>, eS: sampler, fT: texture_2d<f32>, sh: ${SH}, room: f32, yaw: f32, kDirect: f32, kGI: f32, kCau: f32, blue: f32, tW: texture_2d<f32>, wS: sampler, tP: texture_2d<f32>, pvp: mat4x4f, res: vec2f, seen: f32, kP: f32${GLOW ? ', orb: vec4f, orbAt: vec4f, vpj: mat4x4f' : ''} ) -> vec4f {
   gLampE = lampCol; gFace = face; gK = K; gScreen = screen;
   let ip = vec2i( px ); let z = textureLoad( tD, ip, 0 ); let nr = textureLoad( tN, ip, 0 ); let mt = textureLoad( tM, ip, 0 ); gInd = vec3f( 0.0 ); gCaDelta = -2.0;
   if( z >= 1.0 ){                                                               // 没有几何：HDRI；若隔着水体，则折射穿出后看到的室内
@@ -451,6 +474,21 @@ export const lightFn = wgslFn(/* wgsl */`fn lighting( view: f32, fishSSS: f32, v
     D += E * front * ( dif * 0.31830989 + brdf );
     D += E * back * 0.31830989 * pow( max( dif, vec3f( 1e-4 ) ), vec3f( 0.62, 0.55, 0.75 ) ) * 0.9;     // 透射光穿过叶肉一程，比反射光更饱和、偏黄绿
   }
+  ${GLOW ? `if( orb.w > 0.0 && h.pane > 0.5 ){                                           // 点光：漫射、高光、透射与灯带同一套写法
+    let q = glowOn( h.P, orb ); let nl = dot( N, q.xyz ); let front = max( nl, 0.0 ); let back = max( -nl, 0.0 ) * trans; let Ns = select( -N, N, nl > 0.0 );
+    var s = 1.0; if( h.mir < 0.5 ){ s = 0.10 + 0.90 * glowShade( h.W, Ns, orbAt.xyz, tD, vpj, ivp, cam, px, frame ); }
+    let E0 = glowE( h.P, orb, q.w ); let E = E0 * s; D += E0 * 0.09 * dif * 0.31830989;      // 沙和石头的反弹，背光面不至于全黑
+    let H = normalize( q.xyz + V ); let nh = max( dot( N, H ), 0.0 ); let vh = max( dot( V, H ), 0.0 );
+    if( tissue ){
+      let brdf = ggx( front, nv, nh, vh, max( a * 0.72, 0.03 ), f0, 7.5 ) + ggx( front, nv, nh, vh, max( 0.055, a * 0.44 ), vec3f( 0.0028 ), 7.5 );
+      let wrap = vec3f( 0.45 * trans ) + soft * vec3f( 0.40, 0.29, 0.23 ); let cosine = max( nl + wrap, vec3f( 0.0 ) ) / ( ( 1.0 + wrap ) * ( 1.0 + wrap ) );
+      scatter += E * trans * max( 0.0, 0.32 - 0.68 * nl ) * flesh * 0.31831; specular += E * front * brdf;
+      D += E * ( cosine * dif * 0.31830989 + front * brdf );
+    } else {
+      D += E * front * ( dif * 0.31830989 + ggx( front, nv, nh, vh, max( a, 0.02 ), f0, edge ) );
+      D += E * back * 0.31830989 * pow( max( dif, vec3f( 1e-4 ) ), vec3f( 0.62, 0.55, 0.75 ) ) * 0.9;
+    }
+  }` : ''}
   var flC = vec3f( 0.0 );
   if( flu > 0.004 && blue > 0.0 ){                                              // 荧光：缸灯的蓝紫光激发、按自身色相再发射，没有它就没有荧光
         let hue = clamp( abs( fract( vec3f( mt.y ) + vec3f( 0.0, 2.0 / 3.0, 1.0 / 3.0 ) ) * 6.0 - 3.0 ) - 1.0, vec3f( 0.02 ), vec3f( 1.0 ) ); flC = hue * flu * 0.31830989 * 2.2;
@@ -491,7 +529,7 @@ export const lightFn = wgslFn(/* wgsl */`fn lighting( view: f32, fishSSS: f32, v
   }
   // lit.a 用来还原平均照度，近场反弹和背景采样都去掉瞬时焦散。
   return vec4f( D * kDirect, even / max( spot.x, 1e-4 ) );
-}`, [common, glint]);
+}`, lit([common, glint]));
 // 单独冻结水面做诊断时不能反复补同一帧的焦散变化，保留负值材质标记。
 export const indFn = wgslFn('fn getInd( dep: f32, liveWater: f32 ) -> vec4f { return vec4f( gInd, select( gCaDelta, 0.0, liveWater < 0.5 && gCaDelta > -0.5 ) ); }', [common]);
 
@@ -551,7 +589,7 @@ const seawater = wgsl(/* wgsl */`fn seaPhase( cosine: f32 ) -> f32 {
 }`);
 /** 水中体积光：沿折射后的视线步进，阴影图 + 焦散切出光柱；半分辨率 */
 export const volFn = wgslFn(/* wgsl */`fn volume( uvh: vec2f, px: vec2f, tD: texture_depth_2d, tM: texture_2d<f32>, ivp: mat4x4f, cam: vec3f, res: vec2f, frame: f32,
-  P0: vec3f, P1: vec3f, M0: mat4x4f, M1: mat4x4f, T0: texture_depth_2d, T1: texture_depth_2d, K: vec3f, lampCol: vec3f, cT: texture_2d<f32>, cS: sampler, sh: ${SH}, dens: f32, kDirect: f32, kCau: f32 ) -> vec4f {
+  P0: vec3f, P1: vec3f, M0: mat4x4f, M1: mat4x4f, T0: texture_depth_2d, T1: texture_depth_2d, K: vec3f, lampCol: vec3f, cT: texture_2d<f32>, cS: sampler, sh: ${SH}, dens: f32, kDirect: f32, kCau: f32${GLOW ? ', glow: vec4f' : ''} ) -> vec4f {
   let ip = vec2i( uvh * res - 0.5 ); let uv = ( vec2f( ip ) + 0.5 ) / res; let z = textureLoad( tD, ip, 0 ); let code = textureLoad( tM, ip, 0 ).w; let h = rebuild( uv, z, code, ivp, cam );
   if( h.pane < 0.5 ){ return vec4f( 0.0 ); }
   let d = - mirrorD( h.V, h.mir ); var len = h.path; if( h.mir > 0.5 ){ len = min( len, exitOf( h.E, d ).x ); }
@@ -564,8 +602,12 @@ export const volFn = wgslFn(/* wgsl */`fn volume( uvh: vec2f, px: vec2f, tD: tex
     let b = q1.w * K.y * shadow1( p, vec3f( 0.0 ), M1, T1 ) * ${seaPhase ? 'seaPhase( dot( d, q1.xyz ) )' : '0.6'};
     S += exp( - SIG * t ) * ( lampCol * kDirect * ( a + b ) * lightAtt( p, q.xyz ) * 0.0796 + amb ) * dt;
   }
+  ${GLOW ? `if( glow.w > 0.0 ){                                                          // 点光把身边的水照亮：沿视线的积分有解析式，不用步进
+    let L = glow.xyz - h.E; let m = dot( L, d ); let r = sqrt( max( dot( L, L ) - m * m, 0.0 ) + 0.0016 );
+    S += GLOW_COL * glow.w * 5.0 * exp( - SIG * clamp( m, 0.0, len ) ) * ( atan( ( len - m ) / r ) + atan( m / r ) ) / r * 0.0796;
+  }` : ''}
   return vec4f( S * dens * vec3f( ${SCAT ? `${f(SCAT[0])}, ${f(SCAT[1])}, ${f(SCAT[2])} * ( 1.0 + 0.32 * max( 1.0 - lampCol.g / max( lampCol.b, 1e-4 ), 0.0 ) )` : '0.82, 1.0, 1.02'} ), 1.0 );
-}`, seaPhase ? [common, seawater] : [common]);
+}`, lit(seaPhase ? [common, seawater] : [common]));
 
 /** 合成：直射 + 间接 ×AO + 近场反弹，水中吸收，体积光，内壁全反射 */
 export const compFn = wgslFn(/* wgsl */`fn composite( hasFilm: f32, tFilm: texture_2d<f32>, tMoment: texture_2d<f32>, tLast: texture_2d<f32>, retain: f32, frame: f32, uv: vec2f, px: vec2f, tA: texture_2d<f32>, tN: texture_2d<f32>, tM: texture_2d<f32>, tD: texture_depth_2d, tL: texture_2d<f32>, tI: texture_2d<f32>, tG: texture_2d<f32>, tV: texture_2d<f32>, lS: sampler,

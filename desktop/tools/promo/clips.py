@@ -42,10 +42,10 @@ def lens(c, s, u):
 
 class Encoder:
     """按序收帧喂给 ffmpeg；素材要再剪一遍，用近无损"""
-    def __init__(self, path, w, h, tag, n, still):
+    def __init__(self, path, w, h, tag, n, still, fps=60):
         args = ['-frames:v','1',str(path.with_suffix('.png'))] if still else ['-c:v','libx264','-crf','11','-preset','veryfast','-pix_fmt','yuv420p',
             '-vf','scale=out_color_matrix=bt709:out_range=tv','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709',str(path)]
-        self.ff = subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgba','-s',f'{w}x{h}','-framerate','60','-i','-',*args],stdin=subprocess.PIPE)
+        self.ff = subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgba','-s',f'{w}x{h}','-framerate',str(fps),'-i','-',*args],stdin=subprocess.PIPE)
         self.room, self.tag, self.n = threading.Semaphore(12), tag, n
         self.t = threading.Thread(target=self.pump,daemon=True)
         self.t.start()

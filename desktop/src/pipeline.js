@@ -5,6 +5,7 @@
 import { RenderTarget, HalfFloatType, FloatType, UnsignedByteType, RGBAFormat, RGFormat, NearestFilter, LinearFilter, LinearMipmapLinearFilter, DepthTexture,
   NodeMaterial, QuadMesh, NoBlending, RepeatWrapping, Color, Vector2, Vector4 } from 'three/webgpu';
 import { uv, screenCoordinate, texture, sampler, mrt, vec2, vec3, vec4, uniform, Fn, If, agxToneMapping, sRGBTransferOETF, mix, smoothstep, dot, exp, float, fract, sin, pow } from 'three/tsl';
+import { GLOW } from './dims.js';
 import { F, advanceFrame, trackBackground } from './frame.js';
 import { gMRT } from './gbuffer.js';
 import { createForward } from './fish/forward.js';
@@ -48,17 +49,17 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
   // ---- 光照 ----
   const light = new NodeMaterial(); light.blending = NoBlending; light.depthTest = light.depthWrite = false;
   const d0 = lightFn({ view, fishSSS, vivid, hasFilm, tFilm:tS, uv:suv, px, tA, tN, tM, tD, ivp:F.ivpj, cam:F.cam, frame:F.frame, P0:l0.pos, P1:l1.pos, P2:l2.pos, M0:l0.mat, M1:l1.mat, M2:l2.mat, T0:T[0], T1:T[1], T2:T[2],
-    ...lamp, LS:lamps.emitter, cT, cS, eT, eS, fT, sh:gi.sh, room:F.room, yaw, kDirect:F.direct, kGI:F.gi, kCau:F.caustic, blue:F.blue, tW, wS, tP:texture(bloomRT.texture), pvp:F.pvp, res:F.res, seen:reset.oneMinus(), kP:exposure.reciprocal() }).toVar();
+    ...lamp, LS:lamps.emitter, cT, cS, eT, eS, fT, sh:gi.sh, room:F.room, yaw, kDirect:F.direct, kGI:F.gi, kCau:F.caustic, blue:F.blue, tW, wS, tP:texture(bloomRT.texture), pvp:F.pvp, res:F.res, seen:reset.oneMinus(), kP:exposure.reciprocal(), ...(GLOW && { orb:F.glow, orbAt:F.glowAt, vpj:F.vpj }) }).toVar();
   const liveWater = uniform(1);
   light.fragmentNode = mrt({ direct:d0, ind:indFn(d0.w, liveWater) });
   const forward = createForward(images,{ vivid, tD, K:lamps.K, lampCol:lamps.light, P0:l0.pos, P1:l1.pos, P2:l2.pos,
-    M0:l0.mat, T0:T[0], LS:lamps.emitter, sh:gi.sh, cT, cS, kCau:F.caustic, kDirect:F.direct, kGI:F.gi });
+    M0:l0.mat, T0:T[0], LS:lamps.emitter, sh:gi.sh, cT, cS, kCau:F.caustic, kDirect:F.direct, kGI:F.gi, ...(GLOW && { glow:F.glow }) });
   const qLight = new QuadMesh(light);
 
   // ---- 半分辨率 ----
   const hres = F.res.mul(0.5).floor(), huv = px.div(hres), dens = uniform(0.020);
   const qSS = post(ssgiFn({ uvh:huv, px, tD, tN, tL:texture(lit.textures[0]), tI:texture(lit.textures[1]), tM, ivp:F.ivpj, cam:F.cam, fwd:F.fwd, res:F.res, frame:F.frame, pxPerUnit }));
-  const qVol = post(volFn({ uvh:huv, px, tD, tM, ivp:F.ivpj, cam:F.cam, res:F.res, frame:F.frame, P0:l0.pos, P1:l1.pos, M0:l0.mat, M1:l1.mat, T0:T[0], T1:T[1], K:lamps.K, lampCol:lamps.light, cT, cS, sh:gi.sh, dens, kDirect:F.direct, kCau:F.caustic }));
+  const qVol = post(volFn({ uvh:huv, px, tD, tM, ivp:F.ivpj, cam:F.cam, res:F.res, frame:F.frame, P0:l0.pos, P1:l1.pos, M0:l0.mat, M1:l1.mat, T0:T[0], T1:T[1], K:lamps.K, lampCol:lamps.light, cT, cS, sh:gi.sh, dens, kDirect:F.direct, kCau:F.caustic, ...(GLOW && { glow:F.glow }) }));
 
   // ---- 合成 / 界面 / TAA ----
   const odd = uniform(0), tL = texture(lit.textures[0]);
@@ -144,6 +145,8 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
     cut(){ reset.value = 1; },
     /** 把最近一帧的成片再输出一次到指定目标（验收回读用，与画布逐像素相同） */
     present(rt){ full(rt, out, 'output'); renderer.setRenderTarget(null); },
+    /** 拍片用：景深那张图被换成多次曝光的平均以后，重做泛光与调色 */
+    develop(rt){ full(bloomRT, bright, 'bloom'); full(rt, out, 'output'); renderer.setRenderTarget(null); },
     render(time, { target=null, jitter=true }={}){
       renderer.getDrawingBufferSize(size); if(size.x!==w || size.y!==h) resize(size.x, size.y);
       advanceFrame(camera, w, h, time, { jitter });

@@ -40,7 +40,9 @@ __pycache__/
 
 # 本机壳缓存与本地符号链接技能
 .cache/
-.claude/skills/
+# 自己写的 verify 技能入库，其余是链接
+.claude/skills/*
+!.claude/skills/verify/
 
 # 本机 agent 技能包，不入库
 .agents/

@@ -10,7 +10,7 @@ import { setCausticsEnabled, causticsOn } from './scene/caustics.js';
 import { setCausticsWaterY } from './scene/caustics-gen.js';
 import { createEffects } from './systems/effects.js';
 import { createPearling } from './systems/pearling.js';
-import { pearlOn } from './scenes/items/plants.js';
+import { pearlOn } from './scenes/items/blade-mat.js';
 import { Feeder } from './systems/feeder.js';
 import { createLure } from './systems/lure.js';
 import { SoundEngine } from './systems/sound.js';
@@ -34,7 +34,7 @@ import { createArrival } from './systems/arrival.js';
 import { createFishGrid, rebuildFishGrid } from './entities/fish/steering.js';
 import { fishRim } from './fish/glb-style.js';
 import { createSceneStore } from './scenes/scene-store.js';
-import { acquireWriter } from './systems/write-lock.js';
+import { acquireWriter, browseOnly } from './systems/write-lock.js';
 import { TANK_STYLES, NATURAL_CAMS, isNatural } from './scenes/tank-styles.js';
 import { boundsFor } from './scenes/tank-bounds.js';
 import { createSceneRuntime } from './scenes/scene-runtime.js';
@@ -89,8 +89,12 @@ const lure=createLure({ tankGroup, camera, canvas:renderer.domElement });   // �
 const dayNight=createDayNight({ scene, lights:{ hoodSpot, hemi, fillLight, waterGlow, rim },
   waterUniforms, sandMat, shell:tank.shell, floorGlowMat, schools, fishRim, dimBackdrop:tank.dimBackdrop });
 // 多窗口单写者：必须在第一次写存档（createSceneStore 启动时会回写）之前拿锁
-const isWriter=await acquireWriter();
+// ?lab=plants：水草测试缸，整个窗口只读，不抢写锁（lab/plant-lab.js，平时不加载）
+const lab=new URLSearchParams(location.search).get('lab')==='plants' ? await import('./lab/plant-lab.js') : null;
+if(lab) browseOnly();
+const isWriter=lab ? false : await acquireWriter();
 const store=createSceneStore();
+lab?.openLab(store);
 
 // 预加载骨骼动画模型（失败物种自动回退程序化鱼）。
 // 渐进启动：只先等"当前场景用到的物种"，其余后台补载进同一个 map（后续建 School 自然用上）
@@ -166,6 +170,7 @@ const runtime=createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles, 
   onTank:(/** @type {any} */ t, /** @type {string} */ id)=>{ dayNight.setTank(t); setHint(t.kind==='natural'); applyWaterMode(); applyTankChrome(id); },
   onSchools:()=>dayNight.refresh(),
   onItems:()=>pearlDirty=true,                // 布景变了：下一帧重取出泡点（首次应用时 runtime 还没赋值）
+  level:settings.qualityMode==='auto' ? 0 : Number(settings.qualityMode),
   canSave:()=>!store.readOnly });             // 场景存档来自更新版本：饲养存档也只读
 runtime.apply(store.active(), { fresh:true });
 restModels.then(rest=>{
@@ -197,7 +202,8 @@ function toast(/** @type {string} */ msg){
   toastEl.textContent=msg; toastEl.classList.add('on');
   clearTimeout(toastTimer); toastTimer=setTimeout(()=>toastEl.classList.remove('on'), msg.length>20?4200:2200);
 }
-if(!isWriter) toast('水族箱已在另一个窗口打开：这里可以观赏，但改动不会保存');
+if(lab) toast('水草测试缸：可以随意造景，改动不会保存');
+else if(!isWriter) toast('水族箱已在另一个窗口打开：这里可以观赏，但改动不会保存');
 else if(store.readOnly) toast('存档来自更新的版本：本次的修改不会被保存');
 else if(store.recovered) toast('水景存档无法读取，已备份并恢复为默认水景');
 
@@ -603,6 +609,8 @@ installDebug({ composer, schools, obstacles, air, feeder, dayNight, ambience, se
   // 隐藏页面里 rAF 停摆（three 的动画循环已被启动占位）时重启主循环；
   // 配合先把 window.requestAnimationFrame 换成 setTimeout 垫片使用
   restartLoop(){ renderer.setAnimationLoop(null); renderer.setAnimationLoop(frame); } });
+
+lab?.mountLab({ runtime, quality, tweenCam, home:()=>camPresets()[0] });
 
 /* ---------- 宣传片导演模式：?promo=1 才激活（分镜/逐帧导出，见 promo/promo.js），正常启动零开销 ---------- */
 createPromo({ time, renderer, composer, camera, controls, photo, settings, quality });

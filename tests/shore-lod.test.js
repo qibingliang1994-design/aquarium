@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { shoreLod, plantKeep } from '../src/systems/shore-lod.js';
+import { TIERS } from '../src/scenes/items/plant-hd-geo.js';
+import { shoreLod, plantKeep, plantTier } from '../src/systems/shore-lod.js';
 
 describe('岸边画质档', () => {
   it('高清满叶并保留加密草丛，极速只留骨架', () => {
@@ -26,5 +27,14 @@ describe('岸边画质档', () => {
     expect(plantKeep(6)).toBeGreaterThan(0.5);
     expect(plantKeep(Number.NaN)).toBe(1);
     expect(plantKeep(12)).toBe(plantKeep(6));
+  });
+
+  it('水草面数档：最高画质用最细的，逐档不回升，流畅起用最省的', () => {
+    const t = [0, 1, 2, 3, 4, 5, 6].map(plantTier);
+    expect(t[0]).toBe(0);
+    for (let l = 1; l <= 6; l++) expect(t[l]).toBeGreaterThanOrEqual(t[l - 1]);
+    expect(t.slice(4)).toEqual([TIERS - 1, TIERS - 1, TIERS - 1]);
+    expect(plantTier(Number.NaN)).toBe(0);
+    expect(plantTier(12)).toBe(TIERS - 1);
   });
 });

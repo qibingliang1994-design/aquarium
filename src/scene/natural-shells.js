@@ -9,7 +9,7 @@ import { injectFloat } from './water-wave.js';
 import { injectWet } from './wet.js';
 import { injectSurfaceDetail, injectTranslucency } from '../scenes/items/common.js';
 import { ribbons } from '../scenes/items/leaf-shapes.js';
-import { bladeMat, bladeDepth } from '../scenes/items/plants.js';
+import { bladeMat, bladeDepth } from '../scenes/items/blade-mat.js';
 import { makeRockGeo } from '../scenes/items/natural-geo.js';
 import { padGeo, reedGeo } from '../scenes/items/wetland.js';
 import { shellCount } from '../systems/shell-lod.js';

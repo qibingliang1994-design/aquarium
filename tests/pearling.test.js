@@ -1,8 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createPearling } from '../src/systems/pearling.js';
-import { CUT_U } from '../src/scenes/items/leaf-shapes.js';
-import { stubCanvasDocument } from './fixtures/shader-env.js';
 
 describe('草尖气泡线', () => {
   const make = () => createPearling({ parent: new THREE.Group(), material: new THREE.MeshBasicMaterial(), waterY: 1.84 });
@@ -19,24 +17,4 @@ describe('草尖气泡线', () => {
     day.reset(); expect(alive(day)).toBe(0);
   });
   it('没有出泡点也能更新', () => { const p = make(); p.setSpots([]); run(p, 1, 1); expect(alive(p)).toBe(0); });
-});
-
-describe('叶片编号', () => {
-  beforeEach(() => stubCanvasDocument(vi));
-  it('每片叶 u 的整数部分一致，相邻叶不同；茎不编号；小圆叶带裁切标记', async () => {
-    const { tagLeaves } = await import('../src/scenes/items/plants.js');
-    const { makeLeaf } = await import('../src/scenes/items/leaf-shapes.js');
-    const { mergeGeometries } = await import('three/addons/utils/BufferGeometryUtils.js');
-    const o = { len: 0.1, width: 0.03, cBase: 0x305020, cTip: 0x80b040, segs: 3, cols: 2 };
-    const stem = makeLeaf(o); stem.attributes.uv.array.fill(0);
-    const leaf = makeLeaf(o), n = leaf.attributes.uv.count;
-    const g = tagLeaves(mergeGeometries([stem, leaf, makeLeaf(o), makeLeaf({ ...o, cut: true })])), uv = g.attributes.uv;
-    const part = k => Array.from({ length: n }, (_, i) => uv.getX(k * n + i));
-    expect(part(0).every(u => u === 0)).toBe(true);
-    const base = k => Math.min(...part(k));
-    for (const k of [1, 2, 3]) expect(Math.max(...part(k)) - base(k)).toBeCloseTo(1, 4);
-    expect(base(1)).not.toBe(base(2));
-    expect(base(2)).toBeLessThan(CUT_U);
-    expect(base(3)).toBeGreaterThan(CUT_U);
-  });
 });

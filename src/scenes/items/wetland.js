@@ -6,7 +6,7 @@ import { injectCaustics } from '../../scene/caustics.js';
 import { injectFloat } from '../../scene/water-wave.js';
 import { shared, castAll, injectTranslucency, injectSurfaceDetail, UP } from './common.js';
 import { makeLeaf, ribbons } from './leaf-shapes.js';
-import { bladeMat, bladeDepth } from './plants.js';
+import { bladeMat, bladeDepth } from './blade-mat.js';
 
 /* ================================================================
  * 湿地物件：睡莲 / 香蒲（挺水）/ 卵石滩

@@ -15,7 +15,8 @@ import { createSceneEnv } from './scene-env.js';
 import { ITEM_META } from './item-meta.js';
 import { boundsFor } from './tank-bounds.js';
 import { footprintOf, reachOf, rangeIn, symRange, clampTo } from './item-reach.js';
-import { shoreLod, plantKeep } from '../systems/shore-lod.js';
+import { shoreLod, plantKeep, plantTier } from '../systems/shore-lod.js';
+import { plantDetail, fitPlant } from './items/plants.js';
 import { lanternGlow, fireflyMat } from './items/shore.js';
 import { waterlineOf } from '../scene/rock-ripples.js';
 
@@ -36,7 +37,7 @@ const ROCKS=new Set(['rock','rockTall','rockLow','mossRock','slate','taihu']);
 const PERCH_HOSTS=new Set(['liveRock','reefArch','rock','rockTall','rockLow','mossRock','slate','taihu','rootWood','logWood','branchWood','wood','fallenWood','crownWood']);
 
 /** @param {any} opts */
-export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles, air, renderer, onTheme, onTank, onSchools, onItems, canSave }){
+export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles, air, renderer, onTheme, onTank, onSchools, onItems, canSave, level=0 }){
   const itemsGroup=new THREE.Group();
   itemsGroup.name='scene-items';
   tankGroup.add(itemsGroup);
@@ -48,7 +49,8 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
   /** 鱼能穿过的洞（礁拱、石桥），世界坐标，原地更新 @type {import('../entities/fish/habits.js').Passage[]} */
   const passages=[];
   /** @type {any} */ let doc=null;
-  let shoreLevel=0;
+  let shoreLevel=level;                          // 画质锁在低档时，第一次建缸就直接用低档的水草
+  plantDetail.tier=plantTier(level);
 
   const scatter=createGravel(tankGroup);
   const boxOf=()=>boundsFor(doc?.tank ?? 'classic');
@@ -169,7 +171,7 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
     root.userData.itemId=item.id;
     root.add(object);
     itemsGroup.add(root);
-    const e={ item:{ ...item }, root, local, holes, ext:localExtents(object), fp:footprintOf(object) };
+    const e={ item:{ ...item }, root, local, holes, ext:localExtents(object), fp:object.userData.plant ? [0,0] : footprintOf(object) };   // 水草的摆放范围只用 ext（limitsOf）
     return e;
   }
   function destroy(/** @type {any} */ e){ e.root.removeFromParent(); disposeItem(e.root); if(e.shadow) contact.remove(e.shadow); }
@@ -219,15 +221,16 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
     onItems?.();
   }
 
-  /** 植被按画质档减实例：岸边草叶 / 枫叶，加密草丛（seed%3===0）在低档整丛隐藏；缸内水草丛按 plantKeep 变稀（每丛至少一株）。
+  /** 植被按画质档减实例：岸边草叶 / 枫叶，加密草丛（seed%3===0）在低档整丛隐藏；缸内水草丛按 plantKeep 变稀（每丛至少一株）、按 plantTier 换面数。
    * InstancedMesh 不进批处理 */
   function applyShore(/** @type {number} */ level){
     shoreLevel=level;
     const lod=shoreLod(level), keep=plantKeep(level);
+    plantDetail.tier=plantTier(level);
     for(const e of live.values()){
       e.root.traverse((/** @type {any} */ o)=>{
         const pl=o.userData?.plant;
-        if(pl && o.isInstancedMesh){ o.count=clamp(Math.round(pl.full*keep), 1, pl.full); return; }
+        if(pl && o.isInstancedMesh){ fitPlant(o); o.count=clamp(Math.round(pl.full*keep), 1, pl.full); return; }
         const sh=o.userData?.shore;
         if(!sh || !o.isInstancedMesh) return;
         if(sh.extra && !lod.extra){ o.visible=false; return; }

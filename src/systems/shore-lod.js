@@ -24,3 +24,11 @@ const PLANT = [1, 0.93, 0.86, 0.78, 0.7, 0.62, 0.54];
 export function plantKeep(level){
   return PLANT[clamp(Number.isFinite(level) ? level|0 : 0, 0, PLANT.length-1)] ?? 0.54;
 }
+
+/* 缸内水草的面数档（items/plant-hd-geo.js 的 TIERS：0 最细 → 3 最省）。“流畅”以下每丛面数不高于换高模之前，
+ * 弱机不会因为高模变慢；均衡两档约为原来的 1.5 倍 */
+const PLANT_TIER = [0, 1, 2, 2, 3, 3, 3];
+/** @param {number} level 0 极致 .. 6 极速 */
+export function plantTier(level){
+  return PLANT_TIER[clamp(Number.isFinite(level) ? level|0 : 0, 0, PLANT_TIER.length-1)] ?? 3;
+}

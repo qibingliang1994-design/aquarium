@@ -19,6 +19,9 @@ export function suspendWrites(){ suspended=true; }
 /** 导入失败、原数据已写回后调用：恢复常规保存 */
 export function resumeWrites(){ suspended=false; }
 
+/** 本窗口自愿只读（水草测试缸）：不抢写锁，也不落盘。要在第一次写存档之前调用 */
+export function browseOnly(){ writable=false; }
+
 /** 启动时调用一次（要在第一次写存档之前）；返回是否拿到写锁 @returns {Promise<boolean>} */
 export function acquireWriter(){
   const locks=globalThis.navigator?.locks;

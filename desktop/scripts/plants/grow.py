@@ -1,4 +1,4 @@
-"""九种水草的生长规则 → 骨架（Plant）。每个变体用自己的随机源，株高、分枝、弯曲、叶序偏差、疏密都不同。长度单位米。"""
+"""十种水草的生长规则 → 骨架（Plant）。每个变体用自己的随机源，株高、分枝、弯曲、叶序偏差、疏密都不同。长度单位米。"""
 import math
 import numpy as np
 from mesher import Plant, rot, unit, UP
@@ -70,10 +70,10 @@ def stellata(at, rng, i, n):
 
 def montecarlo(at, rng, i, n):
     """匍匐茎贴地蔓延、节上成对出叶；边缘由走茎长短决定，天然不规则。叶片小而厚，多数叶缘下翻成拱面，少数上翘成勺；压在下层的是老叶"""
-    pl = Plant(at); c = Cells(at,rng); R = [28.5,35,25.5,31.5,38,27.5,34,31][i]*MM; want = [310,375,275,345,400,295,365,335][i]; m = rng.uniform(0.2,0.35,4); ph = rng.uniform(0,7,4)
+    pl = Plant(at); c = Cells(at,rng); R = [28.5,35,25.5,31.5,38,27.5,34,31][i]*MM; want = [500,600,440,550,640,470,585,535][i]; m = rng.uniform(0.2,0.35,4); ph = rng.uniform(0,7,4)
     edge = lambda a: R*(0.80+0.5*sum(m[k]*math.sin((k+2)*a+ph[k]) for k in range(4))*0.7); got, tips = [], []
     def put(p, out, f, hgt, rr, reach):
-        pet = hgt*rng.uniform(0.8,1.2); lean = min(math.atan2(reach,pet)+rng.uniform(0,0.2), 1.1); pet = min(pet/math.cos(lean), 13*MM); S = rng.uniform(3.3,5.0)*MM*(1 if f<.8 else rng.uniform(.62,.85)); cup = rng.random()<.25
+        pet = hgt*rng.uniform(0.8,1.2); lean = min(math.atan2(reach,pet)+rng.uniform(0,0.2), 1.1); pet = min(pet/math.cos(lean), 13*MM); S = rng.uniform(2.5,3.8)*MM*(1 if f<.8 else rng.uniform(.62,.85)); cup = rng.random()<.25
         q = p+UP*pet*math.cos(lean)+out*pet*math.sin(lean); mid = q+out*S*0.5
         for g, gs in got:
             d = mid-g
@@ -111,6 +111,19 @@ def crown(at, rng, i, n):
         L = 0.135*S*size; blade_leaf(pl, rng, h*(5-3.5*f)*MM*S+UP*f*5*MM, h, e, L, c(f*0.98), L*rng.uniform(0.42,0.75), 1.5*MM*S, arch=lerp(0.35,0.1,f), bend=rng.uniform(0.35,1.15)*lerp(1.15,0.35,f), bp=1.4, twist=rng.normal(0,0.35), side=rng.normal(0,0.22), fold=rng.uniform(0.10,0.30)+0.35*max(0,f-0.8)/0.2, curl=rng.uniform(-0.05,0.18), wave=L*rng.uniform(0.010,0.028), wf=rng.uniform(1.4,2.8), ph=rng.uniform(0,7), ws=rng.uniform(0.88,1.12)*(1-0.35*max(0,f-.8)/.2))
     return pl
 
+def crypt(at, rng, i, n):
+    """椒草：没有地上茎，叶全从基部一点放射。叶柄细长，叶片窄，叶缘密波浪；外圈老叶摊平，叶尖下垂，新叶直立"""
+    pl = Plant(at); N = [13,17,11,19,15,12,21,14][i]; S = [0.95,1.12,0.80,1.05,1.0,0.88,1.18,0.92][i]; c = Cells(at,rng); az = rng.uniform(0,7)
+    for j in range(N):
+        f = j/(N-1); az += D(137.5)+rng.normal(0,0.22); h = horiz(az); e = D(lerp(33,80,f**0.9))+rng.normal(0,0.12); size = lerp(1,0.45,max(0,(f-0.5)/0.5)**1.4)*rng.uniform(0.78,1.14); L = 0.066*S*size
+        blade_leaf(pl, rng, h*lerp(3.4,0.6,f)*MM*S+UP*1.0*MM, h, e, L, c(f*0.96), L*rng.uniform(0.42,0.85), 0.62*MM*S, arch=lerp(0.42,0.10,f), bend=rng.uniform(0.55,1.35)*lerp(1.2,0.45,f), bp=1.35, twist=rng.normal(0,0.45), side=rng.normal(0,0.30),
+            fold=rng.uniform(0.12,0.30)+0.4*max(0,f-0.8)/0.2, curl=rng.uniform(-0.04,0.10), wave=L*rng.uniform(0.022,0.040), wf=rng.uniform(3.4,5.2), ph=rng.uniform(0,7), ws=rng.uniform(0.82,1.14))
+    for j in range(8):
+        h = horiz(rng.uniform(0,7)); Q = [UP*1.5*MM]
+        for q in range(3): h = unit(h+rng.normal(0,.4,3)*[1,0,1]); Q.append(Q[-1]+h*rng.uniform(1.5,4)*MM); Q[-1][1] = max(.2*MM, Q[-2][1]*.4)
+        pl.tube(Q, [0.32*MM,0.27*MM,0.2*MM,0.1*MM], 'root', sides=3, keep=False)
+    return pl
+
 def java(at, rng, i, n):
     """根茎横走，叶自上侧排出；根茎下侧生褐色须根。生长端在 +x"""
     pl = Plant(at); N = [9,13,7,11,15,10,12,8][i]; Lr = [38,58,30,48,66,42,52,34][i]*MM; S = [0.95,1.15,0.8,1.05,0.9,1.25,1.0,0.75][i]; c = Cells(at,rng); m = 7; a = 0; P = [np.array([-Lr/2,2.6*MM,0])]
@@ -143,16 +156,17 @@ def vallis(at, rng, i, n):
         a = rng.uniform(0,7); e = horiz(a)*rng.uniform(26,42)*MM; mid = e*0.5+np.cross(UP,e)*0.2+UP*1.5*MM; pl.tube([UP*1.5*MM, mid, e+UP*1.2*MM], 0.7*MM, sides=5); rosette(e, 5, H*0.45)
     return pl
 
-GROW = dict(plant_rotala=rotala, plant_ludwigia=ludwigia, plant_stemgreen=stemgreen, plant_pearl=pearl, plant_montecarlo=montecarlo, plant_stellata=stellata, plant_vallis=vallis, plant_java=java, plant_crown=crown)
+GROW = dict(plant_rotala=rotala, plant_ludwigia=ludwigia, plant_stemgreen=stemgreen, plant_pearl=pearl, plant_montecarlo=montecarlo, plant_stellata=stellata, plant_vallis=vallis, plant_java=java, plant_crown=crown, plant_crypt=crypt)
 # 高模 / LOD 的叶片网格：rows = 叶长方向分段位置，cols = 横向格数
 DETAIL = {
  'plant_rotala': (dict(rows=[0,.30,.72,1],cols=2,flat=.3), dict(rows=[0,.5,1],cols=1,sides=3,step=3,keep=0.62,widen=1.25)),
  'plant_ludwigia': (dict(rows=[0,.22,.48,.76,1],cols=2,flat=.4), dict(rows=[0,.5,1],cols=1,sides=3,step=3,keep=0.75,widen=1.2)),
  'plant_stemgreen': (dict(rows=[0,.32,.68,1],cols=2,flat=.45), dict(rows=[0,.5,1],cols=1,sides=3,step=3,keep=0.62,widen=1.3)),
  'plant_pearl': (dict(rows=[0,.45,1],cols=2), dict(rows=[0,1],cols=1,sides=3,step=4,keep=0.45,widen=1.6)),
- 'plant_montecarlo': (dict(rows=[0,.3,.68,1],cols=2), dict(rows=[0,1],cols=1,sides=3,step=3,keep=0.55,widen=1.28)),
+ 'plant_montecarlo': (dict(rows=[0,.45,1],cols=2), dict(rows=[0,1],cols=1,sides=3,step=3,keep=0.55,widen=1.28)),
  'plant_stellata': (dict(rows=[0,.16,.34,.52,.7,.87,1],cols=1), dict(rows=[0,.5,1],cols=1,sides=3,step=2,keep=0.8,widen=1.2)),
  'plant_vallis': (dict(rows=list(np.linspace(0,1,23)),cols=2), dict(rows=list(np.linspace(0,1,10)),cols=1,sides=3,step=3)),
  'plant_java': (dict(rows=[0,.07,.16,.26,.36,.46,.56,.66,.76,.86,.94,1],cols=4), dict(rows=[0,.2,.45,.72,1],cols=2,sides=3,step=3)),
+ 'plant_crypt': (dict(rows=list(np.linspace(0,1,19)),cols=4), dict(rows=list(np.linspace(0,1,8)),cols=2,sides=3,step=2)),
  'plant_crown': (dict(rows=[0,.07,.16,.26,.36,.46,.56,.66,.76,.86,.94,1],cols=4), dict(rows=[0,.2,.45,.72,1],cols=2,sides=3,step=2)),
 }

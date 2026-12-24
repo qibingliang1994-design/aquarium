@@ -5,7 +5,11 @@ import { attribute, float } from 'three/tsl';
 import { HW, HD, TH, FLOOR_Y, cm } from '../dims.js';
 import { LAMP_Y, LAYER } from '../lamps.js';
 import { joiner, rebate, rect } from './zen.js';
+import { outer, wet } from './filter.js';
 
+/** @type {import('./filter.js').Filter} */ const FILTER = { kind:'smoke', intake:-2.08, bar:[0.98,2.04], sponge:true, clear:0.075 };
+/** @param {any} c */
+export const inside = c => wet(c, FILTER);
 export const surfaces = ['wood_rosewood', 'metal_brushed_dark'];
 const PLANK = cm(100);
 /** 门心板的取料中心（贴图里的沿纹、横纹位置，0–1）：三道山水纹各取一段，第四扇用第一道的另一半，互不重叠；山尖各偏离正中一点 */
@@ -29,7 +33,7 @@ export function build(k){
   const J = joiner(k, { h:W('h'), v:W('v'), along:'u', pieces:PLANK }), steel = k.surface('metal_brushed_dark', { size:1.6, metal:0.3, k:0.8 }), shade = k.cavity([0.016,0.009,0.007], 0.75);
   const brass = k.plain([0.52,0.36,0.15], 0.34, { metal:float(1) });
   tank(J); J.flush(); rebate(J); canopy(k, J, steel); J.flush({ layer:LAYER }); cabinet(k, J, shade, brass);
-  k.backStrip();
+  outer(k, FILTER); k.backStrip();
 }
 
 /** 一圈四十五度格角的木框（水平放）。X、Z 是外沿半长，prof 的 +a 朝外 */

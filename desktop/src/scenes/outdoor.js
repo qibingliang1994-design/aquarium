@@ -11,6 +11,9 @@ export const shore = (x, z) => {
   let d = 99; for(const [a,b,c,e,r] of BAYS){ const u = c-a, v = e-b, t = Math.min(1, Math.max(0, ((x-a)*u+(z-b)*v)/(u*u+v*v))); d = meet(d, Math.hypot(x-a-u*t, z-b-v*t)-r, 1.6); }
   return d+(vnoise(x*0.42+9, z*0.42+4)-0.5)*0.80+(vnoise(x*1.5+5, z*1.5+2)-0.5)*0.22;
 };
+/** 三段不砌石的岸 0..1：草坡缓缓入水，鱼和鸟都从这里靠边 [x, z, 半径] */
+const LAWNS = [[-4.4,6.8,1.45], [10.9,-0.9,1.15], [-11.5,-2.6,1.15]];
+export const lawn = (/** @type {number} */ x, /** @type {number} */ z) => Math.max(...LAWNS.map(([a,b,r])=>sstep(1.35, 0.75, Math.hypot(x-a,z-b)/r)));
 /** 半岛 0..1：不剪草，铺苔 */
 const cape = (/** @type {number} */ x, /** @type {number} */ z) => sstep(5.6, 3.0, Math.hypot((x-3.4)*0.72, (z+5.5)*1.05));
 
@@ -31,15 +34,16 @@ export default {
       { n:25500, h:[0.12,0.25], band:[0.28,7.6], area:[-20.5,20.5,-14,10], fade:40, gap:0.0, blades:7, seg:2, w:0.050, spread:0.52, lean:0.65, bend:0.42, dead:0.08, lo:[0.090,0.120,0.032], hi:[0.165,0.250,0.060], amp:0.012, still:true },
       { n:1500, h:[0.14,0.40], band:[0.18,0.75], area:[-14,14,-10,10], fade:0.5, gap:0.40, blades:9, seg:4, w:0.022, dead:0.14, lo:[0.085,0.098,0.030], hi:[0.130,0.190,0.044], still:true },
       { n:10500, h:[0.16,0.32], band:[7.0,24], area:[-22,22,-24,12], fade:60, gap:0.0, blades:7, seg:2, w:0.075, spread:0.55, lean:0.65, bend:0.45, dead:0.10, lo:[0.090,0.120,0.032], hi:[0.160,0.240,0.058], amp:0.012, still:true },
+      ...LAWNS.map(([x,z,r])=>({ n:Math.round(260*r), h:[0.10,0.26], band:[-0.10,0.42], area:[x-r*1.2,x+r*1.2,z-r*1.2,z+r*1.2], fade:9, gap:0.0, blades:9, seg:3, w:0.030, spread:0.40, lean:0.55, bend:0.45, dead:0.10, lo:[0.085,0.110,0.030], hi:[0.150,0.225,0.055], still:true })),      // 草坡一直长到水里
     ],
     herbs:[
       { a:'fern_02', h:[0.55,1.00], n:0, at:[[2.05,-3.45,0.8],[5.75,-3.55,0.9],[-0.60,-4.20,0.9],[6.90,-4.40,0.9],[3.30,-6.00,1.0]], tint:[0.95,1.10,0.58], young:[1.35,1.45,0.62], amp:0.030, sink:0.04 },
       { a:'weed_plant_02', h:[0.09,0.20], n:150, still:true, band:[0.3,8], area:[-16,16,-13,12], gap:0.50, fade:6, tint:[1.05,1.15,0.62], young:[1.35,1.42,0.70], amp:0.012, lay:0.8 },
       { a:'periwinkle_plant', h:[0.26,0.50], n:60, still:true, band:[0.3,4], area:[-2,9,-8,-3], gap:0.44, fade:3, tint:[0.88,1.08,0.60], young:[1.02,1.35,0.66], amp:0.030 },
     ],
-    iris:[ [6.40,-3.30,0.50,18,1.55], [-10.05,0.90,0.45,14,1.25], [10.80,3.05,0.34,9,1.20], [-9.55,3.70,0.34,9,1.15] ],
+    iris:[ [6.40,-3.30,0.50,18,1.55], [-10.05,0.90,0.45,14,1.25], [10.80,3.05,0.34,9,1.20], [-9.55,3.70,0.34,9,1.15], [-3.05,6.55,0.30,9,0.95], [-11.75,-3.75,0.30,8,1.05] ],
     reeds:[ [-4.60,-4.75,0.50,20,2.5], [-3.95,-4.70,0.36,10,2.2] ],
-    curb:{ a:'namaqualand_boulder_05', len:[0.90,2.10], high:[0.52,0.82], off:0.12, top:1.92, sunk:[0.66,0.60,0.42] },
+    curb:{ a:'namaqualand_boulder_05', len:[0.55,2.35], high:[0.40,0.98], off:0.12, top:1.92, sunk:[0.66,0.60,0.42], stack:0.62, chock:0.45, skip:(x, z) => lawn(x,z)>0.5 },
     garden:{
       pines:[ { x:0.10, z:-5.20, h:4.5, lean:-0.30, yaw:0.3 }, { x:11.20, z:-5.80, h:4.1, lean:0.14, yaw:2.1 } ],
       maples:[ { x:5.90, z:-6.30, h:5.6, yaw:0.6 } ],
@@ -57,8 +61,8 @@ export default {
     path:(x, z) => 0.80*sstep(0.66, 1.05, 0.40*vnoise(x*0.42+11, z*0.42+4)+0.28*vnoise(x*0.95+3, z*0.95+6)+0.20*vnoise(x*2.3, z*2.3+7)+0.18*vnoise(x*7, z*7)),
     height(x, z){
       const d = shore(x, z), lump = vnoise(x*1.35+3, z*1.35)-0.5, roll = vnoise(x*0.30+7, z*0.30+2)-0.5, c = cape(x,z);
-      if(d>0) return WY+0.05+0.10*sstep(0,0.7,d)+0.035*lump*sstep(0.05,0.7,d)+0.30*roll*sstep(1.2,5,d)+0.030*Math.max(0,d-1.0)+c*0.55*sstep(0.2,2.2,d);
-      const t = -d; return WY+0.05-0.42*sstep(0,0.22,t)-0.98*sstep(0.10,2.6,t)-0.22*sstep(2.4,4.6,t)+(0.15*lump+0.18*roll+0.05*(vnoise(x*3.1+8, z*3.1)-0.5))*sstep(0.3,1.2,t);
+      const g = lawn(x,z); if(d>0) return WY+0.05-0.035*g*(1-sstep(0,0.5,d))+0.10*sstep(0,0.7,d)+0.035*lump*sstep(0.05,0.7,d)+0.30*roll*sstep(1.2,5,d)+0.030*Math.max(0,d-1.0)+c*0.55*sstep(0.2,2.2,d);
+      const t = -d; return WY+0.05-0.035*g-0.42*sstep(0,0.22+1.1*g,t)-0.98*sstep(0.10+0.5*g,2.6,t)-0.22*sstep(2.4,4.6,t)+(0.15*lump+0.18*roll+0.05*(vnoise(x*3.1+8, z*3.1)-0.5))*sstep(0.3,1.2,t);
     },
   },
   rocks:[

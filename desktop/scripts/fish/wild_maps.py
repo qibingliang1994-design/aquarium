@@ -96,11 +96,11 @@ def bake(name):
         kind = wild.KIND[f.rstrip('23')]; tri = L.tris(kind,1 if kind in (4,5) else 0); r = C.get('range',{}).get(f)
         if r: tri = tri[(L.s[tri].mean(1)>r[0])&(L.s[tri].mean(1)<r[1])]
         X,Z = v[0]+t*(v[2]-v[0]),v[1]+t*(v[3]-v[1])
-        parts[f] = dict(m=m,p=p,e=e,kind=kind,s=X,z=Z,tab=table(tri))
+        parts[f] = dict(m=m,p=p,e=e,kind=kind,s=X,z=Z,root=v[0],tab=table(tri))
 
     colors,materials = Image.new('RGBA',(W*(2 if n>1 else 1),H*((n+1)//2))),Image.new('RGB',(W*(2 if n>1 else 1),H*((n+1)//2)))
     clouds,fleck,pin = grain(9,20),grain(46,120),grain(376*K,1024)
-    plates = scales(s,a,b,(up-dn)/2,K,grain) if name=='angelfish' else None
+    plates = scales(s,a,b,(up-dn)/2,K,grain) if name=='angelfish' else scales(s,a,b,(up-dn)/2,K,grain,12,.0265) if name=='bitterling' else None
     for c in range(n):
         own = c if count>=n else 0; twin = c if count<n else 0          # 旧图只有一种花色时，第二个体的斑纹位置和深浅略有不同
         two = seat
@@ -110,11 +110,14 @@ def bake(name):
             two = [j,k2]
         both = lambda img,k: texel(img,two[0],k)*right+texel(img,two[1],k)*(1-right)
         body = both(L.alb,own)[...,:3]; mat = both(L.orm,own); nor = both(L.nor,0)/127.5-1
-        body = tune(name,C['coats'][c],body,dict(s=s,a=a,b=b,z=z,rho=rho,clouds=clouds,fleck=fleck,pin=pin,spine=spine,grain=grain))
+        if name=='angelfish': body = unbar(body,rho,s,fleck)
+        body = tune(name,C['coats'][c],body,dict(s=s,a=a,b=b,z=z,rho=rho,clouds=clouds,fleck=fleck,pin=pin,spine=spine,grain=grain,plates=plates))
         if name=='angelfish':                                         # 银鳞成片反光，鳞缘和黑条纹不反
             l = body.mean(-1); shine = fade((l-70)/80)*fade((s-.16)*10); hi = l-cv2.GaussianBlur(l,(0,0),9)
             mat[...,2] = np.maximum(mat[...,2],shine*np.clip(168+2.6*hi,70,235)); mat[...,1] += (np.clip(92-1.2*hi,64,130)-mat[...,1])*shine
             body,mat,nor = foil(body,mat,nor,b,plates)
+            ink = bars(c,s,b,z,up,plates,clouds,fleck)[...,None]; body = body*(1-ink)+np.array([20,18,17],'f')*(1+.10*fleck)[...,None]*ink
+            mat[...,2] += (26+20*plates['three']-mat[...,2])*ink[...,0]; mat[...,1] += (118-mat[...,1])*ink[...,0]
         if name=='cardinal':                                          # 着色器只按反光层认霓虹线（非蓝带要低于 0.48），边界在这里收成一条平滑的带
             blue = cv2.GaussianBlur(fade((body[...,2]-body[...,0]-26)/70),(0,0),5)*fade((s-es-er*.9)*40)*fade((.93-s)*40)
             mat[...,2] = np.where(blue>.30,118+137*fade((blue-.30)*3.2),np.minimum(mat[...,2],118))
@@ -149,7 +152,8 @@ def bake(name):
         alb[B:,1760:,:3] = ex_(eye)
         for j,v in enumerate((pupil,rough,silver)): orm[B:,1760:,j] = 255*ex_(v)
         hv,hu = np.gradient(ex_(height)*.05*K); full[B:,1760:,0],full[B:,1760:,1] = -hu,hv
-        if name=='panda': fin[:,1738:] = [206,176,142,255]; fmat[:,1738:] = [150,120,10]; fnor[:,1738:] = [0,0,1]   # 口须的颜色
+        if name=='panda':                              # 口须：根部同吻端的肤色，往梢淡成半透的粉白
+            w = np.clip((np.arange(H-B)+.5)/K/284,0,1)[:,None,None]; fin[:,1738:] = np.array([176,138,108,255],'f')*(1-w)+np.array([204,178,154,255],'f')*w; fmat[:,1738:] = [190,110,10]; fnor[:,1738:] = [0,0,1]
         alb[B:,:1760],orm[B:,:1760],full[B:,:1760] = fin,fmat,fnor
         cell,mat8 = Image.fromarray(np.clip(alb,0,255).round().astype('u1')),Image.fromarray(np.clip(orm,0,255).round().astype('u1'))
         if not c:
@@ -179,13 +183,43 @@ def scales(s, a, b, half, K, grain, rows=36, pitch=.027):
     up = on*(.16*lift-1.35*lift*dy)                                     # 朝背侧的倾角：鳞的上缘翘起约 40°，正好把顶灯折向镜头，下半片映着暗处
     fore = on*(.10*grain(6,10)+.30*(two-.5)+.45*dx)
     up = up*np.clip(1950*np.pi*half*np.abs(np.sin(a))/(360*K),1,4)
-    return dict(on=on,edge=1-fade((d2-d1)*3.6),wave=wave,one=one,three=three,**{k:cv2.GaussianBlur(np.asarray(v,'f'),(0,0),1.1) for k,v in (('x',fore),('y',-np.sign(a)*up))})   # 柔化鳞片交界，微距里不出锯齿
+    edge = 1-fade((d2-d1)*3.6)
+    return dict(on=on,edge=edge,aft=edge*fade((np.abs(dx)-.75*np.abs(dy))*5),wave=wave,one=one,three=three,**{k:cv2.GaussianBlur(np.asarray(v,'f'),(0,0),1.1) for k,v in (('x',fore),('y',-np.sign(a)*up))})   # 柔化鳞片交界，微距里不出锯齿
+
+
+def unbar(rgb, rho, s, fleck):
+    """神仙鱼旧图的黑带断成几截，先擦掉：暗处换成周围银鳞的低频颜色，鳞缘留一点。眼睛周围和吻端不动。"""
+    l = cv2.GaussianBlur(rgb.mean(-1),(0,0),3); far = fade((rho-1.12)*6)*fade((s-.10)*20); ok = (l>92).astype('f')*(rho>1.3)
+    low = lambda v: cv2.resize(cv2.GaussianBlur(cv2.resize(v,None,fx=.125,fy=.125,interpolation=cv2.INTER_AREA),(0,0),14),v.shape[1::-1],interpolation=cv2.INTER_CUBIC)
+    base = np.stack([low(rgb[...,k]*ok) for k in range(3)],-1)/np.maximum(low(ok),.02)[...,None]
+    dark = cv2.GaussianBlur(fade((.80-l/np.maximum(base.mean(-1),40))*6),(0,0),4)
+    w = (np.clip(dark*1.8,0,1)*far)[...,None]
+    return rgb+(base*(1+.06*fleck)[...,None]-rgb)*w
+
+
+# 每条鱼的带宽、带位略有差别：过眼带、体中带、后带的宽度倍率，体中带前后错开，后带上部前方那截短带的深浅。
+BARS = [(1,1,1,0,.75),(.9,.80,1.18,.012,0),(1.1,1.16,.94,-.010,1),(1,.92,1.08,.006,.45),(.92,1.05,1,-.004,.9)]
+
+
+def bars(c, s, b, z, up, S, clouds, fleck):
+    """野生型神仙鱼的竖带，按实拍侧照量的位置：颈背斜到眼后的一块，眼下一道浅的，体中一条，背鳍到臀鳍一条最宽，尾柄末端一块。
+    边界跟着鳞片错落，不是直线。"""
+    k0,k1,k2,shift,extra = BARS[c]; s = s+.007*(S['three']-.5)*S['on']+.003*fleck+.004*clouds
+    band = lambda mid,half,soft=.007: fade((half-np.abs(s-mid))/soft+.5)
+    at = lambda *p: np.interp(-b,[-q[0] for q in p],[q[1] for q in p])
+    mid = band(at((1,.520),(.45,.500),(0,.478),(-.5,.450),(-1,.425))+shift,at((1,.046),(.3,.036),(-.4,.032),(-1,.024))*k1)*np.clip(.94+.10*clouds,0,1)
+    rear = band(at((1,.800),(.4,.812),(0,.806),(-.5,.765),(-1,.700)),at((1,.036),(.3,.053),(-.4,.052),(-1,.040))*k2)
+    nape = band(np.interp(z,[-.05,.02,.10,.20,.30],[.292,.300,.298,.276,.250]),np.interp(z,[-.05,.02,.10,.20,.30],[.016,.030,.036,.034,.030])*k0)*fade((z+.052)/.012)
+    cheek = .62*band(np.interp(z,[-.24,-.06],[.212,.196]),.013*k0,.014)*fade((-.030-z)/.02)*fade((z+.22)/.05)
+    short = .85*extra*band(np.full_like(s,.700),.013,.012)*fade((b-.62+.05*fleck)*7)
+    stub = .97*band(np.full_like(s,.985)-.010*b,.030,.008)                # 尾柄末端的黑斑，接着尾鳍根上那一截
+    return np.clip(np.maximum.reduce([.97*mid,.985*rear,.97*nape,cheek,short,stub]),0,1)
 
 
 def foil(body, mat, nor, b, S):
     """神仙鱼的银箔鳞。底色只留灰银和极淡的鳞缘，明暗交给每片鳞的朝向：反光层厚、底色暗，才像金属。"""
     l = body.mean(-1); on = S['on']*fade((l-62)/70); back = fade((b-.10)*1.25)[...,None]
-    base = np.array([164,160,150],'f')+(np.array([122,112,80],'f')-np.array([164,160,150],'f'))*back
+    pale = np.array([188,180,158],'f'); base = pale+(np.array([138,120,74],'f')-pale)*back
     base = base*(.45+.55*l/np.maximum(cv2.GaussianBlur(l,(0,0),40),30))[...,None]*(1-.10*S['edge']+.12*(S['three']-.5))[...,None]
     body = body+(base-body)*(.90*on)[...,None]
     mat = mat.copy(); mat[...,2] += (np.clip(188+26*S['wave']+50*(S['three']-.5)-16*S['edge'],80,240)-mat[...,2])*on
@@ -240,13 +274,18 @@ def tune(name, coat, rgb, G):
         rgb = tint(rgb,[84,78,60],.70*lit*fade((b-.62)*3.2),.5)       # 背脊一线最深，往下转银
     if name=='panda':                                                 # 吻端旧图拉花，补上皮肤颗粒。体色是带粉的米褐，黑斑不动
         lit = fade((rgb.mean(-1)-70)/60); rgb = tint(rgb,[178,134,104],.55*lit*fade((b+.95)*1.5),.85)
-        rgb = rgb*(1+(.05*G['pin']+.05*fleck)*fade((.09-s)*20))[...,None]
+        w = fade((.088+.052*fade((b-.45)*3)+.006*fleck-s)*30)*np.maximum(fade((b+.80)*3),fade((.050-s)*40)); tip = fade((s-.012)*28)          # 额头隆起处旧图被拉长，换成同色皮肤：顶上深、往唇边淡
+        skin = np.array([186,152,120],'f')+(np.array([142,108,78],'f')-np.array([186,152,120],'f'))*fade((b-.15)*1.4)[...,None]
+        rgb = rgb+(skin*(1+(.07*G['pin']+.07*fleck+.05*clouds)*tip)[...,None]-rgb)*(.94*w)[...,None]
     if name=='bitterling': rgb = rgb+(np.array([150,142,130],'f')*(1+.06*G['pin']+.06*fleck)[...,None]-rgb)*(.55*fade((.085-s)*16)*fade((b+.9)*2))[...,None]
     if name=='bitterling' and coat=='雄鱼':
         # 婚姻色：体侧粉红，背部青蓝闪光，鳃盖紫红，鳃后一粉一青两道竖斑，尾柄中线一条青线，尾基橙红。
-        side = fade((.62-b)*2.6)*fade((s-.16)*9); rgb = tint(rgb,[186,96,122],.74*side*(1-.45*fade((-b-.62)*4)))
+        side = fade((.62-b)*2.6)*fade((s-.16)*9); low = fade((.42-b)*.85)[...,None]; aft = fade((s-.42)*2.2)[...,None]
+        rose = np.array([150,84,142],'f')*(1-low)+np.array([190,112,138],'f')*low; rose = rose*(1-.55*aft)+np.array([164,116,150],'f')*.55*aft      # 上半侧偏紫，往腹部转粉，尾半截发灰
+        l = rgb.mean(-1,keepdims=True); rgb = rgb+(rose*(.25+.75*l/150)-rgb)*(.80*side*(1-.45*fade((-b-.62)*4)))[...,None]
+        P = G['plates']; rgb = rgb*(1+(.12*(P['three']-.5)-.46*P['aft']*(.35+.65*P['one'])*fade((b+.62)*1.8))*P['on']*fade((.80-b)*4))[...,None]                     # 每片鳞后缘一道深边，深浅各异
         rgb = tint(rgb,[44,116,128],.72*fade((b-.38)*2.2)*fade((s-.14)*7)*(.72+.28*clouds.clip(-1,1)))
-        rgb = tint(rgb,[158,98,128],.62*fade((1.15-((s-.182)/.050)**2-((z+.045)/.090)**2+.25*fleck+.25*clouds)*.9))
+        rgb = tint(rgb,[136,72,140],.70*fade((1.15-((s-.182)/.050)**2-((z+.045)/.090)**2+.25*fleck+.25*clouds)*.9))
         bend = s-.05*(z-.02)
         rgb = tint(rgb,[196,104,108],.62*np.exp(-((bend-.262-.006*clouds)/.026)**2)*fade((1-((z-.03)/.12)**2)*2))
         rgb = tint(rgb,[52,140,146],.80*np.exp(-((bend-.312-.006*fleck)/.016)**2)*fade((1-((z-.04)/.11)**2)*2)*fade(.75+.35*fleck))
@@ -264,10 +303,15 @@ def tune_fin(name, coat, fin, mat, parts, t, grain):
     a = lambda f: parts[f]['m']
     if name=='pearl':                                                 # 触丝一色橙红，梢端转淡
         m = a('Pelvic'); fin[m,:3] = np.stack([206-20*t,96+30*t,44+34*t],-1)[m]; fin[m,3] = 235; mat[m] = [150,110,20]
-    if name=='angelfish':                                             # 鳍膜灰银透明，只留明暗；腹丝蓝白，基部深
-        v = fin[...,:3].mean(-1,keepdims=True); fin[...,:3] = v+(fin[...,:3]-v)*.22; m = a('Dorsal')|a('Anal')
+    if name=='angelfish':                                             # 鳍膜烟灰带暖、透明，只留明暗；腹丝淡青白，基部深
+        v = fin[...,:3].mean(-1,keepdims=True); fin[...,:3] = (v+(fin[...,:3]-v)*.22)*np.array([1.06,1,.84]); m = a('Dorsal')|a('Anal')
         fin[m,3] = (fin[...,3]*(1-.30*t))[m]
-        m = a('Pelvic'); fin[m,:3] = np.stack([120+80*t,128+84*t,140+84*t],-1)[m]; fin[m,3] = 235; mat[m] = [170,110,16]
+        for f,mid,half in (('Dorsal',.806,.052),('Anal',.715,.060)):    # 体侧那条宽带顺着鳍条接进背鳍、臀鳍，往梢上散开变淡
+            ink = np.where(a(f),fade((half*(1+.5*t)-np.abs(parts[f]['root']-mid))/.022+.5)*np.clip(1.05-.75*t,0,1),0)[...,None]
+            fin[...,:3] += (np.array([24,21,19],'f')-fin[...,:3])*.90*ink; fin[...,3] += (np.maximum(fin[...,3],236)-fin[...,3])*(ink[...,0]*(1-.45*t))
+        P = parts['Caudal']; ink = np.where(P['m'],fade((.036-np.abs(P['s']-1.030+.25*P['z']**2))/.012+.5),0)[...,None]   # 尾基黑斑
+        fin[...,:3] += (np.array([20,18,17],'f')-fin[...,:3])*.95*ink; fin[...,3] += (np.maximum(fin[...,3],248)-fin[...,3])*ink[...,0]; mat[...,2] *= 1-.8*ink[...,0]
+        m = a('Pelvic'); fin[m,:3] = np.stack([132+76*t,138+78*t,122+84*t],-1)[m]; fin[m,3] = 235; mat[m] = [170,110,16]
     if name=='ytang':
         v = fin[...,:3].mean(-1,keepdims=True); fin[...,:3] = np.where(fin[...,2:3]>170,fin[...,:3],.4*fin[...,:3]+.6*v*np.array([1.62,1.30,.04])); fin[...,2] *= .45
     if name=='mandarin':                                              # 胸鳍是透明的扇，只有鳍条带淡蓝

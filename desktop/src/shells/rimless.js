@@ -4,6 +4,13 @@ import { float, vec3, positionWorld, mix, smoothstep } from 'three/tsl';
 import { HW, HD, HX, HZ, TH, WY, GLASS } from '../dims.js';
 import { LAMP_Y, LAYER } from '../lamps.js';
 import { noise3 } from '../build/kit.js';
+import { outer, wet } from './filter.js';
+
+/** 单鱼观察和光学校准也用这个缸型，那里不装管子，量具的画面才干净 @type {import('./filter.js').Filter} */
+const FILTER = { kind:'steel', side:-0.76 };
+const bare = (/** @type {{ id:string }} */ def) => def.id.startsWith('gym');
+/** @param {any} c */
+export const inside = c => { if(!bare(c.def)) wet(c, FILTER); };
 
 export const surfaces = ['wood_oak', 'metal_brushed_silver'];
 
@@ -31,7 +38,7 @@ export function build(k){
   const oak = { size:2.6, rough:0.9, tint:[0.94,0.93,0.92] }, alu = k.surface('metal_brushed_silver', { size:1.6, metal:0.35, k:0.6 }), steel = k.plain([0.42,0.42,0.42], 0.3, { metal:float(0.8) });
   k.cabinet({ body:k.surface('wood_oak', oak), top:k.surface('wood_oak', { ...oak, grain:'v' }), doors:3 });      // 这张橡木的木纹本来就是竖的：门板竖纹、顶板顺长边
   k.box(k.plain([0.020,0.021,0.022], 0.92), HW*2-0.02, 0.020, HD*2-0.02, 0, -0.011, 0, 0.004);                  // 缸底调平垫
-  glass(k); k.lamp(alu, { mount:'wires' }); k.backStrip();
+  glass(k); k.lamp(alu, { mount:'wires' }); if(!bare(k.def)) outer(k, FILTER); k.backStrip();
   // 吊线下端的锁线器 + 沿左后吊线走的电源线
   const up = (r, h, x, y, z, m) => k.add(new CylinderGeometry(r,r,h,12), m, x, y, z).layers.set(LAYER);
   for(const sx of [-1,1]) for(const sz of [-1,1]) up(0.013, 0.05, sx*(4.02/2-0.25), LAMP_Y+0.107, sz*0.1+0.02, steel);

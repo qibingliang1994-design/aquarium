@@ -1,4 +1,4 @@
-"""九种水草的图集配方与交付说明。长度单位米；颜色为 sRGB，按沉水叶取色（黄绿 / 橄榄 / 酒红，不用荧光绿）。
+"""十种水草的图集配方与交付说明。长度单位米；颜色为 sRGB，按沉水叶取色（黄绿 / 橄榄 / 酒红，不用荧光绿）。
 sh = (基部钝度, 尖端钝度, 叶柄占比, 叶柄半宽)；a = 宽长比；ages 里 c 底色、t 叶尖 / 叶缘偏色、v 叶脉色、th 叶肉厚度、hs 图块缩放。"""
 from atlas import hexlin
 OV, LA = ['oval1','oval4','oval2','oval5'], ['lance0','lance2','lance1','lance3','lance4']
@@ -43,4 +43,8 @@ SPECIES = {
     cells=dict(old=['arc0','arc1','vein1','arc2'], mid=['arc1','vein3','arc0','vein2','arc2'], young=['arc1','arc2','vein4','arc0']),
     ages=dict(old=age('#4E6A2E','#6A6830','#8E9C58',0.22), mid=age('#68873A','#728A3E','#A4B268',0.16), young=age('#94934A','#A07A48','#C0B47C',0.10, hs=0.72)),
     strips=dict(stem=dict(c=('#8A9458','#8EA054')))),
+ 'plant_crypt': dict(zh='温蒂椒草', size=(2048,4096), h=1500, a=0.225, sh=(0.50,0.92,0.02,0.06), rough=0.44, det=0.8, chroma=0.4, veinmix=0.34, mid=0.05, midth=0.66, bump=1.2,
+    cells=dict(old=['plum1','lance4','plum2','dock2'], mid=['plum2','dock1','lance2','plum1','lance3'], young=['dock1','plum1','lance0','plum2']),
+    ages=dict(old=age('#4C4A28','#5C3E26','#8A8250',0.24), mid=age('#5A6630','#6A4E2C','#94965A',0.19), young=age('#7A6A38','#8A5034','#AE9A66',0.12, hs=0.72)),
+    strips=dict(stem=dict(c=('#7A5A40','#7C6A40')), root=dict(c=('#5A4A34','#7A6A4C'), w=32, th=1.0))),
 }

@@ -29,11 +29,13 @@ describe('压岸石', () => {
     const P = rim(edge, 0.12, [0,0]); expect(P.length).toBeGreaterThan(600); expect(P.length).toBeLessThan(3999); const [a,b] = [P[0], P[P.length-1]]; expect(Math.hypot(a[0]-b[0], a[1]-b[1])).toBeLessThan(0.1);
     for(const [x,z] of P) expect(Math.abs(edge(x,z)-0.12), `${x},${z}`).toBeLessThan(0.30);
   });
-  it('一块挨一块，不漏大缝、不叠成堆，都压在水边', () => {
-    const { by } = curbOf({ def, lib, terrain:t }), l = by.flat(), P = rim(edge, curb.off, [0,0]); expect(l.length).toBeGreaterThan(30);
-    for(const o of l){ expect(Math.abs(edge(o.x,o.z))).toBeLessThan(0.55); expect(o.y).toBeLessThan(WY); expect(o.y+o.s[1]).toBeGreaterThan(WY+0.1); }
-    let bare = 0; for(const [x,z] of P) if(!l.some((/** @type {any} */ o)=>Math.hypot(o.x-x,o.z-z)<o.s[0]*0.62)) bare++; expect(bare/P.length).toBeLessThan(0.08);
-    const again = curbOf({ def, lib, terrain:t }).by.flat(); expect(again.map((/** @type {any} */ o)=>o.x)).toEqual(l.map((/** @type {any} */ o)=>o.x));
+  it('除了留出的草坡，一块挨一块不漏大缝；大小成组，叠上去的第二层退在岸上', () => {
+    const { by } = curbOf({ def, lib, terrain:t }), all = by.flat(), l = all.filter((/** @type {any} */ o)=>o.d===0), P = rim(edge, curb.off, [0,0]); expect(l.length).toBeGreaterThan(30);
+    const upper = all.filter((/** @type {any} */ o)=>o.d>0); expect(upper.length).toBeGreaterThan(5); for(const o of upper){ expect(edge(o.x,o.z)).toBeGreaterThan(0.1); expect(edge(o.x,o.z)).toBeLessThan(1.1); expect(o.y+o.s[1]).toBeGreaterThan(WY+0.3); }
+    const long = l.map((/** @type {any} */ o)=>o.s[0]).sort((/** @type {number} */ a, /** @type {number} */ b)=>a-b); expect(long[Math.floor(long.length*0.9)]).toBeGreaterThan(long[Math.floor(long.length*0.2)]*2.5); for(const o of all) expect(curb.skip(o.x,o.z) && edge(o.x,o.z)<0.3, `${o.x},${o.z}`).toBe(false);
+    for(const o of l){ expect(Math.abs(edge(o.x,o.z))).toBeLessThan(0.55); expect(o.y).toBeLessThan(WY); expect(o.y+o.s[1]).toBeGreaterThan(o.s[0]<0.62 ? WY-0.45 : WY+0.1); }
+    let bare = 0; for(const [x,z] of P) if(!curb.skip(x,z) && !l.some((/** @type {any} */ o)=>Math.hypot(o.x-x,o.z-z)<o.s[0]*0.62)) bare++; expect(bare/P.length).toBeLessThan(0.08);
+    const again = curbOf({ def, lib, terrain:t }).by.flat(); expect(again.map((/** @type {any} */ o)=>o.x)).toEqual(all.map((/** @type {any} */ o)=>o.x));
   });
 });
 

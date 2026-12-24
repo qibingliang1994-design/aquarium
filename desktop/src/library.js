@@ -44,7 +44,7 @@ export const SPECIES = {
   java:      { a:'plant_java',       wide:2.6,  tint:[0.84,0.94,0.80], young:[1.10,1.04,0.82], amp:0.03,  stiff:2.0, lay:0.9, clash:0.05 },
   amazon:    { a:'plant_crown',      wide:1.9,  tint:[0.62,0.78,0.52], young:[0.80,0.84,0.52], amp:0.035, stiff:1.9 },
   vallis:    { a:'plant_vallis',     wide:0.7,  tint:[0.76,0.88,0.66], young:[0.94,0.98,0.70], amp:0.10,  stiff:1.5 },
-  crypt: { a:'weed_plant_02',       wide:2.2,  tint:[1.25,1.35,0.8],  young:[1.7,1.8,0.85],  amp:0.02,  mirror:true },
+  crypt:     { a:'plant_crypt',      wide:2.7,  tint:[0.84,0.92,0.70], young:[1.04,0.92,0.68], amp:0.025, stiff:2.0, clash:0.03 },
 };
 /** 随水流轻摆的软体：尖端摆幅（米，模型空间）与快慢 @type {Record<string,[number,number]>} */
 export const SOFT = { coral_anemone:[0.0075,0.85], coral_leather:[0.0016,0.55], coral_seafan:[0.0050,0.60] };

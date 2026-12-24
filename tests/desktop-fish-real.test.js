@@ -168,14 +168,14 @@ describe('桌面版鱼种表', () => {
   const stock = {
     classic:{ cardinal:24, pearl:3, panda:6 },
     planted:{ angelfish:5, rummy:18 },
-    reef:{ clown:6, chromis:12, ytang:2, btang:2, mandarin:2 },
+    reef:{ clown:6, chromis:12, ytang:1, btang:1, mandarin:2 },
     iwagumi:{ harlequin:24 },
     donha:{ tanichthys:28 },
     yururi:{ guppy:10 },
     ashy:{ bitterling:12, panda:6 },
     pond:{ koi:5 },
     garden:{ gold:6, ranchu:2 },
-    lotus:{ koi:12 }, river:{ koi:9, bitterling:16 }, stream:{ bitterling:34, tanichthys:22 }, outdoor:{ koi:22 },
+    lotus:{ koi:12 }, river:{ bitterling:44 }, stream:{ tanichthys:64 }, outdoor:{ koi:22 },
   };
   it.each(Object.keys(SCENES))('%s 放养与当前鱼单一致，水温有交集，资产覆盖每种鱼', async id=>{
     const def = (await SCENES[id]()).default;
@@ -187,7 +187,7 @@ describe('桌面版鱼种表', () => {
     for(const s of group){
       const g = sizes({ ...s, count:def.fish[s.id] }), mean = g.reduce((x,y)=>x+y,0)/g.length;
       expect(Math.max(...g)*s.sl*(s.max.of==='TL' ? s.ratio : 1), s.name).toBeLessThanOrEqual(s.max.v);
-      expect(Math.sqrt(g.reduce((t,x)=>t+(x-mean)**2,0)/g.length)/mean, s.name).toBeGreaterThanOrEqual(0.05-1e-9);
+      if(g.length>1) expect(Math.sqrt(g.reduce((t,x)=>t+(x-mean)**2,0)/g.length)/mean, s.name).toBeGreaterThanOrEqual(0.05-1e-9);                                              // 只养一条的谈不上个体差异
     }
   });
 });

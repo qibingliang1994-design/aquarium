@@ -36,7 +36,7 @@
  * @property {Record<string,number>} [size] 鱼种 → 体长倍率：水面开阔，同一种鱼养得更大
  * @property {{ pos:V3, tgt:V3, fov:number, far?:number }} cam far 自然水域镜头最远能退到哪，缺省 17
  * @property {{ w:number, col:V3 }} [edge] 从水里往外看到的缸角立柱 / 硅胶缝：宽度与反照率，缺省为无框缸的硅胶缝
- * @property {Record<string,{ tint?:V3, k?:number, film?:number, grime?:number, moss?:number, mossUV?:number, mossTint?:V3, aoMin?:number, sunk?:V3, tris?:number }>} [styles] 按资产名覆盖石木的着色参数；aoMin = 自带遮蔽贴图的下限；sunk = 泡在水里的部分乘上的色调（藻）；tris = 整件减到多少面，石头多、又都看得远的场景用
+ * @property {Record<string,{ tint?:V3, k?:number, film?:number, grime?:number, moss?:number, mossUV?:number, mossTint?:V3, aoMin?:number, sunk?:V3, tris?:number, vivid?:number, glow?:number }>} [styles] 按资产名覆盖石木的着色参数；aoMin = 自带遮蔽贴图的下限；sunk = 泡在水里的部分乘上的色调（藻）；tris = 整件减到多少面，石头多、又都看得远的场景用；vivid = 珊瑚体色绕亮度拉开的倍数；glow = 珊瑚荧光倍率
  * @property {{ sat:number, con:number }} [grade] 饱和度与反差，缺省用全局那一档
  * @property {Land} [land] 自然水域（shell:'bank'）四周的岸
  * @property {{ x:number, z:number, tour?:number[][], pan?:[number,number], shoals?:Record<string,{ groups:number, long:number, wide:number, tour:number[][] }> }} [swim] 自然水域里鱼主要活动的半宽、半深；tour = 绕池一圈的站点 [x, z]，要离岸半米以上，鱼分几小群沿着它走；pan = 镜头目标能推到哪，缺省同半宽、半深；shoals = 有水流时哪几种鱼排队顶流：分几群、队伍顺水的半长和横着的半宽、各自的站点，没写的照 tour 散着守
@@ -61,7 +61,7 @@
  * @property {[number,number,number,number,number][]} [reeds] 香蒲丛：同上，四成带蒲棒
  * @property {Stones & { deep?:number, thin?:(x:number,z:number)=>number }} [shingle] 岸线内外的石子；deep 深水处留几成，缺省 0.16；thin 再按位置疏掉一层，1 = 不动
  * @property {Stones & { where:(x:number,z:number,d:number)=>number }} [cobble] 河床上成片的卵石（一件资产是一小片），where 每处的疏密 0..1
- * @property {{ a:string, len:[number,number], high:[number,number], off?:number, top?:number, tris?:number, sunk?:V3, from?:[number,number], skip?:(x:number,z:number)=>boolean }} [curb] 一圈压岸石：沿岸线外移 off 走一圈，一块块长边顺着岸挨着放；len 石长，high 石高（近一半埋着），top 坐落处最高算到哪，from 池心，skip 哪几处空着
+ * @property {{ a:string, len:[number,number], high:[number,number], off?:number, top?:number, tris?:number, sunk?:V3, from?:[number,number], skip?:(x:number,z:number)=>boolean, stack?:number, chock?:number }} [curb] 一圈压岸石：沿岸线外移 off 走一圈，长边顺着岸，一两块大的带几块小的；len 石长，high 石高（近一半埋着），top 坐落处最高算到哪，from 池心，skip 哪几处空着，stack 大石后肩上叠第二层的比例，chock 接缝里塞小石的比例
  * @property {{ pines?:{ x:number, z:number, h:number, lean?:number, yaw?:number }[], maples?:{ x:number, z:number, h:number, yaw?:number }[], shrubs?:{ x:number, z:number, r:number, h?:number }[], lanterns?:{ x:number, z:number, s:number, yaw?:number }[] }} [garden] 岸上的庭院：造型松、红枫、修圆的灌木、雪见石灯，见 nature/garden.js
  * @property {{ speed:number, mid:(x:number)=>number, foam?:number }} [flow] 有水流：深处的平均流速（场景单位每秒）和河心线，水往 +x 走。流速图在载入时解，见 nature/current.js；foam 写了就有白水，值是多少，见 nature/foam.js
  * @property {{ n:number, len:[number,number], where:(x:number,z:number)=>number, blades?:number, w?:number, rise?:number }} [weed] 顺流的长水草：丛数、长度范围、长在哪；要有 flow

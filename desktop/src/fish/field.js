@@ -3,6 +3,7 @@
  * dist() 返回保守值：插值结果减去 0.87 格（节点到格内任一点的最大距离 × 1-Lipschitz），所以只会偏小、不会漏报
  * ================================================================ */
 import { Matrix4, Vector3 } from 'three';
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { buildSDF, fitSpheres } from './sdf.js';
 import { GRID } from '../voxelize.js';
 import { HW, HD, cm } from '../dims.js';
@@ -48,7 +49,14 @@ function squaredDistance(d){
 }
 
 /** 复用 GI 采样，合并草叶和硬景之间的窄缝。硬景原有的精细碰撞仍单独保留。 */
-export function withClearance(solids, { N, solid, sweep }){
+export function withClearance(solids, vox){
+  const all = clearanceOf(vox); if(!all) return solids;
+  // 小丑鱼那份不算触手。没有海葵的缸两份相同，不重复算
+  const own = solids.some(s=>s.den) ? clearanceOf(vox, 2) : null;
+  return [...solids, { sdf:all, matrix:new Matrix4(), ...(own && { den:{ sdf:own } }) }];
+}
+/** @param {{ N:Float32Array, solid:Uint8Array, sweep:Uint8Array }} vox @param {number} [skip] 不当成障碍的标记（见 voxelize.js 的 nest） */
+function clearanceOf({ N, solid, sweep }, skip=-1){
   const { x, y, z, cell } = GRID;
   // 闭运算只比较两个阈值，前两遍的初值截到各自的上界；最后两遍仍算完整距离。
   const r = Math.ceil(cm(7)/cell), shell = Math.ceil((r+0.87)**2), far = (x+y+z)**2;
@@ -57,7 +65,7 @@ export function withClearance(solids, { N, solid, sweep }){
   for(let i=0;i<d.length;i++){
     const leaf = N[i*4+3];    // 叶面积占比，发光物的标记大于 2
     const plant = leaf>0 && leaf<=1;
-    if(!plant && !solid[i]) continue;
+    if(!plant && (!solid[i] || solid[i]===skip)) continue;
     d[i] = 0; any = true;
     const r = plant ? sweep[i] : 0; if(!r) continue;
     const u = i%x, v = Math.floor(i/(x*y));
@@ -66,7 +74,7 @@ export function withClearance(solids, { N, solid, sweep }){
       d.fill(0, j-Math.min(w,u), j+Math.min(w+1,x-u));
     }
   }
-  if(!any) return solids;
+  if(!any) return null;
   // 对障碍物做闭运算。半径按最长 14 cm 的鱼转身取 7 cm。没有球心能进的窄缝会合上，
   // 有余量的洞和草下空间仍开放。仅处理障碍物周围，空的玻璃边不变，虾虎仍能贴壁。
   const water = new Float32Array(d.length);
@@ -86,10 +94,23 @@ export function withClearance(solids, { N, solid, sweep }){
   for(let i=0;i<d.length;i++) d[i] = ((d[i] ? Math.sqrt(d[i]) : 1-Math.sqrt(water[i]))-0.87)*cell;
   const sdf = { o:[cell/2-HW,cell/2,cell/2-HD], n:[x,y,z], cell, d };
   sdf.spheres = fitSpheres(sdf,null,null,TOL,water);
-  return [...solids, { sdf, matrix:new Matrix4() }];
+  return sdf;
 }
 
-/** @typedef {{ geometry?:any, matrix:Matrix4, sdf?:ReturnType<typeof buildSDF> }} Solid */
+/** 海葵口盘的高度占整丛的比例：以下是体柱和触手根，以上全是触手（按模型顶点的高度分布量的） */
+export const DISC = 0.40;
+const discs = new WeakMap();
+/** 海葵只留口盘以下那一段的实心外壳：别的鱼照整丛绕开，小丑鱼能钻进触手，但穿不过口盘 @param {any} geometry */
+export function disc(geometry){
+  if(discs.has(geometry)) return discs.get(geometry);
+  geometry.computeBoundingBox(); const p = geometry.attributes.position, b = geometry.boundingBox, top = b.min.y+(b.max.y-b.min.y)*DISC, low = [];
+  for(let i=0;i<p.count;i++) if(p.getY(i)<top) low.push(new Vector3().fromBufferAttribute(p,i));
+  const step = Math.max(1, Math.floor(low.length/1500)), g = new ConvexGeometry(low.filter((_,i)=>i%step===0)); discs.set(geometry, g); return g;
+}
+/** 换成小丑鱼看到的那份硬景：带 den 的物件用 den 里的几何或距离场 @param {Solid[]} solids @returns {Solid[]} */
+export const nested = solids => solids.map(s=>s.den ? { matrix:s.matrix, ...s.den } : s);
+
+/** den = 小丑鱼眼里的替身（海葵只剩口盘） @typedef {{ geometry?:any, matrix:Matrix4, sdf?:ReturnType<typeof buildSDF>, den?:{ geometry?:any, sdf?:any } }} Solid */
 /** 几何体 → 已算好的场（含当时的格距）。物件放大到格距超过 1.5 倍时重算 @type {WeakMap<any, { sdf:any, cell:number }>} */
 const cache = new WeakMap();
 const scaleOf = m => m.getMaxScaleOnAxis();
@@ -111,7 +132,7 @@ function run(mesh){
 }
 /** 需要新算的几何体清单：Map(geometry → 局部格距) @param {Solid[]} solids */
 export function missing(solids){
-  const need = new Map(); for(const { geometry, matrix, sdf } of solids){ if(sdf) continue; const c = CELL/scaleOf(matrix), h = cache.get(geometry); if(h && h.cell<=c*1.5) continue; need.set(geometry, Math.min(c, need.get(geometry) ?? Infinity)); }
+  const need = new Map(); for(const { geometry, matrix, sdf } of solids.some(s=>s.den) ? [...solids, ...nested(solids.filter(s=>s.den))] : solids){ if(sdf) continue; const c = CELL/scaleOf(matrix), h = cache.get(geometry); if(h && h.cell<=c*1.5) continue; need.set(geometry, Math.min(c, need.get(geometry) ?? Infinity)); }
   return need;
 }
 const meshOf = (g, cell) => ({ pos:arr(g.attributes.position), nor:g.attributes.normal ? arr(g.attributes.normal) : null, idx:g.index?.array ?? null, cell, tol:TOL/CELL*cell });

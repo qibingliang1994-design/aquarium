@@ -102,6 +102,6 @@ export default {
     wood_fallen:{ film:0.4, grime:0.6, moss:0.45, mossTint:[1.35,1.60,0.80] },
   },
   moss:[{ a:'moss_tuft', on:['m1','m2','mid4','f2'], n:130, s:1.3, tint:[1.35,1.50,0.90], spread:true }],
-  fish:{ koi:9, bitterling:16 }, size:{ koi:2.1, bitterling:1.35 },
+  fish:{ bitterling:44 }, size:{ bitterling:2.05 },
   cam:{ pos:[1.40,10.20,12.60], tgt:[0.00,1.15,-0.40], fov:36 },
 };

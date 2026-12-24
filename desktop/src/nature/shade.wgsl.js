@@ -33,12 +33,12 @@ export const skyBounce = ({ PR:[n,lo,hi,off], ENV_W, ENV_H }) => /* wgsl */`if( 
       }
     }`;
 
-/** 灯面那几个函数：太阳不当成有形状的灯，水面上的闪光由 sunGlint 单独加。瓣宽放到 1.7° 并按能量归一，一格像素里的碎波才不会时有时无 @param {number} k0 太阳全开时的光强 */
+/** 灯面那几个函数：太阳不当成有形状的灯，水面上的闪光由 sunGlint 单独加。瓣宽放到 2.3°，一格像素里的碎波才不会时有时无；能量只留四成，照实给的话平静水面上的倒影会整片剪成硬边白块 @param {number} k0 太阳全开时的光强 */
 export const sunFace = k0 => /* wgsl */`fn zoneAt( x: f32 ) -> f32 { return gK.x * ${f(1/k0)}; }
 fn lampPanel( ro: vec3f, rd: vec3f ) -> vec2f { return vec2f( 0.0 ); }
 fn lampSeen( c: vec3f, H: vec3f, o: vec3f ) -> vec3f { return c; }
 fn scaleLamp( H: vec3f, o: vec3f, rough: f32 ) -> vec3f { return vec3f( 0.0 ); }
-fn sunGlint( r: vec3f, a2: f32 ) -> vec3f { return gLampE * ( gK.x * ${f(SUN.k)} * 0.31830989 / a2 ) * exp( -2.0 * ( 1.0 - dot( r, ${v3(SUN_AIR)} ) ) / a2 ); }`;
+fn sunGlint( r: vec3f, a2: f32 ) -> vec3f { let w = a2 * 1.8; return gLampE * ( gK.x * ${f(SUN.k)} * 0.31830989 * 0.40 / w ) * exp( -2.0 * ( 1.0 - dot( r, ${v3(SUN_AIR)} ) ) / w ); }`;
 /** 白水盖在水面上的那一层：泡沫自己受光（太阳加天光），盖住多少写在水面贴图的第 4 个数里。E 水面上的点，n 波面法线 */
 export const foamOver = /* wgsl */`{
       let fo = textureSampleLevel( tW, cS, h.E.xz / vec2f( ${f(HW*2)}, ${f(HD*2)} ) + 0.5, 0.0 ).w;

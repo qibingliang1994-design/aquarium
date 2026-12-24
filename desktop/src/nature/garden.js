@@ -140,13 +140,24 @@ export function rim(edge, off, from){
   for(let k=0;k<4000;k++){ const e = 0.12, gx = soft(x+e,z)-soft(x-e,z), gz = soft(x,z+e)-soft(x,z-e), l = Math.hypot(gx,gz)||1, nx = gx/l, nz = gz/l, d = soft(x,z); x -= nx*d*0.6; z -= nz*d*0.6; out.push([x,z,nx,nz]); if(k>200 && Math.hypot(x-out[0][0], z-out[0][1])<ds*0.8) break; x += -nz*ds; z += nx*ds; }
   return out;
 }
-/** 压岸石：一块挨一块围着池边，长边顺着岸，大小不一，偶尔空一道缝。画面和鱼的避让读同一份 @param {{ def:any, lib:any, terrain:any }} c */
+/** 压岸石：一块挨一块围着池边，长边顺着岸。大小成组，局部叠两层，接缝处塞小石；skip 的几段不放，草坡直接入水。画面和鱼的避让读同一份 @param {{ def:any, lib:any, terrain:any }} c */
 export function curbOf({ def, lib, terrain }){
   const o = def.land.curb, rng = makeRng(def.seed*43+7), A = lib.models[o.a], base = rooted((A.lods.length ? A.lods : A.geos)[0]), G = [[0,0,0],[0,0,1.2],[0.10,-0.06,2.3],[-0.08,0.10,3.6],[Math.PI,0,0.5],[Math.PI,0.1,1.9]].map(([a,b,c])=>{ const g = coarse(rooted(base.clone().rotateX(a).rotateZ(b).rotateY(c)), o.tris ?? 7000), q = g.boundingBox; return g.scale(1/(q.max.x-q.min.x), 1/q.max.y, 1/(q.max.z-q.min.z)); }); for(const g of G) g.computeBoundingBox();
-  const by = G.map(()=>/** @type {any[]} */ ([])), path = rim(def.land.edge, o.off ?? 0.10, o.from ?? [0,0]), step = 0.06; let at = 0;
+  const by = G.map(()=>/** @type {any[]} */ ([])), path = rim(def.land.edge, o.off ?? 0.10, o.from ?? [0,0]), step = 0.06, mix = (/** @type {number[]} */ r, k=rng()) => r[0]+(r[1]-r[0])*k; let at = 0, run = 0;
+  /** back 往岸上退多少，sit 坐在多高的地方，bury 埋多深 @param {number} i @param {number} len @param {number} high @param {{ back:number, wide:number, sit?:number, bury?:number, turn?:number, d?:number }} q */
+  const lay = (i, len, high, { back, wide, sit, bury=0.45, turn=0.24, d=0 }) => {
+    const [x,z,nx,nz] = path[Math.max(0, Math.min(path.length-1, Math.round(i)))]; if(o.skip?.(x,z)) return; const px = x+nx*back, pz = z+nz*back, ph = life(rng);
+    by[Math.floor(rng()*G.length)].push({ x:px, z:pz, d, y:(sit ?? Math.min(terrain.bedY(px,pz), o.top ?? 9))-high*bury, e:[(rng()-0.5)*0.16, Math.atan2(-nx,-nz)+(rng()-0.5)*turn+(rng()<0.5 ? Math.PI : 0), (rng()-0.5)*0.12], s:[len*1.04, high, wide], ph });
+  };
   while(at<path.length-4){
-    const len = o.len[0]+(o.len[1]-o.len[0])*rng()**1.4, n = len/step, i = Math.min(path.length-1, Math.round(at+n/2)), [x,z,nx,nz] = path[i], back = (rng()-0.35)*0.16; at += n*(rng()<0.10 ? 1.25 : 0.90); if(o.skip?.(x,z)) continue;
-    const wide = Math.min(len*(0.62+0.30*rng()), 1.15), high = o.high[0]+(o.high[1]-o.high[0])*rng(), px = x+nx*back, pz = z+nz*back; by[Math.floor(rng()*G.length)].push({ x:px, z:pz, d:0, y:Math.min(terrain.bedY(px,pz), o.top ?? 9)-high*0.45, e:[(rng()-0.5)*0.16, Math.atan2(-nx,-nz)+(rng()-0.5)*0.24+(rng()<0.5 ? Math.PI : 0), (rng()-0.5)*0.12], s:[len*1.04, high, wide], ph:life(rng) });
+    // 一两块大石后面跟两三块小的，再来一块大的：垒岸的人就是这么挑石头的。一样大的挨着放，远看像一串珠子
+    const big = run<=0; if(big) run = 1+Math.floor(rng()*3.4); else run--;
+    const len = big ? mix([o.len[0]+(o.len[1]-o.len[0])*0.55, o.len[1]]) : mix([o.len[0], o.len[0]+(o.len[1]-o.len[0])*0.35], rng()**1.5), n = len/step, mid = at+n/2, high = big ? mix([o.high[0]+(o.high[1]-o.high[0])*0.45, o.high[1]]) : mix([o.high[0], o.high[0]+(o.high[1]-o.high[0])*0.45]), wide = Math.min(len*(big ? 0.50+0.25*rng() : 0.75+0.35*rng()), 1.25); at += n*(rng()<0.10 ? 1.12 : 0.90);
+    lay(mid, len, high, { back:(rng()-0.35)*(big ? 0.16 : 0.30), wide });
+    if(big && rng()<(o.stack ?? 0)){ // 叠一层：退到大石后肩上，盖住它和旁边那块的接缝。底要埋进土里，悬着就穿帮
+      const l2 = len*(0.55+0.30*rng()), h2 = high*(0.95+0.25*rng()), b = 0.32+0.14*rng(), [x,z,nx,nz] = path[Math.min(path.length-1, Math.round(mid+n*0.38))]; lay(mid+n*0.38, l2, h2, { back:b, wide:l2*(0.60+0.25*rng()), sit:Math.min(terrain.bedY(x+nx*b,z+nz*b), (o.top ?? 9)+0.06)+high*0.10, bury:0.42, turn:0.60, d:1 });
+    }
+    if(rng()<(o.chock ?? 0)){ const l3 = 0.24+0.34*rng(), i = Math.min(path.length-1, Math.round(at)), [x,z,nx,nz] = path[i], b = -0.34-0.22*rng(); lay(i, l3, l3*(0.55+0.3*rng()), { back:b, wide:l3*(0.7+0.3*rng()), sit:Math.max(terrain.bedY(x+nx*b,z+nz*b), (o.top ?? 9)-0.42), bury:0.40, turn:3 }); }      // 塞缝的小石，半浸在水里
   }
   return { G, by };
 }

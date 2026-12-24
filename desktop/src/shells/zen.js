@@ -2,6 +2,7 @@
 import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Path, Shape, ShapeUtils, Vector2, Vector3 } from 'three/webgpu';
 import { HW, HD, TH, FLOOR_Y } from '../dims.js';
 import { LAMP_Y, LAYER } from '../lamps.js';
+import { outer, wet } from './filter.js';
 
 /* ---- 木作：断面沿轴挤出（ming.js 共用） ----
  * 轴 → 断面两轴：x → (z, y)，y → (x, z)，z → (x, y)。断面是逆时针点列；夹角小于 50° 的相邻边法线连成圆面，其余保持硬棱 */
@@ -64,13 +65,16 @@ export function rebate(J){
   for(const s of [-1,1]) J.bar({ axis:'y', len:TH-0.13, prof:rect(0.050,0.066,0.005), at:[s*(HW+0.018),TH/2+0.03,-(HD-0.018)], c:0 });
   J.flush({ layer:LAYER });
 }
+/** @type {import('./filter.js').Filter} */ const FILTER = { kind:'smoke', intake:-2.08, bar:[0.98,2.04], sponge:true, clear:0.075 };
+/** @param {any} c */
+export const inside = c => wet(c, FILTER);
 export const surfaces = ['wood_walnut', 'metal_brushed_dark'];
 export function build(k){
   const W = (grain, o={}) => k.surface('wood_walnut', { grain, size:2.6, rough:0.80, tint:[1.02,0.95,0.86], ...o });
   const J = joiner(k, { h:W('h'), v:W('v'), along:'u' }), dark = joiner(k, { h:W('h',{ tint:[0.44,0.38,0.33] }), v:W('v',{ tint:[0.44,0.38,0.33] }), along:'u' });
   const steel = k.surface('metal_brushed_dark', { size:1.6, metal:0.3, k:0.8 }), ink = k.cavity([0.020,0.014,0.010], 0.8);
   tank(k, J, ink); J.flush(); rebate(J); canopy(k, J, steel); J.flush({ layer:LAYER }); cabinet(k, J, dark, steel, ink);
-  k.backStrip();
+  outer(k, FILTER); k.backStrip();
 }
 
 /** 缸框：四根立柱通高，上下横枨入柱，横枨的榫头穿出柱面 1.5 mm，带两道木楔 */

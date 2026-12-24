@@ -35,7 +35,7 @@ describe('溪流的地形', () => {
   });
   it('石头落地，资产能归类；鱼群的站点都在深水里，离露出水面的石头够远', () => {
     for(const r of def.rocks){ expect(Math.abs(r.x)).toBeLessThan(HX); expect(t.itemY(r), r.id).toBeLessThan(t.bedY(r.x,r.z)); } expect(new Set(def.rocks.map(r=>r.id)).size).toBe(def.rocks.length); expect(() => sceneAssets(def)).not.toThrow();
-    for(const [x,z] of [...def.swim.tour, ...def.swim.shoals.bitterling.tour]){ expect(depth(x,z), `${x},${z}`).toBeGreaterThan(0.8); for(const s of stones) expect(Math.hypot(s.x-x,s.z-z)).toBeGreaterThan(s.r+0.3); }
+    for(const [x,z] of [...def.swim.tour, ...def.swim.shoals.tanichthys.tour]){ expect(depth(x,z), `${x},${z}`).toBeGreaterThan(0.8); for(const s of stones) expect(Math.hypot(s.x-x,s.z-z)).toBeGreaterThan(s.r+0.3); }
     for(const id of Object.keys(def.swim.shoals)) expect(def.fish).toHaveProperty(id);
   });
 });
@@ -60,7 +60,7 @@ describe('白水', () => {
 });
 
 describe('排队顶流', () => {
-  const R = def.swim.shoals.bitterling, space = { top:WY-0.004, ground:t.bedY, flow:(/** @type {Vector3} */ p, /** @type {Vector3} */ o) => current.at(p.x, p.z, o) }, spec = sized(speciesOf('bitterling'), def.size.bitterling), n = def.fish.bitterling;
+  const R = def.swim.shoals.tanichthys, space = { top:WY-0.004, ground:t.bedY, flow:(/** @type {Vector3} */ p, /** @type {Vector3} */ o) => current.at(p.x, p.z, o) }, spec = sized(speciesOf('tanichthys'), def.size.tanichthys), n = def.fish.tanichthys;
   it('同一群的位子互不重叠，排成顺着水流的长条，整条在水里', () => {
     const l = Array.from({ length:n }, (_,i)=>rank(R, 7, i, 0, n, spec, space, new Vector3())); let near = 9; for(let i=0;i<n;i++){ expect(depth(l[i].x,l[i].z)).toBeGreaterThan(0.4); for(let j=0;j<i;j++) near = Math.min(near, Math.hypot(l[i].x-l[j].x, l[i].z-l[j].z)); } expect(near).toBeGreaterThan(0.1);
     const span = (/** @type {'x'|'z'} */ k) => Math.max(...l.map(p=>p[k]))-Math.min(...l.map(p=>p[k])); expect(span('x')).toBeGreaterThan(R.long*1.5);

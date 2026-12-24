@@ -14,7 +14,7 @@ import { DEFAULT_BOUNDS } from '../../../src/scenes/tank-bounds.js';
 import { setGround } from '../../../src/scene/ground.js';
 import { makeRng, seedRandom } from '../../../src/systems/random.js';
 import { PhotoGait } from '../../../src/fish/photo-gait.js';
-import { createField, missing, prepare, prepareSync } from './field.js';
+import { createField, missing, nested, prepare, prepareSync } from './field.js';
 import { clearance, poseShape, resolve, spineAt } from './body.js';
 import { sizes } from './species.js';
 import { fitHull, pushSchoolPellet } from './pellet-contact.js';
@@ -85,7 +85,7 @@ export class FishState {
     this.spec = spec; this.shape = shape; this.k = k; this.clips = clips; this.cap = cap;
     this.gait = swim ? new PhotoGait(cap, swim, { pectSwim:spec.pectSwim ?? 0.5, burst:spec.burst ?? 0 }) : null;
     this.inst = new Float32Array(cap*STRIDE); this.ok = new Uint8Array(cap); this.stuck = new Uint16Array(cap); this.yaw = new Float32Array(cap); this.bank = new Float32Array(cap); this.smv = Array.from({ length:cap }, ()=>new Vector3());
-    /** 合法位置被新硬景占掉后的去处 @type {(Vector3|null)[]} */ this.goal = new Array(cap).fill(null); /** @type {{ c:Vector3, r:number }[]} */ this.hosts = [];
+    /** 合法位置被新硬景占掉后的去处 @type {(Vector3|null)[]} */ this.goal = new Array(cap).fill(null); /** @type {{ c:Vector3, r:number, deep?:number }[]} */ this.hosts = [];
     this.press = new Float32Array(cap);
     /** 独立样板的受惊起动：计时（秒，负数 = 还在反应延迟里）、转向侧、受惊次数、是否已平静、附加侧倾 */
     /** @type {any} */ this.contact = null;
@@ -190,10 +190,12 @@ export class FishState {
       ctx.onEat?.(s,i);
     }
   }
-  /** 这条鱼此刻该待的点：触手丛上方一小圈里慢慢换位置；同一对错开相位，不叠在一起 */
+  /** 这条鱼此刻该待的点：多数时候半埋在触手里小幅挪动，隔一阵出来在上方转一圈再回去；同一对错开相位，不叠在一起 */
   spot(i, time, out){
     const h = this.hosts[(i>>1)%this.hosts.length], a = time*(0.21+0.05*(i%3))+i*2.4, r = h.r*(0.45+0.35*Math.sin(time*0.13+i*1.7));
-    return out.set(h.c.x+Math.cos(a)*r, h.c.y+this.spec.H*(0.9+0.8*Math.sin(time*0.17+i)), h.c.z+Math.sin(a)*r);
+    const above = this.spec.H*(0.9+0.8*Math.sin(time*0.17+i)); if(!h.deep) return out.set(h.c.x+Math.cos(a)*r, h.c.y+above, h.c.z+Math.sin(a)*r);
+    const away = MathUtils.smoothstep(Math.sin(time*0.11+i*2.6), 0.15, 0.75), low = Math.max(this.spec.H*0.75-h.deep, -this.spec.H*1.3), R = MathUtils.lerp(Math.min(r, h.r*0.42), r, away);
+    return out.set(h.c.x+Math.cos(a)*R, h.c.y+MathUtils.lerp(low+this.spec.H*0.15*Math.sin(time*0.6+i), above, away), h.c.z+Math.sin(a)*R);
   }
   /** 往家拉：越远越用力，绳长内不管，让它自己晃 */
   homeward(v, p, i, dt, ctx){
@@ -531,7 +533,7 @@ export class FishState {
 
 /**
  * @param {{ spec:any, shape:import('./body.js').Shape, k:number, swim?:any, clips?:any }[]} kinds spec.count 已定
- * @param {{ flow?:import('../nature/current.js').Current|null, ground:(x:number,z:number)=>number, solids?:import('./field.js').Solid[], bounds?:import('../../../src/scenes/tank-bounds.js').TankBounds, passages?:any[], hosts?:{ c:Vector3, r:number }[], rngSeed?:number }} o solids 的距离场必须已备好（prepare / prepareSync）
+ * @param {{ flow?:import('../nature/current.js').Current|null, ground:(x:number,z:number)=>number, solids?:import('./field.js').Solid[], bounds?:import('../../../src/scenes/tank-bounds.js').TankBounds, passages?:any[], hosts?:{ c:Vector3, r:number, deep?:number }[], rngSeed?:number }} o solids 的距离场必须已备好（prepare / prepareSync）
  */
 export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS, passages=[], hosts=[], flow=null, rngSeed=40 }){
   seedRandom(rngSeed); const rng = makeRng(rngSeed*131+7), half = { x:b.glassInner.x-0.003, z:b.glassInner.z-0.003 }, floor = heightMap(ground, b.glassInner); setGround(floor);
@@ -539,13 +541,15 @@ export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS,
   // 水流：贴着底慢、靠近水面快，鱼待在低处省力
   if(flow) space.flow = (/** @type {Vector3} */ p, /** @type {Vector3} */ out) => { const low = floor(p.x,p.z), h = clamp((p.y-low)/Math.max(b.waterY-low, 0.05), 0, 1); return flow.at(p.x, p.z, out).multiplyScalar(0.40+0.70*Math.pow(h, 0.45)); };
   prepareSync(solids); field.set(solids, mk);
+  // 小丑鱼单独一份碰撞场：海葵只剩口盘，触手进得去
+  const lair = solids.some(s=>s.den) && kinds.some(s=>HOME_FISH.has(s.spec.id)) ? createField({ x:b.glassInner.x, y:b.waterY, z:b.glassInner.z }, floor) : null, den = lair ? { ...space, field:lair } : space; lair?.set(nested(solids), mk);
   const homes = list => { for(const s of schools) if(HOME_FISH.has(s.spec.id)) s.view.hosts = list; };
   const slice = kinds.some(s=>s.spec.slice);
   const schools = /** @type {any[]} */ ([]); for(const raw of kinds){
-    const home = HOME_FISH.has(raw.spec.id) && hosts.length>0, kd = home ? { ...raw, spec:{ ...raw.spec, wCoh:0, wAli:0.1, band:[Math.max(0.15, Math.min(...hosts.map(h=>h.c.y))-0.15), Math.min(b.waterY-0.1, Math.max(...hosts.map(h=>h.c.y))+0.5)] } } : raw;
+    const home = HOME_FISH.has(raw.spec.id) && hosts.length>0, kd = home ? { ...raw, spec:{ ...raw.spec, wCoh:0, wAli:0.1, band:[Math.max(0.15, Math.min(...hosts.map(h=>h.c.y-(h.deep ?? 0)))-0.15), Math.min(b.waterY-0.1, Math.max(...hosts.map(h=>h.c.y))+0.5)] } } : raw;
     // 换气用鱼心寻位，默认只留 0.35 个体高。珍珠马甲仰头时吻端比这个位置还高约 0.2 个全长。碰撞仍取真实水面。
     const waterY = b.waterY-(kd.spec.gulpOffset ?? 0)*kd.spec.L;
-    const state = new FishState(kd.spec, kd.shape, kd), sim = new FishSim(kd.spec, field.spheres, { growth:kd.spec.cv ? sizes(kd.spec) : undefined, swim:b.swim, yCeil:b.yCeil, waterY, glass:b.glassInner }); sim.thrust = state.gait?.thrust ?? null; state.space = space; state.rank = space.shoals?.[kd.spec.id] ?? null; if(home) state.hosts = hosts;
+    const state = new FishState(kd.spec, kd.shape, kd), sim = new FishSim(kd.spec, (home ? den : space).field.spheres, { growth:kd.spec.cv ? sizes(kd.spec) : undefined, swim:b.swim, yCeil:b.yCeil, waterY, glass:b.glassInner }); sim.thrust = state.gait?.thrust ?? null; state.space = home ? den : space; state.rank = space.shoals?.[kd.spec.id] ?? null; if(home) state.hosts = hosts;
     state.forage = slice && kd.spec.bottomRest; state.studio = !!(kd.meta?.studio && state.jaw);
     state.motion = !!kd.motion;
     // 舵自己管到边和让位：共用模拟的边界弹簧退到玻璃外面，它的分离力关掉（见 helm.js）。有水流时各小群守各处，也不往全体的中心聚，不然顶水往上的几条老被拽回去
@@ -561,7 +565,7 @@ export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS,
   const separate = schools.some(s=>s.view.studio) ? schoolContact(schools, space) : null; let touch = { pairs:0, depth:0, first:0 };
   let feeding = false;
   const meal = (s, ctx) => s.view.studio && s.spec.hug!=null && ctx.pellets.length ? { ...ctx, pellets:edible(s.spec, ctx.pellets, space.ground) } : ctx;
-  const apply = list => { floor.refresh(); field.set(list, mk); for(const s of schools) s.view.recheck(s.sim, rng); };
+  const apply = list => { floor.refresh(); field.set(list, mk); lair?.set(nested(list), mk); for(const s of schools) s.view.recheck(s.sim, rng); };
   return {
     schools, space, obstacles:field.spheres, setPassages(list){ holes = list; },
     /** 独立样板鱼间接触：最近一步推开的配对数与剩余交叠；overlap() 量当前姿态（实机探针与单测用） */
@@ -587,7 +591,7 @@ export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS,
         }else if(hunting && !feeding && s.view.studio){
           for(let i=0;i<s.spec.count;i++) s.sim.gulpCool[i] = Math.max(s.sim.gulpCool[i],0.9*chance(i,0,1)**2);
         }
-        s.sim.step(d, { ...own, ...(hunting ? { feeder } : {}), ...(s.view.studio ? { grid:null, schools:[] } : {}) }, s.view, s);
+        s.sim.step(d, { ...own, ...(s.view.space===space ? {} : { obstacles:s.view.space.field.spheres }), ...(hunting ? { feeder } : {}), ...(s.view.studio ? { grid:null, schools:[] } : {}) }, s.view, s);
         if(hunting && !separate) s.view.feed(s,own,d);
       }
       feeding = ctx.pellets.length>0;

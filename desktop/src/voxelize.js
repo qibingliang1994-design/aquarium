@@ -9,7 +9,7 @@ export const GRID = OPEN ? { x:NX, y:Math.ceil((TH+0.3)/CELL), z:Math.ceil(HD*2/
 export const gridIndex = (i,j,k) => i+GRID.x*(j+GRID.y*k);
 
 /**
- * @param {{ position:ArrayLike<number>, index:ArrayLike<number>|null, matrix:number[], albedo:[number,number,number], coverage?:number, solid?:boolean, leaf?:boolean, sway?:number, stiff?:number, emit?:number, fluor?:number[]|null }[]} parts
+ * @param {{ position:ArrayLike<number>, index:ArrayLike<number>|null, matrix:number[], albedo:[number,number,number], coverage?:number, solid?:boolean, nest?:boolean, leaf?:boolean, sway?:number, stiff?:number, emit?:number, fluor?:number[]|null }[]} parts
  * matrix 为列主序 4×4；coverage 是轮廓贴图的平均覆盖率；emit = 自发光亮度（背光屏），存进 N.w = 2 + emit
  * fluor = 荧光发射色均值（线性 RGB，珊瑚）；返回的 F 每体素一个 vec4，没有任何荧光件时为 null
  */
@@ -37,7 +37,7 @@ export function voxelize(parts){
         const i = Math.floor((v[0][0]+ax*u+bx*r+HW)/c), j = Math.floor((v[0][1]+ay*u+by*r)/c), k = Math.floor((v[0][2]+az*u+bz*r+HD)/c);
         if(i<0||j<0||k<0||i>=GRID.x||j>=GRID.y||k>=GRID.z) continue;
         const o = gridIndex(i,j,k)*4, wc = w*cov;
-        if(p.solid) solid[o/4] = 1;
+        if(p.solid && solid[o/4]!==1) solid[o/4] = p.nest ? 2 : 1;                                  // 2 = 只有海葵触手占着，小丑鱼进得去
         if(swing>sweep[o/4]) sweep[o/4] = swing;
         A[o] += p.albedo[0]*wc; A[o+1] += p.albedo[1]*wc; A[o+2] += p.albedo[2]*wc; A[o+3] += wc;
         N[o] += nx/len*wc; N[o+1] += ny/len*wc; N[o+2] += nz/len*wc; if(p.leaf) N[o+3] += wc; if(p.emit) G[o/4] += p.emit*wc;

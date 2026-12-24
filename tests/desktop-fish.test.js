@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, Euler, IcosahedronGeometry, Line3, Matrix4, Quaternion, Triangle, Vector3 } from 'three';
 import { buildSDF } from '../desktop/src/fish/sdf.js';
-import { CELL, createField, prepareSync } from '../desktop/src/fish/field.js';
+import { CELL, DISC, createField, disc, nested, prepareSync } from '../desktop/src/fish/field.js';
 import { photoShape, poseShape, specShape } from '../desktop/src/fish/body.js';
 import { createWorld, heightMap, STRIDE } from '../desktop/src/fish/world.js';
 import { createTerrain } from '../desktop/src/terrain.js';
@@ -134,6 +134,12 @@ describe('桌面端鱼群：编辑、洞与缸型', () => {
     const near = (x, far) => { let n = 0, all = 0; const r = run(world, 1200, far, { each:t=>{ if(t>300) for(const p of world.schools.find(s=>s.spec.id==='clown').pos){ all++; if(Math.hypot(p.x-x, p.y-0.62, p.z-0.1)<0.75) n++; } } }); return { k:n/all, bad:r.bad }; };
     const a = near(-1.2, referee(at(-1.2))); expect(a.k).toBeGreaterThan(0.9); expect(a.bad).toEqual(ZERO);
     await world.rebuild(at(0.9), [], home(0.9)); run(world, 400, null); const b = near(0.9, referee(at(0.9))); expect(b.k).toBeGreaterThan(0.9); expect(b.bad).toEqual(ZERO);
+  }, 60000);
+  it('小丑鱼钻得进海葵触手、穿不过口盘；别的鱼照整丛绕开', () => {
+    const bush = new CylinderGeometry(0.30,0.30,0.36,24,6).translate(0,0.18,0), matrix = place([0,0.6,0], [0,0,0], 1), low = disc(bush), solids = [{ geometry:bush, matrix, den:{ geometry:low } }], top = 0.96, deep = 0.36*(1-DISC);
+    const world = createWorld([kindOf('clown',4), kindOf('tetra',8)], { ground:bedY, solids, hosts:[{ c:new Vector3(0,top,0), r:0.3, deep }], rngSeed:4 }), clown = world.schools.find(s=>s.spec.id==='clown'), rest = world.schools.find(s=>s.spec.id!=='clown'); let inside = 0, all = 0, other = 0;
+    const r = run(world, 2400, referee(nested(solids)), { each:t=>{ if(t<300) return; const into = p => Math.hypot(p.x,p.z)<0.28 && p.y<top; for(const p of clown.pos){ all++; if(into(p)) inside++; } for(const p of rest.pos) if(into(p)) other++; } });
+    expect(inside/all).toBeGreaterThan(0.3); expect(other).toBe(0); expect(r.bad).toEqual(ZERO);
   }, 60000);
   it('上一帧数据就是前一步的当前帧；暂停（dt = 0）时两者相等', () => {
     const world = createWorld(few(), { ground:bedY, rngSeed:3 }); world.step(1/60, 1); const a = world.schools[0].view.inst, cur = a.slice(0,16); world.step(1/60, 1+1/60); expect(Array.from(a.slice(16,32))).toEqual(Array.from(cur)); expect(Math.hypot(a[0]-a[16], a[2]-a[18])).toBeGreaterThan(1e-5);

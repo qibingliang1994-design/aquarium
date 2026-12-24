@@ -78,11 +78,11 @@ export default {
   pebbles:{ a:'namaqualand_stones_01', n:90, s:[0.28,1.15], tint:[1.95,2.15,2.35] },
   styles:{                                                        // 活体色：资产是博物馆标本配的保守色，按同种活体的常见色相各推一步
     coral_rock_1:{ tint:[0.92,0.92,0.80], film:0.34, grime:0.5 }, coral_rock_2:{ tint:[0.84,0.84,0.74], film:0.45, grime:0.5 }, coral_rock_3:{ tint:[0.92,0.90,0.80], film:0.34, grime:0.5 },
-    coral_acropora_humilis:{ tint:[0.84,0.86,1.25] }, coral_acropora_valenciennesi:{ tint:[0.98,0.80,1.35] }, coral_acropora_cervicornis:{ tint:[0.80,1.10,0.78] }, coral_acropora_retusa:{ tint:[0.82,1.20,0.72] }, coral_acropora_table:{ tint:[1.08,0.84,1.02] },
-    coral_pocillopora_damicornis:{ tint:[1.32,0.70,0.92] }, coral_pocillopora_grandis:{ tint:[0.96,1.10,0.66] }, coral_pavona_cactus:{ tint:[0.92,1.10,0.70] }, coral_turbinaria:{ tint:[1.02,1.00,0.62] },
-    coral_goniastrea:{ tint:[0.86,1.18,0.82] }, coral_favites:{ tint:[1.22,0.92,0.80] }, coral_lobophyllia:{ tint:[1.28,0.78,0.72] }, coral_seafan:{ tint:[1.05,0.62,0.80] }, coral_anemone:{ tint:[0.98,1.06,0.80] }, coral_leather:{ tint:[0.98,0.98,0.82] },
+    coral_acropora_humilis:{ tint:[0.74,0.80,1.42], vivid:1.7, glow:0.65 }, coral_acropora_valenciennesi:{ tint:[1.02,0.70,1.46], vivid:1.8, glow:0.5 }, coral_acropora_cervicornis:{ tint:[0.68,1.12,0.74], vivid:1.6, glow:1.4 }, coral_acropora_retusa:{ tint:[0.70,1.22,0.68], vivid:1.6, glow:1.3 }, coral_acropora_table:{ tint:[1.18,0.76,1.14], vivid:1.8, glow:0.65 },
+    coral_pocillopora_damicornis:{ tint:[1.42,0.64,0.98], vivid:1.6, glow:1.3 }, coral_pocillopora_grandis:{ tint:[0.84,1.12,0.66], vivid:1.5, glow:1.4 }, coral_pavona_cactus:{ tint:[0.80,1.14,0.70], vivid:1.5, glow:1.4 }, coral_turbinaria:{ tint:[1.10,0.98,0.56], vivid:1.4, glow:1.3 },
+    coral_goniastrea:{ tint:[0.74,1.20,0.84], vivid:1.6, glow:1.2 }, coral_favites:{ tint:[1.32,0.84,0.78], vivid:1.5, glow:1.2 }, coral_lobophyllia:{ tint:[1.38,0.70,0.72], vivid:1.4, glow:1.1 }, coral_seafan:{ tint:[1.05,0.62,0.80], vivid:1.3 }, coral_anemone:{ tint:[0.98,1.06,0.80], vivid:1.2 }, coral_leather:{ tint:[0.98,0.98,0.82] },
   },
   passages:[{ c:[-0.90,0.56,-0.16], n:[0,0,1], w:0.36, h:0.36, len:0.45 }],                  // 大礁拱洞，按三角网格实测的净空
-  air:null, fish:{ clown:6, chromis:12, ytang:2, btang:2, mandarin:2 },
+  air:null, fish:{ clown:6, chromis:12, ytang:1, btang:1, mandarin:2 },
   cam:{ pos:[0,1.15,9.0], tgt:[0,0.80,0], fov:30 },
 };

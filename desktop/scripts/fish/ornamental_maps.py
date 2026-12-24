@@ -312,8 +312,9 @@ def bake(name):
         write(np.s_[752:,:1760],tint*(.84+.25*ray+.03*fray)[...,None],.2+.48*ray,.35,.06,opacity)
         iris = down(eye)
         if gold:
-            tint = {'五花':[.52,.52,.50],'墨':[.90,.95,1]}                 # 黑鱼是银环，其余是深橄榄褐里一圈细金
-            iris *= tint.get(coat,[.56,.47,.30])
+            lum = iris.mean(-1,keepdims=True)
+            # 黑鱼的虹膜接近体色，只有瞳孔外一圈细金发亮；其余是深橄榄褐里一圈细金。整圈发白的话，黑身上就剩一只眼睛
+            iris *= np.array([.17,.145,.115])+np.array([.40,.31,.17])*fade((lum-168)/50) if coat=='墨' else {'五花':[.52,.52,.50]}.get(coat,[.56,.47,.30])
         elif ranchu:
             iris *= [.80,.66,.44] if i==0 else [.80,.60,.36]                 # 细金环外是深褐，和实拍一致
         write(np.s_[752:,1760:],iris,*[down(v)[...,0] for v in (pupil,rough,silver)])

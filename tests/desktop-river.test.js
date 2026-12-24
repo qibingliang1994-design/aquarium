@@ -70,7 +70,7 @@ describe('水流里的东西', () => {
   });
   it('鱼头朝上游停在活动范围里，不被水冲走，也不打转', () => {
     const swim = { snout:0.5, length:1, freq:3.9, lambda:1.04, amp:0.59, env:[0.013,-0.055,0.155] }, geometry = new SphereGeometry(0.5, 32, 20).scale(1, 0.3, 0.16); geometry.setAttribute('_fin', new BufferAttribute(new Float32Array(geometry.attributes.position.count*3), 3));
-    const make = (/** @type {any} */ stream) => { const spec = { ...sized(speciesOf('koi'), def.size.koi), count:6, slice:true, senseR:7 }; return createWorld([{ spec, meta:{ studio:true }, geometry, swim, shape:photoShape(geometry, swim), k:spec.L }], { ground:t.bedY, flow:stream, bounds:{ ...deriveBounds(VOLUME), swim:def.swim }, rngSeed:40 }); };
+    const make = (/** @type {any} */ stream) => { const spec = { ...sized(speciesOf('bitterling'), def.size.bitterling), count:6, slice:true, senseR:7 }; return createWorld([{ spec, meta:{ studio:true }, geometry, swim, shape:photoShape(geometry, swim), k:spec.L }], { ground:t.bedY, flow:stream, bounds:{ ...deriveBounds(VOLUME), swim:def.swim }, rngSeed:40 }); };
     const w = make(current), [s] = w.schools; let clock = 0, up = 0, n = 0, turn = 0; for(let f=0;f<60*40;f++){ w.step(1/60, clock += 1/60); if(f<600 || f%6) continue;
       for(let i=0;i<s.spec.count;i++){ const p = s.pos[i], h = s.sim.smv[i]; current.at(p.x, p.z, u); if(u.length()>0.2){ n++; if(h.x*u.x+h.z*u.z<0) up++; } turn += Math.abs(s.sim.yawRate[i]); expect(Math.abs(p.x)).toBeLessThan(def.swim.x+0.6); expect(p.y).toBeLessThan(WY); } }
     s.pos.forEach((p,i)=>expect(Math.hypot(p.x-s.view.dest[i].x, p.z-s.view.dest[i].z), `${i}`).toBeLessThan(3.5));      // 赶得上换的地方，没被急水挡在下游

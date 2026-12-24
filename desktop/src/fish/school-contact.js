@@ -100,7 +100,7 @@ export function schoolContact(schools, space){
     g.copy(p).addScaledVector(normal, step);
     push.k = inst[o+3]; push.n.set(0,0,0); push.hit = false;
     const P = poseShape(shape, q.fromArray(inst,o+4), inst[o+3], inst[o+8], inst[o+9], inst[o+10]);
-    if(!resolve(space,shape,P,g,true,push)) return 0;
+    if(!resolve(s.view.space ?? space,shape,P,g,true,push)) return 0;
     const done = (g.x-p.x)*normal.x+(g.y-p.y)*normal.y+(g.z-p.z)*normal.z;
     p.copy(g).toArray(inst,o);
     const v = s.vel[a.i], speed = v.dot(normal);

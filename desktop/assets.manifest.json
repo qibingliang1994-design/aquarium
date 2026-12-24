@@ -91,7 +91,8 @@
       "plant_stellata",
       "plant_vallis",
       "plant_java",
-      "plant_crown"
+      "plant_crown",
+      "plant_crypt"
     ],
     "scripts/wood": [
       "wood_classic_main",

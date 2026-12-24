@@ -1,4 +1,4 @@
-"""一条命令从原件重建九种水草：python desktop/scripts/plants/build.py [名...] [--no-fetch] [--mesh] [--render]
+"""一条命令从原件重建十种水草：python desktop/scripts/plants/build.py [名...] [--no-fetch] [--mesh] [--render]
   取件 → 摆正（缓存 .tmp/plants/rect）→ 图集 → 生长与建网 → gltf / lod / json → 自检；--mesh 只重做网格（沿用上次图集），--render 追加审片图"""
 import json, math, pathlib, pickle, subprocess, sys, zlib
 import numpy as np

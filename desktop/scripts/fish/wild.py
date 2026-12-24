@@ -17,11 +17,11 @@ BUILD = ROOT/'.tmp/fish/build'
 SPECIES = {
     'cardinal':dict(coats=['一','二','三','四'], gill=.236, keel=.05, swim=(4.2,.6,1),
         root={'Pectoral':(.244,-.030,.258,-.064),'Pelvic':(.45,-.121,.50,-.130)}, range={'Dorsal':(.40,.75),'Adipose':(.76,1.05)}),
-    'angelfish':dict(coats=['中断肩带','单宽尾带','多带折钩','肩点弯带','散斑斜带'], gill=.315, stump=.003, box=(-.05,-1.15,1.5,1.0), warp=[(-.1,-.1),(0,0),(.277,.212),(.42,.365),(.62,.60),(1,1),(1.6,1.6)], tall=True, swim=(2.6,.45,1.1), rest=.25,
+    'angelfish':dict(coats=['标准四带','宽后带','宽中带','细中带','带间短纹'], gill=.315, stump=.003, box=(-.05,-1.15,1.5,1.0), warp=[(-.1,-.1),(0,0),(.277,.212),(.42,.365),(.62,.60),(1,1),(1.6,1.6)], tall=True, swim=(2.6,.45,1.1), rest=.25,
         root={'Pectoral':(.382,.038,.398,-.049)}),
     'bitterling':dict(coats=['雄鱼','雌鱼'], gill=.225, wide=[(0,1),(.3,1.15),(.7,1.15),(1,1)], keel=.10, tall=True, swim=(3.2,.6,1), meta=dict(hens=1),
         root={'Pectoral':(.235,-.085,.258,-.125),'Pelvic':(.45,-.19,.515,-.19)}),
-    'panda':dict(coats=['淡杏圆尾','砂金透鳍','绯肩宽带','银身垂斑','蜜色楔尾','粉砂黑帆'], gill=.262, keel=.12, flat=.16, lip=-.016, gap=.22, **{'from':.050}, chin=[(0,.012),(.022,-.022),(.06,-.040),(.10,-.050)], swim=(3.4,.5,1),
+    'panda':dict(coats=['淡杏圆尾','砂金透鳍','绯肩宽带','银身垂斑','蜜色楔尾','粉砂黑帆'], gill=.262, keel=.12, flat=.16, lip=-.026, gap=.20, **{'from':.050}, chin=[(0,.004),(.022,-.026),(.06,-.042),(.10,-.050)], line={'top':[(0,.003),(.02,.015),(.05,.026),(.10,.028),(.15,.022),(.21,.010),(.30,0)]}, swim=(3.4,.5,1),
         root={'Pectoral':(.268,-.068,.30,-.10),'Pelvic':(.50,-.135,.55,-.13)}, range={'Dorsal':(.38,.80),'Adipose':(.80,1)}),
     'pearl':dict(coats=['折带','宽锯齿','细断带'], gill=.235, wide=[(0,1),(.3,1.1),(.7,1.15),(1,1)], keel=.05, tall=True, lip=.006, round=1.18, mouthY=.88, swim=(2.6,.45,1.1),
         root={'Pectoral':(.272,-.108,.288,-.142)}),
@@ -85,10 +85,10 @@ def whiskers(patch, sl, F):
     from math import sin
     _,w,_,low = F['stations'][-1]
     for side in (-1,1):
-        for i,(start,width,length) in enumerate([(.010,.62,.115),(.026,.86,.095)]):
+        for i,(start,width,length) in enumerate([(.012,.66,.100),(.027,.88,.074)]):
             rings = []
             for t in (0,.13,.31,.54,.78,.94,1):
-                r = .0050*(1-.80*t); row = []
+                r = .0036*(1-.78*t); row = []
                 for j in range(8):
                     a = j*pi/4
                     x = start+length*(-.10*t+.55*t*t)+r*cos(a); y = width*w+length*(.30*t+.16*sin(pi*t))+r*sin(a)

@@ -63,9 +63,8 @@ export default {
   swim:{ x:4.1, z:3.8, pan:[5.4,3.0],
     tour:[ at(-2.6,-0.24), at(-1.2,-0.14), at(0.4,0.08), at(1.8,0.22), at(3.2,0.24), at(2.0,0.02), at(0.0,-0.14), at(-1.6,-0.30) ],
     shoals:{
-      // 主群沿深槽排成一条长队；小的两群在两侧的缓水里
-      bitterling:{ groups:1, long:1.9, wide:0.62, tour:[ at(0.6,0.10), at(2.0,0.20), at(-0.6,-0.04) ] },
-      tanichthys:{ groups:2, long:0.9, wide:0.45, tour:[ at(-1.8,0.42), at(0.6,-0.42), at(3.0,-0.26), at(1.2,0.58) ] },
+      // 只养唐鱼：急水里待得住的小型溪鱼。两群都沿深槽排成长队，前后错开
+      tanichthys:{ groups:2, long:1.5, wide:0.55, tour:[ at(0.6,0.10), at(2.0,0.20), at(-0.6,-0.04), at(3.0,0.22) ] },
     } },
   bed:{
     soil:{ a:'gravel_stones', size:0.95, tint:[0.62,0.56,0.45] }, sand:{ a:'gravel_floor_02', size:0.80, tint:[0.080,0.076,0.064], gamma:1 },
@@ -100,6 +99,6 @@ export default {
   styles:{
     namaqualand_boulder_05:{ sunk:[0.66,0.56,0.38], tris:22000, film:0.22, grime:0.50, moss:0.10, aoMin:0.55, mossUV:5, mossTint:[1.35,1.50,0.78] },
   },
-  fish:{ bitterling:34, tanichthys:22 }, size:{ bitterling:1.55, tanichthys:1.25 },
+  fish:{ tanichthys:64 }, size:{ tanichthys:2.0 },
   cam:{ pos:[0.90,9.40,10.60], tgt:[0.10,1.15,-0.25], fov:36 },
 };

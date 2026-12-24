@@ -39,7 +39,8 @@ export function buildHardscape(c){
   const material = (name, tint) => memo(mats, `${name}|${tint ?? ''}`, ()=>{
     const i = { ...assetInfo(name), ...def.styles?.[name] }, A = lib.models[name], raw = scanned(A, { k:i.k ?? 1, tint:vec3(...(tint ?? i.tint ?? [1,1,1])) }), s = sunk(i.aoMin ? { ...raw, ao:mix(float(i.aoMin), float(1), raw.ao) } : raw, i.sunk);      // 扫描件贴地的一圈遮蔽烘成了全黑，石脚露在水边时要抬起来
     if(i.role==='coral'){                                                        // 肉质：thickness 通道薄处透光，荧光只由蓝光通道激发（见 passes 的 fluor）
-      return gMaterial({ albedo:s.albedo.clamp(0.02,0.8), normal:s.normal, rough:s.rough.mul(0.6).add(0.12), ao:s.ao, cavity:s.third, trans:mix(float(0.30), float(0.04), smoothstep(0.1,0.8,s.third)), fluor:A.flu, sway:soft(name, A) });
+      const tone = i.vivid ? mix(vec3(s.albedo.dot(vec3(0.2126,0.7152,0.0722))), s.albedo, float(i.vivid)) : s.albedo;                       // 活体色素比标本照片纯：绕亮度拉开，明暗不变
+      return gMaterial({ albedo:tone.clamp(0.02,0.8), normal:s.normal, rough:s.rough.mul(0.6).add(0.12), ao:s.ao, cavity:s.third, trans:mix(float(0.30), float(0.04), smoothstep(0.1,0.8,s.third)), fluor:A.flu, fluorK:i.glow ?? 1, sway:soft(name, A) });
     }
     const age = { film:i.film, grime:i.grime };
     /** 苔毯盖在风化过的木石上，再一起分干湿：跨出水面的苔也有湿带 */

@@ -247,7 +247,9 @@ export function createSceneStore(){
       const d = get(id), p = d?.presetId ? findPreset(d.presetId) : null;
       if(!d || !p) return null;
       const fresh = { ...cloneDoc(p), id:d.id, name:d.name, milestones:d.milestones };   // 已领的里程碑不随造景重置
-      return this.save(fresh);
+      const saved = this.save(fresh);
+      if(thumbs[id]){ delete thumbs[id]; writeThumbs(); }
+      return saved;
     },
     /** @param {string} id */
     thumb: id => thumbs[id] ?? null,

@@ -28,10 +28,13 @@ varying vec2 vUv;
 #define PI 3.14159265
 #define SLICES __SLICES__
 #define STEPS __STEPS__
+// 透视相机的逆投影只有 7 个非零项。保留偏轴项，中心深度复用已经读出的 d0。
+vec3 viewPos(vec2 uv, float d){
+  vec2 xy = (uv * 2.0 - 1.0) * vec2(uProjInv[0].x, uProjInv[1].y) + uProjInv[3].xy;
+  return vec3(xy, uProjInv[3].z) / (uProjInv[2].w * (d * 2.0 - 1.0) + uProjInv[3].w);
+}
 vec3 viewPos(vec2 uv){
-  float d = texture2D(tDepth, uv).x;
-  vec4 p = uProjInv * vec4(vec3(uv, d) * 2.0 - 1.0, 1.0);
-  return p.xyz / p.w;
+  return viewPos(uv, textureLod(tDepth, uv, 0.0).x);
 }
 // 4×4 有序抖动（Bayer）：与模糊核同尺寸，模糊后图样完全抵消
 const float B4[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
@@ -47,7 +50,7 @@ float fastAcos(float x){
 void main(){
   float d0 = texture2D(tDepth, vUv).x;
   if(d0 >= 0.99999){ gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0); return; }
-  vec3 P = viewPos(vUv);
+  vec3 P = viewPos(vUv, d0);
   // 法线：两侧取深度差更小的一侧（轮廓处不把前景和背景连成斜面）
   vec3 l = viewPos(vUv - vec2(uDepthPx.x, 0.0)), r = viewPos(vUv + vec2(uDepthPx.x, 0.0));
   vec3 b = viewPos(vUv - vec2(0.0, uDepthPx.y)), t = viewPos(vUv + vec2(0.0, uDepthPx.y));
@@ -110,7 +113,7 @@ void main(){
     float w = max(1.0 - abs(s.y - c.y) / tol, 0.0) + 1e-3;
     sum += s.x * w; wSum += w;
   }
-  gl_FragColor = vec4(sum / wSum, c.y, 0.0, 1.0);
+  gl_FragColor = vec4(sum / wSum, 0.0, 0.0, 1.0);
 }`;
 
 /** 画质档 → [切片数, 每侧步数]（档位越高越省；超出表的档位不跑 AO） */
@@ -123,8 +126,8 @@ export function aoRadiusPx(/** @type {{ radius:number, proj11:number, height:num
 /** @param {{ camera:THREE.PerspectiveCamera }} opts */
 export function createGTAO({ camera }){
   const opt = { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
-  const rtRaw = new THREE.WebGLRenderTarget(2, 2, opt);
-  const rtBlur = new THREE.WebGLRenderTarget(2, 2, opt);
+  const rtRaw = new THREE.WebGLRenderTarget(2, 2, { ...opt, format: THREE.RGFormat });   // 可见度、视深
+  const rtBlur = new THREE.WebGLRenderTarget(2, 2, { ...opt, format: THREE.RedFormat }); // 合成只取可见度
   rtRaw.texture.minFilter = rtRaw.texture.magFilter = THREE.NearestFilter;   // 模糊按纹素中心取
   rtRaw.texture.name = 'ao.raw'; rtBlur.texture.name = 'ao.blur';
   const u = {

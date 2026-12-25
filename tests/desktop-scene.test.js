@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { BoxGeometry, Matrix4, Vector3 } from 'three';
-import { createField, prepareSync, withClearance } from '../desktop/src/fish/field.js';
+import { BoxGeometry, Matrix4, Texture, Vector3 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildAquascape } from '../desktop/src/aquascape.js';
+import { createField, nested, prepareSync, withClearance } from '../desktop/src/fish/field.js';
 import { fitSpheres } from '../desktop/src/fish/sdf.js';
 import { buildOccupancy } from '../desktop/src/build/occupancy.js';
 import { voxelize, fillBelow, GRID, gridIndex } from '../desktop/src/voxelize.js';
@@ -13,6 +15,33 @@ import { HW, HD, HX, HZ, WATERS, WY } from '../desktop/src/dims.js';
 const I = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
 
 describe('桌面端体素化', () => {
+  it('小丑鱼能进海葵的真实空隙，但不能穿过触手或口盘', ()=>{
+    // 低模封住缺口，高模留下约两条鱼宽的缝。两种鱼看到的实体触手必须相同。
+    const stalk = x=>new BoxGeometry(.06,.4,.12,1,4,1).translate(x,.2,0);
+    const full = mergeGeometries([stalk(-.12),stalk(.12),new BoxGeometry(.3,.08,.12).translate(0,.04,0)]);
+    const host = { geos:[full], lods:[new BoxGeometry(.3,.4,.12)], alb:new Texture(), nor:new Texture(), orm:new Texture(), mean:{ rgb:[.3,.3,.3] } };
+    const soil = { a:'dirt', tint:[1,1,1] }, def = { seed:7, bed:{ soil, sand:soil, path:()=>0, height:()=>.3 },
+      backdrop:{ kind:'film', top:[0,0,0], bottom:[0,0,0] }, corals:[{ a:'coral_anemone', x:0, y:.6, z:0, s:1 }] };
+    const tank = buildAquascape(def,{ models:{coral_anemone:host}, surfaces:{dirt:host} },null,def,()=>({}));
+    const parts = tank.voxParts(), rock = { ...parts[0], matrix:new Matrix4().makeTranslation(1,.6,0).toArray(), nest:false };
+    const field = createField({x:HX,y:WY,z:HZ},()=>0), install = list=>field.set(list,(x,y,z,r)=>({c:new Vector3(x,y,z),r}));
+    for(const vox of [[...parts,rock],parts]){
+      const solids = withClearance(tank.solids(),voxelize(vox));
+      prepareSync(solids); install(solids);
+      expect(field.dist(0,.99,0)).toBeLessThan(0);
+      install(nested(solids));
+      expect(field.dist(.12,.95,0)).toBeLessThan(0);
+      expect(field.dist(0,.64,0)).toBeLessThan(0);
+      expect(field.dist(0,.99,0)).toBeGreaterThan(.04);
+      if(vox.includes(rock)) expect(field.dist(1,.99,0)).toBeLessThan(0);
+    }
+    // 放大三倍后，触手顶端能随水流横移约 0.022。摆动经过的位置也要挡住鱼体。
+    tank.edit('coral-0',{ s:3 },{ live:true });
+    const moving = tank.solids();
+    prepareSync(moving); install(moving);
+    expect(field.dist(.47,1.78,0)).toBeLessThan(0);
+    expect(field.dist(0,1.78,0)).toBeGreaterThan(.1);
+  });
   it('鱼群感知水草的实际高度，能从悬叶下穿过，移除后原处不再挡路', ()=>{
     const leaf = { position:[-0.4,1,-0.4, 0.4,1,-0.4, 0,1,0.4], index:null, matrix:I, albedo:[0.1,0.3,0.1], leaf:true };
     const field = createField({x:HX,y:WY,z:HZ},()=>0);

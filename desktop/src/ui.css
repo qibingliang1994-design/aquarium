@@ -1,8 +1,10 @@
-/* 桌面界面：全部靠右。这里只排版文字和控件，玻璃底由渲染管线画（glass/），所以容器没有底色。
- * --u 是界面单位：1080 高时 1px，随屏高放大，4K 全屏远看也读得清。
- * 尺寸规矩：间距走 4 / 8 格；圆角同心，内圆角 = 外圆角 − 内边距；字只有 12、13、30 三档，常规与半粗两种字重；
- * 强调色只给三处：焦点环、开着的开关、保存。其余一律黑白，通道滑杆的颜色是数据不算 */
-:root{--u:clamp(1px,.0926vh,2.2px);--gap:calc(14*var(--u));--edge:calc(16*var(--u));--rail:calc(74*var(--u));--R:calc(32*var(--u));--ink:#fff;--fill:rgba(0,0,0,.16);--groove:rgba(0,0,0,.28);--on:rgba(255,255,255,.86);--dark:#14302b;--halo:0 0 calc(2*var(--u)) rgba(0,0,0,.62),0 0 calc(4*var(--u)) rgba(0,0,0,.9),0 0 calc(6*var(--u)) rgba(0,0,0,.95),0 0 calc(10*var(--u)) rgba(0,0,0,.9);--accent:#b9f3e6;--spring:cubic-bezier(.22,1.12,.36,1)}
+/* 文字和控件用原生布局，背景折射仍由 glass/ 绘制。--u 随屏高放大，4K 远看也清晰。 */
+:root{
+  --u:clamp(1px,.0926vh,2.2px);--gap:calc(14*var(--u));--edge:calc(24*var(--u));--rail:calc(124*var(--u));--R:calc(28*var(--u));
+  --ink:#f5faf8;--fill:rgba(0,0,0,.16);--groove:rgba(0,0,0,.28);--on:#c7f1e1;--dark:#11362e;
+  --halo:0 calc(1*var(--u)) calc(3*var(--u)) rgba(0,15,15,.65);--accent:#b5eed9;--spring:cubic-bezier(.22,1.12,.36,1)
+}
+.rail,.tanks,.light,.tip,.card{background:rgba(9,29,32,.48)}
 .rail,.tanks,.light,.tip{position:fixed;box-sizing:border-box;color:var(--ink);font-size:calc(14*var(--u));line-height:1.45;border-radius:var(--R);text-shadow:var(--halo);text-autospace:normal}
 .rail button,.tanks button,.light button{font:inherit;color:inherit;text-shadow:inherit;border:0;cursor:pointer;white-space:nowrap}
 .rail :focus-visible,.tanks :focus-visible,.light :focus-visible{outline:calc(2*var(--u)) solid var(--accent);outline-offset:calc(-1*var(--u))}
@@ -23,13 +25,15 @@
 .tanks button:active,.light button:active{scale:.97;transition-duration:.08s}
 
 /* 主栏。竖直居中不用 transform：位移留给玻璃的弹簧 */
-.rail{right:var(--edge);top:0;bottom:0;height:fit-content;max-height:calc(100vh - 16px);margin-block:auto;padding:calc(8*var(--u));will-change:transform}
+.rail{right:var(--edge);top:0;bottom:0;width:var(--rail);height:fit-content;max-height:calc(100vh - 16px);overflow:auto;scrollbar-width:none;margin-block:auto;padding:calc(8*var(--u));will-change:transform}
 .rail .group{display:flex;flex-direction:column;gap:calc(4*var(--u))}
 .rail .group[hidden],.tanks[hidden],.light[hidden],.pick[hidden],.probe[hidden]{display:none}
 .rail .keep[aria-pressed=true]{background:var(--on)}
 .rail .set{--r:calc(var(--R) - 8*var(--u))}
-.rail button{display:grid;justify-items:center;align-content:center;gap:calc(4*var(--u));width:calc(58*var(--u));height:calc(56*var(--u));padding:0;background:transparent;border-radius:calc(var(--R) - 8*var(--u));font-size:calc(12*var(--u));line-height:1.2}
-.icon{width:calc(21*var(--u));height:calc(21*var(--u));fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 calc(3*var(--u)) rgba(0,0,0,.55))}
+.rail button{display:flex;align-items:center;justify-content:flex-start;gap:calc(10*var(--u));width:100%;height:calc(44*var(--u));padding:0 calc(16*var(--u));background:transparent;border-radius:calc(var(--R) - 8*var(--u));font-size:calc(14*var(--u));line-height:1.25;letter-spacing:.04em}
+.rail button[aria-label="换缸"]{padding:0 calc(7*var(--u));font-size:calc(13*var(--u));gap:calc(6*var(--u))}
+.rail .icon{flex:none}
+.icon{width:calc(21*var(--u));height:calc(21*var(--u));fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px calc(2*var(--u)) rgba(0,0,0,.28))}
 [aria-pressed=true] .icon,.rail .live .icon,.rail .main .icon{filter:none}
 .rail button[aria-expanded=true]:not(.live){background:var(--fill)}
 .rail button[aria-pressed=true],.rail button.live{color:var(--dark);text-shadow:none}
@@ -40,12 +44,14 @@
 
 /* 面板：贴着主栏左侧 */
 .tanks,.light{right:calc(var(--edge) + var(--rail) + var(--gap));top:0;bottom:0;height:fit-content;max-height:calc(100vh - 2*var(--edge));margin-block:auto;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) transparent;opacity:0}
-.tanks{display:grid;gap:calc(4*var(--u));width:calc(176*var(--u));padding:calc(12*var(--u))}
-.tanks strong{padding:calc(8*var(--u)) calc(16*var(--u));font-weight:600}
+.tanks{display:grid;gap:calc(4*var(--u));width:calc(204*var(--u));padding:calc(12*var(--u))}
+.tanks strong{padding:calc(8*var(--u)) calc(16*var(--u));font-size:calc(12*var(--u));letter-spacing:.12em;color:var(--accent);font-weight:500}
+.tanks strong:not(:first-child){border-top:1px solid rgba(255,255,255,.2);margin-top:calc(6*var(--u));padding-top:calc(14*var(--u))}
+.tanks [aria-current]::after{content:"✓";float:right;font-weight:600}
 .tanks button{padding:calc(8*var(--u)) calc(16*var(--u));text-align:left;background:transparent;border-radius:calc(var(--R) - 12*var(--u))}
 .tanks button[aria-current]{background:var(--on);color:var(--dark);text-shadow:none}
-/* 打开时自上而下依次浮现，最多等 200 毫秒 */
-.enter>*{animation:rise .26s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(min(var(--k,5),5)*40ms)}
+/* 快速打开，键盘无需等待动效 */
+.enter>*{animation:rise .16s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(min(var(--k,5),5)*16ms)}
 .enter>:nth-child(1){--k:0}.enter>:nth-child(2){--k:1}.enter>:nth-child(3){--k:2}.enter>:nth-child(4){--k:3}.enter>:nth-child(5){--k:4}
 @keyframes rise{from{opacity:0;translate:0 calc(10*var(--u))}}
 @keyframes swap{from{opacity:0;scale:.8}}
@@ -64,7 +70,7 @@
 .tip{right:calc(var(--edge) + var(--rail) + var(--gap));top:calc(24*var(--u));max-width:calc(264*var(--u));padding:calc(12*var(--u)) calc(20*var(--u));border-radius:calc(22*var(--u));opacity:0;pointer-events:none}
 
 /* 灯光面板。上缘固定：切模式、展开细调只往下长，手边的按钮不会跑掉 */
-.light{--in:calc(var(--R) - 20*var(--u));--top:max(var(--edge),50vh - 360*var(--u));top:var(--top);bottom:auto;margin-block:0;max-height:calc(100vh - var(--top) - var(--edge));width:calc(272*var(--u));padding:calc(20*var(--u));font-size:calc(13*var(--u))}
+.light{--in:calc(var(--R) - 20*var(--u));--top:max(var(--edge),50vh - 360*var(--u));top:var(--top);bottom:auto;margin-block:0;max-height:calc(100vh - var(--top) - var(--edge));width:min(calc(296*var(--u)),100vw - var(--rail) - 2*var(--edge) - var(--gap));padding:calc(20*var(--u));font-size:calc(13*var(--u))}
 .light [hidden]{display:none!important}
 /* 一眼先读到现在是什么灯，其余都退后 */
 .light header{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:0 calc(4*var(--u));margin-bottom:calc(16*var(--u))}
@@ -118,7 +124,27 @@
 .probe{position:fixed;left:0;top:0;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.5);pointer-events:none}
 .probe span{position:absolute;left:18px;top:-7px;padding:2px 7px;border-radius:6px;background:rgba(16,20,22,.82);font-size:calc(12*var(--u));white-space:nowrap;font-variant-numeric:tabular-nums}
 
-/* 矮窗口：只留图标，名字仍在提示和读屏里 */
-@media (max-height:680px){.rail button{width:calc(40*var(--u));height:calc(34*var(--u))}.rail button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.rail .sep{margin-block:calc(2*var(--u))}.rail .group{gap:0}.tanks,.light,.tip{right:calc(var(--edge) + 56*var(--u) + var(--gap))}}
+/* 小窗收成图标栏。超矮窗口分两列，保留可点面积。 */
+@media (max-height:570px), (max-width:540px){
+  :root{--edge:10px;--rail:58px;--R:26px;--gap:10px}
+  .rail button,.rail button[aria-label="换缸"]{justify-content:center;padding:0;height:35px;gap:0}
+  .rail button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .rail .sep{margin-block:3px}
+  .rail .group{gap:0}
+  .rail .pills{--g:0px}
+  .light{padding:14px}
+}
+@media (max-height:416px){
+  :root{--rail:96px}
+  .rail .group,.rail .set{display:grid;grid-template-columns:1fr 1fr}
+  .rail .set,.rail button[aria-label="换缸"]{grid-column:1/-1}
+  .rail .sep,.rail .set::before{display:none}
+  .rail .set button:is(.live,[aria-pressed=true]){background:var(--on)}
+}
+@media (max-width:370px){
+  :root{--edge:5px;--gap:6px}
+  .light{padding:10px}
+  .light .chips button{font-size:11px}
+}
 /* 减弱动态：不位移、不缩放，只留颜色和淡入 */
 @media (prefers-reduced-motion:reduce){.pills::before,.toggle::after,.light input[type=range]::-webkit-slider-thumb{transition:none!important}.rail button:active :is(.icon,span),.tanks button:active,.light button:active{scale:none}@keyframes rise{from{opacity:0}}@keyframes swap{from{opacity:0}}.enter>*{animation-duration:.12s;animation-delay:0s}}

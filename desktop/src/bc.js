@@ -75,30 +75,67 @@ export function createCompressor(renderer){
   if(!dev.features.has('texture-compression-bc')) return null;                  // 没有 BC 的平台（移动端）退回 RGBA8
   const pipe = code => dev.createComputePipeline({ layout:'auto', compute:{ module:dev.createShaderModule({ code }), entryPoint:'main' } });
   const P = { mip:pipe(MIP), bc7:pipe(BC7), bc5:pipe(BC5) };
-  const ubo = data => { const b = dev.createBuffer({ size:16, usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST }); dev.queue.writeBuffer(b,0,data); return b; };
+  // 同一资产的多张贴图按序提交，前一张拷走后才会写下一张。临时空间仅在本次同步调用期间复用。
+  const stride = dev.limits.minUniformBufferOffsetAlignment;
+  const rowOf = w => Math.ceil(w/64)*16;
+  const blocks = v => Math.ceil(v/4);
+  let scratch;
+  function workspace(w, h, levels){
+    if(scratch?.w===w && scratch.h===h) return scratch;
+    const src = dev.createTexture({ size:[w,h], format:'rgba8unorm', mipLevelCount:levels, usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST|GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.STORAGE_BINDING });
+    const buffers = [];
+    queueMicrotask(()=>{
+      if(scratch?.src===src) scratch = null;
+      for(const buffer of buffers) buffer.destroy();
+      src.destroy();
+    });
+    const views = Array.from({ length:levels }, (_,l)=>src.createView({ baseMipLevel:l, mipLevelCount:1 }));
+    const params = dev.createBuffer({ size:stride*(levels+1), usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST, mappedAtCreation:true });
+    buffers.push(params);
+    const range = params.getMappedRange();
+    for(let l=0;l<levels;l++) new Uint32Array(range,(l+1)*stride,1)[0] = rowOf(w>>l);
+    params.unmap();
+    const uniform = i=>({ buffer:params, offset:i*stride, size:16 });
+    // 每级编码完先拷走再编码下一级，整条命令只需要一块最大级别的临时存储。
+    const buf = dev.createBuffer({ size:rowOf(w)*blocks(h)*16, usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC });
+    buffers.push(buf);
+    scratch = { w, h, src, views, buf, params, uniform };
+    return scratch;
+  }
   /** @param {import('three').Texture} tex 已加载图片的纹理 @param {'color'|'normal'} kind @param {any} [into] 给了就写进这张已有的压缩纹理（尺寸、种类须相同），引用它的材质不用动 */
   return (tex, kind, into) => {
-    const img = /** @type {any} */ (tex.image), w = img.width, h = img.height, srgb = tex.colorSpace===SRGBColorSpace, levels = Math.floor(Math.log2(Math.min(w,h)))-1, blocks = v => Math.ceil(v/4);        // 边长只要求是 4 的倍数；小级 mip 不足一块的按整块算
-    const src = dev.createTexture({ size:[w,h], format:'rgba8unorm', mipLevelCount:levels, usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST|GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.STORAGE_BINDING });
-    dev.queue.copyExternalImageToTexture({ source:img, flipY:tex.flipY }, { texture:src, premultipliedAlpha:false, colorSpace:'srgb' }, [w,h]);
-    const view = l => src.createView({ baseMipLevel:l, mipLevelCount:1 }), trash = [], cmd = dev.createCommandEncoder(), su = ubo(new Float32Array([srgb ? 1 : 0, tex.userData.film ? 1 : 0, 0, 0])); trash.push(su);
-    for(let l=1;l<levels;l++){
-      const p = cmd.beginComputePass(); p.setPipeline(P.mip); p.setBindGroup(0, dev.createBindGroup({ layout:P.mip.getBindGroupLayout(0), entries:[{ binding:0, resource:view(l-1) },{ binding:1, resource:view(l) },{ binding:2, resource:{ buffer:su } }] }));
-      p.dispatchWorkgroups(Math.ceil((w>>l)/8), Math.ceil((h>>l)/8)); p.end();
+    const img = /** @type {any} */ (tex.image), w = img.width, h = img.height, srgb = tex.colorSpace===SRGBColorSpace, levels = Math.floor(Math.log2(Math.min(w,h)))-1;        // 边长只要求是 4 的倍数；小级 mip 不足一块的按整块算
+    let out = into;
+    try{
+      const { src, views, buf, params, uniform } = workspace(w, h, levels);
+      dev.queue.writeBuffer(params, 0, new Float32Array([srgb ? 1 : 0, tex.userData.film ? 1 : 0]));
+      dev.queue.copyExternalImageToTexture({ source:img, flipY:tex.flipY }, { texture:src, premultipliedAlpha:false, colorSpace:'srgb' }, [w,h]);
+      const cmd = dev.createCommandEncoder();
+      for(let l=1;l<levels;l++){
+        const p = cmd.beginComputePass(); p.setPipeline(P.mip); p.setBindGroup(0, dev.createBindGroup({ layout:P.mip.getBindGroupLayout(0), entries:[{ binding:0, resource:views[l-1] },{ binding:1, resource:views[l] },{ binding:2, resource:uniform(0) }] }));
+        p.dispatchWorkgroups(Math.ceil((w>>l)/8), Math.ceil((h>>l)/8)); p.end();
+      }
+      if(!out){
+        // three r187 由 mip 数量分配存储。内容全部由下方计算通道写入，不分配或上传整套空数据。
+        const mips = Array.from({ length:levels }, (_,l)=>({ data:null, width:w>>l, height:h>>l }));
+        out = new CompressedTexture(/** @type {any} */ (mips), w, h, kind==='normal' ? RED_GREEN_RGTC2_Format : RGBA_BPTC_Format, UnsignedByteType);
+        out.colorSpace = tex.colorSpace; out.wrapS = tex.wrapS; out.wrapT = tex.wrapT; out.anisotropy = tex.anisotropy; out.magFilter = LinearFilter; out.minFilter = LinearMipmapLinearFilter; out.generateMipmaps = false;
+        out.source.dataReady = false; out.needsUpdate = true; renderer.initTexture(out);
+      }
+      const dst = renderer.backend.get(out).texture, pipeE = kind==='normal' ? P.bc5 : P.bc7;
+      for(let l=0;l<levels;l++){
+        const bw = blocks(w>>l), bh = blocks(h>>l), row = rowOf(w>>l);
+        const p = cmd.beginComputePass(); p.setPipeline(pipeE); p.setBindGroup(0, dev.createBindGroup({ layout:pipeE.getBindGroupLayout(0), entries:[{ binding:0, resource:views[l] },{ binding:1, resource:{ buffer:buf } },{ binding:2, resource:uniform(l+1) }] }));
+        p.dispatchWorkgroups(Math.ceil(bw/4), Math.ceil(bh/4)); p.end();
+        cmd.copyBufferToTexture({ buffer:buf, bytesPerRow:row*16, rowsPerImage:bh }, { texture:dst, mipLevel:l }, [bw*4, bh*4]);
+      }
+      dev.queue.submit([cmd.finish()]);
+      return out;
+    }catch(err){
+      if(!into) out?.dispose();
+      throw err;
+    }finally{
+      tex.dispose(); img.close?.();
     }
-    const mips = Array.from({ length:levels }, (_,l)=>({ data:new Uint8Array(blocks(w>>l)*blocks(h>>l)*16), width:w>>l, height:h>>l }));
-    const out = into ?? new CompressedTexture(/** @type {any} */ (mips), w, h, kind==='normal' ? RED_GREEN_RGTC2_Format : RGBA_BPTC_Format, UnsignedByteType);
-    if(!into){ out.colorSpace = tex.colorSpace; out.wrapS = tex.wrapS; out.wrapT = tex.wrapT; out.anisotropy = tex.anisotropy; out.magFilter = LinearFilter; out.minFilter = LinearMipmapLinearFilter; out.generateMipmaps = false; out.needsUpdate = true; renderer.initTexture(out); }
-    const dst = renderer.backend.get(out).texture, pipeE = kind==='normal' ? P.bc5 : P.bc7;
-    for(let l=0;l<levels;l++){
-      const bw = blocks(w>>l), bh = blocks(h>>l), row = Math.ceil(bw/16)*16, buf = dev.createBuffer({ size:row*bh*16, usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC }), u = ubo(new Uint32Array([row,0,0,0])); trash.push(buf,u);
-      const p = cmd.beginComputePass(); p.setPipeline(pipeE); p.setBindGroup(0, dev.createBindGroup({ layout:pipeE.getBindGroupLayout(0), entries:[{ binding:0, resource:view(l) },{ binding:1, resource:{ buffer:buf } },{ binding:2, resource:{ buffer:u } }] }));
-      p.dispatchWorkgroups(Math.ceil(bw/4), Math.ceil(bh/4)); p.end();
-      cmd.copyBufferToTexture({ buffer:buf, bytesPerRow:row*16, rowsPerImage:bh }, { texture:dst, mipLevel:l }, [bw*4, bh*4]);
-    }
-    dev.queue.submit([cmd.finish()]); dev.queue.onSubmittedWorkDone().then(()=>{ for(const b of trash) b.destroy(); src.destroy(); });
-    for(const m of mips) /** @type {any} */ (m).data = null;                    // 占位数据只为建纹理，释放内存
-    tex.dispose(); img.close?.();
-    return out;
   };
 }

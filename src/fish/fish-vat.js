@@ -56,7 +56,7 @@ export class VatFish {
         const mat = part.material.clone();
         mat.side = side;                           // 鳍片是单面几何：双面渲染，避免背向时整片消失
         decorateFishMaterial(mat, { causticK, vat:uni });
-        const mesh = new THREE.InstancedMesh(geo, mat, capacity);
+        const mesh = new THREE.InstancedMesh(geo, mat, 0);
         mesh.instanceMatrix = this.matAttr;        // 同物种所有子网格共用一份矩阵缓冲：每帧只上传一次
         if(this.colAttr) mesh.instanceColor = this.colAttr;
         mesh.count = 0;
@@ -101,7 +101,7 @@ export class VatFish {
       sh.vertexShader = VAT_VERT_HEAD + sh.vertexShader.replace('#include <skinning_vertex>',
         'transformed = (vatSkin() * vec4(transformed, 1.0)).xyz;');
     };
-    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ side:THREE.DoubleSide }), this.capacity);
+    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ side:THREE.DoubleSide }), 0);
     mesh.instanceMatrix = this.matAttr; mesh.count = 0; mesh.frustumCulled = false;
     mesh.castShadow = true; mesh.customDepthMaterial = dm; mesh.material.shadowSide = THREE.DoubleSide;
     mesh.layers.set(SHADOW_ONLY_LAYER);           // 主画面不画，只在阴影 pass 里出现
@@ -123,7 +123,7 @@ export class VatFish {
   flush(){ this.matAttr.needsUpdate = true; this.animT.needsUpdate = true; this.animW.needsUpdate = true; }
   dispose(){
     this.group.removeFromParent();
-    for(const m of this.meshes) m.customDepthMaterial?.dispose();
+    for(const m of this.meshes){ m.customDepthMaterial?.dispose(); m.dispose(); }
     for(const g of this.geos) g.dispose();
   }
 }

@@ -22,8 +22,8 @@ export function createThumbnails({ camera, composer, renderer, store, runtime, a
     if(thumb){ camera.position.set(thumb.pos[0], thumb.pos[1], thumb.pos[2]); camera.lookAt(thumb.tgt[0], thumb.tgt[1], thumb.tgt[2]); }
     else if(isNatural(runtime.doc.tank)){ camera.position.set(0, 3.4, 4.4); camera.lookAt(0, 1.3, 0); }   // 自然水域：俯拍水面
     else { camera.position.set(0, 1.2, 2.45/halfTan); camera.lookAt(0, 0.98, 0); }           // 缸：缸宽刚好填满裁切框
-    composer.render();
-    camera.position.copy(keepP); camera.quaternion.copy(keepQ);
+    try{ composer.render(); }
+    finally{ camera.position.copy(keepP); camera.quaternion.copy(keepQ); }
     const src=renderer.domElement, w=320, h=180, c=document.createElement('canvas');
     if(!src.width || !src.height){ composer.render(); return null; }   // 画布尺寸为 0 时不拍，但把画面画回去
     c.width=w; c.height=h;

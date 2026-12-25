@@ -268,29 +268,19 @@ function splitPhotoAtlas(map, splitV){
     return null;
   }
 
-  const bodyCanvas = document.createElement('canvas');
-  bodyCanvas.width = W; bodyCanvas.height = splitY;
-  const bctx = bodyCanvas.getContext('2d');
-  if(!bctx) return null;
-  bctx.drawImage(img, 0, 0, W, splitY, 0, 0, W, splitY);
-  const bodyMap = new THREE.CanvasTexture(bodyCanvas);
-  bodyMap.flipY = false;
-  bodyMap.colorSpace = map.colorSpace;
-  bodyMap.wrapS = THREE.ClampToEdgeWrapping;
-  bodyMap.wrapT = THREE.ClampToEdgeWrapping;
-  bodyMap.minFilter = THREE.LinearMipmapLinearFilter;
-  bodyMap.magFilter = THREE.LinearFilter;
-  bodyMap.generateMipmaps = true;
-  bodyMap.anisotropy = 4;
-  bodyMap.needsUpdate = true;
-
-  const finCanvas = document.createElement('canvas');
-  finCanvas.width = W; finCanvas.height = finH;
-  const fctx = finCanvas.getContext('2d');
-  if(!fctx) return null;
-  fctx.drawImage(img, 0, splitY, W, finH, 0, 0, W, finH);
-  const imgData = fctx.getImageData(0, 0, W, finH);
-  const data = new Uint8Array(imgData.data.buffer);
+  // 解码一次。图鉴继续用完整图集，身体和鳍分别取相邻的字节区间，独立生成 mip。
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d', { willReadFrequently:true });
+  if(!ctx) return null;
+  ctx.drawImage(img, 0, 0);
+  const pixels = ctx.getImageData(0, 0, W, H);
+  canvas.width = 0;
+  map.image = pixels;
+  map.needsUpdate = true;
+  const bytes = new Uint8Array(pixels.data.buffer);
+  const mid = splitY * W * 4;
+  const data = bytes.subarray(mid);
   const pxCount = W * finH;
   const valid = new Uint8Array(pxCount);
   for(let p = 0; p < pxCount; p++){
@@ -320,19 +310,17 @@ function splitPhotoAtlas(map, splitV){
     }
     for(let k = 0; k < filled.length; k++) valid[filled[k]] = 1;
   }
-  const finMap = new THREE.DataTexture(data, W, finH, THREE.RGBAFormat);
-  finMap.flipY = false;
-  finMap.colorSpace = map.colorSpace;
-  finMap.wrapS = THREE.ClampToEdgeWrapping;
-  finMap.wrapT = THREE.ClampToEdgeWrapping;
-  finMap.generateMipmaps = true;
-  finMap.minFilter = THREE.LinearMipmapLinearFilter;
-  finMap.magFilter = THREE.LinearFilter;
-  finMap.anisotropy = 4;
-  finMap.premultiplyAlpha = false;
-  finMap.needsUpdate = true;
-
-  const res = { bodyMap, finMap, splitV: splitY / H };
+  const texture = (/** @type {Uint8Array} */ rgba, /** @type {number} */ h)=>{
+    const t = new THREE.DataTexture(rgba, W, h, THREE.RGBAFormat);
+    t.colorSpace = map.colorSpace;
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.anisotropy = 4;
+    t.needsUpdate = true;
+    return t;
+  };
+  const res = { bodyMap:texture(bytes.subarray(0, mid), splitY), finMap:texture(data, finH), splitV:splitY / H };
   atlasSplitCache.set(map, res);
   return res;
 }
@@ -430,11 +418,13 @@ export class PhotoFish {
     const mat = new THREE.MeshPhysicalMaterial({ map:bodyMap, roughness:0.42, metalness:0, side:THREE.DoubleSide, alphaTest:0.28,
       clearcoat:0.32, clearcoatRoughness:0.3, specularIntensity:0.5, envMapIntensity:0.85 });
     const grid = speciesId && ['angel','clown','mandarin','ytang','btang','idol'].includes(speciesId);
+    // 在生成程序键之前确定宏，预编译和实际绘制才能命中同一份程序。
+    mat.defines ??= {};
+    if(grid) mat.defines.PHOTO_GRID = 1;
+    if(hasSplit) mat.defines.SPLIT_FIN_ATLAS = 1;
     decorateFishMaterial(mat, { causticK, inst:true });
     const deco = /** @type {(sh:any, r:any)=>void} */ (mat.onBeforeCompile);
     mat.onBeforeCompile = (/** @type {any} */ sh, /** @type {any} */ r)=>{
-      if(grid) sh.defines.PHOTO_GRID = 1;
-      if(hasSplit) sh.defines.SPLIT_FIN_ATLAS = 1;
       Object.assign(sh.uniforms, u);
       sh.vertexShader = swimVertex(sh.vertexShader);
       deco(sh, r);
@@ -482,6 +472,7 @@ export class PhotoFish {
   dispose(){
     this.group.removeFromParent();
     this.mesh.customDepthMaterial?.dispose();
+    this.mesh.dispose();
     this.geo.dispose();                            // 只释放逐实例属性；材质保留（同 VatFish：着色器程序跨场景复用）
   }
 }

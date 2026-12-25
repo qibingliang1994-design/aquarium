@@ -299,6 +299,8 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
     itemsGroup, passages,
     /** 编辑器进出时开关物件批处理：关 = 拆批恢复原网格（逐件拾取/拖拽），开 = 立即重批 */
     setBatching(/** @type {boolean} */ on){ batch.setEnabled(on); if(on) batch.resync(rootsOf()); },
+    /** 上下文丢失时一并释放批内部的位置、索引贴图。编辑器拆批期间 resync 会跳过。 */
+    rebuildBatches(){ batch.resync(rootsOf(), true); },
     /** 调试/验证用：当前批构成（每桶一次绘制） */
     batchStats: () => batch.stats(),
     /** @param {string} id */

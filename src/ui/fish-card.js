@@ -1,6 +1,6 @@
 // @ts-check
 import * as THREE from 'three';
-import { SPECIES_META } from './encyclopedia.js';
+import { SPECIES_META } from '../entities/fish/species-meta.js';
 import { schoolNames, personaTags } from '../entities/fish/identity.js';
 
 /* ================================================================

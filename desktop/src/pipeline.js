@@ -23,8 +23,10 @@ const rtOpt = { type:HalfFloatType, format:RGBAFormat, depthBuffer:false, minFil
 export function buildEnv(renderer, hdr){
   hdr.wrapS = RepeatWrapping; hdr.generateMipmaps = true; hdr.minFilter = LinearMipmapLinearFilter; hdr.magFilter = LinearFilter; hdr.needsUpdate = true;
   const rt = new RenderTarget(2048, 6144, rtOpt); rt.texture.wrapS = RepeatWrapping; rt.texture.name = 'envAtlas';
-  const t = texture(hdr);
-  renderer.setMRT(null); renderer.setRenderTarget(rt); post(prefilterFn(vec2(uv().x, uv().y), t, sampler(t))).render(renderer); renderer.setRenderTarget(null);
+  const t = texture(hdr), quad = post(prefilterFn(vec2(uv().x, uv().y), t, sampler(t)));
+  renderer.setMRT(null); renderer.setRenderTarget(rt);
+  try{ quad.render(renderer); }
+  finally{ renderer.setRenderTarget(null); quad.material.dispose(); hdr.dispose(); }
   return rt.texture;
 }
 
@@ -148,31 +150,41 @@ export function createPipeline(renderer, { scene, interior, images, exterior, ca
     /** 拍片用：景深那张图被换成多次曝光的平均以后，重做泛光与调色 */
     develop(rt){ full(bloomRT, bright, 'bloom'); full(rt, out, 'output'); renderer.setRenderTarget(null); },
     render(time, { target=null, jitter=true }={}){
-      renderer.getDrawingBufferSize(size); if(size.x!==w || size.y!==h) resize(size.x, size.y);
-      advanceFrame(camera, w, h, time, { jitter });
-      retain.value = stable(lamps.color.value, reset.value || !jitter || view.value, lamps.K.value) ? 1 : 0;
-      pxPerUnit.value = h/(2*Math.tan(camera.fov*Math.PI/360));
-      renderer.autoClear = true; renderer.getClearColor(_c);
-      interior.visible = exterior.visible = true;
-      if(!skip.has('shadow')) lamps.render(scene);
-      liveWater.value = skip.has('water') ? 0 : 1;
-      if(liveWater.value) water.update(time);
-      if(!skip.has('gi')) gi.update();
-      // G-buffer：缸外物件与全部折射像在同一个 pass 里画完
-      const cam = F.cam.value.toArray(), imgs = activeImages(cam); stats.images = imgs.length;
-      F.multi.value = new Set(imgs.map(v=>v[0]).filter(Boolean)).size>1 || Math.abs(cam[0])>1.8 || cam[1]>1.6 ? 1 : 0;
-      stats.draws = images.update(skip.has('gbuffer') ? [] : imgs, cam, F.vp.value, pxPerUnit.value);
-      renderer.setRenderTarget(g); renderer.setMRT(gMRT); renderer.setClearColor(0x000000,0);
-      interior.visible = false; renderer.render(scene, camera); interior.visible = true;
-      renderer.setMRT(null);
-      hasFilm.value = forward && !view.value && !skip.has('forward') && forward.render(renderer,camera) ? 1 : 0;
-      full(lit, qLight, 'light'); full(ss, qSS, 'ssgi'); full(vol, qVol, 'volume');
-      full(comp, qComp, 'composite'); odd.value = 1-flip; full(face, qFace, 'interface');
-      if(skip.has('taa')) full(hist[flip], raw, 'raw'); else full(hist[flip], qTAA[flip], 'taa');
-      dof.render(full, flip, camera, view.value===0);
-      full(bloomRT, bright, 'bloom'); full(target, out, 'output');
-      if(!target) full(null, glass, 'glass');                                       // 界面的玻璃只画到画布上，验收回读的成片里没有
-      renderer.setRenderTarget(null); flip = 1-flip; reset.value = view.value>0 ? 1 : 0;
+      const bg = scene.background, override = scene.overrideMaterial, alpha = renderer.getClearAlpha();
+      renderer.getClearColor(_c);
+      try{
+        renderer.getDrawingBufferSize(size); if(size.x!==w || size.y!==h) resize(size.x, size.y);
+        advanceFrame(camera, w, h, time, { jitter });
+        retain.value = stable(lamps.color.value, reset.value || !jitter || view.value, lamps.K.value) ? 1 : 0;
+        pxPerUnit.value = h/(2*Math.tan(camera.fov*Math.PI/360));
+        renderer.autoClear = true;
+        interior.visible = exterior.visible = true;
+        if(!skip.has('shadow')) lamps.render(scene);
+        liveWater.value = skip.has('water') ? 0 : 1;
+        if(liveWater.value) water.update(time);
+        if(!skip.has('gi')) gi.update();
+        // G-buffer：缸外物件与全部折射像在同一个 pass 里画完
+        const cam = F.cam.value.toArray(), imgs = activeImages(cam); stats.images = imgs.length;
+        F.multi.value = new Set(imgs.map(v=>v[0]).filter(Boolean)).size>1 || Math.abs(cam[0])>1.8 || cam[1]>1.6 ? 1 : 0;
+        stats.draws = images.update(skip.has('gbuffer') ? [] : imgs, cam, F.vp.value, pxPerUnit.value);
+        renderer.setRenderTarget(g); renderer.setMRT(gMRT); renderer.setClearColor(0x000000,0);
+        interior.visible = false; renderer.render(scene, camera); interior.visible = true;
+        renderer.setMRT(null);
+        hasFilm.value = forward && !view.value && !skip.has('forward') && forward.render(renderer,camera) ? 1 : 0;
+        full(lit, qLight, 'light'); full(ss, qSS, 'ssgi'); full(vol, qVol, 'volume');
+        full(comp, qComp, 'composite'); odd.value = 1-flip; full(face, qFace, 'interface');
+        if(skip.has('taa')) full(hist[flip], raw, 'raw'); else full(hist[flip], qTAA[flip], 'taa');
+        dof.render(full, flip, camera, view.value===0);
+        full(bloomRT, bright, 'bloom'); full(target, out, 'output');
+        if(!target) full(null, glass, 'glass');                                       // 界面的玻璃只画到画布上，验收回读的成片里没有
+        flip = 1-flip; reset.value = view.value>0 ? 1 : 0;
+      }catch(err){
+        // 阴影、几何和全屏通道都可能中断。下一帧重建历史，不能沿用半张图或阴影材质。
+        scene.background = bg; scene.overrideMaterial = override; interior.visible = true;
+        renderer.autoClear = true; renderer.setMRT(null); renderer.setClearColor(_c,alpha);
+        lamps.reset(); reset.value = 1;
+        throw err;
+      }finally{ renderer.setRenderTarget(null); }
     },
   };
 }

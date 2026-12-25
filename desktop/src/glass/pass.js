@@ -103,7 +103,8 @@ export function createGlass({ tC, tB, res, exposure, grade, bloomK }){
     },
     render(renderer){
       if(!n.value) return; renderer.getDrawingBufferSize(size); const b = box.value, keep = b.clone(), W = size.x, H = size.y;
-      b.set(Math.max(0,b.x)/W*2-1, 1-Math.min(H,b.w)/H*2, Math.min(W,b.z)/W*2-1, 1-Math.max(0,b.y)/H*2); renderer.render(quad, cam); b.copy(keep);
+      b.set(Math.max(0,b.x)/W*2-1, 1-Math.min(H,b.w)/H*2, Math.min(W,b.z)/W*2-1, 1-Math.max(0,b.y)/H*2);
+      try{ renderer.render(quad, cam); }finally{ b.copy(keep); }
     },
   };
 }

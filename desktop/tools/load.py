@@ -1,9 +1,10 @@
-"""切缸与加载耗时（规格 3.4「场景切换与加载无持久卡顿」）。走用户的真实路径：正式构建、完整界面、在下拉框里换缸。独占显卡，九缸两轮约 4 分钟。
+"""切缸与加载耗时（规格 3.4「场景切换与加载无持久卡顿」）。走用户的真实路径：正式构建、完整界面、点击换缸面板。独占显卡。
   python -X utf8 tools/load.py [输出目录] [--scenes classic,reef] [--size 3840x2160]
 冷 = 全新的浏览器配置，第一次进这口缸，着色器现编；热 = 同一个程序里第二次进。显卡驱动自己的着色器缓存清不掉，冷的数字会比全新机器略快。
 分段：读资产（下载、解码、压缩）→ 搭缸 → 编译着色器 → 画面就绪 → 第一帧真正画完（这时才撤掉加载提示）；之后 4 秒里相邻两帧画完的最长间隔就是卡顿，
 再各做一次转视角和喂食，看第一次操作卡不卡"""
-import argparse, statistics, sys, time
+import argparse, hashlib, statistics, sys, time
+from pathlib import Path
 sys.dont_write_bytecode = True
 from playwright.sync_api import sync_playwright
 import quiet
@@ -62,6 +63,7 @@ def first_use(pg):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('out', nargs='?', default=str(ROOT/'.tmp/check/load'))
+    ap.add_argument('--build', type=Path, help='指定已冻结的生产构建目录，默认重新打快照')
     ap.add_argument('--scenes', default=','.join(SCENES))
     ap.add_argument('--size', default='3840x2160')
     ap.add_argument('--rounds', type=int, default=2)
@@ -71,11 +73,15 @@ def main():
     if bad := set(scenes)-set(SCENES):
         ap.error(f'没有这口缸 {bad}')
     w,h = map(int,a.size.split('x'))
-    port,_ = serve(snapshot())
+    site = a.build.resolve() if a.build else snapshot()
+    if not (site/'index.html').is_file():
+        ap.error(f'没有找到构建入口 {site}/index.html')
+    port,_ = serve(site)
     hold(every=True)
     env = quiet.guard()
     if not env['quiet']:
-        print('环境不安静，数字只供参考：'+'；'.join(env['reasons']), file=sys.stderr, flush=True)
+        print('环境不安静，停止采样：'+'；'.join(env['reasons']), file=sys.stderr, flush=True)
+        return quiet.DIRTY
     rows, errors = [], []
     with sync_playwright() as p:
         b = Browser(p,w,h,None,[f for f in a.flags.split(',') if f])
@@ -91,18 +97,28 @@ def main():
                     now = pg.evaluate('new URLSearchParams(location.search).get("scene")')
                     if now==s:
                         continue
+                    pg.mouse.move(32,100)
+                    pg.get_by_role('button', name='换缸', exact=True).click()
+                    target = pg.locator(f'.tanks button[data-scene="{s}"]')
+                    # 旧版按场景登记顺序列出按钮，尚无 data-scene。两版均核对实际加载的缸。
+                    if not pg.locator('.tanks button[data-scene]').count():
+                        target = pg.locator('.tanks button').nth(SCENES.index(s))
+                    target.scroll_into_view_if_needed()
                     with pg.expect_navigation(wait_until='commit'):
-                        click = pg.evaluate("""s=>{const e=document.querySelector('select[title="换缸"]');e.value=s;const t=performance.timeOrigin+performance.now();e.dispatchEvent(new Event('change'));return t}""", s)
+                        click = target.evaluate("e=>{const t=performance.timeOrigin+performance.now();e.click();return t}")
                 row = dict(scene=s, round='冷' if k==0 else '热', first=not rows, **measure(pg,click))
+                if pg.evaluate('__dt.def.id')!=s:
+                    raise RuntimeError(f'实际加载的场景与 {s} 不符')
                 rows.append(row)
                 print(f"{row['round']} {s:8} 共 {row['total']/1000:5.1f} 秒　读资产 {row['assets']/1000:4.1f}　搭缸 {row['build']/1000:4.1f}　编译 {row['compile']/1000:4.1f}　就绪 {row['ready']/1000:5.1f}　就绪到首帧 {row['firstFrame']:5.0f} 毫秒　最长停顿 {row['gapMax']:5.0f} 毫秒（首帧后 {row['gapAt']:.0f}）　首次转视角 {row['turnMax']:.0f}　首次喂食 {row['feedMax']:.0f}", flush=True)
         b.close()
-    from pathlib import Path
     out = Path(a.out)/time.strftime('%Y%m%d-%H%M%S')
     out.mkdir(parents=True)
-    write(out/'load.json', dict(**fingerprint(), size=a.size, windowMs=WINDOW, env=env, after=quiet.guard(), errors=errors, rows=rows))
+    after = quiet.guard()
+    index = hashlib.sha256((site/'index.html').read_bytes()).hexdigest()
+    write(out/'load.json', dict(**fingerprint(), indexSha256=index, size=a.size, windowMs=WINDOW, env=env, after=after, errors=errors, rows=rows))
     print(out/'load.json')
-    return int(bool(errors))
+    return int(bool(errors)) if after['quiet'] else quiet.DIRTY
 
 
 if __name__=='__main__':

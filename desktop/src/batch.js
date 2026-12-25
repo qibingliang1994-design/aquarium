@@ -45,7 +45,7 @@ export function installBatch(renderer){
       if(rect){ const x = Math.max(0,Math.floor((rect[0]*0.5+0.5)*w)), y = Math.max(0,Math.floor((0.5-rect[3]*0.5)*h)); pass.setScissorRect(x, y, Math.min(w, Math.ceil((rect[2]*0.5+0.5)*w))-x, Math.min(h, Math.ceil((0.5-rect[1]*0.5)*h))-y); } else pass.setScissorRect(0,0,w,h);
     }
     if(!drawn) return draw.call(this, ro, info);
-    const raw = pass.drawIndexed; pass.drawIndexed = () => { for(const p of drawn) raw.call(pass, p.count, p.n, p.first, 0, p.start); };
+    const raw = pass.drawIndexed; pass.drawIndexed = () => { for(const p of drawn) if(p.n) raw.call(pass, p.count, p.n, p.first, 0, p.start); };
     try { draw.call(this, ro, info); } finally { delete pass.drawIndexed; }
   };
 }

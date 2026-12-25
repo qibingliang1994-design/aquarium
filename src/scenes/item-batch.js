@@ -81,7 +81,8 @@ export function createItemBatch({ renderer, parent }){
     const m=new THREE.Matrix4();
     for(const [key, list] of multi){
       let verts=0, idx=0;
-      for(const s of list){ verts+=s.geometry.attributes.position.count; idx+=s.geometry.index?.count ?? 0; }
+      const geometries=new Set(list.map(s=>s.geometry));
+      for(const g of geometries){ verts+=g.attributes.position.count; idx+=g.index?.count ?? 0; }
       const first=list[0];
       const batch=new THREE.BatchedMesh(list.length, verts, idx, first.material);
       batch.name='item-batch';
@@ -91,9 +92,11 @@ export function createItemBatch({ renderer, parent }){
       batch.perObjectFrustumCulled=false;
       batch.sortObjects=false;
       const sources=[], raws=[];
+      // 批内部缓冲按几何分配一次，实例仍逐件记录矩阵，编辑代理继续持有原件。
+      const ids=new Map();
+      for(const g of geometries) ids.set(g,batch.addGeometry(g));
       for(const s of list){
-        const gid=batch.addGeometry(s.geometry);  // 数据拷进批内部缓冲（几何仍归物件所有）
-        const iid=batch.addInstance(gid);
+        const iid=batch.addInstance(ids.get(s.geometry));
         batch.setMatrixAt(iid, m.copy(inv).multiply(s.matrixWorld));
         s.visible=false;                          // 原网格转为编辑代理：编辑器打开时恢复
         sources.push(s);

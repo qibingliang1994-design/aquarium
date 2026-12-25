@@ -264,6 +264,12 @@ float cauMono(vec3 P, float lvl){
 
 let checked = false, tick = 0, every = 1, drift = 0;
 
+/** 用水体通道的离屏目标预编译，不提前绘制或推进波相。 @param {THREE.WebGLRenderer} renderer */
+export function compileCaustics(renderer){
+  renderer.compile(fine.scene, cam);
+  renderer.compile(broad.scene, cam);
+}
+
 /** 每帧调用（在 composer.render 之前）。light：主灯（缸 = 顶灯 spot；自然水域 = 斜射太阳）
  * @param {THREE.WebGLRenderer} renderer
  * @param {{ position:THREE.Vector3, target:{ position:THREE.Vector3 } }} light
@@ -288,14 +294,26 @@ export function updateCaustics(renderer, light, { t, dt, flow, chop, on }){
   const prevColor = renderer.getClearColor(new THREE.Color()), prevAlpha = renderer.getClearAlpha();
   renderer.autoClear = false;
   renderer.setClearColor(0x000000, 0);
-  for(const L of [fine, broad]){
-    renderer.setRenderTarget(L.rt);
-    renderer.clear(true, false, false);
-    renderer.render(L.scene, cam);          // 渲完 three 自动给 RT 生成 mip（generateMipmaps）
+  try{
+    for(const L of [fine, broad]){
+      renderer.setRenderTarget(L.rt);
+      renderer.clear(true, false, false);
+      renderer.render(L.scene, cam);          // 渲完 three 自动给 RT 生成 mip（generateMipmaps）
+    }
+  }finally{
+    renderer.setRenderTarget(prevRT);
+    renderer.setClearColor(prevColor, prevAlpha);
+    renderer.autoClear = prevAuto;
   }
-  renderer.setRenderTarget(prevRT);
-  renderer.setClearColor(prevColor, prevAlpha);
-  renderer.autoClear = prevAuto;
+}
+
+/** 上下文丢失时丢弃旧缓冲，下一次即使暂停也按原时刻重画。 */
+export function releaseCaustics(){
+  for(const layer of [fine,broad]){
+    layer.rt.dispose();
+    for(const geo of layer.geos.values()) geo.dispose();
+  }
+  tick = 0;
 }
 
 /** 画质档：0 用最密网格，≥3 换稀网格，≥4 再隔帧更新（波面慢，30 Hz 肉眼看不出） @param {number} level */

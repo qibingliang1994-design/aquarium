@@ -49,6 +49,16 @@ def baseline(r, browser):
     info = pg.evaluate("""async ([scene,roster])=>{
       const d=base;
       if(d.sceneId()!==scene) throw Error('WebGL 场景不匹配 '+d.sceneId());
+      // 只在回放页接管主相机。交互缩放上限会把睡莲和小河的远景拉回 15，破坏逐帧对齐。
+      const {OrbitControls}=await import('three/addons/controls/OrbitControls.js');
+      const update=OrbitControls.prototype.update;
+      OrbitControls.prototype.update=function(...args){
+        if(this.object===d.cameraObj){
+          this.maxDistance=Infinity;
+          OrbitControls.prototype.update=update;
+        }
+        return update.apply(this,args);
+      };
       d.clockAt(null);d.setNight(0);d.setWeather('sunny',0);d.seed(40);d.fixedStep(1/60);
       const {U}=await import('/src/uniforms.js');U.time.value=20+1/60;
       // 用桌面版同一帧的鱼体矩阵和步态覆盖旧版实例，旧版独有的鱼隐藏。
@@ -75,7 +85,8 @@ def baseline(r, browser):
         }
         d.look(c.pos,c.tgt);d.cameraObj.fov=c.fov;d.cameraObj.updateProjectionMatrix();
         d.loopFrame();
-        if(Math.abs(t-d.time())>1e-6||d.cameraObj.position.distanceTo({x:c.pos[0],y:c.pos[1],z:c.pos[2]})>1e-5) throw Error('旧版步长或机位不符');
+        const dt=Math.abs(t-d.time()),dist=d.cameraObj.position.distanceTo({x:c.pos[0],y:c.pos[1],z:c.pos[2]});
+        if(dt>1e-6||dist>1e-5) throw Error(`旧版步长或机位不符，时间差 ${dt}，位置差 ${dist}`);
       };
       // 成批回放：旧版按 1.5 倍超采样画，这里缩到 1080p（与浏览器上屏的缩放只差个别像素的末位），灰度换算与 PIL 的 convert('L') 相同
       const send=async(url,L)=>{for(let k=0;;k++)try{await fetch(url,{method:'POST',body:new Blob([L])});return}catch(e){if(k===5)throw e;globalThis.gc?.();await new Promise(r=>setTimeout(r,60*(k+1)))}};

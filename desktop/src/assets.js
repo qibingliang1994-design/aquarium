@@ -42,10 +42,13 @@ export function meanAlbedo(t){
 /** @param {string} name @param {{ leaf?:boolean, lod?:boolean }} [o] lod：同时载入 scripts/simplify.mjs 产出的减面网格 */
 export async function loadModel(name, { leaf=false, lod=false, coral=false, moss='', vdown=false, passage=false }={}){
   const d = `models/${name}/`;
-  const [g, alb, nor, orm, l, flu] = await Promise.all([ gl.loadAsync(`${ROOT}${d}${name}.gltf`), tex(`${d}alb.${leaf ? 'webp' : 'jpg'}`, { srgb:true }), tex(`${d}nor.jpg`), tex(`${d}orm.jpg`), lod ? gl.loadAsync(`${ROOT}${d}${name}_lod.gltf`) : null, coral ? tex(`${d}flu.jpg`, { srgb:true }) : null ]), spots = moss ? await (await fetch(`${ROOT}${d}${name}_${moss}.json`)).json() : null;
+  const meta = id => fetch(`${ROOT}${d}${name}_${id}.json`).then(r=>r.json());
+  const [g, alb, nor, orm, l, flu, spots, mossMask, hole] = await Promise.all([
+    gl.loadAsync(`${ROOT}${d}${name}.gltf`), tex(`${d}alb.${leaf ? 'webp' : 'jpg'}`, { srgb:true }), tex(`${d}nor.jpg`), tex(`${d}orm.jpg`),
+    lod ? gl.loadAsync(`${ROOT}${d}${name}_lod.gltf`) : null, coral ? tex(`${d}flu.jpg`, { srgb:true }) : null,
+    moss ? meta(moss) : null, moss==='moss' ? tex(`${d}moss.jpg`) : null, passage ? meta('passage') : null,
+  ]);
   const geosOf = s => { /** @type {import('three').BufferGeometry[]} */ const out = []; s?.scene.traverse(o=>{ if(o.isMesh){ o.geometry.name = o.name; out.push(name==='periwinkle_plant' ? dropPetals(o.geometry, alb) : o.geometry); } }); return out; };
-  const mossMask = moss==='moss' ? await tex(`${d}moss.jpg`) : null;                  // 沉木自带苔藓底层的覆盖遮罩
-  const hole = passage ? await (await fetch(`${ROOT}${d}${name}_passage.json`)).json() : null;   // 桥洞：模型坐标、米
   return { name, vdown, passage:hole, geos:geosOf(g), lods:geosOf(l), alb, nor, orm, flu, moss:spots, mossMask, mean:meanAlbedo(alb), fluMean:flu && meanAlbedo(flu).rgb };
 }
 /** 重做过的鱼：单个网格 + 三张图。v 朝下，图集不平铺 @param {string} name fish_<鱼种> */
@@ -61,7 +64,11 @@ export async function loadSurface(name){
 }
 /** 苔藓底层：40 mm 一块的平铺微枝，v 朝下（与模型贴图同约定）。height 连高度图一起，拿来铺地用 */
 export async function loadMossBase(height=false){
-  const d = 'models/moss_base/', [alb, nor, orm] = await Promise.all([ tex(`${d}alb.jpg`, { srgb:true, repeat:true }), tex(`${d}nor.jpg`, { repeat:true }), tex(`${d}orm.jpg`, { repeat:true }) ]); return { alb, nor, orm, ...(height && { hgt:await tex(`${d}hgt.jpg`, { repeat:true }) }) };
+  const d = 'models/moss_base/', [alb, nor, orm, hgt] = await Promise.all([
+    tex(`${d}alb.jpg`, { srgb:true, repeat:true }), tex(`${d}nor.jpg`, { repeat:true }), tex(`${d}orm.jpg`, { repeat:true }),
+    height ? tex(`${d}hgt.jpg`, { repeat:true }) : null,
+  ]);
+  return { alb, nor, orm, ...(height && { hgt }) };
 }
 /** @param {{ name:string, sat:number, gain:number[] }} o sat 饱和度；gain 三通道增益（白平衡 + 亮度标定） */
 export async function loadHDRI({ name, sat, gain }){

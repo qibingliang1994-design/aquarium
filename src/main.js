@@ -7,7 +7,7 @@ import { groundY } from './scene/ground.js';
 import { createWorld } from './scene/setup.js';
 import { createDayNight } from './scene/daynight.js';
 import { setCausticsEnabled, causticsOn } from './scene/caustics.js';
-import { setCausticsWaterY } from './scene/caustics-gen.js';
+import { setCausticsWaterY, releaseCaustics, updateCaustics } from './scene/caustics-gen.js';
 import { createEffects } from './systems/effects.js';
 import { createPearling } from './systems/pearling.js';
 import { pearlOn } from './scenes/items/blade-mat.js';
@@ -28,7 +28,7 @@ import { modelLoadPlan } from './entities/fish/catalog.js';
 import { adoptLateModels } from './entities/fish/late-models.js';
 import { createFrameClock } from './systems/frame-clock.js';
 import { createTimeSource } from './systems/time-source.js';
-import { SPECIES_META } from './ui/encyclopedia.js';
+import { SPECIES_META } from './entities/fish/species-meta.js';
 import { MILESTONES } from './systems/care.js';
 import { createArrival } from './systems/arrival.js';
 import { createFishGrid, rebuildFishGrid } from './entities/fish/steering.js';
@@ -61,6 +61,16 @@ import { holdDialog, releaseDialog } from './ui/dialog.js';
 const VERSION='v2.4.0';
 const $=(/** @type {string} */ id)=>{ const el=document.getElementById(id); if(!el) throw new Error(`missing #${id}`); return el; };
 
+// 创建 WebGL 上下文和环境贴图时，浏览器可以并行读取当前缸的模型。
+// 必须先拿写锁：createSceneStore 启动时会回写。水草测试缸只读，不抢锁。
+const lab=new URLSearchParams(location.search).get('lab')==='plants' ? await import('./lab/plant-lab.js') : null;
+if(lab) browseOnly();
+const isWriter=lab ? false : await acquireWriter();
+const store=createSceneStore();
+lab?.openLab(store);
+const { blocking }=modelLoadPlan(store.active().fish);
+const initialModels=loadSpeciesModels(SPECIES, { only:blocking });
+
 const world=createWorld();
 const { renderer, scene, camera, controls, hemi, hoodSpot, fillLight, waterGlow, rim }=world;
 const tank=createTank(scene);
@@ -72,6 +82,8 @@ const chain=createPostChain({ renderer, scene, camera, light:hoodSpot, waterY:TA
         max:new THREE.Vector3(TANK.W/2-TANK.glass, TANK.waterY, TANK.D/2+TANK.glass) },
   waterUniforms });
 const { composer, renderPass, waterPass, bloom, grade }=chain;
+try{ waterPass.precompile(renderer); }
+catch(err){ console.warn('[scene] 水下效果预编译失败，由首帧接管',err); }
 const lens=waterPass;               // 镜头（景深/雾化）API 已并入水体 pass；保留别名，调用点不变
 const focusPt=new THREE.Vector3();
 setCausticsWaterY(TANK.waterY);
@@ -88,21 +100,14 @@ const lure=createLure({ tankGroup, camera, canvas:renderer.domElement });   // �
 /** @type {ReturnType<typeof createFishGrid>} */ let fishGrid=createFishGrid();
 const dayNight=createDayNight({ scene, lights:{ hoodSpot, hemi, fillLight, waterGlow, rim },
   waterUniforms, sandMat, shell:tank.shell, floorGlowMat, schools, fishRim, dimBackdrop:tank.dimBackdrop });
-// 多窗口单写者：必须在第一次写存档（createSceneStore 启动时会回写）之前拿锁
-// ?lab=plants：水草测试缸，整个窗口只读，不抢写锁（lab/plant-lab.js，平时不加载）
-const lab=new URLSearchParams(location.search).get('lab')==='plants' ? await import('./lab/plant-lab.js') : null;
-if(lab) browseOnly();
-const isWriter=lab ? false : await acquireWriter();
-const store=createSceneStore();
-lab?.openLab(store);
 
 // 预加载骨骼动画模型（失败物种自动回退程序化鱼）。
 // 渐进启动：只先等"当前场景用到的物种"，其余后台补载进同一个 map（后续建 School 自然用上）
 // 锦鲤单文件 2.5MB，不挡首帧（catalog DEFER_MODELS）：先用程序化身体，模型到了再原位换上
-const { blocking }=modelLoadPlan(store.active().fish);
-const glbMap=await loadSpeciesModels(SPECIES, { only:blocking });
+const glbMap=await initialModels;
 console.info('[fish] GLB loaded:', blocking.filter(id=>/** @type {any} */ (glbMap)[id]).join(', ')||'none (procedural fallback)');
-const restModels=loadSpeciesModels(SPECIES, { skip:blocking });
+loadSpeciesModels(SPECIES, { skip:blocking, onResult:adoptModel })
+  .catch(err=>console.warn('[fish] 后台模型换装失败，保留程序化鱼', err));
 
 /* ---------- 设置（localStorage aquarium.settings：默认值 / 读取 / 迁移见 settings-store.js） ---------- */
 const { settings, save: saveSettings }=createSettingsStore();
@@ -173,12 +178,12 @@ const runtime=createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles, 
   level:settings.qualityMode==='auto' ? 0 : Number(settings.qualityMode),
   canSave:()=>!store.readOnly });             // 场景存档来自更新版本：饲养存档也只读
 runtime.apply(store.active(), { fresh:true });
-restModels.then(rest=>{
-  // 补载期间可能已切景：当前场景里仍是程序化身体的物种（不只锦鲤）都原位换上
-  const up=adoptLateModels(glbMap, rest, id=>runtime.useModel(id));
-  if(up.length) console.info('[fish] 原位换上模型:', up.join(', '));
-  console.info('[fish] 其余物种 GLB 已后台就绪:', Object.keys(rest).filter(k=>/** @type {any} */ (rest)[k]).join(', ')||'none');
-}).catch(err=>console.warn('[fish] 后台模型换装失败，保留程序化鱼', err));
+// 每个物种到达时只更新当前场景和已打开的图鉴。单个慢请求不挡住其他预览。
+function adoptModel(/** @type {string} */ id, /** @type {any} */ model){
+  if(model) adoptLateModels(glbMap, { [id]:model }, key=>runtime.useModel(key));
+  else glbMap[id] ??= null;   // undefined 还在加载，null 明确失败
+  if(!guideEl.hidden) renderEncyclopediaPreviews(glbMap);
+}
 dayNight.setLamp(settings.lamp);               // 灯光亮度（设置面板滑杆），先于昼夜状态应用
 dayNight.jump(settings.night||0);              // 启动即应用已保存的昼晚状态
 dayNight.setWeather(weather.frame());          // 存档里的天气（默认晴天 = 恒等）
@@ -286,8 +291,18 @@ bLight.addEventListener('click',()=>{ setManualLight(!(dayNight.target>0.5)); se
 /* ---------- 底部操作提示：自然水域没有玻璃，双击改叫"拍水面" ---------- */
 function setHint(/** @type {boolean} */ natural){
   const el=document.getElementById('hint');
-  if(el) el.textContent=`拖拽旋转 · 滚轮缩放 · 点水喂食 · 点鱼识鱼 · 双击${natural ? '拍水面' : '敲玻璃'} · P 逗鱼 · 空格 暂停`;
+  if(el) el.textContent=`拖动换角度\u3000·\u3000点鱼看资料\u3000·\u3000双击${natural ? '拍水面' : '敲玻璃'}`;
 }
+
+// 静置只看鱼。触屏保留控件，避免第一下想唤出工具栏却投了食。
+let restTimer=0;
+function wakeHud(){
+  document.body.classList.remove('resting');
+  clearTimeout(restTimer);
+  restTimer=window.setTimeout(()=>document.body.classList.add('resting'),4800);
+}
+for(const type of ['pointermove','pointerdown','keydown','wheel','focusin'])
+  addEventListener(type,wakeHud,{ passive:true, capture:true });
 
 /* ---------- 暂停 / 继续 ---------- */
 let paused=false;
@@ -322,7 +337,7 @@ const switcher=createSceneSwitcher({ store,
     camIdx=0; tweenCam(camPresets()[0], 1.8);
   },
   // 黑场期间预编译新场景用到的着色器（并行编译扩展可用时不阻塞主线程），揭幕后第一帧不再卡顿
-  precompile:()=>renderer.compileAsync(scene, camera),
+  precompile:chain.precompile,
   reveal:(id, then)=>{
     ambience.enterScene(id);                  // 第一次来的水景（含新建空缸）：水由微浊转清
     if(then) then(); else { toast(`欢迎来到「${runtime.doc.name}」`); thumbs.schedule(); }
@@ -374,7 +389,11 @@ const syncBondHud=()=>{                       // 图鉴页脚的亲密度进度
     ? `亲密度 Lv.${lv} · ${c.bondProgress()>=1 ? '鱼儿们容光焕发' : '鱼群渐渐泛起光泽'}`
     : `亲密度 Lv.${lv} · 距离下一位新朋友 ${Math.round(c.bondProgress()*100)}%`;
 };
-const openGuide=()=>{ holdDialog(guideEl, '#guideClose'); guideEl.setAttribute('aria-hidden','false'); syncBondHud(); syncEncyclopediaCounts(runtime.doc.fish); requestAnimationFrame(renderEncyclopediaPreviews); };
+function openGuide(){
+  holdDialog(guideEl, '#guideClose'); guideEl.setAttribute('aria-hidden','false');
+  syncBondHud(); syncEncyclopediaCounts(runtime.doc.fish);
+  renderEncyclopediaPreviews(glbMap);
+}
 const closeGuide=()=>{ if(guideEl.hidden) return; releaseDialog(guideEl); guideEl.setAttribute('aria-hidden','true'); };
 $('bGuide').addEventListener('click',openGuide);
 $('guideClose').addEventListener('click',closeGuide);
@@ -489,7 +508,21 @@ const drift=createCameraDrift();
 drift.setEnabled(!matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 for(const ev of ['pointerdown','wheel','keydown']) addEventListener(ev, ()=>drift.poke(), { passive:true, capture:true });
 
+// 只重建 GPU 内容，保留未保存的造景、鱼群和相机。three 的恢复监听先重建渲染器内部状态。
+let contextLost=false;
+renderer.domElement.addEventListener('webglcontextlost',()=>{
+  contextLost=true;
+  runtime.rebuildBatches();
+  world.releaseGPU(); sky.releaseEnvironment(); releaseCaustics(); reflect.dispose(); chain.dispose();
+});
+renderer.domElement.addEventListener('webglcontextrestored',()=>{
+  sky.restoreEnvironment(world.restoreGPU());
+  if(paused) updateCaustics(renderer, hoodSpot, { t:U.time.value, dt:0, flow:U.flow.value, chop:U.chop.value, on:causticsOn.value>0 });
+  contextLost=false;
+});
+
 function frame(){
+  if(contextLost) return;
   renderer.info.reset();                          // 与 autoReset=false 配对：统计覆盖主场景+阴影+后期整帧
   const ft=frameClock.tick(time.delta(), paused);
   const rawDt=ft.rawDt, dt=ft.dt;
@@ -567,7 +600,8 @@ function frame(){
     w.__aqReady=true;
     const l=$('loading');
     l.classList.add('done');
-    setTimeout(()=>l.remove(),900);
+    setTimeout(()=>l.remove(),350);
+    wakeHud();
   }
 
   // FPS / 自动画质：按真实帧间隔统计（页面隐藏回来的大间隔重置窗口，不计入）
@@ -578,6 +612,8 @@ function frame(){
     if(settings.qualityMode==='auto') quality.sample(fps, ft.realT);   // 门槛/迟滞按真实秒计：低帧率下模拟时间会被 clamp 拖慢
   }
 }
+// 一次提交首屏材质，避免首帧绘制时每遇到一种材质都停下来等驱动编译。
+chain.precompile().catch(err=>console.warn('[scene] 首屏预编译失败，由首帧接管', err));
 renderer.setAnimationLoop(frame);
 
 addEventListener('resize',()=>{
@@ -587,6 +623,7 @@ addEventListener('resize',()=>{
   renderer.setSize(innerWidth,innerHeight);
   composer.setSize(innerWidth,innerHeight);
   quality.reapply();                              // 像素预算依赖窗口尺寸，resize 后重算当前档的实际像素比
+  if(!guideEl.hidden) renderEncyclopediaPreviews(glbMap);
 });
 
 installDebug({ composer, schools, obstacles, air, feeder, dayNight, ambience, settings, input, fishCard, runtime, store, editor, camera, controls, waterPass, lure, renderPass,

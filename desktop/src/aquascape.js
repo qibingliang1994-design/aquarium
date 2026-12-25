@@ -13,7 +13,7 @@ import { buildHardscape } from './build/hardscape.js';
 import { buildOccupancy } from './build/occupancy.js';
 import { buildMoss } from './build/moss.js';
 import { buildPlants } from './build/plants.js';
-import { DISC, disc } from './fish/field.js';
+import { DISC } from './fish/field.js';
 
 /** @param {import('./scenes/schema.js').SceneDef} def @param {{ models:Record<string,any>, surfaces:Record<string,any> }} lib */
 export function buildAquascape(def, lib, shell, preset=def, makeBed=buildBed){
@@ -44,7 +44,7 @@ export function buildAquascape(def, lib, shell, preset=def, makeBed=buildBed){
     bedAlbedo:(x, z) => { const k = terrain.path(x,z); const t = F.sandTint.value.toArray(); return soilA.map((v,i)=>v+(sandA[i]*t[i]-v)*k); },
     voxParts:() => [...hard.list.filter(e=>e.solid.length).map(e=>({ ...part(e.solid[0], e.albedo), solid:true, nest:e.def?.a==='coral_anemone', fluor:e.kind==='coral' ? lib.models[e.def.a].fluMean : null })), ...(OPEN ? [] : [{ ...part(group.children.find(o=>o.name==='film'), mid), emit:def.backdrop.kind==='screen' ? (def.backdrop.glow ?? 0.8)*0.85 : 0 }]), ...fixed.map(o=>part(o, [0.02,0.02,0.022])), ...plants.vox(), ...(shell?.vox?.(def) ?? [])],
     /** 鱼群碰撞用直视那份原始网格；碎石按实例展开，共用几何，距离场只算一次 */
-    solids:() => hard.list.flatMap(e=>e.hi ? [{ geometry:e.hi.geometry, matrix:e.hi.matrix, ...(e.def?.a==='coral_anemone' && { den:{ geometry:disc(e.hi.geometry) } }) }] : e.instances?.() ?? []).concat(fixed.map(o=>({ geometry:o.geometry, matrix:o.matrix }))),
+    solids:() => hard.list.flatMap(e=>e.hi ? [{ geometry:e.hi.geometry, matrix:e.hi.matrix, sway:e.sway }] : e.instances?.() ?? []).concat(fixed.map(o=>({ geometry:o.geometry, matrix:o.matrix }))),
     /** 鱼能钻的洞：器物自带的（桥洞，随物件走）+ 场景里手写的（礁拱、石缝），都是世界坐标；w / h 全宽全高，len 半长 */
     passages:() => [
       ...hard.list.flatMap(e=>{ const P = e.def && lib.models[e.def.a]?.passage; if(!P) return []; const m = (e.hi ?? e.lo).matrix, s = new Vector3().setFromMatrixScale(m); return [{ c:new Vector3(...P.c).add(new Vector3(...e.offset)).applyMatrix4(m), n:new Vector3(...P.n).transformDirection(m), w:P.w*s.x, h:P.h*s.y, len:P.len*s.z }]; }),

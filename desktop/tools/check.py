@@ -63,13 +63,16 @@ def snapshot(desk=DESK):
     return snap
 
 
-def serve(snap):
+def serve(snap, *, offline=None):
     """快照里的代码 + 仓库里的资产。顺便按场景记下页面真正请求了哪些资产，用来核对名单"""
     loaded = {}
     class H(SimpleHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
         extensions_map = {**SimpleHTTPRequestHandler.extensions_map, '.js':'text/javascript', '.mjs':'text/javascript', '.json':'application/json', '.glb':'model/gltf-binary'}
         def do_GET(self):
+            if offline is not None and offline.is_set():
+                self.close_connection = True   # 离线回归：浏览器及其 Service Worker 均不能再从源站取到文件
+                return
             p = urlparse(self.path).path.lstrip('/')
             if p.startswith('assets/'): loaded.setdefault(parse_qs(urlparse(self.headers.get('Referer','')).query).get('scene',['?'])[0], set()).add(p[7:])
             super().do_GET()

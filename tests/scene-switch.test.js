@@ -100,4 +100,14 @@ describe('切景（1C）', () => {
     expect(then).toHaveBeenCalledTimes(1);
     expect(await sw.switchTo('不存在')).toBe('missing');
   });
+
+  it('驱动同步抛出预编译错误也要揭幕，下一次切景不被锁死', async () => {
+    const { sw, hooks, fade } = await setup();
+    hooks.precompile.mockImplementationOnce(() => { throw new Error('编译失败'); });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await sw.switchTo('reef')).toBe('switched');
+    expect(fade.hide).toHaveBeenCalledOnce();
+    expect(sw.switching).toBe(false);
+    expect(await sw.switchTo('pond')).toBe('switched');
+  });
 });

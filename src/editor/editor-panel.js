@@ -64,9 +64,9 @@ export function createEditorPanel(h){
     for(const type of ITEM_TYPES.filter((/** @type {string} */ t)=>ITEM_META[t].group===g.id)){
       const b=document.createElement('button');
       b.className='pal-item'; b.dataset.group=g.id; b.dataset.type=type;
-      b.title=`添加${ITEM_META[type].label}`;
-      b.innerHTML='<i></i><span></span>';
-      /** @type {HTMLElement} */ (b.querySelector('span')).textContent=ITEM_META[type].label;
+      const { label, hint }=ITEM_META[type];
+      b.title=hint ?? `添加${label}`;
+      b.textContent=label;
       b.addEventListener('click',()=>h.onAdd(type));
       grid.appendChild(b);
     }

@@ -16,7 +16,8 @@ const DEFAULTS={ sound:true, cycle:false, clock:false, night:0, lamp:1, absorb:0
 /** 旧存档 / 坏值迁移：就地修正已知字段并返回同一对象（调用方原样交给设置面板）
  * @param {Record<string, any>} settings @returns {Record<string, any>} */
 export function sanitizeSettings(settings){
-  settings.lamp=Math.min(1.5, Math.max(0, +settings.lamp||1));   // 旧存档/坏值兜底：0~1.5，1=默认
+  const lamp=typeof settings.lamp==='string' && settings.lamp.trim() ? Number(settings.lamp) : settings.lamp;
+  settings.lamp=Number.isFinite(lamp) ? Math.min(1.5, Math.max(0, lamp)) : 1;
   Object.assign(settings, sanitizeWeather(settings));
   if(typeof settings.clarity!=='number' || !Number.isFinite(settings.clarity)) settings.clarity=0.88;
   else settings.clarity=Math.min(1, Math.max(0.35, settings.clarity));

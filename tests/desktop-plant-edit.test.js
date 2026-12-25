@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { BoxGeometry, PlaneGeometry, Texture } from 'three/webgpu';
 import { buildAquascape } from '../desktop/src/aquascape.js';
+import { installBatch } from '../desktop/src/batch.js';
 import { createWorld } from '../desktop/src/world.js';
 import { pickFields, withSaved } from '../desktop/src/store.js';
 
@@ -38,6 +39,16 @@ function scene(saved){
 }
 
 const outside = (s,x)=>Object.fromEntries(Object.entries(s).map(([k,rows])=>[k,rows.filter(([u])=>u>x)]));
+
+it('编辑后株数变成零的分段不提交给 WebGPU，后续分段仍用原偏移', ()=>{
+  const drawIndexed = vi.fn(), pass = Object.create({ drawIndexed });
+  const backend = { get:()=>({ currentPass:pass }), draw:()=>pass.drawIndexed() };
+  installBatch({ backend });
+  const drawn = [{ count:6894, n:0, first:6522, start:11 }, { count:186, n:3, first:13416, start:17 }];
+  backend.draw({ object:{ userData:{}, drawn } });
+  expect(drawIndexed.mock.calls).toEqual([[186,3,13416,0,17]]);
+  expect(pass.drawIndexed).toBe(drawIndexed);
+});
 
 it('拖动不重排，落定后只移除受压株，缩放、撤回、移走和删掉改动后按原株复原', ()=>{
   const { world, snapshot, meshes } = scene(), base = snapshot(), id = 'rock-0';

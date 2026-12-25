@@ -9,7 +9,7 @@ vi.mock('../src/scene/caustics.js', () => ({
   CAUSTIC_LIFT_GLSL: '',
 }));
 import { enhancePhotoGeometry, FISH_PART_SPECS, getPartSpec } from '../src/fish/fish-parts.js';
-import { photoSource } from '../src/fish/photo-fish.js';
+import { photoSource, PhotoFish } from '../src/fish/photo-fish.js';
 
 function loadGlbPhoto(file) {
   const buf = fs.readFileSync('public/fish-models/species/' + file);
@@ -48,6 +48,31 @@ function loadGlbPhoto(file) {
 }
 
 describe('鱼类逼真部位几何增强 (fish-parts)', () => {
+  it('图鉴、身体、鱼鳍只保留一份像素，两个纹理不跨区采样，重建不再读图', () => {
+    const src = loadGlbPhoto('species-ryukin.glb');
+    const image = { width: 8, height: 8, data: new Uint8ClampedArray(8 * 8 * 4).fill(255) };
+    const getImageData = vi.fn(() => image);
+    const ctx = { drawImage() {}, getImageData };
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) });
+    try {
+      src.map = new THREE.Texture({ width: 8, height: 8 });
+      const make = () => new PhotoFish(src, { capacity: 2, speciesId: 'gold', castShadow: false });
+      const fish = make(), body = fish.material.map.image, fin = fish.uniforms.uFinMap.value.image;
+      expect(src.map.image).toBe(image);
+      expect(body.data.buffer).toBe(image.data.buffer);
+      expect(fin.data.buffer).toBe(image.data.buffer);
+      expect(body.height).toBe(5);
+      expect(fin.height).toBe(3);
+      expect(body.data.byteLength).toBe(fin.data.byteOffset);
+      expect(fish.material.defines.SPLIT_FIN_ATLAS).toBe(1);
+      fish.dispose();
+      const next = make();
+      expect(next.material.map.image).toBe(body);
+      expect(getImageData).toHaveBeenCalledOnce();
+      next.dispose();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('6 种自建海鱼均有眼眶标定，且无 part 6 时合成左右对称 3D 眼球', () => {
     const marine = [
       ['clown', 'species-clown-photo.glb'],

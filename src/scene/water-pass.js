@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { causticsOn } from './caustics.js';
-import { CAU_U, CAUSTICS_GLSL } from './caustics-gen.js';
+import { CAU_U, CAUSTICS_GLSL, compileCaustics } from './caustics-gen.js';
 
 /* ================================================================
  * 水体合成 + 镜头 pass（v2.2.4 合并：原 water-pass 与 lens-pass 合为一体）
@@ -77,7 +77,6 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
     uSideOn:{value:0}, tMirrorL:{value:/** @type {THREE.Texture|null} */ (null)}, tMirrorR:{value:/** @type {THREE.Texture|null} */ (null)},
     uMirrorLVP:{value:new THREE.Matrix4()}, uMirrorRVP:{value:new THREE.Matrix4()},
     // —— 镜头（景深 + 水体纵深雾化；原 lens-pass 迁入）——
-    uNear:{value:0.05}, uFar:{value:60},
     uTexel:{value:new THREE.Vector2()}, uScale:{value:1},
     uDofOn:{value:1}, uFocus:{value:5}, uK:{value:DOF_K}, uMaxR:{value:DOF_MAX}, uTaps:{value:24},
     uHazeOn:{value:0}, uColor:{value:new THREE.Color()}, uDensity:{value:HAZE_K}, uMaxMix:{value:HAZE_MAX},
@@ -93,7 +92,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
       uniform vec3 uCam, uSky, uDeep, uLampCol, uSigma, uShaftCol, uLightDir, uMin, uMax, uColor;
       uniform float uFrame, uTime, uFlow, uChop, uWaterY, uLampY, uLampK, uSigmaK, uShafts, uShadowOn, uTurb, uLightAtt,
                     uMirrorOn, uSideOn, uWaterOn, uNatural, uCaustics,
-                    uNear, uFar, uScale, uDofOn, uFocus, uK, uMaxR, uTaps, uHazeOn, uDensity, uMaxMix;
+                    uScale, uDofOn, uFocus, uK, uMaxR, uTaps, uHazeOn, uDensity, uMaxMix;
       uniform mat4 uShadowM, uMirrorVP, uMirrorLVP, uMirrorRVP;
       uniform sampler2D tShadow, tMirror, tMirrorL, tMirrorR;
       ${CAUSTICS_GLSL}
@@ -102,8 +101,11 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
       #define REFR_K ${REFR_K.toFixed(2)}
       ${GRAD_GLSL}
       float ign(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(0.06711056,0.00583715)))); }
-      float viewZ(float d){ d=d*2.0-1.0; return 2.0*uNear*uFar/(uFar+uNear-d*(uFar-uNear)); }
-      float coc(float depth){ return min(abs(1.0/uFocus-1.0/viewZ(depth))*uK*uScale, uMaxR*uScale); }
+      float coc(float depth){
+        // 逆投影的齐次 w 就是视深的倒数，景深采样不必逐点求两次倒数。
+        float invZ=uProjInv[2].w*(depth*2.0-1.0)+uProjInv[3].w;
+        return min(abs(1.0/uFocus-invZ)*uK*uScale, uMaxR*uScale);
+      }
       // 光柱用的焦散调制：水柱中这一点的焦散光强（实时波面生成图，单通道、固定模糊档）——
       // 近水面光还没聚焦（≈1），往下网纹逐渐成形，光柱被切成一缕缕
       float cauLite(vec3 w){
@@ -116,7 +118,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
         vec4 sc=uShadowM*vec4(p,1.0);
         sc.xyz/=sc.w;
         if(sc.x<0.0||sc.x>1.0||sc.y<0.0||sc.y>1.0) return 1.0;
-        float d=texture2D(tShadow, sc.xy).x;
+        float d=textureLod(tShadow, sc.xy, 0.0).x;
         return step(sc.z-0.0035, d);
       }
       // 房间 + 灯带：俯视水面反射的环境（灯带查 A/B 两块矩形，跟随昼夜调光）
@@ -229,7 +231,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
               float r=sqrt(fi/taps)*c0;            // 螺旋半径按实际点数归一，散点覆盖不变
               float a=fi*2.39996323;
               vec2 uv=refrUv+vec2(cos(a),sin(a))*r*uTexel;
-              vec4 sampleHalf=texture2D(tHalf,uv);
+              vec4 sampleHalf=textureLod(tHalf,uv,0.0);
               float w=smoothstep(r-1.0, r+0.5, coc(sampleHalf.a));   // 样本自己的弥散圆覆盖到这里才计入
               acc+=sampleHalf.rgb*w; wsum+=w;
             }
@@ -398,7 +400,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
 
   /* ---------- 平面镜像渲染（学自 aquarium-editor renderMirror）：冻结阴影，复用主相机投影 ---------- */
   const mirrorCam=new THREE.PerspectiveCamera();
-  const _v=new THREE.Vector3(), _t=new THREE.Vector3();
+  const _v=new THREE.Vector3(), _t=new THREE.Vector3(), clearColor=new THREE.Color();
   /** @param {any} renderer @param {'x'|'y'} axis @param {number} k @param {any} target @param {THREE.Matrix4} vpOut */
   function renderMirror(renderer, axis, k, target, vpOut){
     mirrorCam.copy(camera);
@@ -410,15 +412,20 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
     mirrorCam.lookAt(_t);
     mirrorCam.updateMatrixWorld(true);
     const bg=scene.background; scene.background=null;
-    const oc=renderer.getClearColor(new THREE.Color()), oa=renderer.getClearAlpha();
+    const oc=renderer.getClearColor(clearColor), oa=renderer.getClearAlpha();
     const su=renderer.shadowMap.autoUpdate, sn=renderer.shadowMap.needsUpdate;
     renderer.shadowMap.autoUpdate=false; renderer.shadowMap.needsUpdate=false;   // 镜像复用主相机的阴影
-    renderer.setRenderTarget(target);
-    renderer.setClearColor(0x000000,1); renderer.clear();
-    renderer.render(scene, mirrorCam);
-    renderer.shadowMap.autoUpdate=su; renderer.shadowMap.needsUpdate=sn;
-    renderer.setClearColor(oc,oa);
-    scene.background=bg;
+    const prev=renderer.getRenderTarget();
+    try{
+      renderer.setRenderTarget(target);
+      renderer.setClearColor(0x000000,1); renderer.clear();
+      renderer.render(scene, mirrorCam);
+    }catch(err){ renderer.setRenderTarget(prev); throw err; }
+    finally{
+      renderer.shadowMap.autoUpdate=su; renderer.shadowMap.needsUpdate=sn;
+      renderer.setClearColor(oc,oa);
+      scene.background=bg;
+    }
     vpOut.multiplyMatrices(mirrorCam.projectionMatrix, mirrorCam.matrixWorldInverse);
   }
 
@@ -433,7 +440,6 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
       u.uViewInv.value.copy(camera.matrixWorld);
       u.uVP.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       u.uCam.value.setFromMatrixPosition(camera.matrixWorld);
-      u.uNear.value=camera.near; u.uFar.value=camera.far;
       u.uFrame.value=frame++%64;
       // 雾色就是当前水色（昼夜/主题都由 daynight 改 scene.fog.color），稍提亮免得后排发黑
       if(scene.fog) u.uColor.value.copy(scene.fog.color).multiplyScalar(1.35);
@@ -476,6 +482,16 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
   const fv=new THREE.Vector3();
   return Object.assign(pass, {
     uniforms:u,
+    /** 在模型下载时提交水体、景深与焦散着色器，复用尚未扩容的离屏目标。 @param {THREE.WebGLRenderer} renderer */
+    precompile(renderer){
+      const prev=renderer.getRenderTarget();
+      try{
+        renderer.setRenderTarget(rtHalf);
+        // r187 的程序键包含顶点属性。与 FullScreenQuad 一致，保留 position 和 uv，不带 normal。
+        renderer.compile(new THREE.Mesh(new THREE.PlaneGeometry().deleteAttribute('normal'), [mat, downMat]), camera);
+        compileCaustics(renderer);
+      }finally{ renderer.setRenderTarget(prev); }
+    },
     /** 光柱强度（画质最低档关） @param {number} k */
     setShafts(k){ u.uShafts.value=k; },
     /** 光柱 march 步数（画质档驱动：高清 14 → 低档 4..7） @param {number} n */

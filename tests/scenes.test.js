@@ -4,6 +4,7 @@ import { ITEM_META, ITEM_TYPES, PLACE_BOUNDS, MAX_ITEMS, placeLimits, GLASS_INNE
 import { THEMES } from '../src/scenes/themes.js';
 import { sanitizeDoc, sanitizeItem, sanitizeFish, FISH_IDS, FISH_MAX, FISH_TOTAL_MAX, fishTotal, emptyDoc } from '../src/scenes/scene-doc.js';
 import { PRESETS } from '../src/scenes/presets.js';
+import { presetCover } from '../src/ui/scene-placeholder.js';
 import { createSceneStore, careKey, MAX_SCENES, VERSION, BACKUP_KEY } from '../src/scenes/scene-store.js';
 import { createHistory } from '../src/editor/history.js';
 import { TANK_STYLES, resolveTank, isNatural } from '../src/scenes/tank-styles.js';
@@ -202,6 +203,16 @@ describe('createSceneStore', () => {
   let mem;
   beforeEach(() => { mem = stubStorage(); });
 
+  it('原始水景有对应封面，编辑或复制后不借用预设图', () => {
+    const store = createSceneStore();
+    for(const doc of store.list()) expect(presetCover(doc)).toBe(`./scenes/${doc.id}.jpg`);
+    const doc = store.active();
+    expect(presetCover({ ...doc, name:'客厅' })).toBe('./scenes/classic.jpg');
+    expect(presetCover({ ...doc, id:'copy' })).toBeNull();
+    expect(presetCover({ ...doc, items:[] })).toBeNull();
+    expect(presetCover({ ...doc, fish:{} })).toBeNull();
+  });
+
   // 改版前的 river，保留原始种子以覆盖播种时的清洗。
   const river = PRESETS.find(p => p.id === 'river');
   const oldRiver = sanitizeDoc({ ...river, name: '我的河', theme: 'fresh', fish: { tetra: 3 }, milestones: 2, items: [
@@ -289,9 +300,23 @@ describe('createSceneStore', () => {
     const d = store.get('pond');
     d.items = []; d.name = '小池塘';
     store.save(d);
+    store.setThumb('pond', 'empty');
+    store.setThumb('classic', 'current');
     const r = store.reset('pond');
     expect(r.name).toBe('小池塘');
     expect(r.items).toHaveLength(PRESETS.find(p => p.id === 'pond').items.length);
+    expect(store.thumb('pond')).toBeNull();
+    expect(createSceneStore().thumb('pond')).toBeNull();
+    expect(store.thumb('classic')).toBe('current');
+  });
+
+  it('恢复预设写盘失败时保留原来的缩略图', () => {
+    const store = createSceneStore();
+    store.setThumb('pond', 'custom');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError'); });
+    expect(() => store.reset('pond')).toThrow(/保存失败/);
+    expect(store.thumb('pond')).toBe('custom');
   });
 
   it('写盘失败时新建、改名、删除都回滚', () => {

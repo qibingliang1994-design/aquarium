@@ -25,11 +25,12 @@ function bent(src, bend){
   for(let i=0;i<p.count;i++){ const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i); let a = X, b = Y, c = Z; for(const [x,y,z,r,dx,dy,dz] of bend){ const k = Math.exp(-((X-x)**2+(Y-y)**2+(Z-z)**2)/(r*r)); a += k*dx; b += k*dy; c += k*dz; } p.setXYZ(i,a,b,c); }
   g.computeBoundingBox(); return g;
 }
+const SWAY_Z = 0.7;
 /** 海葵触手、海扇随流轻摆：根不动，越靠尖端越大；相位随水平位置变，触手不是齐刷刷一起倒 */
 function soft(name, A){
   const c = SOFT[name]; if(!c) return null; const g = A.geos[0]; g.computeBoundingBox(); const H = g.boundingBox.max.y-g.boundingBox.min.y;
   const k = pow(positionGeometry.y.div(H).clamp(0,1), float(1.7)).mul(c[0]).mul(F.flow), a = positionGeometry.x.mul(46).add(positionGeometry.z.mul(39));
-  return t => { const s = t.mul(c[1]); return vec3( sin(s.add(a)).mul(0.6).add(sin(s.mul(1.73).add(a.mul(0.4))).mul(0.4)), 0, sin(s.mul(0.81).add(a.mul(1.3))).mul(0.7) ).mul(k); };
+  return t => { const s = t.mul(c[1]); return vec3( sin(s.add(a)).mul(0.6).add(sin(s.mul(1.73).add(a.mul(0.4))).mul(0.4)), 0, sin(s.mul(0.81).add(a.mul(1.3))).mul(SWAY_Z) ).mul(k); };
 }
 const aim = ({ base, dir, roll=0, s }) => { const q = new Quaternion().setFromUnitVectors(new Vector3(0,0,1), new Vector3(...dir).normalize()).multiply(new Quaternion().setFromAxisAngle(new Vector3(0,0,1), roll)); return new Matrix4().compose(new Vector3(...base), q, new Vector3(s,s,s)); };
 
@@ -70,7 +71,9 @@ export function buildHardscape(c){
     if(!hasLod) hi.name = 'wood';                                                // 没有减面版的，直视与镜像画同一个
     const G = A.geos[o.piece ?? 0]; G.computeBoundingBox(); const bb = G.boundingBox;
     // offset：原始模型坐标 → rooted() 归位后的坐标，苔藓撒布点按原始坐标给
-    const e = { id:o.id ?? `${kind}-${i}`, kind, def:o, hi, lo, offset:[-(bb.min.x+bb.max.x)/2, -bb.min.y, -(bb.min.z+bb.max.z)/2], solid:[lo ?? hi], albedo:A.mean.rgb.map((v,k)=>Math.min(0.8, v*((o.tint ?? def.styles?.[o.a]?.tint ?? assetInfo(o.a).tint ?? [1,1,1])[k]))),
+    // 精细碰撞覆盖任意相位的最大位移，缩放由物件矩阵统一处理。
+    const sway = SOFT[o.a] ? SOFT[o.a][0]*F.flow.value*Math.hypot(1,SWAY_Z) : 0;
+    const e = { sway, id:o.id ?? `${kind}-${i}`, kind, def:o, hi, lo, offset:[-(bb.min.x+bb.max.x)/2, -bb.min.y, -(bb.min.z+bb.max.z)/2], solid:[lo ?? hi], albedo:A.mean.rgb.map((v,k)=>Math.min(0.8, v*((o.tint ?? def.styles?.[o.a]?.tint ?? assetInfo(o.a).tint ?? [1,1,1])[k]))),
       place(){
         const y = o.on ? drop(o.x,o.z,e)-(o.sink ?? 0) : isLimb ? 0 : o.y ?? (kind==='rock' ? terrain.itemY(o) : terrain.bedY(o.x,o.z)-(o.sink ?? 0));
         const m = isLimb ? aim(o) : compose([o.x, y, o.z], o.rot ?? [0,0,0], o.s);

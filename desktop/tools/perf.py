@@ -120,9 +120,9 @@ def fish_perf(r, n):
                 passed=total+geometry<=300_000_000 and all(v['gate34'] for v in views.values()))
 
 
-PASSES = ('shadow','water','gi','light','ssgi','volume','composite','taa','dof','bloom','output')
+PASSES = ('shadow','water','gi','gbuffer','forward','light','ssgi','volume','composite','interface','taa','dof','bloom','output')
 
-ABLATE = """async n=>{const a=[];__dt.step(12);await __dt.gpuTime();
+ABLATE = """async n=>{const a=[];await __dt.step(12);await __dt.gpuTime();
   for(let i=0;i<n;i++){__dt.frame(1/60);const t=await __dt.gpuTime();a.push(t.render+t.compute)}return a}"""
 
 
@@ -133,7 +133,8 @@ def ablate(r, cams, n):
     for cam in cams:
         r.pose(cam); r.ev('__dt.step(60)'); base = go(); rows = []
         for s in PASSES:
-            r.ev(f"__dt.pipe.skip.add('{s}')"); rows.append((base-go(),'跳过 '+s)); r.ev(f"__dt.pipe.skip.delete('{s}')")
+            label = '去掉缸内折射像' if s=='gbuffer' else '跳过 '+s
+            r.ev(f"__dt.pipe.skip.add('{s}')"); rows.append((base-go(),label)); r.ev(f"__dt.pipe.skip.delete('{s}')")
         for k in r.ev('Object.keys(__kinds)'):
             tris = r.ev("k=>{let t=0;for(const m of __kinds[k]){t+=(m.drawn?m.drawn.reduce((s,p)=>s+p.count*p.n,0):(m.geometry.index?.count??m.geometry.attributes.position.count)*(m.count??1))/3;m.visible=false}return t}",k)
             rows.append((base-go(),f'藏 {k}　{tris/1000:.0f}k 三角形')); r.ev('k=>{for(const m of __kinds[k])m.visible=true}',k)

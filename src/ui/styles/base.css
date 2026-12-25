@@ -4,13 +4,13 @@
  * ================================================================ */
 :root{
   --bg:#04070c;
-  --ink:#e8f5f8; --ink-2:#aecbd3; --ink-3:#6e95a1;
-  --accent:#5fd4e8; --accent-2:#2a9fbd; --accent-ink:#03222c;
-  --warm:#f3c26b;
-  --glass:rgba(9,22,30,.52); --glass-strong:rgba(7,18,26,.88);
-  --line:rgba(150,220,235,.14); --line-2:rgba(150,220,235,.3);
+  --ink:#f3f8f6; --ink-2:#ccdcda; --ink-3:#9fb6b7;
+  --accent:#b5eed9; --accent-2:#6ebcaa; --accent-ink:#0d302b;
+  --warm:#efc380;
+  --glass:rgba(12,27,33,.78); --glass-strong:rgba(10,26,32,.95);
+  --line:rgba(207,235,228,.13); --line-2:rgba(207,235,228,.27);
   --r-lg:20px; --r-md:14px; --r-sm:10px;
-  --shadow:0 12px 40px rgba(0,0,0,.45);
+  --shadow:0 10px 30px rgba(0,0,0,.28);
   --ease:cubic-bezier(.2,.8,.2,1);
   --font:"Segoe UI Variable","Segoe UI",system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
 }
@@ -20,16 +20,18 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 #app{position:fixed;inset:0}
 #app canvas{display:block;cursor:grab}
 #app canvas:active{cursor:grabbing}
-button{font-family:inherit}
+button{font-family:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:disabled{cursor:default}
+@media (prefers-reduced-motion:reduce){
+  *,*::after,*::before{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 .icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;
   stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
-.glass{background:var(--glass);backdrop-filter:blur(16px) saturate(140%);-webkit-backdrop-filter:blur(16px) saturate(140%);
-  border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),var(--shadow)}
-.glass-strong{background:linear-gradient(165deg,rgba(14,34,45,.92),var(--glass-strong));
-  backdrop-filter:blur(20px) saturate(140%);-webkit-backdrop-filter:blur(20px) saturate(140%);
-  border:1px solid var(--line-2);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 24px 70px rgba(0,0,0,.6)}
+.glass,.glass-strong{background:var(--glass);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),var(--shadow)}
+.glass-strong{background:var(--glass-strong);box-shadow:0 24px 70px rgba(0,0,0,.42)}
 .icon-btn{appearance:none;display:grid;place-items:center;width:32px;height:32px;padding:0;border-radius:var(--r-sm);
   border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--ink-2);cursor:pointer;
   transition:color .18s,border-color .18s,background .18s}
@@ -37,7 +39,7 @@ button{font-family:inherit}
 .icon-btn:hover{color:var(--ink);border-color:var(--line-2);background:rgba(95,212,232,.1)}
 .btn-primary{appearance:none;border:0;border-radius:var(--r-sm);padding:9px 20px;cursor:pointer;
   font-size:13px;font-weight:600;letter-spacing:.08em;color:var(--accent-ink);
-  background:linear-gradient(180deg,#6fdcec,var(--accent-2));box-shadow:0 6px 18px rgba(60,190,220,.3);
+  background:var(--accent);
   transition:transform .12s,filter .18s}
 .btn-primary:hover{filter:brightness(1.08)}
 .btn-primary:active{transform:scale(.97)}
@@ -46,27 +48,22 @@ button{font-family:inherit}
   background:radial-gradient(ellipse at 50% 46%,transparent 55%,rgba(2,6,12,.5) 100%)}
 
 /* ---------- 品牌 + 水景切换（缸名即"我的水景"入口） ---------- */
-#hud{position:fixed;top:max(22px, env(safe-area-inset-top));left:max(24px, env(safe-area-inset-left));z-index:10;display:flex;align-items:flex-start;gap:12px;pointer-events:none}
-.brand-mark{width:30px;height:30px;color:var(--accent);stroke-width:1.5;
-  filter:drop-shadow(0 0 10px rgba(95,212,232,.5))}
-.brand-txt{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0;padding-top:2px}
-#title{font-size:15px;font-weight:600;letter-spacing:.38em;line-height:1;color:var(--ink);
-  text-shadow:0 2px 16px rgba(60,190,230,.35)}
-.scene-switch{pointer-events:auto;appearance:none;display:inline-flex;align-items:center;gap:6px;max-width:min(260px, 46vw);
-  margin-left:-2px;padding:5px 8px 5px 12px;border-radius:999px;border:1px solid var(--line);background:var(--glass);
-  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);cursor:pointer;
-  color:var(--ink-2);font:500 12px/1.2 var(--font);letter-spacing:.1em;
-  transition:color .18s,border-color .18s,background .18s}
-.scene-switch:hover{color:var(--ink);border-color:var(--line-2);background:rgba(95,212,232,.12)}
-.scene-switch .icon{width:14px;height:14px;color:var(--ink-3);transition:transform .2s var(--ease),color .18s}
-.scene-switch:hover .icon{color:var(--accent);transform:translateY(1px)}
-#hudScene{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-
+#hud,#care{position:fixed;top:max(20px,env(safe-area-inset-top));z-index:10}
+#hud{left:max(22px,env(safe-area-inset-left))}
+.scene-switch{appearance:none;display:flex;align-items:center;gap:11px;padding:6px 12px 6px 6px;
+  border:1px solid transparent;border-radius:var(--r-md);background:transparent;cursor:pointer;
+  color:var(--ink);text-align:left;text-shadow:0 1px 5px #031419;font-size:16px;transition:background .16s,border-color .16s}
+.scene-switch:is(:hover,:focus-visible){background:var(--glass);border-color:var(--line)}
+.brand-mark{width:38px;height:38px;color:var(--accent);stroke-width:1.8}
+.brand-txt{display:grid;gap:4px;max-width:min(260px,40vw)}
+#title{font-size:9px;line-height:1.2;font-weight:600;letter-spacing:.3em;color:var(--accent)}
+#hudScene{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;line-height:1.35;letter-spacing:.09em}
+.scene-switch .icon:last-child{width:16px;height:16px;color:var(--ink-2)}
 /* ---------- 饱食度 ---------- */
-#care{position:fixed;top:max(20px, env(safe-area-inset-top));right:max(22px, env(safe-area-inset-right));z-index:10;display:flex;align-items:center;gap:10px;
-  padding:7px 16px 7px 7px;border-radius:999px;cursor:default}
+#care{right:max(26px,env(safe-area-inset-right));display:flex;align-items:center;gap:10px;
+  padding:9px 16px 9px 10px;border-radius:999px;cursor:default}
 .care-ring{width:32px;height:32px;transform:rotate(-90deg)}
-.care-ring circle{fill:none;stroke-width:3.4}
+.care-ring circle{fill:none;stroke-width:2.8}
 .care-ring .track{stroke:rgba(150,220,235,.13)}
 #careFill{stroke:url(#careGrad);stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;
   transition:stroke-dashoffset .7s var(--ease)}
@@ -75,33 +72,38 @@ button{font-family:inherit}
 #careText{font-size:13px;letter-spacing:.06em;color:var(--ink)}
 
 /* ---------- Dock：互动 | 观赏 | 我的缸 | 设置 ---------- */
-#dock{position:fixed;left:50%;bottom:max(22px, env(safe-area-inset-bottom));transform:translateX(-50%);z-index:10;
-  display:flex;align-items:center;gap:2px;padding:6px;border-radius:var(--r-lg)}
+#dock{position:fixed;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:10;
+  display:flex;align-items:center;gap:2px;padding:6px;border-radius:30px}
+#hud,#care,#dock{transition:opacity .12s}
+@media (hover:hover) and (pointer:fine){
+  body.resting:not(:has(#dock:hover,#hud:hover,#care:hover,:focus-visible,#settingsPop:not([hidden]),#bPause.on,#bPlay.on))
+    :is(#hud,#care,#dock){opacity:0;pointer-events:none;transition:opacity .4s}
+}
 .dock-group{display:flex;align-items:center;gap:2px}
 .dock-btn{appearance:none;border:0;background:transparent;color:var(--ink-2);cursor:pointer;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
-  min-width:58px;height:54px;padding:0 8px;border-radius:var(--r-md);
-  font-size:11px;font-weight:500;letter-spacing:.1em;line-height:1;white-space:nowrap;
-  transition:background .18s,color .18s,transform .12s var(--ease)}
-.dock-btn:hover{background:rgba(120,210,230,.09);color:var(--ink)}
-.dock-btn:active{transform:scale(.93)}
-.dock-btn.on{background:rgba(95,212,232,.14);color:var(--ink)}
-.dock-btn.primary{color:var(--accent-ink);background:linear-gradient(180deg,#72def0,var(--accent-2));
-  box-shadow:0 6px 20px rgba(60,190,220,.32),inset 0 1px 0 rgba(255,255,255,.35);margin-right:2px}
-.dock-btn.primary:hover{filter:brightness(1.07);color:var(--accent-ink)}
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  min-width:76px;height:44px;padding:0 12px;border-radius:24px;
+  font-size:13px;font-weight:500;line-height:1;white-space:nowrap;
+  transition:background .14s,color .14s,transform .12s var(--ease)}
+.dock-btn:hover{background:rgba(255,255,255,.09);color:var(--ink)}
+.dock-btn:active{transform:scale(.96)}
+.dock-btn.on{background:rgba(181,238,217,.13);color:var(--accent)}
+.dock-btn.primary{color:var(--accent-ink);background:var(--accent);font-weight:600;padding-inline:18px}
+.dock-btn.primary:hover{background:#d3f7e9}
 .dock-btn .i-sun{display:none}
 .dock-btn.is-night .i-sun{display:block}
 .dock-btn.is-night .i-moon{display:none}
 .dock-btn .i-play{display:none}
 .dock-btn.on .i-play{display:block}
 .dock-btn.on .i-pause{display:none}
-.dock-sep{flex:0 0 auto;width:1px;height:30px;margin:0 6px;background:var(--line)}
+.dock-sep{flex:0 0 auto;width:1px;height:20px;margin:0 4px;background:var(--line-2)}
 
 /* ---------- 操作提示 ---------- */
-#hint{position:fixed;bottom:94px;left:50%;transform:translateX(-50%);z-index:10;white-space:nowrap;
-  font-size:12px;letter-spacing:.14em;color:var(--ink-2);text-shadow:0 1px 10px rgba(0,0,0,.85);
-  pointer-events:none;animation:hintOut .9s var(--ease) 14s forwards}
-@keyframes hintOut{to{opacity:0;transform:translate(-50%,6px)}}
+#hint{position:fixed;bottom:calc(max(22px,env(safe-area-inset-bottom)) + 68px);left:50%;transform:translateX(-50%);z-index:10;
+  font-size:12px;white-space:nowrap;color:var(--ink-2);text-shadow:0 1px 5px #000;pointer-events:none}
+body:has(#loading) #hint,body:has(#settingsPop:not([hidden]),.modal:not([hidden]),#encyclopedia:not([hidden])) #hint{visibility:hidden}
+body:not(:has(#loading)) #hint{animation:hintOut .3s ease 4s forwards}
+@keyframes hintOut{to{opacity:0}}
 
 /* ---------- 拍照条（拍照模式下替代 Dock；DOM 浮层，不进照片） ---------- */
 #photoTip{position:fixed;left:50%;bottom:max(22px, env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;
@@ -115,45 +117,39 @@ button{font-family:inherit}
 
 /* ---------- 加载 ---------- */
 #loading{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;gap:18px;
-  align-items:center;justify-content:center;transition:opacity .9s ease;
+  align-items:center;justify-content:center;transition:opacity .32s ease;
   background:radial-gradient(ellipse at 50% 55%,#0b2230 0%,var(--bg) 70%)}
 #loading.done{opacity:0;pointer-events:none}
-.loading-mark{width:44px;height:44px;color:var(--accent);stroke-width:1.3;
-  filter:drop-shadow(0 0 14px rgba(95,212,232,.55));animation:swim 2.4s ease-in-out infinite}
-@keyframes swim{50%{transform:translateX(8px) rotate(-4deg)}}
-#loading p{margin:0;color:var(--ink-2);font-size:12px;letter-spacing:.4em}
-.bub{position:absolute;bottom:-40px;width:16px;height:16px;border-radius:50%;
-  border:1.5px solid rgba(127,216,232,.45);background:radial-gradient(circle at 35% 30%,
-  rgba(200,240,255,.35),rgba(127,216,232,.05));animation:rise linear infinite}
-@keyframes rise{to{transform:translateY(-110vh)}}
+.loading-mark{width:56px;height:56px;color:var(--accent);stroke-width:1.6;animation:breathe 1.8s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.55}}
+#loading p{margin:0;color:var(--ink-2);font-size:13px;letter-spacing:.15em}
 #err{display:none;color:#f0b4a8;font-size:13px;max-width:70%;text-align:center;line-height:1.8;letter-spacing:.04em}
 #err code{color:var(--ink);background:rgba(255,255,255,.06);padding:2px 6px;border-radius:6px}
 
-@media (prefers-reduced-motion: reduce){
-  .loading-mark,.bub,#hint{animation:none}
-  #careFill{transition:none}
-}
-
-/* ---------- 窄屏：Dock 保留短文字；再窄就铺满底边、按钮均分宽度 ---------- */
-@media (max-width:640px){
-  #hud{top:max(14px, env(safe-area-inset-top));left:max(14px, env(safe-area-inset-left));align-items:center;gap:10px}
-  .brand-mark{width:26px;height:26px}
-  #title{display:none}
-  .brand-txt{padding-top:0}
-  .scene-switch{max-width:calc(100vw - 210px)}
-  #care{top:max(14px, env(safe-area-inset-top));right:max(14px, env(safe-area-inset-right));padding-right:12px}
-  #dock{bottom:max(12px, env(safe-area-inset-bottom));padding:4px;gap:0}
-  .dock-group{gap:0}
-  .dock-btn{min-width:46px;height:50px;padding:0 4px;gap:5px;font-size:10px;letter-spacing:.04em}
-  .dock-sep{margin:0 3px;height:26px}
-  #hint{bottom:78px;font-size:11px;letter-spacing:.06em}
+/* 横向放不下时，图标与短文字上下排列。 */
+@media (max-width:800px){
+  #dock{bottom:max(12px,env(safe-area-inset-bottom));border-radius:20px;padding:4px;gap:0}
+  .dock-btn,.dock-btn.primary{flex-direction:column;min-width:52px;height:50px;padding:0 4px;gap:5px;font-size:11px;border-radius:16px}
+  #hint{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 68px);font-size:11px}
   #photoTip small{display:none}
 }
-@media (max-width:480px){
-  #dock{left:max(8px, env(safe-area-inset-left));right:max(8px, env(safe-area-inset-right));transform:none;padding:3px}
-  .dock-group{flex:var(--n, 1) 1 0;min-width:0}
+@media (max-width:560px){
+  #hud,#care{top:max(14px,env(safe-area-inset-top))}
+  #hud{left:max(10px,env(safe-area-inset-left))}
+  .brand-mark{width:32px;height:32px}
+  .brand-txt{max-width:calc(100vw - 222px)}
+  .scene-switch{gap:7px;font-size:15px}
+  #care{right:max(14px,env(safe-area-inset-right));padding:7px 13px 7px 8px}
+  #dock{left:max(6px,env(safe-area-inset-left));right:max(6px,env(safe-area-inset-right));transform:none}
+  .dock-group{flex:var(--n,1) 1 0;min-width:0;gap:0}
   .dock-group .dock-btn,#bSettings{flex:1 1 0;min-width:0;padding:0}
-  .dock-btn.primary{margin-right:0}
   .dock-sep{margin:0 2px}
-  #hint{bottom:72px;white-space:normal;width:calc(100vw - 32px);text-align:center;line-height:1.7}
+}
+@media (max-width:360px){
+  .dock-sep{display:none}
+  .dock-btn,.dock-btn.primary{font-size:10px}
+}
+@media (max-height:480px){
+  #hud,#care{top:max(5px,env(safe-area-inset-top))}
+  #hint{display:none}
 }

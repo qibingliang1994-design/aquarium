@@ -1,8 +1,10 @@
 /// <reference types="vitest" />
 import { defineConfig } from 'vite';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MODEL_FILES } from './src/entities/fish/catalog.js';
 
 // 本机（企业管控设备）有安全软件盯防 %TEMP%：esbuild 输入超过 1MB 时会把输入写进
 // 系统临时目录、由它的服务进程读取后删除，这个"第三方进程删除刚写入的 %TEMP% 大文件"
@@ -20,6 +22,21 @@ if (process.platform === 'win32') {
 export default defineConfig({
   base: './',          // 产物可部署在任意子路径
   plugins: [{
+    name: 'aquarium-offline',
+    apply: 'build',
+    generateBundle(_, bundle){
+      // 首次访问时页面已经请求过了主包，刚装好的 SW 收不到那些 fetch。
+      const entries = Object.keys(bundle).filter(f => /\.(js|css)$/.test(f)).sort();
+      // 只改首页时也让浏览器安装新版本，失败时保留上一组入口文件。
+      const html = createHash('sha256').update(fs.readFileSync(path.join(projectDir, 'index.html'))).digest('hex');
+      const media = ['tex', 'icons', 'scenes'].flatMap(dir => fs.readdirSync(path.join(projectDir, 'public', dir))
+        .filter(f => /\.(webp|png|jpg)$/.test(f)).map(f => dir + '/' + f));
+      media.push(...Object.values(MODEL_FILES));
+      const sw = fs.readFileSync(path.join(projectDir, 'public/sw.js'), 'utf8');
+      this.emitFile({ type:'asset', fileName:'sw.js',
+        source:sw.replace('/* build */ { entries:[], media:[] }', JSON.stringify({ entries, media, html })) });
+    },
+  }, {
     name: 'strip-dev-importmap',
     apply: 'build',
     transformIndexHtml(html){

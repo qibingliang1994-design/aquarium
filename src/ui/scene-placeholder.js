@@ -1,11 +1,16 @@
 // @ts-check
+import { findPreset } from '../scenes/presets.js';
+import { sanitizeDoc } from '../scenes/scene-doc.js';
 
-/* ================================================================
- * 水景卡片占位图：还没进过的水景没有缩略图，原来所有卡片都是同一个居中的鱼图标。
- * 这里按缸体款式画一张剪影小插画（线条取卡片主题色 currentColor）：玻璃缸是缸框 + 沙面 + 水草 + 石头，
- * 池塘是不规则水面 + 芦苇 + 睡莲，溪流 / 河是一道蜿蜒的水带。同一套鱼剪影，让卡片一眼分得出是什么水景。
- * 纯字符串拼 SVG，没有 DOM 依赖。
- * ================================================================ */
+/** 只为仍与原布局相同的预设提供实景图。自建、改造过或加载失败的水景用下方剪影。
+ * @param {import('../scenes/scene-doc.js').SceneDoc} doc */
+export function presetCover(doc){
+  if(doc.id!==doc.presetId) return null;
+  const p=sanitizeDoc(findPreset(doc.id));
+  if(!p || doc.theme!==p.theme || doc.tank!==p.tank || doc.absorb!==p.absorb
+    || JSON.stringify(doc.fish)!==JSON.stringify(p.fish) || JSON.stringify(doc.items)!==JSON.stringify(p.items)) return null;
+  return `./scenes/${p.id}.jpg`;
+}
 
 /** 鱼剪影：(x, y) 为鱼心，s 为缩放，dir=-1 朝左 */
 function fish(/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ s=1, /** @type {number} */ dir=1){

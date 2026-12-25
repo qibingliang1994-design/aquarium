@@ -27,8 +27,9 @@ function toTemplate(gltf, spec){
 
 // 预加载；返回 map[id]={template,animations,photo?}，失败项为 null（School 回退程序化鱼）
 // only/skip 用于启动渐进：先等当前场景用到的物种，其余后台补载进同一个 map
-/** @param {{ id:string, L:number }[]} species @param {{ only?:string[], skip?:string[] }} [opts] */
-export function loadSpeciesModels(species, { only, skip }={}){
+/** @param {{ id:string, L:number }[]} species
+ * @param {{ only?:string[], skip?:string[], onResult?:(id:string,model:any)=>void }} [opts] */
+export function loadSpeciesModels(species, { only, skip, onResult }={}){
   const loader=new GLTFLoader();
   const wanted=species.filter(s=>speciesModelPath(s.id) && (!only||only.includes(s.id)) && (!skip||!skip.includes(s.id)));
   // 每个物种各自兜底：加载器同步抛错（非法地址）、解析失败、整理模板时抛错都以 null 收尾，
@@ -40,7 +41,7 @@ export function loadSpeciesModels(species, { only, skip }={}){
         try{ resolve(toTemplate(gltf, spec)); }catch(err){ fail(err); }
       }, undefined, fail);
     }catch(err){ fail(err); }
-  }));
+  }).then(model=>{ onResult?.(spec.id,model); return model; }));
   return Promise.all(jobs).then(list=>{
     /** @type {Record<string, any>} */
     const map={};

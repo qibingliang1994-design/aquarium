@@ -97,6 +97,18 @@ describe('createItemBatch 合批生命周期（Node 下 BatchedMesh 纯 JS，可
     expect(b.m.visible).toBe(false);
   });
 
+  it('共用几何的实例只拷一次顶点和索引，各自保留变换', () => {
+    const { parent, batch, a, b } = rig();
+    b.m.geometry = a.m.geometry;
+    batch.resync([a.root, b.root]);
+    const bm = parent.children.find(c => c.name === 'item-batch');
+    expect(bm.geometry.attributes.position.count).toBe(a.m.geometry.attributes.position.count);
+    expect(bm.geometry.index.count).toBe(a.m.geometry.index.count);
+    const matrix = new THREE.Matrix4();
+    bm.getMatrixAt(1, matrix);
+    expect(matrix.elements[12]).toBeCloseTo(1, 5);
+  });
+
   it('批矩阵 = 批父节点逆 × 网格世界矩阵', () => {
     const { parent, batch, a, b } = rig();
     batch.resync([a.root, b.root]);

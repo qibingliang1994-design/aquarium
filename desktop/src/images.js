@@ -37,8 +37,9 @@ export function createImages(interior){
   const slots = Array.from({ length:MAX_IMAGES }, (_,k)=>{
     const slot = { pane:0, mirror:0, rect:/** @type {number[]|null} */ (null), items:/** @type {any[]} */ ([]) };
     for(const { o, inst, m } of src){
-      const c = inst ? new InstancedMesh(o.geometry, o.material, o.count) : new Mesh(o.geometry, o.material);
-      if(inst){ c.instanceMatrix.array = new Float32Array(0); c.instanceMatrix = o.instanceMatrix; }
+      // InstancedMesh 构造时会给每个实例填一份单位矩阵。代理从第一帧就和原件共用矩阵。
+      const c = inst ? new InstancedMesh(o.geometry, o.material, 0) : new Mesh(o.geometry, o.material);
+      if(inst){ c.instanceMatrix = o.instanceMatrix; c.count = o.count; }
       if(o.parts){ c.parts = o.parts; c.drawn = []; }
       c.matrixAutoUpdate = false; c.matrix = o.matrix; c.frustumCulled = false; c.name = o.name; c.layers.set(IMAGE_LAYER); c.renderOrder = k*10+(ORDER[o.name] ?? 6); c.userData = { slot, src:o };
       if(o.swarm){ c.drawn = []; whole(c, o.swarm); }

@@ -54,6 +54,7 @@ export function createWaterReflect({ renderer, scene, camera, waterMesh, waterUn
   }
 
   return {
+    dispose(){ rt.dispose(); parity = 0; },
     /** @param {number} level 画质档，最低档关闭并停渲 */
     setLevel(level){
       tier = reflectTier(level);

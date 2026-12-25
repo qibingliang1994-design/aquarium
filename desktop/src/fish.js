@@ -34,7 +34,7 @@ export async function createFish(counts, scene, { rngSeed=40, assets={} }={}){
   for(const id of Object.keys(want)) speciesOf(id);                       // 名字写错要当场报错
   const list = SPECIES.filter(s=>want[s.id]>0).map(s=>({ ...(size[s.id] ? sized(s, size[s.id]) : s), count:want[s.id], ...(bounds.swim.tour && { senseR:7 }) }));             // 大水面的鱼认得撒食的动静，隔着大半口池也赶过来
   const solids = vox ? withClearance(hard,vox) : hard;
-  const [models] = await Promise.all([ Promise.all(list.map(spec=>loadFish(spec, assets))), prepare(solids) ]);
+  const [models] = await Promise.all([ Promise.all(list.map(spec=>loadFish(spec, assets))), scene.fields ?? prepare(solids) ]);
   list.forEach((spec,i)=>{
     if(models[i].meta?.slice){
       spec.slice = true;

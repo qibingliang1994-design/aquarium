@@ -28,3 +28,28 @@ Browser globals are stubbed per test with `vi.stubGlobal` (`localStorage`, `addE
 `npm run dev` at the repo root starts the desktop tank (`desktop/vite.config.mjs`, port 5195); the WebGL app is `npm run dev:web`. `npm run build`, `preview`, `serve` and the Pages deployment still target the WebGL app, because the 1.5 GB desktop assets are not in Git.
 
 `npm run serve` serves `index.html` and `src/` unbundled; bare `three` imports resolve through the `<script type="importmap">` in `index.html`, which points at the jsDelivr CDN (needs network). Vite ignores that importmap path and bundles the local `three` dependency. If you change the Three.js version, update both `package.json` and the importmap.
+
+## 同机对照与异常测试
+
+在仓库根目录运行。每个版本用一个新的空目录保存两端生产构建，保留旧版本以便复核。Windows 需要本机 Chrome、支持 WebGPU 的显卡、桌面资产和 Python 包 `playwright`、`psutil`、`numpy`、`Pillow`。全套桌面检查另按[桌面流程](../../desktop/README.md#开发与验收流程)准备。
+
+```powershell
+$dest = '.tmp/experience-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+npm.cmd run build -- --outDir "$dest/web"
+npm.cmd --prefix desktop run build -- --outDir "../$dest/desktop"
+foreach ($app in 'web','desktop') {
+    python -X utf8 desktop/tools/experience.py $dest shots --app $app
+    python -X utf8 desktop/tools/experience.py $dest exercise --app $app
+    python -X utf8 desktop/tools/experience.py $dest faults --app $app
+    python -X utf8 desktop/tools/experience.py $dest perf --app $app --runs 5
+}
+python -X utf8 desktop/tools/experience.py $dest context --app web --size 1280x720
+python -X utf8 desktop/tools/load.py "$dest/load" --build "$dest/desktop"
+```
+
+- `shots` 默认 1920×1080，`--size 390x844` 可另存竖屏。固定机位、步长和取图时间，不用于性能结论。网页版总从空白存档的经典混养开始。`covers --app web` 依次切换每个预设，只导出应用本身保存的缩略图。
+- `exercise` 走真实页面，覆盖工具栏、键盘、快速开关与跨尺寸重绘。网页还会在第一次安装离线包后切断本地资源服务、重载、检查预设图和模型，然后恢复服务并测试并发切景、滚动菜单、场景增删、放弃编辑和预设恢复。`faults` 只向测试页注入加载或绘制故障。两者有断言失败或意外页面错误时返回非零。
+- `context` 在经典混养、林间小河、切回经典混养和未保存的造景中依次丢失并恢复 WebGL 上下文，暂停同机位取图。检查环境光立方贴图顶面、贴图释放监听数量、编辑文档和 WebGL 错误。
+- `perf` 使用独占显卡和环境检查，默认网页 1920×1080 极致，桌面 3840×2160。每次新开一个浏览器配置，记录从导航到首帧 GPU 完成的时间，等 5.5 秒后在自然循环测 360 个提交间隔。吞吐量按 1000 除以平均间隔毫秒数计算，不能当作显示器实际刷新率。私有提交量把本次 Chrome 进程树各进程私有字节加总，取三次的中位数，独立显存另计。随后才强制回收并记录 JS 堆。
+- 桌面 `load.py --build` 对指定的生产构建做两轮换缸，测真实界面选择到首帧 GPU 完成的时间，并核对场景 ID。省略 `--build` 时沿用源码快照。对照两版时，`load.json` 的 `indexSha256` 应与对应版本的启动记录一致。
+- 每一批输出到独立带时间的目录，`run.json` 有环境信息，`1/sample.json` 等保留单次数据。只有 `perf` 批次的 `eligible` 为真时才用于对照，分别取两批的中位数。`profile` 用于解释耗时，开着采样器的读数不参与对照。`check.py perf` 仍负责桌面多机位和鱼种特写门槛。

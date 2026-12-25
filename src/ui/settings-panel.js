@@ -171,7 +171,13 @@ export function createSettingsPanel({ settings, onChange, lightMode, isBowl }){
     btn.setAttribute('aria-expanded', String(on));
     if(on){ refresh(); place(); }
   }
-  btn.addEventListener('click',()=>setOpen(pop.hidden));
+  btn.addEventListener('click',e=>{
+    setOpen(pop.hidden);
+    if(!pop.hidden && e.detail===0) tabs.find(t=>t.tabIndex===0)?.focus();
+  });
+  pop.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){ e.stopPropagation(); setOpen(false); btn.focus(); }
+  });
   document.addEventListener('click',e=>{
     const t = e.target;
     if(!pop.hidden && t instanceof Node && !pop.contains(t) && !btn.contains(t)) setOpen(false);

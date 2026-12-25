@@ -41,7 +41,7 @@ async function setup() {
     chain.render({ reflectOn, rawDt: 1 / 60, shake: null, sim: { t, dt: 1 / 60, flow: 0, chop: 1, caustics: true } });
     return audit.stop();
   };
-  return { chain, scene, tank, camera, reflect, frame, FRAME_STAGES, TANK };
+  return { chain, scene, tank, camera, renderer, reflect, frame, FRAME_STAGES, TANK };
 }
 
 /** 帧内目标（任何阶段写的目标）——只拿它们核对 reads，静态贴图不管 */
@@ -64,6 +64,46 @@ function check(res, stages) {
 }
 
 describe('后期链读写审计', () => {
+  it('预编译保留场景光照，只提交当前可见层里的材质，不改原场景树', async () => {
+    const { chain, scene, renderer, camera } = await setup();
+    const group = new THREE.Group(), hidden = new THREE.Mesh(), shadow = new THREE.Mesh(), shown = new THREE.Mesh();
+    group.visible = false; group.add(hidden); shadow.layers.set(3); scene.add(group, shadow, shown);
+    const visited = [];
+    renderer.compileAsync = async (view, cam, lights) => {
+      expect(cam).toBe(camera);
+      expect(lights).toBe(scene);
+      view.traverse(o => visited.push(o));
+    };
+    await chain.precompile();
+    expect(visited.includes(shown)).toBe(true);
+    expect(visited.includes(hidden)).toBe(false);
+    expect(visited.includes(shadow)).toBe(false);
+    expect(shown.parent).toBe(scene);
+    expect(renderer.getRenderTarget()).toBeNull();
+  });
+
+  it('焦散绘制失败后恢复目标、清屏色和自动清屏', async () => {
+    const { renderer, frame } = await setup();
+    const target = new THREE.WebGLRenderTarget();
+    renderer.setRenderTarget(target);
+    const setClear = vi.spyOn(renderer, 'setClearColor');
+    renderer.render = () => { throw new Error('焦散绘制中断'); };
+    expect(() => frame()).toThrow('焦散绘制中断');
+    expect(renderer.getRenderTarget()).toBe(target);
+    expect(renderer.autoClear).toBe(true);
+    expect(setClear).toHaveBeenLastCalledWith(new THREE.Color(0), 1);
+  });
+
+  it('水下效果编译用小尺寸离屏目标，编译中断也恢复之前的目标', async () => {
+    const { renderer, chain } = await setup();
+    renderer.compile = vi.fn(() => {
+      expect(renderer.getRenderTarget().width).toBeLessThan(10);
+      throw new Error('预编译中断');
+    });
+    expect(() => chain.waterPass.precompile(renderer)).toThrow('预编译中断');
+    expect(renderer.getRenderTarget()).toBeNull();
+  });
+
   it('玻璃缸、相机在缸外：全开时各阶段按表执行', async () => {
     const { chain, camera, frame, FRAME_STAGES } = await setup();
     camera.position.set(0, 1.15, 6.4); camera.lookAt(0, 0.85, 0);
@@ -115,6 +155,36 @@ describe('后期链读写审计', () => {
     camera.position.set(0, 1.15, 6.4); camera.lookAt(0, 0.85, 0);
     scene.add(new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ map: chain.renderPass.target.texture })));
     expect(frame().hits).toEqual([expect.objectContaining({ target: 'scene.color', texture: 'scene.color' })]);
+  });
+
+  it('绘制异常时，敲击与镜头呼吸的偏移不留到下一帧', async () => {
+    const { chain, camera } = await setup();
+    camera.position.set(1, 2, 3);
+    const pose = camera.quaternion.clone();
+    vi.spyOn(chain.composer, 'render').mockImplementation(()=>{ throw Error('绘制中断'); });
+    for(const drift of [null, { off:{ px:0.2, py:0.2, pz:0, tx:0.1, ty:0.2 }, target:new THREE.Vector3() }]){
+      expect(()=>chain.render({ reflectOn:false, rawDt:0, sim:null, drift, shake:{ x:0.1, y:0.1 } })).toThrow('绘制中断');
+      expect(camera.position.toArray()).toEqual([1, 2, 3]);
+      expect(camera.quaternion.equals(pose)).toBe(true);
+    }
+  });
+
+  it('镜像渲染失败也会恢复背景、清屏色和阴影标志', async () => {
+    const { chain, camera, renderer, scene } = await setup();
+    camera.position.set(0.3, 0.9, 0.1);
+    const bg = new THREE.Color(0x123456);
+    scene.background = bg;
+    renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = true;
+    const color = new THREE.Color(0xabc123);
+    renderer.getClearColor = c=>c.copy(color);
+    const clear = vi.spyOn(renderer,'setClearColor');
+    const prev = renderer.getRenderTarget();
+    vi.spyOn(renderer,'render').mockImplementation(()=>{ throw Error('镜像中断'); });
+    expect(()=>chain.waterPass.render(renderer, chain.composer.writeBuffer, chain.composer.readBuffer)).toThrow('镜像中断');
+    expect(scene.background).toBe(bg);
+    expect(clear).toHaveBeenLastCalledWith(color, 1);
+    expect(renderer.getRenderTarget()).toBe(prev);
+    expect(renderer.shadowMap).toMatchObject({ autoUpdate:true, needsUpdate:true });
   });
 
   it('dispose 释放链上全部私有目标', async () => {

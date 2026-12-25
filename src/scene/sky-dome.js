@@ -84,7 +84,7 @@ void main(){
 /** @param {{ renderer:THREE.WebGLRenderer, scene:THREE.Scene, hemi:THREE.HemisphereLight }} opts */
 export function createSky({ renderer, scene, hemi }){
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const roomEnv = scene.environment;
+  let roomEnv = scene.environment;
   const hemiSky0 = hemi.color.clone(), hemiGround0 = hemi.groundColor.clone();
   const uniforms = {
     uZenith:{ value:new THREE.Color() }, uHorizon:{ value:new THREE.Color() },
@@ -111,7 +111,7 @@ export function createSky({ renderer, scene, hemi }){
 
   /** @type {boolean|null} */ let force = null;
   let shown = false, sig = '', acc = 1, primed = false;
-  /** @type {THREE.Texture|null} */ let envTex = null;
+  /** @type {THREE.WebGLCubeRenderTarget|null} */ let envMap = null;
   let kCur = 0;
   const cur = skyKeys(0, {});
 
@@ -145,13 +145,13 @@ export function createSky({ renderer, scene, hemi }){
     cur.warm += (t.warm-cur.warm)*a;
   }
   function rebuild(){
-    const prev = envTex;
+    const prev = envMap;
     const nu = renderer.shadowMap.needsUpdate;
     renderer.shadowMap.needsUpdate = false;
-    envTex = pmrem.fromScene(skyScene, 0, 0.1, 40).texture;
-    renderer.shadowMap.needsUpdate = nu;
-    if(shown) scene.environment = envTex;
-    if(prev && prev!==roomEnv) prev.dispose();
+    try{ envMap = pmrem.fromScene(skyScene, 0, 0.1, 40); }
+    finally{ renderer.shadowMap.needsUpdate = nu; }
+    if(shown) scene.environment = envMap.texture;
+    prev?.dispose();
   }
   function restoreRoom(){
     if(roomEnv && scene.environment!==roomEnv) scene.environment = roomEnv;
@@ -161,6 +161,16 @@ export function createSky({ renderer, scene, hemi }){
 
   return {
     dome,
+    releaseEnvironment(){
+      envMap?.dispose(); envMap = null;
+      pmrem.dispose(); probe.geometry.dispose();
+    },
+    /** 暂停时没有下一次天空更新，当前展示的环境必须立即恢复。 @param {THREE.Texture} room */
+    restoreEnvironment(room){
+      roomEnv = room;
+      if(shown) rebuild();
+      else{ sig = ''; acc = 1; restoreRoom(); }
+    },
     /** @param {THREE.Vector3} v */
     place(v){ dome.position.copy(v); },
     /** 调试：false 强制关掉（玻璃缸的回归对比）；null 恢复自动 @param {boolean|null} on */
@@ -174,7 +184,7 @@ export function createSky({ renderer, scene, hemi }){
       }
       dome.visible = true;
       // 从玻璃缸回来：天色没变就不会重建，得先把上次烘好的天空环境换回来，否则一直用着室内环境光（整片偏亮、影子发浅）
-      if(!shown && envTex) scene.environment = envTex;
+      if(!shown && envMap) scene.environment = envMap.texture;
       shown = true;
       const a = primed ? 1-Math.exp(-2.6*Math.max(0, Math.min(dt, 0.1))) : 1;
       primed = true;

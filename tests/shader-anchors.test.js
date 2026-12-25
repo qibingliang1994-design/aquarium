@@ -91,13 +91,23 @@ describe('全部注入的材质', () => {
     const g = new THREE.BoxGeometry(0.04, 0.01, 0.005, 4, 2, 1), n = g.attributes.position.count;
     g.setAttribute('_fin', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
     g.setAttribute('_piv', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-    a.visit('fish-photo', new School(spec('oto'), [], { template: new THREE.Group(), animations: [],
-      photo: { geometry: g, map: new THREE.Texture(), swim: { length: 0.04, freq: 4.5 } } }, { capacity: 4 }).group);
+    const photo = new School(spec('oto'), [], { template: new THREE.Group(), animations: [],
+      photo: { geometry: g, map: new THREE.Texture(), swim: { length: 0.04, freq: 4.5 } } }, { capacity: 4 });
+    a.visit('fish-photo', photo.group);
     const { wrap, clips } = skinnedTemplate();
     const vat = new VatFish(bakeFishPose(wrap, clips), { capacity: 4, causticK: { value: 1 }, castShadow: true });
     a.visit('fish-vat', vat.group);
     expect(a.problems).toEqual([]);
     expect(a.seen.size).toBeGreaterThanOrEqual(5);
+    // 实例矩阵的释放由 mesh 的 dispose 事件驱动，与几何释放各自独立。
+    const released = vi.fn();
+    const meshes = [];
+    for (const root of [photo.group, vat.group]) root.traverse(o => {
+      if (o.isInstancedMesh) { meshes.push(o); o.addEventListener('dispose', released); }
+    });
+    photo.dispose(); vat.dispose();
+    expect(meshes.length).toBeGreaterThan(1);
+    expect(released).toHaveBeenCalledTimes(meshes.length);
   });
 });
 

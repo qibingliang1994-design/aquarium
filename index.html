@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#04070c"/>
 <link rel="manifest" href="./manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="./icons/icon-192.png"/>
+<meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="apple-mobile-web-app-title" content="水族箱"/>
@@ -33,7 +34,11 @@
       <stop offset="0" stop-color="#f6d27a"/><stop offset="1" stop-color="#e38a4a"/>
     </linearGradient>
   </defs>
-  <symbol id="i-fish" viewBox="0 0 24 24"><path d="M2.5 12c2.8-4.6 8.6-5.8 12.6-2.8L20.5 6v12l-5.4-3.2C11.1 17.8 5.3 16.6 2.5 12z"/><circle cx="7.6" cy="11.2" r="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-current" viewBox="0 0 40 40">
+    <path d="M34 18A14 14 0 0 0 9 11C5 16 6 22 12 23c7 1 12-9 19-7l5-5-1 7 1 6-5-4c-7-2-12 9-20 6-3-1-5-3-7-6"/>
+    <path d="M6 26a15 15 0 0 0 26 1M14 13c3-2 7-3 10-2"/>
+    <circle cx="12" cy="19" r="1.15" fill="currentColor" stroke="none"/>
+  </symbol>
   <symbol id="i-feed" viewBox="0 0 24 24"><path d="M6 3.5h12l-1.4 4.2H7.4z"/><circle cx="8.5" cy="13" r="1.4" fill="currentColor" stroke="none"/><circle cx="14.6" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="11.6" cy="17" r="1.5" fill="currentColor" stroke="none"/><circle cx="16.2" cy="19.6" r="1" fill="currentColor" stroke="none"/><circle cx="7.4" cy="20.2" r="1" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.6A8.2 8.2 0 1 1 9.4 4a6.6 6.6 0 0 0 10.6 10.6z"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></symbol>
@@ -61,13 +66,11 @@
 
 <!-- 左上：品牌 + 当前水景名（点开 = 我的水景） -->
 <header id="hud">
-  <svg class="brand-mark icon" aria-hidden="true"><use href="#i-fish"/></svg>
-  <div class="brand-txt">
-    <div id="title">AQUARIUM</div>
-    <button id="bScenes" class="scene-switch" type="button" title="我的水景：切换 / 新建 / 管理" aria-haspopup="dialog">
-      <span id="hudScene">治愈系桌面水族箱</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
-    </button>
-  </div>
+  <button id="bScenes" class="scene-switch" type="button" title="切换或管理水景" aria-haspopup="dialog">
+    <svg class="brand-mark icon" aria-hidden="true"><use href="#i-current"/></svg>
+    <span class="brand-txt"><span id="title">AQUARIUM</span><span id="hudScene">我的水景</span></span>
+    <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+  </button>
 </header>
 
 <div id="care" class="glass" title="全缸饱食度：吃饱的鱼不再抢食，约 3 分钟后重新饿">
@@ -100,7 +103,7 @@
   <button id="bSettings" class="dock-btn" title="设置：光照、天气、画面、存档" aria-expanded="false" aria-controls="settingsPop"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg><span>设置</span></button>
 </nav>
 
-<div id="hint">拖拽旋转 · 滚轮缩放 · 点水喂食 · 点鱼识鱼 · 双击敲玻璃 · P 逗鱼 · 空格 暂停</div>
+<div id="hint"></div>
 
 <!-- 设置弹层：环境 / 画面 / 更多 三页（ui/settings-panel.js） -->
 <div id="settingsPop" class="glass-strong" role="dialog" aria-label="设置" hidden>
@@ -228,18 +231,15 @@
   <section class="encyclopedia-shell glass-strong" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
     <header class="encyclopedia-head">
       <div>
-        <p class="encyclopedia-kicker">AQUARIUM FIELD GUIDE</p>
         <h2 id="guideTitle">鱼类图鉴</h2>
-        <p>认识水族箱里的居民，了解它们的活动水层、体型与性格。</p>
       </div>
       <button id="guideClose" class="icon-btn" type="button" aria-label="关闭鱼类图鉴"><svg class="icon"><use href="#i-close"/></svg></button>
     </header>
     <div id="speciesGrid" class="species-grid"></div>
     <footer class="encyclopedia-foot">
-      <span>当前水族箱已收录 <strong id="speciesCount">4</strong> 个鱼种</span>
+      <span>本缸有 <strong id="speciesCount">0</strong> 种鱼</span>
       <span id="bondText"></span>
       <span id="mixNote" class="mix-note" hidden></span>
-      <span class="guide-tip">提示：点击“喂食”观察不同鱼类的觅食反应</span>
     </footer>
   </section>
 </div>
@@ -249,9 +249,8 @@
   <section id="scenesCard" class="glass-strong" role="dialog" aria-modal="true" aria-labelledby="scenesTitle">
     <header class="scenes-head">
       <div>
-        <p class="encyclopedia-kicker">MY AQUASCAPES</p>
         <h2 id="scenesTitle">我的水景</h2>
-        <p>每个缸都有自己的造景与鱼群，鱼的饱食度和成长也分开记录。</p>
+        <p>各缸分别记录鱼群的成长与饱食度。</p>
       </div>
       <button id="scenesClose" class="icon-btn" type="button" aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button>
     </header>
@@ -298,25 +297,20 @@
 <div id="sceneFade" aria-hidden="true"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
-<div id="loading">
-  <svg class="loading-mark icon" aria-hidden="true"><use href="#i-fish"/></svg>
-  <p id="loadingText">正在注水 …</p>
-  <div id="err">加载失败：请检查网络后刷新。<br/>本地开发请运行 <code>npm run dev</code></div>
+<div id="loading" role="status">
+  <svg class="loading-mark icon" aria-hidden="true"><use href="#i-current"/></svg>
+  <p id="loadingText">正在注水…</p>
+  <div id="err">加载失败：请检查网络后刷新。<br/>本地开发请运行 <code>npm run dev:web</code></div>
 </div>
 
 <script>
-  // 加载动画气泡 + 运行错误收集 + 加载失败兜底提示
+  // 运行错误收集 + 加载失败兜底提示
   (function(){
     window.__errs=[];
     window.addEventListener('error',e=>window.__errs.push(String(e.message||e.error)));
     window.addEventListener('unhandledrejection',e=>window.__errs.push('rejection:'+String(e.reason)));
-    var l=document.getElementById('loading');
-    for(var i=0;i<9;i++){var b=document.createElement('div');b.className='bub';
-      b.style.left=(6+Math.random()*88)+'%';b.style.animationDuration=(4+Math.random()*5)+'s';
-      b.style.animationDelay=(-Math.random()*8)+'s';b.style.transform='scale('+(0.4+Math.random())+')';
-      l.appendChild(b);}
     function fail(){
-      l=document.getElementById('loading'); if(!l) return;
+      var l=document.getElementById('loading'); if(!l) return;
       l.classList.remove('done');
       var t=document.getElementById('loadingText'); if(t) t.style.display='none';
       var e=document.getElementById('err'); if(e) e.style.display='block';
@@ -325,7 +319,7 @@
     setTimeout(function(){
       if(window.__aqReady) return;
       if(window.__errs.length) return fail();
-      var t=document.getElementById('loadingText'); if(t) t.textContent='模型较多，仍在加载 …';
+      var t=document.getElementById('loadingText'); if(t) t.textContent='正在准备鱼群与水景…';
       setTimeout(function(){ if(!window.__aqReady) fail(); },17000);
     },8000);
   })();

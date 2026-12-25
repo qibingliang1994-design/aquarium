@@ -14,7 +14,7 @@ import { updateCaustics } from './caustics-gen.js';
  * 每个阶段声明它写哪些目标、绑定哪些目标的纹理（标签 = 各模块给渲染目标起的名字），
  * tests/post-chain.test.js 用 render-audit.js 在真实 pass 上录制绘制序列，核对声明与实际一致、
  * 顺序不乱、没有任何一次绘制读自己正在写的目标。
- * 释放责任：链上四个 pass 的私有目标归各自 pass（dispose 由本模块的 dispose 统一调用，应用生命周期内不调用）；
+ * 释放责任：链上四个 pass 的私有目标归各自 pass（上下文丢失时由本模块统一释放）；
  * composer 的两块乒乓目标归 composer；反射目标归 water-reflect.js，焦散目标是模块级常驻资源。
  * 切景不重建任何一项（切景只换场景内容），所以重复切景后目标数量不变。
  * ================================================================ */
@@ -51,6 +51,8 @@ export function stageOfTarget(target){
  */
 export function createPostChain({ renderer, scene, camera, light, waterY, box, waterUniforms }){
   const composer=new EffectComposer(renderer);
+  // 深度仅来自场景目标。后面是全屏合成，不再给两块全分辨率颜色缓冲附加深度。
+  composer.renderTarget1.depthBuffer=composer.renderTarget2.depthBuffer=false;
   // 渲染尺度分离：场景渲进自己的降尺度 RT（画质档 0.6~0.85），后期链仍全画布分辨率
   const renderPass=createScaledRenderPass({ scene, camera });
   // 水体合成 + 镜头：读场景 RT 的颜色+深度与自己的半分辨率副本，写 composer 写缓冲——被采样的目标都不在当前绘制目标上
@@ -62,6 +64,10 @@ export function createPostChain({ renderer, scene, camera, light, waterY, box, w
   /** 帧前阶段（反射 / 阴影由 main 晚些时候建好再接上） @type {{ reflect:{ render(on:boolean):void }|null, shadowTick:((dt:number)=>void)|null }} */
   const pre={ reflect:null, shadowTick:null };
   const camP=new THREE.Vector3(), camQ=new THREE.Quaternion(), vP=new THREE.Vector3(), vT=new THREE.Vector3();
+  // three.compileAsync 默认遍历隐藏物件，连合批前的编辑代理也会编译。只读遍历不改变父子关系，
+  // 第三个参数传真实场景，光源、环境、雾仍由场景提供。
+  const visible=new THREE.Group();
+  visible.traverse=visit=>scene.traverseVisible(o=>{ if(o.layers.test(camera.layers)) visit(o); });
   /** @param {any} f */
   function renderFrame(f){
     pre.reflect?.render(f.reflectOn);
@@ -70,12 +76,19 @@ export function createPostChain({ renderer, scene, camera, light, waterY, box, w
       pre.shadowTick?.(f.rawDt);
     }
     if(!f.shake){ composer.render(); return; }
+    const { x, y }=camera.position;
     camera.position.x+=f.shake.x; camera.position.y+=f.shake.y;
-    composer.render();
-    camera.position.x-=f.shake.x; camera.position.y-=f.shake.y;
+    try{ composer.render(); }
+    finally{ camera.position.x=x; camera.position.y=y; camera.updateMatrixWorld(); }
   }
   return {
     composer, renderPass, waterPass, bloom, grade,
+    // 色彩空间、色调映射会进入着色器缓存键，预编译要和真正绘制时用同一离屏目标。
+    async precompile(){
+      const prev=renderer.getRenderTarget();
+      try{ renderer.setRenderTarget(renderPass.target); return renderer.compileAsync(visible, camera, scene); }
+      finally{ renderer.setRenderTarget(prev); }
+    },
     /** @param {{ reflect:{ render(on:boolean):void }, shadowTick:(dt:number)=>void }} p */
     attach(p){ pre.reflect=p.reflect; pre.shadowTick=p.shadowTick; },
     /** 渲染一帧（顺序见 FRAME_STAGES）。sim 为 null = 暂停：焦散与阴影都不更新；shake = 敲玻璃的本帧镜头偏移；
@@ -90,8 +103,8 @@ export function createPostChain({ renderer, scene, camera, light, waterY, box, w
       camera.position.add(vP.set(o.px, o.py, o.pz).multiplyScalar(dist).applyQuaternion(camQ));
       camera.lookAt(vT.set(o.tx, o.ty, 0).multiplyScalar(dist).applyQuaternion(camQ).add(d.target));
       camera.updateMatrixWorld();
-      renderFrame(f);
-      camera.position.copy(camP); camera.quaternion.copy(camQ); camera.updateMatrixWorld();
+      try{ renderFrame(f); }
+      finally{ camera.position.copy(camP); camera.quaternion.copy(camQ); camera.updateMatrixWorld(); }
     },
     /** 释放链上全部私有目标与材质（应用生命周期内不调用；测试与将来的热重建用） */
     dispose(){ for(const p of [renderPass, waterPass, bloom, grade]) p.dispose(); composer.dispose(); },

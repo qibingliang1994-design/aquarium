@@ -22,6 +22,8 @@ npm run build && npm run shell     # 不安装，直接开桌面壳，F11 全屏
 
 ## 看缸时能做什么
 
+主栏首项显示当前水景，点开后按水族箱和自然水域分组选缸。短窗口里部分文字收为图标，悬停可看功能。用键盘打开灯光面板会把焦点移到面板里，Esc 关闭并还焦。启动缺资产、设备不可用或首帧失败会给出原因和重新加载按钮。
+
 - 点一条鱼：出识鱼卡，写着名字、这一条多长、水层、食性和一句习性。
 - 点水里：撒一撮鱼食。主栏的“喂食”也一样。
 - 快速点两下：敲玻璃，鱼会惊散，几秒后平静。
@@ -40,14 +42,14 @@ npm run build && npm run shell     # 不安装，直接开桌面壳，F11 全屏
 | `passes.wgsl.js` `pipeline.js` | 光照（PCSS、透射、焦散）→ SSGI / 体积光 → 合成 → 水与玻璃界面 → TAA → AgX → 操作界面的玻璃 |
 | `gi.js` `voxelize.js` | 体素场 + 辐照度探针，多次反弹，缸内与室内各一组 |
 | `waves.js` `lamps.js` | 水面波谱与焦散图；缸灯与深度图（静物缓存，动物每帧叠加） |
-| `bc.js` | 加载期在 GPU 上把贴图压成 BC7 / BC5 |
+| `bc.js` | 加载期在 GPU 上把贴图压成 BC7 / BC5。直接写入各级 mip，同批同尺寸贴图复用临时缓冲 |
 | `nature/` `shells/bank.js` | 自然水域：太阳与程序天空（`sun.js` `sky.js` `shade.wgsl.js`）、池底连着岸的高度场（`ground.js`）、睡莲（`lily.js`）、岸边草木和滩石（`flora.js` `scatter.js`，小石子由 `coarse.js` 减面）、庭院的树、石灯和压岸石（`garden.js`）。有水流的场景写 `land.flow`，另有流速图（`current.js`）、河面波纹（`riffle.js`）、白水（`foam.js`，`flow.foam` 写了才有）、顺流的水草（`weed.js`）和漂着的落叶（`drift.js`）。`dims.js` 的 `WATERS` 登记水体尺寸，`OPEN` 为真时光学、灯光和界面走水面俯看的分支；九缸编出的着色器和没有这条分支时逐字相同 |
 | `warm.js` | 首帧前并行编译渲染管线，预热时跳过绘制与计算。升级 three 时复核 r187 WebGPU 后端的 `createRenderPipeline` 任务数组、管线错误标记和 `draw` 钩子 |
 | `dof.js` | 景深：f/8 口径，容差内完全锐利，只柔化极近 / 极远 |
-| `scenes/` `library.js` | 九个缸和睡莲池塘的布局数据（纯数据，字段说明在 `schema.js`）；资产、水草物种与软体的登记 |
+| `scenes/` `library.js` | 九个水族箱和四处自然水域的布局数据（纯数据，字段说明在 `schema.js`）；资产、水草物种与软体的登记 |
 | `shells/` `room.js` | 六种缸型（缸框、柜、灯、水里的固定件）、缸背、室内 |
 | `aquascape.js` `build/` | 按布局建底床、石木、珊瑚、水草、苔藓，并给出避障实体、洞和海葵位置 |
-| `fish.js` `fish/` | 鱼群视图、零穿模碰撞、花纹；小丑鱼守海葵。巡游的快慢和去处在 `tempo.js`，转弯、到边拐弯和相遇让位在 `helm.js`，追食在 `pursuit.js`，各鱼种的动作参数在 `world.js` 的 `MOVE` |
+| `fish.js` `fish/` | 鱼群视图、零穿模碰撞、花纹；小丑鱼守海葵，粗网格为它保留触手间隙，精细碰撞保留每根触手和口盘，给随流摆动的软珊瑚留出与模型缩放一致的摆幅。巡游的快慢和去处在 `tempo.js`，转弯、到边拐弯和相遇让位在 `helm.js`，追食在 `pursuit.js`，各鱼种的动作参数在 `world.js` 的 `MOVE` |
 | `light/` | 缸灯：`rig.js` 灯状态的唯一写入口（改灯只走 `light.set`，不直接写 uniform）、`spectrum.js` 光谱、`presets.js` 预设与存档清洗、`schedule.js` 光周期、`director.js` 控制器、`panel.js` 面板、`dock.js` 面板打开时给它让位、`probe.js` `photometry.js` `meter.js` 测光 |
 | `glass/` `icons.js` | 液态玻璃界面：`pass.js` 折射通道（成片之后，只画界面那一块）、`stage.js` 把 DOM 位置变成玻璃形状、`motion.js` 弹簧与形变（纯函数）；主栏图标 |
 | `ui.js` `editor.js` `pick.js` `store.js` `feed.js` | 界面、编辑、折射拾取、存档（`aquarium.desktop.v1`）、喂食。青麒麟不吃人工饲料 |
@@ -93,6 +95,8 @@ npm run build && npm run shell     # 不安装，直接开桌面壳，F11 全屏
 **测试缸只限开发服务。** `npm run dev` 后可打开[光学校准缸](http://127.0.0.1:5195/?scene=gym_optics)或[单鱼缸](http://127.0.0.1:5195/?scene=gym_fish&species=angelfish)，追加 `&freeze=1` 定格。两个缸共用无框缸、常量色室内材质和程序化环境。光学缸无需生成桌面资产。单鱼缸只需指定鱼的成品，默认宝莲灯，交互时原地摆尾。鱼的贴图压缩、实际灯光、水波、折射、GI、TAA 和景深保留。L0 取图锁定 960×540，定姿渲染四帧后读取成片和线性缓冲，再关焦散或隐藏鱼做对照。L1 用真实资产、主机位和 32 帧模拟。测试缸不进九缸菜单、正式构建或验收缓存，不能据此判断最终色调、群游、抗闪烁和性能。
 
 流程借鉴 [Unreal Engine 的快速冒烟和内容压力测试分工](https://dev.epicgames.com/documentation/en-us/unreal-engine/automation-test-framework-in-unreal-engine)与 [Unity 的固定场景、相机和参考图测试示例](https://github.com/Unity-Technologies/Graphics-Test-Framework-Examples/blob/master/Assets/Tests/GraphicTest.cs)。这里把可见变化交给人判断，自动阻断仅用于明确的技术故障。
+
+两端的启动、内存、界面取图和故障注入共用 [experience.py 操作说明](../docs/reference/toolchain-tests.md#同机对照与异常测试)。`load.py` 通过真实换缸按钮测冷、热加载和首次操作。`perf.py` 的分项差值会受到其他通道影响，其中 `gbuffer` 只去掉缸内折射像，缸外物件仍然绘制。
 
 ### 真实缸复核与专项诊断索引
 
@@ -192,7 +196,7 @@ python -X utf8 scripts/fish/motion.py ranchu --check   # 只看现有动作是�
 
 需要分离仿真差异时，先保留独立模拟的两次原始结果。对当前构建运行 `python -X utf8 tools/verify.py ../.tmp/locked T6.2 --scene classic --port 5195 --replay <改前目录>`，再用 `compare_flicker.py` 对比。改前目录必须有完整回放，且场景、环境和素材一致。程序先核对文件摘要，再核对绘制时重新读出的姿态、机位与时间。锁定姿态只用于诊断渲染，不能证明两个版本的仿真一致。
 
-`check.py flicker` 默认加 `--match-fish`，单跑 `verify.py` 时自己加（可与 `--replay` 合用）。独立的本地 WebGL 测试页会加载桌面鱼网格和底色，回放相同数量、位置、朝向、大小和步态。网页仍用自身的变形公式、材质与造景，不等同于两次桌面成片自比。鱼单不全会报错，`metadata.baseline.roster` 记录模型与数量。不加时旧版少画新鱼，基线偏低，结果只作参考，登记的豁免也不适用。
+`check.py flicker` 默认加 `--match-fish`，单跑 `verify.py` 时自己加（可与 `--replay` 合用）。独立的本地 WebGL 测试页会加载桌面鱼网格和底色，回放相同数量、位置、朝向、大小和步态。回放页解除主相机的手动缩放距离上限，以免睡莲池塘和林间小河的远景被拉近。逐帧时间差仍须 ≤ 1e-6 秒，机位偏差仍须 ≤ 1e-5。网页仍用自身的变形公式、材质与造景，不等同于两次桌面成片自比。鱼单不全会报错，`metadata.baseline.roster` 记录模型与数量。不加时旧版少画新鱼，基线偏低，结果只作参考，登记的豁免也不适用。
 
 每段的 `diagnostics` 同时记录桌面 current 和网页 baseline 的光流有效覆盖、共同有效区分数与共同区域判定 commonPassed（无交集时省略）。invalidJumps 是跟踪失败区内的原始跳变数，shareOfJumpsExcluded 是它占全部原始跳变的比例。光流无效可能源于遮挡或配准失败。固定段也给补偿结果供归因。local 标出 64×64 屏幕块的最高跳变占比、左上角像素坐标和同一块连续达到 1% 的最长组数。帧号从 0 起，指三帧中最后一帧。原始片段 JSON 保留逐组记录。这些诊断用于定位回看，不能证明运动就是闪烁，也不能替代正式门槛。
 

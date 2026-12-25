@@ -5,6 +5,38 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { installProgramSort } from './render-sort.js';
 import { SHADOW_ONLY_LAYER } from './shadow-layer.js';
 
+/** @param {THREE.WebGLRenderer} renderer */
+function roomMap(renderer){
+  const pmrem = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment();
+  try{ return pmrem.fromScene(room, 0.04); }
+  finally{ room.dispose(); pmrem.dispose(); }
+}
+
+/** 上下文丢失时解除旧缓冲和贴图的释放监听，保留 CPU 数据供恢复后重传。
+ * @param {THREE.Scene} scene @param {THREE.WebGLRenderer} renderer */
+function releaseScene(scene, renderer){
+  const seen = new Set();
+  scene.traverse(o=>{
+    if(o instanceof THREE.InstancedMesh) o.dispose();
+    const { material, geometry:g } = /** @type {THREE.Mesh} */ (o);
+    // 从已编译的 uniform 取贴图，也覆盖 onBeforeCompile 注入的共享纹理。
+    for(const m of Array.isArray(material) ? material : [material]){
+      if(!m || seen.has(m)) continue;
+      seen.add(m);
+      const uniforms = /** @type {any} */ (renderer.properties.get(m)).uniforms;
+      for(const { value:t } of Object.values(uniforms ?? {})){
+        if(t?.isTexture && !t.isRenderTargetTexture && !seen.has(t)){ seen.add(t); t.dispose(); }
+      }
+    }
+    if(!g || seen.has(g)) return;
+    seen.add(g);
+    // 水草的 dispose 会摘掉借自模板的属性。这里仍需用同一丛草。
+    const attrs = o.userData.plant && { ...g.attributes }, index = g.index;
+    g.dispose();
+    if(attrs){ g.attributes = attrs; g.setIndex(index); }
+  });
+}
+
 export function createWorld(){
 const app = document.getElementById('app'); if(!app) throw new Error('missing #app');
 const renderer = new THREE.WebGLRenderer({ antialias:false });
@@ -35,8 +67,8 @@ controls.minDistance = 0.08;
 controls.maxDistance = 11;
 controls.maxPolarAngle = Math.PI * 0.49;
 
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+let room = roomMap(renderer);
+scene.environment = room.texture;
 scene.environmentIntensity = 0.45;
 
 /* ---------- 灯光 ---------- */
@@ -71,5 +103,13 @@ rim.position.set(-2.5, 2.5, -3.5);
 scene.add(rim);
 
   // 后期链（降尺度场景 → 水体镜头 → 泛光 → 调色）在 post-chain.js，由 main 在建缸之后组装
-  return { renderer, scene, camera, controls, hemi, hoodSpot, fillLight, waterGlow, rim };
+  return { renderer, scene, camera, controls, hemi, hoodSpot, fillLight, waterGlow, rim,
+    releaseGPU(){ room.dispose(); releaseScene(scene, renderer); hoodSpot.shadow.dispose(); },
+    restoreGPU(){
+      installProgramSort(renderer);
+      room = roomMap(renderer);
+      renderer.shadowMap.needsUpdate = true;
+      return room.texture;
+    },
+  };
 }

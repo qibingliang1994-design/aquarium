@@ -16,7 +16,11 @@ function makeCaches(initial) {
     return {
       match: async r => (m.has(keyOf(r)) ? { body: m.get(keyOf(r)), headers: new Map() } : undefined),
       put: async (r, res) => { m.set(keyOf(r), res.body); },
-      addAll: async () => {},
+      addAll: async files => {
+        if (files.includes('missing.js')) throw Error('404');
+        for (const f of files) m.set(keyOf(f), f);
+      },
+      add: async f => { if (f === 'missing.webp') throw Error('404'); m.set(keyOf(f), f); },
       keys: async () => [...m.keys()].map(url => ({ url })),
       delete: async r => m.delete(keyOf(r)),
     };
@@ -35,7 +39,7 @@ function makeCaches(initial) {
   };
 }
 
-function loadSW(caches, fetchImpl) {
+function loadSW(caches, fetchImpl, build) {
   const listeners = {};
   const self = {
     addEventListener: (t, fn) => { listeners[t] = fn; },
@@ -43,7 +47,8 @@ function loadSW(caches, fetchImpl) {
     clients: { claim: async () => {} },
     registration: { scope: SCOPE },
   };
-  new Function('self', 'caches', 'location', 'fetch', 'Response', SRC)(
+  const source = build ? SRC.replace('/* build */ { entries:[], media:[] }', JSON.stringify(build)) : SRC;
+  new Function('self', 'caches', 'location', 'fetch', 'Response', source)(
     self, caches.api, new URL(SCOPE), fetchImpl, { error: () => ({ error: true }) });
   return listeners;
 }
@@ -52,8 +57,9 @@ async function fire(listener, extra = {}) {
   const pending = [];
   let response;
   listener({ waitUntil: p => pending.push(p), respondWith: p => { response = p; }, ...extra });
+  const result = await response;
   await Promise.all(pending);
-  return response && (await response);
+  return result;
 }
 
 describe('Service Worker 缓存归属（1D）', () => {
@@ -82,9 +88,56 @@ describe('Service Worker 缓存归属（1D）', () => {
     const caches = makeCaches({ 'other-app': { [url]: 'evil' } });
     const on = loadSW(caches, async () => { throw new Error('offline'); });
     await fire(on.install);                                // 不跑 activate：读取隔离不能依赖清缓存
+    for (const [name, cache] of caches.all) if (name.startsWith('aquarium:')) cache.delete(SCOPE);
     const res = await fire(on.fetch, { request: { method: 'GET', url, mode: 'no-cors' } });
     expect(res).toEqual({ error: true });
     const nav = await fire(on.fetch, { request: { method: 'GET', url: SCOPE, mode: 'navigate' } });
     expect(nav).toEqual({ error: true });
+  });
+
+  it('首次安装就能离线读主包与模型，单个贴图 404 和后续错误导航不破坏入口', async () => {
+    const caches = makeCaches({});
+    const build = { entries:['assets/app.js', 'assets/app.css'], media:['missing.webp', 'fish.glb'] };
+    const on = loadSW(caches, async () => { throw Error('offline'); }, build);
+    await fire(on.install);
+    const get = (file, listener = on.fetch) => fire(listener, {
+      request:{ method:'GET', url:SCOPE+file, mode:file ? 'no-cors' : 'navigate' },
+    });
+    await get('', loadSW(caches, async () => ({ ok:false, clone:()=>({ body:'404' }) }), build).fetch);
+    for (const file of [...build.entries, 'fish.glb', '']) {
+      expect((await get(file)).body).toBe(file || './');
+    }
+  });
+
+  it('并发更新超出条数上限，最老的非启动文件先淘汰', async () => {
+    const caches = makeCaches({});
+    const on = loadSW(caches, async req => ({ ok:true, clone:()=>({ body:req.url, headers:new Map() }) }),
+      { entries:['app.js'], media:[] });
+    await fire(on.install);
+    await Promise.all(Array.from({length:85}, (_,i) =>
+      fire(on.fetch, { request:{ method:'GET', url:SCOPE+i+'.glb' } })));
+    const keys = [...caches.all.values()][0];
+    expect(keys.size).toBe(80);
+    expect(keys.has(SCOPE+'0.glb')).toBe(false);
+    expect(keys.has(SCOPE+'84.glb')).toBe(true);
+    expect(keys.has(SCOPE+'app.js')).toBe(true);
+  });
+
+  it('新首页上线但新主包安装失败，旧缓存仍能离线启动', async () => {
+    const caches = makeCaches({});
+    let online = true;
+    const fetch = async () => {
+      if (!online) throw Error('offline');
+      return { ok:true, body:'B', clone:()=>({ body:'B', headers:new Map() }) };
+    };
+    const a = loadSW(caches, fetch, { entries:['a.js'], media:[] });
+    await fire(a.install);
+    const navigate = () => fire(a.fetch, { request:{ method:'GET', url:SCOPE, mode:'navigate' } });
+    expect((await navigate()).body).toBe('B');
+    const b = loadSW(caches, fetch, { entries:['missing.js'], media:[] });
+    await expect(fire(b.install)).rejects.toThrow('404');
+    online = false;
+    expect((await navigate()).body).toBe('./');
+    expect((await fire(a.fetch, { request:{ method:'GET', url:SCOPE+'a.js' } })).body).toBe('a.js');
   });
 });

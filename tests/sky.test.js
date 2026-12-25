@@ -89,4 +89,32 @@ describe('createSky 环境光切换', () => {
     expect(scene.environment).toBe(skyTex);
     vi.restoreAllMocks();
   });
+  it('上下文恢复时重烘当前天空，已切回室内时丢弃旧天光', () => {
+    const scene = new THREE.Scene(), renderer = { shadowMap: { needsUpdate:true } };
+    scene.environment = new THREE.Texture();
+    const bake = vi.spyOn(THREE.PMREMGenerator.prototype, 'fromScene').mockImplementation(
+      () => /** @type {any} */ ({ texture:new THREE.Texture(), dispose:vi.fn() }));
+    const sky = createSky(/** @type {any} */ ({ renderer, scene, hemi:new THREE.HemisphereLight() }));
+    const step = natural => sky.update(0.05, 0, weatherFrame('sunny', 0.7), new THREE.Vector3(0, 5, 0), natural);
+    try{
+      step(true);
+      const first = scene.environment;
+      sky.releaseEnvironment();
+      expect(bake.mock.results[0].value.dispose).toHaveBeenCalledTimes(1);
+      const room = new THREE.Texture();
+      sky.restoreEnvironment(room);
+      expect(scene.environment).not.toBe(first);
+      expect(scene.environment).not.toBe(room);
+      step(false);
+      expect(scene.environment).toBe(room);
+      sky.releaseEnvironment();
+      const next = new THREE.Texture();
+      sky.restoreEnvironment(next);
+      expect(scene.environment).toBe(next);
+      expect(bake).toHaveBeenCalledTimes(2);
+      step(true);
+      expect(bake).toHaveBeenCalledTimes(3);
+      expect(renderer.shadowMap.needsUpdate).toBe(true);
+    }finally{ vi.restoreAllMocks(); }
+  });
 });

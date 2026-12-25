@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { Group, Mesh, BoxGeometry, MeshBasicMaterial, PerspectiveCamera, Matrix4, Vector3, WebGPUCoordinateSystem } from 'three/webgpu';
+import { describe, it, expect, vi } from 'vitest';
+import { Group, InstancedMesh, Mesh, BoxGeometry, MeshBasicMaterial, PerspectiveCamera, Matrix4, Vector3, WebGPUCoordinateSystem } from 'three/webgpu';
 import { createImages, MAX_IMAGES } from '../desktop/src/images.js';
 import { activeImages, boxEnters, entryPane, imageRects, mirrorsAt, warpPoint } from '../desktop/src/optics.js';
 import { HD, HW, HX, HZ, WY } from '../desktop/src/dims.js';
@@ -11,6 +11,16 @@ const rig = (pos, pair=true) => {
   return { im:createImages(g), imgs:activeImages(pos), pos, vp:new Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorld.clone().invert()) };
 };
 describe('桌面端折射像代理', () => {
+  it('实例代理直接共用原矩阵，不重复填充单位矩阵', () => {
+    const source = new InstancedMesh(new BoxGeometry(), new MeshBasicMaterial(), 100);
+    const init = vi.spyOn(InstancedMesh.prototype, 'setMatrixAt');
+    const images = createImages(new Group().add(source));
+    expect(init.mock.calls.length).toBe(0);
+    for(const { items:[{c}] } of images.slots){
+      expect(c.count).toBe(source.count);
+      expect(c.instanceMatrix).toBe(source.instanceMatrix);
+    }
+  });
   it('每个可见代理都带着正确的入射面与镜像面（漏写会让整张像错位或消失）', () => {
     for(const pos of [[0,1.1,9],[5.4,4.3,5.6],[0.5,0.6,0.5]]){
       const { im, imgs, vp } = rig(pos); im.update(imgs, pos, vp, 2000); expect(imgs.length).toBeLessThanOrEqual(MAX_IMAGES);

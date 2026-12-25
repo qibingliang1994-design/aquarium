@@ -541,8 +541,8 @@ export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS,
   // 水流：贴着底慢、靠近水面快，鱼待在低处省力
   if(flow) space.flow = (/** @type {Vector3} */ p, /** @type {Vector3} */ out) => { const low = floor(p.x,p.z), h = clamp((p.y-low)/Math.max(b.waterY-low, 0.05), 0, 1); return flow.at(p.x, p.z, out).multiplyScalar(0.40+0.70*Math.pow(h, 0.45)); };
   prepareSync(solids); field.set(solids, mk);
-  // 小丑鱼单独一份碰撞场：海葵只剩口盘，触手进得去
-  const lair = solids.some(s=>s.den) && kinds.some(s=>HOME_FISH.has(s.spec.id)) ? createField({ x:b.glassInner.x, y:b.waterY, z:b.glassInner.z }, floor) : null, den = lair ? { ...space, field:lair } : space; lair?.set(nested(solids), mk);
+  // 小丑鱼能钻进触手间隙，实际触手和口盘仍是障碍。
+  const lair = solids.some(s=>s.den!==undefined) && kinds.some(s=>HOME_FISH.has(s.spec.id)) ? createField({ x:b.glassInner.x, y:b.waterY, z:b.glassInner.z }, floor) : null, den = lair ? { ...space, field:lair } : space; lair?.set(nested(solids), mk);
   const homes = list => { for(const s of schools) if(HOME_FISH.has(s.spec.id)) s.view.hosts = list; };
   const slice = kinds.some(s=>s.spec.slice);
   const schools = /** @type {any[]} */ ([]); for(const raw of kinds){

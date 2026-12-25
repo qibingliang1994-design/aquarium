@@ -57,8 +57,11 @@ export function createSceneSwitcher({ store, fade, prepare=()=>{}, apply, precom
       return 'failed';
     }
     // 最多等 maxPrecompileMs，超时照常揭幕（剩下的由首帧同步编译兜底）
-    await Promise.race([precompile(), wait(maxPrecompileMs)])
-      .catch(err=>console.warn('[scene] 预编译着色器失败', err));
+    let timer;
+    try{
+      await Promise.race([precompile(), new Promise(done=>{ timer=setTimeout(done, maxPrecompileMs); })]);
+    }catch(err){ console.warn('[scene] 预编译着色器失败', err); }
+    finally{ clearTimeout(timer); }
     fade.hide(); switching=false;
     reveal(id, then);
     return 'switched';

@@ -3,7 +3,7 @@ import { THEMES, THEME_IDS } from '../scenes/themes.js';
 import { holdDialog, releaseDialog } from './dialog.js';
 import { fishTotal } from '../scenes/scene-doc.js';
 import { TANK_STYLES } from '../scenes/tank-styles.js';
-import { scenePlaceholder } from './scene-placeholder.js';
+import { presetCover, scenePlaceholder } from './scene-placeholder.js';
 
 /* ================================================================
  * "我的水景"弹层：场景卡片（缩略图 / 名称 / 统计）+ 切换、造景、新建；
@@ -16,7 +16,7 @@ const $=(/** @type {string} */ id)=>{ const el=document.getElementById(id); if(!
 /** onCreate：新建空缸后直接进造景（放弃时由 main 删掉这个从未保存过的缸）
  * @param {{ store:any, onSwitch:any, onEdit:any, onCreate?:any, toast:any }} opts */
 export function createScenePicker({ store, onSwitch, onEdit, onCreate=onEdit, toast }){
-  const modal=$('scenes'), grid=$('sceneGrid');
+  const modal=$('scenes'), grid=$('sceneGrid'), panel=$('scenesCard');
   /** @type {string|null} */ let confirmId=null;
   /** @type {string|null} */ let renameId=null;
 
@@ -27,7 +27,9 @@ export function createScenePicker({ store, onSwitch, onEdit, onCreate=onEdit, to
     if(menuEl && !(e.target instanceof Node && menuEl.contains(e.target))) closeMenu();
     if(e.target===modal) close();
   });
-  $('scenesCard').addEventListener('scroll', ()=>closeMenu(), { passive:true });
+  // 按钮获得焦点时浏览器可能先滚动，延迟到菜单打开后才派发 scroll。
+  let menuScroll=0;
+  panel.addEventListener('scroll', ()=>{ if(panel.scrollTop!==menuScroll) closeMenu(); }, { passive:true });
 
   /* ---------- 卡片「⋯」菜单：挂在弹层根节点上（卡片 overflow:hidden 会裁掉） ---------- */
   /** @type {HTMLElement|null} */ let menuEl=null;
@@ -74,6 +76,7 @@ export function createScenePicker({ store, onSwitch, onEdit, onCreate=onEdit, to
     m.style.left=`${Math.max(8, Math.min(r.right-w, innerWidth-w-8))}px`;
     m.style.top=`${r.bottom+6+h>innerHeight-8 ? r.top-6-h : r.bottom+6}px`;
     anchor.setAttribute('aria-expanded','true');
+    menuScroll=panel.scrollTop;
     menuEl=m;
     /** @type {HTMLButtonElement|null} */ (m.querySelector('button:not(:disabled)'))?.focus();
   }
@@ -95,9 +98,13 @@ export function createScenePicker({ store, onSwitch, onEdit, onCreate=onEdit, to
     const thumb=document.createElement('button');
     thumb.type='button'; thumb.className='scene-thumb';
     thumb.title=active ? '当前水景' : `切换到「${doc.name}」`;
-    const src=store.thumb(doc.id);
-    if(src){ const img=document.createElement('img'); img.alt=''; img.src=src; thumb.appendChild(img); }
-    else thumb.insertAdjacentHTML('beforeend', `<span class="ph">${scenePlaceholder(doc.tank)}</span>`);
+    const src=store.thumb(doc.id) || presetCover(doc);
+    const placeholder=()=>thumb.insertAdjacentHTML('afterbegin', `<span class="ph">${scenePlaceholder(doc.tank)}</span>`);
+    if(src){
+      const img=document.createElement('img'); img.alt='';
+      img.onerror=()=>{ img.remove(); placeholder(); };
+      img.src=src; thumb.appendChild(img);
+    }else placeholder();
     thumb.insertAdjacentHTML('beforeend', `<span class="scene-badge${active?' now':''}">${active?'当前':theme.label}</span>`);
     thumb.addEventListener('click',()=>{ if(!active){ close(); onSwitch(doc.id); } });
 

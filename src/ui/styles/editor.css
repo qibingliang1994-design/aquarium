@@ -3,11 +3,10 @@
  * 编辑中隐藏观赏 UI（body.is-editing）
  * ================================================================ */
 body.is-editing #dock, body.is-editing #care, body.is-editing #hint,
-body.is-editing #hud{opacity:0;pointer-events:none;transition:opacity .25s}
-body.is-editing .scene-switch{pointer-events:none}   /* 缸名按钮自带 pointer-events:auto，编辑中也要失效 */
+body.is-editing #hud{visibility:hidden;opacity:0;pointer-events:none}
 #editor[hidden]{display:none}
 
-#edBar{position:fixed;top:18px;left:50%;transform:translateX(-50%);z-index:22;display:flex;align-items:center;gap:8px;
+#edBar{position:fixed;top:18px;left:50%;transform:translateX(-50%);z-index:22;display:flex;align-items:center;gap:8px;white-space:nowrap;
   padding:6px 6px 6px 8px;border-radius:var(--r-lg);animation:popIn .22s var(--ease)}
 .ed-badge{padding:5px 10px;border-radius:999px;font-size:11px;letter-spacing:.2em;color:var(--accent-ink);background:var(--accent)}
 #edName{width:150px;padding:6px 10px;border-radius:var(--r-sm);font:600 14px/1.2 var(--font);letter-spacing:.06em;
@@ -21,7 +20,7 @@ body.is-editing .scene-switch{pointer-events:none}   /* 缸名按钮自带 point
 .btn-ghost:hover{color:var(--ink);border-color:var(--line-2)}
 .btn-ghost.danger{color:#ffb4a6;border-color:rgba(255,140,120,.55)}
 #edSave{padding:8px 18px}
-#edSave.dirty{box-shadow:0 0 0 2px rgba(95,212,232,.35),0 6px 18px rgba(60,190,220,.35)}
+#edSave.dirty{box-shadow:0 0 0 2px rgba(181,238,217,.35),0 6px 18px rgba(60,190,220,.35)}
 
 #edPanel{position:fixed;top:84px;left:18px;bottom:18px;z-index:22;width:264px;display:flex;flex-direction:column;
   border-radius:var(--r-lg);overflow:hidden;animation:slideIn .26s var(--ease)}
@@ -30,20 +29,17 @@ body.is-editing .scene-switch{pointer-events:none}   /* 缸名按钮自带 point
 .ed-tabs button{appearance:none;padding:8px 0;border:0;border-radius:var(--r-sm);cursor:pointer;
   font:500 12.5px/1 var(--font);letter-spacing:.14em;color:var(--ink-3);background:transparent;transition:color .15s,background .15s}
 .ed-tabs button:hover{color:var(--ink)}
-.ed-tabs button.on{color:var(--ink);background:rgba(95,212,232,.14)}
+.ed-tabs button.on{color:var(--ink);background:rgba(181,238,217,.14)}
 .ed-pane{flex:1;overflow:auto;padding:12px 12px 16px;scrollbar-width:thin;scrollbar-color:rgba(150,220,235,.25) transparent}
 .ed-pane[hidden]{display:none}
-.ed-group{margin:4px 2px 8px;font-size:10px;letter-spacing:.26em;color:var(--ink-3)}
+.ed-group{margin:4px 2px 8px;font-size:12px;letter-spacing:.1em;color:var(--ink-2)}
 .ed-group:not(:first-child){margin-top:14px}
-.palette{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.pal-item{--c:95,212,232;appearance:none;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px 8px;
+.palette{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.pal-item{--c:181,238,217;appearance:none;min-height:40px;padding:6px 3px;
   border-radius:var(--r-sm);cursor:pointer;font:500 11.5px/1.2 var(--font);letter-spacing:.04em;color:var(--ink-2);
   background:rgba(255,255,255,.03);border:1px solid var(--line);transition:color .15s,border-color .15s,background .15s,transform .12s}
 .pal-item:hover{color:var(--ink);border-color:rgba(var(--c),.5);background:rgba(var(--c),.1)}
 .pal-item:active{transform:scale(.95)}
-.pal-item i{width:22px;height:22px;border-radius:50%;
-  background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.55),rgba(var(--c),.95) 45%,rgba(var(--c),.35));
-  box-shadow:0 0 12px rgba(var(--c),.35)}
 .pal-item[data-group=stone]{--c:160,150,132}
 .pal-item[data-group=plant]{--c:110,190,90}
 .pal-item[data-group=coral]{--c:255,130,160}
@@ -62,7 +58,7 @@ body.is-editing .scene-switch{pointer-events:none}   /* 缸名按钮自带 point
 .stepper{display:flex;align-items:center;gap:2px;padding:2px;border-radius:999px;border:1px solid var(--line)}
 .stepper button{appearance:none;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:50%;
   cursor:pointer;color:var(--ink-2);background:transparent;transition:background .15s,color .15s}
-.stepper button:hover{color:var(--ink);background:rgba(95,212,232,.14)}
+.stepper button:hover{color:var(--ink);background:rgba(181,238,217,.14)}
 .stepper button:disabled{opacity:.3;pointer-events:none}
 .stepper .icon{width:13px;height:13px}
 .stepper output{min-width:24px;text-align:center;font-size:13px;font-variant-numeric:tabular-nums;color:var(--ink)}
@@ -105,7 +101,15 @@ body.is-editing .scene-switch{pointer-events:none}   /* 缸名按钮自带 point
   #edPanel{top:auto;left:10px;right:10px;bottom:10px;width:auto;height:42vh}
   #edInspector{bottom:calc(42vh + 20px);width:calc(100% - 20px)}
   #edTip{display:none}
-  #edName{width:100px}
+  #edBar{top:max(10px,env(safe-area-inset-top));width:calc(100% - 20px);gap:5px}
+  #edBar :is(.ed-badge,.ed-sep){display:none}
+  #edName{flex:1;min-width:0;padding-inline:6px}
+  #edBar :is(button,#edSave){flex:none;padding-inline:10px;height:36px}
+  #edBar .icon-btn{width:36px;padding:0}
+  #edInspector{max-height:calc(58dvh - 96px);overflow:auto}
+}
+@media (max-width:360px){
+  #edBar :is(button,#edSave){padding-inline:6px}
 }
 
 /* 缸体款式缩略：用 CSS 画出框色与柜色 */

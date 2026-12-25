@@ -6,13 +6,20 @@
 <link rel="icon" href="data:,">
 <title>水族箱</title>
 <style>
-  html,body{margin:0;height:100%;background:#0b0d0f;overflow:hidden;font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;color:#dfe6e8}
+  html,body{margin:0;height:100%;background:#0b0d0f;overflow:hidden;font:14px/1.5 "Segoe UI Variable","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#dfe6e8}
   canvas{display:block;width:100vw;height:100vh}
-  #msg{position:fixed;inset:0;display:grid;place-items:center;background:#0b0d0f;transition:opacity .6s}
+  #msg{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(ellipse at center,#10272d,#060e13);color:#ccdcda;letter-spacing:.12em;transition:opacity .32s}
+  #msg::before{content:"";width:32px;height:32px;border:2px solid #b5eed940;border-top-color:#b5eed9;border-radius:50%;animation:turn 1.4s linear infinite}
+  #msg.done::before{animation:none}
+  #msg[role="alert"]{padding:24px;text-align:center;letter-spacing:.02em;overflow-wrap:anywhere}
+  #msg[role="alert"]::before{display:none}
+  #msg button{border:0;border-radius:24px;padding:12px 24px;background:#b5eed9;color:#10272d;font:inherit;cursor:pointer}
+  @keyframes turn{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){#msg::before{animation:none}#msg{transition:none}}
   #msg.done{opacity:0;pointer-events:none}
 </style>
 </head>
-<body><div id="app"></div><div id="msg" role="status">正在加载扫描资产…</div>
+<body><div id="app"></div><div id="msg" role="status">正在准备水景…</div>
 <script src="./guard.js"></script>
 <script type="module" src="./src/main.js"></script></body>
 </html>

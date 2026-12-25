@@ -7,11 +7,14 @@
 """
 import argparse
 from contextlib import contextmanager
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import socket
 import subprocess
 import sys
+import threading
 import time
 from urllib.request import urlopen
 
@@ -108,9 +111,28 @@ localStorage.setItem('aquarium.scenes', {scenes_json});
 """
 
 
+class _StaticHandler(SimpleHTTPRequestHandler):
+    extensions_map = {
+        **SimpleHTTPRequestHandler.extensions_map,
+        ".js": "application/javascript",
+        ".mjs": "application/javascript",
+        ".css": "text/css",
+        ".glb": "model/gltf-binary",
+        ".webp": "image/webp",
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".svg": "image/svg+xml",
+        ".json": "application/json",
+        ".webmanifest": "application/manifest+json",
+    }
+
+    def log_message(self, format, *args):
+        pass
+
+
 @contextmanager
-def web_server(port):
-    """复用已有网页版 Vite 服务；未监听时临时启动根仓库 Vite，退出时关闭。"""
+def web_server(port, dev=False):
+    """复用已有网页版服务；未监听时默认先构建 dist/ 并以线程静态服务托管，传 dev=True 则起 Vite dev。"""
     def listening():
         try:
             with socket.create_connection(("127.0.0.1", port), timeout=0.2):
@@ -121,16 +143,38 @@ def web_server(port):
     if listening():
         with urlopen(f"http://127.0.0.1:{port}/", timeout=2) as resp:
             html = resp.read(32768)
-            if b"src/main.js" not in html:
-                raise RuntimeError(f"{port} 端口并非网页版开发页，请指定其他 --port")
+            if b"src/main.js" not in html and b"\xe6\xb0\xb4\xe6\x97\x8f\xe7\xae\xb1" not in html:
+                raise RuntimeError(f"{port} 端口并非网页版页面，请指定其他 --port")
         yield
         return
 
+    if not dev:
+        subprocess.run(
+            ["node", "node_modules/vite/bin/vite.js", "build", "--logLevel", "error"],
+            cwd=str(ROOT),
+            check=True,
+        )
+        dist_dir = ROOT / "dist"
+        handler = partial(_StaticHandler, directory=str(dist_dir))
+        httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            thread.join(timeout=5)
+        return
+
     proc = subprocess.Popen(
-        ["node", "node_modules/vite/bin/vite.js", "--port", str(port), "--strictPort", "--logLevel", "error"],
+        [
+            "node", "node_modules/vite/bin/vite.js",
+            "--host", "127.0.0.1", "--port", str(port), "--strictPort", "--logLevel", "error",
+        ],
         cwd=str(ROOT),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
     )
     try:
         end = time.monotonic() + 15.0
@@ -206,7 +250,7 @@ def capture_all(args):
     crop = parse_box(args.crop)
     stems = []
 
-    with web_server(args.port), sync_playwright() as p:
+    with web_server(args.port, dev=args.dev), sync_playwright() as p:
         browser = p.chromium.launch(
             headless=True,
             args=["--use-gl=angle", "--use-angle=d3d11", "--enable-webgl", "--ignore-gpu-blocklist"],
@@ -228,7 +272,6 @@ def capture_all(args):
                         d.drift(false);
                         d.setNight(night);
                         d.fixedStep(1 / 60);
-                        d.stopCamTween();
                         const deadline = performance.now() + 20000;
                         const texturesReady = () => {
                             let ready = true;
@@ -252,8 +295,8 @@ def capture_all(args):
                             if (el) el.style.display = 'none';
                         }
                         d.seed(seed);
-                        d.stopCamTween();
                         for (let i = 0; i < frames; i++) d.loopFrame(1000 + i * (1000 / 60));
+                        d.stopCamTween();
                         const audit = d.renderAudit();
                         return {
                             scene: d.sceneId(),
@@ -321,7 +364,8 @@ def main(argv=None):
     ap.add_argument("--size", default="1920x1080", help="视口分辨率（默认 1920x1080）")
     ap.add_argument("--dpr", type=float, default=1.5, help="设备像素比（默认 1.5）")
     ap.add_argument("--quality", default="0", help="画质档（默认 0 极致）")
-    ap.add_argument("--port", type=int, default=5196, help="网页版 Vite 端口（默认 5196，未启动则自动起停）")
+    ap.add_argument("--port", type=int, default=5196, help="网页版服务端口（默认 5196，未启动则自动起停）")
+    ap.add_argument("--dev", action="store_true", help="使用 Vite dev server（默认构建并用线程静态托管 dist/）")
     ap.add_argument("--seq", type=int, default=0, help="对首个场景额外连拍 N 帧并生成 motion-contact.jpg")
     ap.add_argument("--base", default="", help="改前输出目录；指定后自动拼图并计算 colorstats")
     ap.add_argument("--crop", default="", help="供 --base 使用的 1:1 裁切框 x,y,w,h")

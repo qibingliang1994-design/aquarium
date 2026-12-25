@@ -11,6 +11,7 @@ Added during the architecture migration (see `src/debug.js` for the full, curren
 - `renderAudit()` — run one frame through `scene/render-audit.js`: target sequence, self-read violations, programs that failed to link.
 - `glbLoaded()` — species whose original GLB has arrived (first-visit samples do not count). `await mediaIdle()` — resolves when every queued model and texture has finished; wait for it before screenshots, otherwise the shot may still show samples.
 - `drift(on)` — enable / disable the idle camera float for this run; returns `{ enabled, off }`. Turn it off for same-camera screenshots taken after 7 idle seconds.
+- 暂停且画面静止时主循环不重画。`loopFrame()` / `renderAudit()` 每次调用都真画一帧；改了状态后等 rAF 也会自动重画（所有钩子都落在画面输入里）。停渲时画布没有新内容，`toDataURL` / `drawImage` 前先调 `loopFrame()`；`perf()` 返回上一完整帧的统计。
 - `careObj` — the current scene's care object (drive a milestone, check that the arrival persisted).
 - `editor().debug.session` — the `edit-session` instance behind the editor.
 

@@ -47,9 +47,9 @@ export function buildLogWood(/** @type {any} */ rng, /** @type {number} */ seed)
 /** 苔藓垫材质（核与壳层同款：壳层由 moss-shell.js 各自生成一份） */
 export const makeMossTuftMat = () => {
   const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.95});
-  injectCaustics(m, 0.45, 'mosstuft');
-  injectSurfaceDetail(m, { freq:150, k:0.5, ao:0.4, key:'mosstuftdet' });  // 照片之上再加一层更细的绒毛噪声
-  injectSurfaceTex(m, { name:'m_moss', scale:5.5, k:1.6, gain:2.1, key:'moss', world:true });   // 原作的苔是亮黄绿
+  injectCaustics(m, 0.38, 'mosstuft');
+  injectSurfaceDetail(m, { freq:150, k:0.34, ao:0.32, key:'mosstuftdet' });  // 照片之上再加一层更细的绒毛噪声
+  injectSurfaceTex(m, { name:'m_moss', scale:5.5, k:1.15, gain:1.95, key:'moss', world:true });
   return m;
 };
 export const mossTuftMat = () => shared('mat:mossTuft', makeMossTuftMat);
@@ -66,7 +66,7 @@ export const tuftGeo = () => shared('geo:mossTuft', ()=>{
     const fuzz=vnoise(v.x*5+3, v.y*5+v.z*4)*0.6+vnoise(v.x*11, v.z*11+v.y*9)*0.4;
     v.multiplyScalar(1+(fuzz-0.5)*0.3);
     p.setXYZ(i,v.x,v.y,v.z);
-    tmp.copy(c1).lerp(c2, Math.min(1, fuzz*0.6+Math.max(0,v.y)*0.55));
+    tmp.copy(c1).lerp(c2, Math.min(1, fuzz*0.5+Math.max(0,v.y)*0.62));
     col[i*3]=tmp.r; col[i*3+1]=tmp.g; col[i*3+2]=tmp.b;
   }
   g.setAttribute('color', new THREE.BufferAttribute(col,3));

@@ -17,27 +17,27 @@ import { addMossShells } from './moss-shell.js';
  * ================================================================ */
 
 const rockMat = () => shared('mat:rock', ()=>{
-  const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.9, metalness:0.02});
+  const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.65, metalness:0});
   injectCaustics(m, 0.55, 'rock');
   injectSurfaceDetail(m, { freq:14, k:0.3, ao:0.35, key:'rockdet' });
   // 河石照片（Poly Haven dark_rock_02，CC0）：细颗粒、浅裂纹与风化斑；原图很暗（线性均值约 0.03），增益拉回原本的灰调
-  injectSurfaceTex(m, { name:'r_dark', scale:2.8, k:1.3, gain:12.0, key:'riverrock' });
+  injectSurfaceTex(m, { name:'r_dark', scale:2.8, k:1.3, gain:12.0, key:'riverrock', stoneMid:0.41 });
   return m;
 });
 // 照片级 PBR（素材来自 aquarium-editor，MIT）：三平面贴到程序化几何上，加载完成前保持程序化外观
 const seiryuMat = () => shared('mat:rockSeiryu', ()=>{
-  const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.82, metalness:0.02});
+  const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.59, metalness:0});
   injectCaustics(m, 0.55, 'rock');
   injectSurfaceDetail(m, { freq:14, k:0.3, ao:0.3, key:'rockdet' });
-  injectSurfaceTex(m, { name:'r_seiryu', scale:3.0, k:1.2, gain:1.9, key:'seiryu' });   // 青龙石灰蓝底
-  injectVeins(m, { k:0.5, w:0.8 });      // 白筋让位给断面：细一点、淡一点，不盖过石面转折
+  injectSurfaceTex(m, { name:'r_seiryu', scale:3.0, k:1.2, gain:1.9, key:'seiryu', stoneMid:0.40 });   // 青龙石灰蓝底
+  injectVeins(m, { k:0.56, w:0.9 });      // 白筋让位给断面：细一点、淡一点，不盖过石面转折
   return m;
 });
 const lavaMat = () => shared('mat:rockLava', ()=>{
-  const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.9, metalness:0.02});
+  const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.82, metalness:0});
   injectCaustics(m, 0.55, 'rock');
   injectSurfaceDetail(m, { freq:14, k:0.3, ao:0.3, key:'rockdet' });
-  injectSurfaceTex(m, { name:'r_lava', scale:3.2, k:1.0, gain:2.4, key:'lava' });       // 火山岩多孔红褐
+  injectSurfaceTex(m, { name:'r_lava', scale:2.55, k:0.84, gain:2.5, key:'lava', stoneMid:0.16 });       // 火山岩多孔红褐
   return m;
 });
 
@@ -100,9 +100,9 @@ export function buildReefArch(/** @type {any} */ _rng, /** @type {number} */ see
  *  残留的树皮片按顶点属性 aBark 换成树皮照片；色相走顶点色（红沉木栗红褐、灰沉木灰褐）。
  *  照片：漂木 = w_drift，树皮 = Poly Haven bark_brown_02（b_log） */
 export const woodMat = () => shared('mat:wood', ()=>{
-  const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.84, metalness:0});
+  const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.64, metalness:0});
   injectCaustics(m, 0.4, 'wood');
-  injectSurfaceDetail(m, { freq:6, k:0.05, ao:0.18, key:'wooddet' });     // 只留低频的明暗斑驳，打散照片的重复
+  injectSurfaceDetail(m, { freq:6, k:0.07, ao:0.23, key:'wooddet' });     // 只留低频的明暗斑驳，打散照片的重复
   injectUvTex(m, { name:'w_drift', k:1.3, gain:2.0, key:'woodUv', bark:{ name:'b_log', scale:2, k:2.2, gain:3.0 } });
   injectWetLine(m);                                                  // 倒木露出水面的一段：沿水线一圈湿痕
   return m;

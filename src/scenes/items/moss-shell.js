@@ -1,5 +1,6 @@
 // @ts-check
 import * as THREE from 'three';
+import { U } from '../../uniforms.js';
 import { injectTranslucency } from './common.js';
 
 /* ================================================================
@@ -40,26 +41,39 @@ function shellMats(key, make, { len, freq, tr = 0.6 }){
     m.customProgramCacheKey = () => `${prevKey}_mossshell`;   // 各层共用一个程序，层高走 uniform
     m.onBeforeCompile = (/** @type {any} */ sh, /** @type {any} */ r) => {
       prev?.(sh, r);
-      Object.assign(sh.uniforms, { uShH: { value: shellHeight(i, SHELLS) }, uShLen: { value: len }, uShF: { value: freq } });
+      Object.assign(sh.uniforms, { uShH: { value: shellHeight(i, SHELLS) }, uShLen: { value: len }, uShF: { value: freq }, uShNight: U.night });
       sh.vertexShader = 'uniform float uShH, uShLen, uShF;\nvarying vec3 vShP;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         vShP = position * uShF;
         transformed += normalize( objectNormal ) * ( uShLen * uShH );`);
-      sh.fragmentShader = 'uniform float uShH;\nvarying vec3 vShP;\n'
+      sh.fragmentShader = 'uniform float uShH, uShNight;\nvarying vec3 vShP;\n'
         + 'float shHash( vec3 p ){ return fract( sin( dot( p, vec3( 127.1, 311.7, 74.7 ) ) ) * 43758.5453 ); }\n'
         + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        // 在取整前估计像素跨过的格数。细梢先收细，远处退回实心苔垫。
+        vec3 shPx = fwidth( vShP );
+        float shFade = 1.0 - smoothstep( 0.3, 1.8 - 0.8*uShH, max( shPx.x, max( shPx.y, shPx.z ) ) );
+        float shDay = 1.0 - uShNight;
         {
           // 茎的截面：格内抖动的圆，半径随层高收细；一部分茎较矮，到高层就没了
           vec3 ci = floor( vShP ), f = fract( vShP ) - 0.5;
           float r = shHash( ci );
           vec3 jit = vec3( shHash( ci + 1.7 ), shHash( ci + 4.3 ), shHash( ci + 9.1 ) ) - 0.5;
           float d = length( f - jit * 0.45 );
-          if( d > ( 0.66 - 0.48 * uShH ) * ( 0.6 + 0.4 * r ) || r < uShH * 0.5 ) discard;
-          diffuseColor.rgb *= mix( 0.62, 1.1, uShH );                                  // 根部被上层遮住，梢部受光
-          diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 1.06, 1.1, 0.82 ), uShH );         // 新梢偏黄绿
+          if( d >= ( 0.66 - 0.48 * uShH ) * ( 0.6 + 0.4 * r ) * shFade || r < uShH * 0.5 ) discard;
+          // 湿暗的根、橄榄色茎段与嫩梢。用同一茎的随机数错开转色位置。
+          float h = uShH + ( r - 0.5 ) * 0.14;
+          vec3 tint = mix( vec3( 0.48, 0.62, 0.64 ), vec3( 0.96, 0.88, 0.70 ), smoothstep( 0.1, 0.58, h ) );
+          tint = mix( tint, vec3( 1.16, 1.08, 0.87 ), smoothstep( 0.55, 1.0, h ) * shDay );
+          diffuseColor.rgb *= mix( vec3( 1.0 ), tint, shFade );
+        }`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        {
+          // 用未扰动的平滑法线取湿润掠射光，只调制受光本色，暗处不自发光。
+          float edge = 1.0 - saturate( dot( nonPerturbedNormal, vViewPosition ) / max( length( vViewPosition ), 1e-6 ) );
+          diffuseColor.rgb *= 1.0 + vec3( 0.10, 0.14, 0.19 ) * edge*edge * uShH * shFade * shDay;
         }`);
     };
     m.needsUpdate = true;
-    injectTranslucency(m, { k: tr, tint: [1.0, 1.15, 0.55] });
+    injectTranslucency(m, { k: tr, tint: [1.0, 1.02, 0.72], mask: 'mix( 0.4, 1.0, uShH ) * ( 1.0 - 0.8*uShNight )' });
     m.visible = i <= shown;
     mats.push(m);
   }

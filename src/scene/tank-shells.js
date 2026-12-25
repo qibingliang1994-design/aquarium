@@ -1,7 +1,7 @@
 // @ts-check
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { vnoise } from '../utils.js';
+import { sstep, vnoise } from '../utils.js';
 import { isNatural } from '../scenes/tank-styles.js';
 import { buildNaturalShell } from './natural-shells.js';
 import { buildMing } from './ming-shell.js';
@@ -24,21 +24,68 @@ function woodTexture(key, base, dark, { lines=26, warp=2.2 }={}){
   if(TEX.has(key)) return TEX.get(key);
   const w=1024, h=256, cv=document.createElement('canvas'); cv.width=w; cv.height=h;
   const ctx=/** @type {CanvasRenderingContext2D} */ (cv.getContext('2d')), img=ctx.createImageData(w,h), d=img.data;
-  const a=new THREE.Color(base), b=new THREE.Color(dark);
+  // 画布字节是 sRGB：按温润漆面曲线适当压深（避免全转 sRGB 后红木发粉、白蜡发灰、橡木发飘）
+  const toWood=(/** @type {number} */ hex)=>{
+    const c=new THREE.Color(hex).convertLinearToSRGB();
+    return { r:Math.pow(c.r,1.48), g:Math.pow(c.g,1.48), b:Math.pow(c.b,1.48) };
+  };
+  const a=toWood(base), b=toWood(dark);
   for(let y=0;y<h;y++) for(let x=0;x<w;x++){
-    // 顺长方向（贴图 x 方向）的纤维：年轮线被低频噪声轻微扭动，叠加细纤维与色块
-    const v=y/h*lines + vnoise(x*0.004, y*0.02)*warp + vnoise(x*0.02,y*0.05)*0.25;
-    const ring=Math.pow(Math.abs(Math.sin(v*Math.PI)), 6);
-    const fib=vnoise(x*0.05, y*0.9);
-    const k=Math.min(1, ring*0.55 + fib*0.22 + vnoise(x*0.003,y*0.01)*0.3);
+    // 顺纹扭曲共用同一坐标，晚材渐深，导管在早材处更显眼。
+    const band=vnoise(x*0.003,y*0.016);
+    const grain=y + (band-0.5)*warp*6 + (vnoise(x*0.012,y*0.034)-0.5)*1.7;
+    const phase=grain/h*lines + vnoise(x*0.002,grain*0.07)*0.45;
+    const ring=0.5-0.5*Math.cos(phase*Math.PI*2);
+    const fiber=vnoise(x*0.033,grain*0.82);
+    const pore=sstep(0.7,0.95,fiber)*(1-0.65*ring);
+    const k=Math.min(1,0.06+0.44*ring*ring+0.20*fiber+0.24*pore+0.18*band);
+    const warmth=(vnoise(x*0.004+7,grain*0.028)-0.5)*0.08;
     const i=(y*w+x)*4;
-    d[i]=(a.r+(b.r-a.r)*k)*255; d[i+1]=(a.g+(b.g-a.g)*k)*255; d[i+2]=(a.b+(b.b-a.b)*k)*255; d[i+3]=255;
+    d[i]=Math.min(255,(a.r+(b.r-a.r)*k)*(1+warmth)*255);
+    d[i+1]=Math.min(255,(a.g+(b.g-a.g)*k)*255);
+    d[i+2]=Math.min(255,(a.b+(b.b-a.b)*k)*(1-warmth)*255);
+    d[i+3]=255;
   }
   ctx.putImageData(img,0,0);
   const tex=new THREE.CanvasTexture(cv);
   tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=8;
   TEX.set(key, tex);
   return tex;
+}
+
+/** 合批后用世界坐标保持拉丝间距，不随各个盒子的 UV 拉伸。
+ * @param {number} color @param {number} roughness @param {number} metalness */
+function brushedMetal(color, roughness, metalness){
+  const mat=new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  mat.customProgramCacheKey=()=>'shell_brushed';
+  mat.onBeforeCompile=sh=>{
+    sh.fragmentShader=sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      vec3 brushPos = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
+      vec3 brushN = abs((vec4(vNormal, 0.0) * viewMatrix).xyz);
+      float track = (brushN.y > 0.7 ? brushPos.z : brushPos.y) * 180.0;
+      float fadeBrush = 1.0 - smoothstep(0.22, 0.8, fwidth(track));
+      float stripe = mix(rand(vec2(floor(track), 0.0)), rand(vec2(floor(track)+1.0, 0.0)),
+                         smoothstep(0.0, 1.0, fract(track))) - 0.5;
+      roughnessFactor += stripe * 0.15 * fadeBrush;
+      diffuseColor.rgb *= 1.0 + stripe * 0.12 * fadeBrush;`);
+  };
+  return mat;
+}
+
+/** 保留物理材质的环境高光，掠射时提高它在透明混合中的权重。
+ * @param {number} color @param {number} opacity */
+function polishedGlass(color, opacity){
+  const mat=new THREE.MeshPhysicalMaterial({ color, roughness:0.065, ior:1.5, clearcoat:0.42, clearcoatRoughness:0.08,
+    transparent:true, opacity, depthWrite:false, envMapIntensity:1.2 });
+  mat.customProgramCacheKey=()=>'shell_polished_glass';
+  mat.onBeforeCompile=sh=>{
+    sh.fragmentShader=sh.fragmentShader.replace('#include <opaque_fragment>', `
+      float grazing = 1.0 - clamp(abs(dot(geometryNormal, geometryViewDir)), 0.0, 1.0);
+      float rim = pow(max(grazing, 0.0), 5.0) * (1.0 - smoothstep(0.35, 0.9, fwidth(grazing)));
+      diffuseColor.a = mix(diffuseColor.a, 0.76, rim);
+      #include <opaque_fragment>`);
+  };
+  return mat;
 }
 
 /* ---------- 小工具 ---------- */
@@ -65,14 +112,17 @@ function cabinet(group, { body, door, kick=0x050506, doors=3, handle=null, inset
   }
 }
 // 超白玻璃的边：迎光处透出淡淡的青绿色（低铁玻璃的真实特征）
-function glassEdges(/** @type {any} */ group, /** @type {any} */ mat){
+function glassEdges(/** @type {any} */ group){
+  const mat=polishedGlass(0x91ded0, 0.44);
   const { box }=kit(group);
   for(const sz of [-1,1]) box(mat, W, 0.006, T, 0, H+0.003, sz*(D/2-T/2));
   for(const sx of [-1,1]) box(mat, T, 0.006, D-2*T, sx*(W/2-T/2), H+0.003, 0);
   for(const sx of [-1,1]) for(const sz of [-1,1]) box(mat, T*0.9, H, 0.004, sx*(W/2-T/2), H/2, sz*(D/2+0.001));
 }
-// 玻璃内角的硅胶缝（礁缸黑胶、超白缸透明胶，材质由调用方给）
-function siliconeSeams(/** @type {any} */ group, /** @type {any} */ mat){
+// 玻璃内角默认用透明硅胶，礁缸传入黑胶。
+function siliconeSeams(/** @type {any} */ group, mat=new THREE.MeshStandardMaterial({
+  color:0xb5d6ce, roughness:0.34, transparent:true, opacity:0.25, depthWrite:false,
+})){
   const { box }=kit(group);
   const r=0.012;
   for(const sx of [-1,1]) for(const sz of [-1,1]) box(mat, r, H-0.01, r, sx*(W/2-T-r/2), H/2, sz*(D/2-T-r/2));
@@ -93,14 +143,14 @@ const BUILDERS={
   // 经典黑框：金属包边立柱 + 一体灯罩 + 深色烤漆柜（v1.0 以来的外观）
   classic(/** @type {any} */ group){
     const { box }=kit(group);
-    const trim=new THREE.MeshStandardMaterial({ color:0x15181c, roughness:0.35, metalness:0.55 });
+    const trim=brushedMetal(0x1e2228, 0.32, 0.68);
     box(trim, W+0.06, 0.07, D+0.06, 0, 0.02, 0);
     for(const sx of [-1,1]) for(const sz of [-1,1]) box(trim, 0.06, H, 0.06, sx*(W/2+0.005), H/2, sz*(D/2+0.005));
     box(trim, W+0.08, 0.12, 0.6, 0, H+0.1, -(D/2-0.28));
     const lightMat=lightPanel(0xfff2dd);
     const strip=new THREE.Mesh(new THREE.PlaneGeometry(W*0.92,0.42), lightMat);
     strip.rotation.x=Math.PI/2; strip.position.set(0,H+0.039,-(D/2-0.28)); group.add(strip);
-    const paint=new THREE.MeshPhysicalMaterial({ color:0x1a1c21, roughness:0.4, metalness:0.1, clearcoat:0.45, clearcoatRoughness:0.35 });
+    const paint=new THREE.MeshPhysicalMaterial({ color:0x1b1e24, roughness:0.36, clearcoat:0.62, clearcoatRoughness:0.22 });
     cabinet(group, { body:paint, door:paint });
     return lightMat;
   },
@@ -108,12 +158,11 @@ const BUILDERS={
   // 超白开缸：无框玻璃 + 硅胶缝 + 发泡垫 + 吊装铝灯 + 橡木柜
   rimless(/** @type {any} */ group){
     const { box }=kit(group);
-    glassEdges(group, new THREE.MeshPhysicalMaterial({ color:0x8fd6c2, roughness:0.1, transparent:true, opacity:0.55, clearcoat:1 }));
-    // 超白缸用透明硅胶：原来的纯黑胶缝在缸角竖成一条黑边，跟淡青的超白玻璃边不搭
-    siliconeSeams(group, new THREE.MeshPhysicalMaterial({ color:0xa9c9c2, roughness:0.25, transparent:true, opacity:0.32, depthWrite:false }));
+    glassEdges(group);
+    siliconeSeams(group);
     box(new THREE.MeshStandardMaterial({ color:0x1b1d20, roughness:0.95 }), W+0.02, 0.022, D+0.02, 0, -0.009, 0);
     // 吊灯：拉丝铝灯体 + 下方发光面 + 两根吊线
-    const alu=new THREE.MeshStandardMaterial({ color:0xb9bec4, roughness:0.32, metalness:0.9 });
+    const alu=brushedMetal(0xb9bec4, 0.32, 0.9);
     const ly=H+0.52;
     box(alu, W*0.94, 0.03, 0.2, 0, ly, -0.05, 0.012);
     const lightMat=lightPanel(0xfff8ee);
@@ -137,7 +186,7 @@ const BUILDERS={
     box(black, W+0.04, 0.06, D+0.04, 0, 0.015, 0);
     siliconeSeams(group, black);
     // 回水弯管（挂在后玻璃上沿，喷口朝前下）
-    const pipe=new THREE.MeshStandardMaterial({ color:0x15171a, roughness:0.5 });
+    const pipe=new THREE.MeshPhysicalMaterial({ color:0x191d22, roughness:0.39, clearcoat:0.36, clearcoatRoughness:0.21 });
     for(const x of [-1.2, 1.25]){
       const curve=new THREE.CatmullRomCurve3([new THREE.Vector3(x,H+0.12,-D/2-0.05), new THREE.Vector3(x,H+0.1,-D/2+0.06),
         new THREE.Vector3(x,H-0.12,-D/2+0.07), new THREE.Vector3(x+0.02,H-0.22,-D/2+0.16)]);
@@ -146,10 +195,10 @@ const BUILDERS={
     // 造浪泵：吸在后玻璃上的圆形泵体 + 格栅
     const pump=new THREE.Mesh(new THREE.CylinderGeometry(0.075,0.085,0.09,24).rotateX(Math.PI/2), pipe);
     pump.position.set(-1.75, 1.45, -D/2+T+0.045); pump.castShadow=true; group.add(pump);
-    const grill=new THREE.Mesh(new THREE.TorusGeometry(0.055,0.006,6,24), new THREE.MeshStandardMaterial({ color:0x2a2e33, roughness:0.4 }));
+    const grill=new THREE.Mesh(new THREE.TorusGeometry(0.055,0.006,6,24), new THREE.MeshStandardMaterial({ color:0x31373d, roughness:0.3 }));
     grill.position.set(-1.75, 1.45, -D/2+T+0.092); group.add(grill);
     // 双灯盘：深色灯壳 + 蓝白发光面 + 吊杆
-    const shell=new THREE.MeshStandardMaterial({ color:0x1c1f24, roughness:0.35, metalness:0.5 });
+    const shell=brushedMetal(0x1c1f24, 0.35, 0.5);
     const lightMat=lightPanel(0xcfe0ff);
     const ly=H+0.46;
     for(const x of [-1.15, 1.15]){
@@ -158,7 +207,7 @@ const BUILDERS={
       p.rotation.x=Math.PI/2; p.position.set(x, ly-0.026, -0.05); group.add(p);
     }
     cables(group, [-1.15, 1.15], ly, -0.05);
-    const lacquer=new THREE.MeshPhysicalMaterial({ color:0xe6e8eb, roughness:0.28, clearcoat:1, clearcoatRoughness:0.12 });
+    const lacquer=new THREE.MeshPhysicalMaterial({ color:0xe1e4e6, roughness:0.34, clearcoat:0.78, clearcoatRoughness:0.19 });
     cabinet(group, { body:lacquer, door:lacquer, doors:3, kick:0x101114 });
     return lightMat;
   },
@@ -167,7 +216,19 @@ const BUILDERS={
   zen(/** @type {any} */ group){
     const { box }=kit(group);
     const walnut=woodTexture('walnut', 0x8c5f3c, 0x4a2c18, { lines:18, warp:3 });
-    const wood=new THREE.MeshPhysicalMaterial({ map:walnut, roughness:0.5, clearcoat:0.35, clearcoatRoughness:0.4 });
+    const CW=W+0.3, CD=D+0.3;
+    walnut.wrapT=THREE.MirroredRepeatWrapping;
+    const wood=new THREE.MeshPhysicalMaterial({ map:walnut, roughness:0.48, clearcoat:0.3, clearcoatRoughness:0.32 });
+    // 合批后只有格栅突出柜面。沿竖条取连续木纹，避免每根都缩放并重复整张贴图。
+    wood.customProgramCacheKey=()=>'shell_walnut';
+    wood.onBeforeCompile=sh=>{
+      sh.uniforms.uCabFront={ value:CD/2 };
+      sh.vertexShader='uniform float uCabFront;\n'+sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+        if(position.z > uCabFront + 0.0005) vMapUv = vec2(0.75 + position.y, position.x * 1.6);`);
+      sh.fragmentShader=sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        float grainFade = 1.0 - smoothstep(0.012, 0.055, fwidth(vMapUv.y));
+        roughnessFactor += (0.07 - sampledDiffuseColor.g) * grainFade;`);
+    };
     for(const sz of [-1,1]) box(wood, W+0.14, 0.09, 0.07, 0, H+0.01, sz*(D/2+0.02), 0.01);
     for(const sx of [-1,1]) box(wood, 0.07, 0.09, D+0.11, sx*(W/2+0.035), H+0.01, 0, 0.01);
     box(wood, W+0.16, 0.12, D+0.14, 0, 0.04, 0, 0.012);
@@ -180,12 +241,21 @@ const BUILDERS={
     strip.rotation.x=Math.PI/2; strip.position.set(0, H+0.168, -(D/2-0.3)); group.add(strip);
     // 格栅柜：深色柜体 + 竖木条
     const dark=new THREE.MeshStandardMaterial({ color:0x140d08, roughness:0.8 });
-    const CW=W+0.3, CD=D+0.3;
     box(wood, CW, CAB_H-0.06, CD, 0, CAB_Y+0.03, 0, 0.02);
     box(dark, CW-0.12, CAB_H-0.2, 0.01, 0, CAB_Y+0.03, CD/2+0.002);
     const n=34, gap=(CW-0.12)/n;
     for(let i=0;i<n;i++) box(wood, gap*0.55, CAB_H-0.2, 0.03, -CW/2+0.06+gap*(i+0.5), CAB_Y+0.03, CD/2+0.016);
-    box(new THREE.MeshStandardMaterial({ color:0x6f6a62, roughness:0.95 }), CW+0.08, 0.05, CD+0.08, 0, CAB_Y-CAB_H/2+0.02, 0);   // 石材底座
+    const stone=new THREE.MeshStandardMaterial({ color:0x756f66, roughness:0.84 });
+    stone.customProgramCacheKey=()=>'shell_stone';
+    stone.onBeforeCompile=sh=>{
+      sh.fragmentShader=sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        vec3 stoneP = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
+        vec2 mineral = (stoneP.xy + stoneP.z * vec2(0.43, 0.88)) * 86.0;
+        float speck = (rand(floor(mineral)) - 0.5) * (1.0 - smoothstep(0.2, 0.7, length(fwidth(mineral))));
+        diffuseColor.rgb *= 1.0 + 0.32 * speck;
+        roughnessFactor -= 0.16 * speck;`);
+    };
+    box(stone, CW+0.08, 0.05, CD+0.08, 0, CAB_Y-CAB_H/2+0.02, 0);   // 石材底座
     return lightMat;
   },
 
@@ -196,7 +266,7 @@ const BUILDERS={
 
   // ADA 水景缸：超白无框 + 玻璃 Lily Pipe + 方形铝吊灯 + 白蜡木柜（ada-shell.js）
   ada(/** @type {any} */ group){
-    return buildAda(group, { W, H, D, T, CAB_H, CAB_Y, box:kit(group).box, woodTexture, lightPanel, cabinet, glassEdges, siliconeSeams, cables });
+    return buildAda(group, { W, H, D, T, CAB_H, CAB_Y, box:kit(group).box, woodTexture, lightPanel, cabinet, glassEdges, siliconeSeams, cables, polishedGlass, brushedMetal });
   },
 };
 

@@ -20,7 +20,7 @@ const sandMat=()=>shared('mat:sandPath', ()=>{
   // 白沙照片（世界坐标三平面）：一粒粒细砂与碎贝，取代原来平涂的一整片浅色
   injectSurfaceTex(m, { name:'s_white', scale:3.2, k:1.3, gain:1.3, key:'sandpathtex', world:true });
   const prev=m.onBeforeCompile, key=m.customProgramCacheKey();
-  m.customProgramCacheKey=()=>`${key}_grain`;
+  m.customProgramCacheKey=()=>`${key}_grain_edge`;
   m.onBeforeCompile=(sh, r)=>{
     prev.call(m, sh, r);
     sh.vertexShader='attribute float aRim;\nvarying float vRim;\n'+sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRim=aRim;');
@@ -33,8 +33,17 @@ float sandGrain(vec2 p){
 }
 `+sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       {
-        float keep=1.-smoothstep(0.5,1.,vRim);
-        if(keep<1. && min(sandGrain(vOPos.xz*118.),sandGrain(vOPos.zx*76.+9.)+0.1)>keep*1.15) discard;
+        float back=1.-smoothstep(-0.64,0.08,vOPos.z);
+        float edge=smoothstep(0.4,1.,vRim);
+        // 近处保留明净沙心，远处逐渐收窄。粒径小于像素时由粗粒接替细粒。
+        float px=length(fwidth(vOPos.xz));
+        float fine=1.-smoothstep(0.45,1.4,px*118.);
+        float grain=min(sandGrain(vOPos.xz*118.)+(1.-fine),sandGrain(vOPos.zx*76.+9.)+0.1*fine);
+        grain=mix(grain,0.62,smoothstep(0.8,1.7,px*76.));
+        float keep=1.-smoothstep(0.49-0.20*back,0.99-0.09*back,vRim);
+        diffuseColor.rgb*=mix(vec3(1.02,1.0,0.97),vec3(0.32,0.38,0.42),back);
+        diffuseColor.rgb*=1.-edge*(0.46+0.12*back);
+        if(keep<1. && grain>keep*1.18) discard;
       }`);
   };
   return m;

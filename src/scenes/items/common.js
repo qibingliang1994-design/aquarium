@@ -27,11 +27,12 @@ export function injectSway(/** @type {any} */ mat, /** @type {number} */ amp, /*
     sh.uniforms.uFreq={value:freq};
     sh.uniforms.uHN={value:hNorm};
     sh.uniforms.uFlowS=U.flow;
-    sh.vertexShader='uniform float uTimeS, uAmp, uFreq, uHN, uFlowS;\nattribute float aPhase;\nvarying vec3 vSwW;\n'
+    sh.vertexShader=`uniform float uTimeS, uAmp, uFreq, uHN, uFlowS;\nattribute float aPhase;\nvarying vec3 vSwW;\n${shade ? 'varying float vSwH;\n' : ''}`
       + sh.vertexShader.replace('#include <begin_vertex>',
       `#include <begin_vertex>
       {
         float hh = clamp( transformed.y / uHN, 0.0, 1.0 );
+        ${shade ? 'vSwH = hh;' : ''}
         // 软硬：aPhase 的整圈数是档位（plants.js 的 SOFT），没有标档的（岸草、香蒲、海葵）= 0 档，摆幅不变
         float lvl = floor( aPhase/6.2832 );
         float soft = lvl < 0.5 ? 1.0 : lvl < 1.5 ? 0.26 : lvl < 2.5 ? 0.55 : 1.3;
@@ -63,14 +64,14 @@ export function injectSway(/** @type {any} */ mat, /** @type {number} */ amp, /*
         vSwW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
       #endif`);
     if(!shade) return;
-    Object.assign(sh.uniforms, CAU_U, { uCOn:causticsOn });
-    sh.fragmentShader='uniform float uCOn;\nvarying vec3 vSwW;\n' + CAUSTICS_GLSL + CAUSTIC_LIFT_GLSL
+    Object.assign(sh.uniforms, CAU_U, { uCOn:causticsOn, uNightS:U.night });
+    sh.fragmentShader='uniform float uCOn, uNightS;\nvarying vec3 vSwW;\nvarying float vSwH;\n' + CAUSTICS_GLSL + CAUSTIC_LIFT_GLSL
       + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
         // 焦散：实时波面生成图（caustics-gen.js）；叶片薄、两面都受光，不按朝向衰减
         diffuseColor.rgb += diffuseColor.rgb*cauLift(vSwW)*smoothstep(1.75,1.0,vSwW.y)*1.2*uCOn;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += diffuseColor.rgb * 0.1;`);
+        totalEmissiveRadiance += diffuseColor.rgb * ( 0.015 + 0.032 * smoothstep( 0.25, 0.95, vSwH ) ) * ( 1.0 - 0.85 * uNightS );`);
   };
 }
 

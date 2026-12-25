@@ -14,25 +14,40 @@ class Bubbles {
     this.air=air; this.sandHeight=sandHeight; this.waterY=waterY;
     this.N=130;
     this.mesh=new THREE.InstancedMesh(
-      new THREE.SphereGeometry(1,10,8),
+      new THREE.SphereGeometry(1,14,10),
       new THREE.ShaderMaterial({
         transparent:true, depthWrite:false,
+        uniforms:{ uNight:U.night, uWaterY:{ value:waterY }, uTime:U.time },
         vertexShader:`
-          varying vec3 vN; varying vec3 vV;
+          varying vec3 vN; varying vec3 vV; varying vec3 vW;
           void main(){
             vN=normalize(normalMatrix*normal);
-            vec4 mv=modelViewMatrix*instanceMatrix*vec4(position,1.0);
+            vec4 wp=modelMatrix*instanceMatrix*vec4(position,1.0);
+            vW=wp.xyz;
+            vec4 mv=viewMatrix*wp;
             vV=normalize(-mv.xyz);
             gl_Position=projectionMatrix*mv;
           }`,
         fragmentShader:`
-          varying vec3 vN; varying vec3 vV;
+          uniform float uNight, uWaterY, uTime;
+          varying vec3 vN; varying vec3 vV; varying vec3 vW;
           void main(){
-            float f=pow(1.0-abs(dot(normalize(vN),normalize(vV))),1.6);
-            vec3 col=mix(vec3(0.45,0.7,0.82),vec3(1.0),f);
-            float hl=pow(max(dot(normalize(vN),normalize(vec3(0.4,0.8,0.55))),0.0),40.0)*0.9;
-            col+=hl;
-            gl_FragColor=vec4(col,0.07+0.7*f);
+            vec3 n=normalize(vN);
+            vec3 v=normalize(vV);
+            float ndv=clamp(abs(dot(n,v)),0.0,1.0);
+            // 水到空气的临界角约 49°。按像素足迹软化内界，外缘保留锐利的青白反光。
+            float px=clamp(fwidth(ndv),0.035,0.24);
+            float tir=1.-smoothstep(0.66-px,0.66+px,ndv);
+            float rim=pow(max(1.-ndv,0.),2.3);
+            float sky=smoothstep(-0.25,0.85,n.y);
+            float hl1=pow(max(dot(n,normalize(vec3(0.24,0.82,0.52))),0.),38.)*1.85;
+            float hl2=pow(max(dot(n,normalize(vec3(-0.31,-0.81,0.50))),0.),17.)*0.75;
+            vec3 tint=mix(vec3(0.13,0.43,0.56),vec3(0.86,0.98,1.),clamp(rim+sky*0.62+hl2,0.,1.));
+            // 水体合成已计算下行与视线吸收，这里只调整日夜环境光和上下反光比例。
+            float lit=mix(0.84,1.,smoothstep(0.2,uWaterY,vW.y))*mix(1.,0.28,uNight);
+            vec3 col=(tint*(tir*(0.17+0.31*sky)+rim*0.81+hl2)+vec3(hl1))*lit;
+            float alpha=clamp(0.025+tir*(0.13+0.15*sky)+0.37*rim+0.34*hl2+0.77*hl1,0.,0.94);
+            gl_FragColor=vec4(col,alpha);
           }`,
       }), this.N);
     this.mesh.frustumCulled=false;

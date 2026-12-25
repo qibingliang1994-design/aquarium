@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rrange, fbm3 } from '../../utils.js';
+import { U } from '../../uniforms.js';
 import { injectCaustics } from '../../scene/caustics.js';
 import { injectFloat } from '../../scene/water-wave.js';
 import { shared, castAll, injectTranslucency, injectSurfaceDetail, UP } from './common.js';
@@ -35,7 +36,7 @@ export function reedGeo(/** @type {any} */ rng, /** @type {boolean} */ lowPoly=f
   return out;
 }
 
-/** 睡莲与岸边浮叶共用。顶点色只负责明暗和叶脉，底色由材质或实例给出。 */
+/** 睡莲与岸边浮叶共用。顶点色负责明暗，底色由材质或实例给出。 */
 export function padGeo(tint=1){
   const segments=60;
   const g=new THREE.RingGeometry(0, 1, segments, 4, 0.12, Math.PI*2-0.24).rotateX(-Math.PI/2);
@@ -45,14 +46,39 @@ export function padGeo(tint=1){
     const mott=fbm3(x*4,0,z*4,2)-0.5, rim=r**4;
     const k=1+rim*(mott*0.12+Math.sin(ang*5)*0.035);
     p.setXYZ(i, x*k, rim*(0.055+0.03*Math.sin(ang*5)), z*k*0.92);
-    const vein=(i%(segments+1))%5===0 ? 0.34*r : 0;
-    const light=tint*(0.68+0.38*r+vein+mott*0.42);
-    col[i*3]=light+rim*0.25; col[i*3+1]=light-rim*0.24; col[i*3+2]=light*0.87;
+    const vein=(i%(segments+1))%5===0 ? r : 0;
+    const light=tint*(0.68+0.38*r+mott*0.42);
+    col[i*3]=light; col[i*3+1]=light; col[i*3+2]=light*0.87;
+    // 空闲 UV 存叶脉和斑驳的氧化边，跟着同一片叶子浮动。
+    g.attributes.uv.setXY(i, vein, rim*(0.78+mott*0.8));
   }
   g.setAttribute('color', new THREE.BufferAttribute(col,3));
   g.computeVertexNormals();
   for(let i=0;i<=segments;i++) g.attributes.normal.setXYZ(i,0,1,0);
   return g;
+}
+
+/** 三种浮叶共用蜡层，岸壳用实例色，缸内睡莲用材质底色。 */
+export function padMaterial(/** @type {string} */ key, color=0xffffff){
+  const m=new THREE.MeshPhysicalMaterial({ color, vertexColors:true, side:THREE.DoubleSide,
+    roughness:0.47, clearcoat:0.19, clearcoatRoughness:0.29, specularIntensity:0.65 });
+  m.defines={ ...m.defines, USE_UV:'' };
+  m.customProgramCacheKey=()=>'padWax';
+  m.onBeforeCompile=sh=>{
+    sh.fragmentShader=sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+      float vein=vUv.x*(1.0-smoothstep(0.25,0.85,fwidth(vUv.x)));
+      float rim=smoothstep(0.32,0.98,vUv.y);
+      float matte=max(vein,rim);
+      diffuseColor.rgb=mix(diffuseColor.rgb*(1.0+0.21*vein),vec3(0.19,0.054,0.021),rim*0.64);
+      roughnessFactor+=0.16*matte;
+      #include <lights_physical_fragment>
+      #ifdef USE_CLEARCOAT
+        material.clearcoat*=1.0-0.72*matte;
+      #endif`);
+  };
+  injectFloat(m, key);
+  injectTranslucency(m, { k:0.48 });
+  return m;
 }
 
 /** 睡莲花：两轮尖瓣 + 黄色花心 */
@@ -76,9 +102,26 @@ function flowerGeo(/** @type {any} */ rng){
 
 export function buildLily(/** @type {any} */ rng){
   // 叶片与花随水面波动（与水面同一波形，浪头不会盖过叶片）
-  const padMat=shared('mat:lilyPad', ()=>{ const m=new THREE.MeshStandardMaterial({ color:0x508235, vertexColors:true, roughness:0.52, side:THREE.DoubleSide }); injectFloat(m, 'lilyPad'); injectTranslucency(m, { k:0.48 }); return m; });
+  const padMat=shared('mat:lilyPad', ()=>padMaterial('lilyPad',0x508235));
   const stemMat=shared('mat:lilyStem', ()=>new THREE.MeshStandardMaterial({ color:0x2e4524, roughness:0.75 }));
-  const flowerMat=shared('mat:lilyFlower', ()=>{ const m=new THREE.MeshPhysicalMaterial({ vertexColors:true, roughness:0.6, sheen:0.2, sheenColor:new THREE.Color(0xffd9d2), envMapIntensity:0.4, side:THREE.DoubleSide }); injectFloat(m, 'lilyFlower'); injectTranslucency(m, { k:0.42, tint:[1,0.86,0.91] }); return m; });
+  const flowerMat=shared('mat:lilyFlower', ()=>{
+    const m=new THREE.MeshPhysicalMaterial({ vertexColors:true, roughness:0.68, sheen:0.32, sheenRoughness:0.62,
+      sheenColor:new THREE.Color(0xffdad3), specularIntensity:0.45, envMapIntensity:0.32, side:THREE.DoubleSide });
+    m.customProgramCacheKey=()=>'petalVelvet';
+    m.onBeforeCompile=sh=>{
+      sh.uniforms.uFlowerNight=U.night;
+      // 黄色花心的绿蓝差远大于三种花瓣，保留暖色但不透光。
+      sh.fragmentShader='uniform float uFlowerNight;\nfloat flowerCore;\n'+sh.fragmentShader
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          flowerCore=smoothstep(0.28,0.45,vColor.g-vColor.b);
+          diffuseColor.rgb*=mix(vec3(0.95),vec3(1.1,1.02,0.8),flowerCore);`)
+        .replace('#include <opaque_fragment>', `outgoingLight*=1.0-0.32*uFlowerNight;
+          #include <opaque_fragment>`);
+    };
+    injectFloat(m, 'lilyFlower');
+    injectTranslucency(m, { k:0.5, tint:[1,0.86,0.91], mask:'1.0-flowerCore' });
+    return m;
+  });
   const group=new THREE.Group();
   // 茎带一道慢弯：每根绕自己的轴随机转开，不再是一束平行的直杆
   const stemG=new THREE.CylinderGeometry(0.004,0.006,1,5,9).translate(0,0.5,0);
@@ -142,6 +185,15 @@ export function buildPebbles(/** @type {any} */ rng){
     const m=new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.55 });
     injectCaustics(m, 0.6, 'pebble');
     injectSurfaceDetail(m, { freq:40, k:0.2, ao:0.15, key:'pebbledet' });
+    m.defines={ ...m.defines, USE_UV:'' };
+    const prev=m.onBeforeCompile, key=m.customProgramCacheKey();
+    m.customProgramCacheKey=()=>`${key}_polish`;
+    m.onBeforeCompile=(sh,renderer)=>{
+      prev.call(m,sh,renderer);
+      sh.fragmentShader=sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+        roughnessFactor=clamp(roughnessFactor-0.21+0.26*vUv.x+0.15*vUv.y,0.32,0.84);
+        #include <lights_physical_fragment>`);
+    };
     return m;
   });
   const pal=[0x9c968a,0x7e776b,0xb9ae98,0x6b655b,0xa8906f,0x8a8f8c,0xc8bfae];
@@ -157,7 +209,9 @@ export function buildPebbles(/** @type {any} */ rng){
     for(let j=0;j<p.count;j++){
       v.fromBufferAttribute(p,j).multiplyScalar(1+(fbm3(p.getX(j)*2+o,p.getY(j)*2,p.getZ(j)*2,2)-0.5)*0.25);
       p.setXYZ(j,v.x,v.y,v.z);
-      const sh=0.8+0.25*Math.max(0,v.y);                           // 底部略暗
+      const contact=1-THREE.MathUtils.smoothstep(v.y,-0.3,0.42);
+      g.attributes.uv.setXY(j,o*0.01,contact);   // 复用每颗石头已有的随机值，不推进布局随机序列
+      const sh=0.87+0.18*Math.max(0,v.y)-0.32*contact;
       col[j*3]=c.r*sh; col[j*3+1]=c.g*sh; col[j*3+2]=c.b*sh;
     }
     g.setAttribute('color', new THREE.BufferAttribute(col,3));
@@ -166,7 +220,6 @@ export function buildPebbles(/** @type {any} */ rng){
     const x=Math.cos(a)*r, z=Math.sin(a)*r;
     g.translate(x,k*0.13,z);
     centers.push({x,z,start:i*p.count,count:p.count});
-    g.deleteAttribute('uv');
     parts.push(g);
   }
   const geo=mergeGeometries(parts);

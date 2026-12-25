@@ -45,14 +45,24 @@ export function createSandGrains({ heightAt, halfX, halfZ }){
 
   const mat=new THREE.MeshStandardMaterial({ roughness:0.82, metalness:0 });
   injectCaustics(mat, 0.38, 'grain');
+  const finish={ value:new THREE.Vector3() };   // 颗粒顶面亮度、湿润降粗糙度、矿物色差
   // 接触阴影：颗粒朝下的半边压暗，像半埋在沙里（接在焦散注入之后）
   const caustic=mat.onBeforeCompile;
   mat.onBeforeCompile=(/** @type {any} */ sh, /** @type {any} */ r)=>{
     caustic.call(mat, sh, r);
-    sh.vertexShader='varying float vGrUp;\n'+sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vGrUp = normal.y;`);
-    sh.fragmentShader='varying float vGrUp;\n'+sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      diffuseColor.rgb *= mix( 0.38, 1.08, smoothstep( -0.55, 0.75, vGrUp ) );`);
+    sh.uniforms.uGrFinish=finish;
+    sh.vertexShader='varying vec3 vGrN;\n'+sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vGrN = normal;`);
+    sh.fragmentShader='varying vec3 vGrN;\nuniform vec3 uGrFinish;\n'+sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      {
+        // 沿用逐粒配色作矿物明暗差。投影不足几个像素时收回额外反差和顶面高光。
+        float detail=1.-smoothstep(0.32,1.05,length(fwidth(vGrN)));
+        float up=smoothstep(-0.55,0.75,vGrN.y);
+        float crown=smoothstep(0.08,0.84,vGrN.y)*detail;
+        float tone=clamp((diffuseColor.g-0.24)*4.,-1.,1.);
+        diffuseColor.rgb*=mix(0.38,uGrFinish.x,up)*(1.+uGrFinish.z*tone*detail);
+        roughnessFactor=clamp(roughnessFactor-uGrFinish.y*crown*(1.+0.28*tone),0.5,1.);
+      }`);
   };
   mat.customProgramCacheKey=()=>'sandgrain';
 
@@ -84,6 +94,9 @@ export function createSandGrains({ heightAt, halfX, halfZ }){
   /** 主题切换：两色沙 + 底砂贴图名决定颗粒形态与颜色 @param {number} a @param {number} b @param {string} [tex] */
   function setStyle(a, b, tex, path=false){
     const st=/** @type {any} */ (STYLES)[tex ?? 's_oiso'] ?? STYLES.s_oiso;
+    if(st===STYLES.s_white) finish.value.set(1.0,0.07,0);
+    else if(st===STYLES.s_aquasoil) finish.value.set(1.03,0.19,0);
+    else finish.value.set(1.1,0.24,0.18);
     c1.set(a); c2.set(b);
     for(let i=0;i<N;i++){
       const gr=grains[i];

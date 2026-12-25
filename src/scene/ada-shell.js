@@ -9,9 +9,13 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
  * 由 tank-shells.js 调用（尺寸与小工具从那边传入，避免循环依赖）
  * ================================================================ */
 
-/** 玻璃管：超白玻璃的淡青、薄而透，环境反射给出高光轮廓 */
-const glassTube=()=>new THREE.MeshPhysicalMaterial({ color:0xe6f6f2, roughness:0.04, metalness:0,
-  transparent:true, opacity:0.3, clearcoat:1, clearcoatRoughness:0.03, envMapIntensity:1.4, depthWrite:false, side:THREE.DoubleSide });
+/** 玻璃管内外两面都参与混合，正视时每层只留少量淡青。
+ * @param {(color:number, opacity:number)=>THREE.MeshPhysicalMaterial} polishedGlass */
+function glassTube(polishedGlass){
+  const mat=polishedGlass(0x88c7bc, 0.28);
+  mat.side=THREE.DoubleSide;
+  return mat;
+}
 
 /** 一根挂在后玻璃上沿的 J 形玻璃管：缸外竖管 → 翻过玻璃 → 缸内下行；返回缸内末端位置与方向
  * @param {THREE.Group} group @param {THREE.Material} mat @param {number} x @param {number} H @param {number} D @param {number} drop */
@@ -28,20 +32,21 @@ function hookPipe(group, mat, x, H, D, drop){
   // 缸外接的软管：深绿半透明，顺着竖管往下没入柜子后方
   const hose=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
     new THREE.Vector3(x, H-0.4, back-0.075), new THREE.Vector3(x, H-1.2, back-0.09), new THREE.Vector3(x+0.04*Math.sign(x), -0.05, back-0.12),
-  ]), 24, 0.014, 10), new THREE.MeshPhysicalMaterial({ color:0x1d3a2c, roughness:0.35, transparent:true, opacity:0.85, clearcoat:0.6 }));
+  ]), 24, 0.014, 10), new THREE.MeshPhysicalMaterial({ color:0x173a2d, roughness:0.34, transparent:true, opacity:0.9,
+    depthWrite:true, clearcoat:0.55, clearcoatRoughness:0.22 }));
   hose.castShadow=true; group.add(hose);
   return new THREE.Vector3(x, H-drop, back+0.075);
 }
 
-/** @param {THREE.Group} group @param {any} k { W,H,D,T,CAB_H,CAB_Y, box, woodTexture, lightPanel, cabinet, glassEdges, siliconeSeams, cables } */
+/** @param {THREE.Group} group @param {any} k { W,H,D,T,CAB_H,CAB_Y, box, woodTexture, lightPanel, cabinet, glassEdges, siliconeSeams, cables, polishedGlass, brushedMetal } */
 export function buildAda(group, k){
   const { W, H, D, box }=k;
-  k.glassEdges(group, new THREE.MeshPhysicalMaterial({ color:0x8fd6c2, roughness:0.1, transparent:true, opacity:0.55, clearcoat:1 }));
-  k.siliconeSeams(group, new THREE.MeshPhysicalMaterial({ color:0xa9c9c2, roughness:0.25, transparent:true, opacity:0.32, depthWrite:false }));
+  k.glassEdges(group);
+  k.siliconeSeams(group);
   box(new THREE.MeshStandardMaterial({ color:0x1b1d20, roughness:0.95 }), W+0.02, 0.022, D+0.02, 0, -0.009, 0);   // 缸底发泡垫
 
   // ---- Lily Pipe：左后角出水口（喇叭口朝前），右后角进水口（下端带竖条滤网）----
-  const glass=glassTube();
+  const glass=glassTube(k.polishedGlass);
   const outEnd=hookPipe(group, glass, -W/2+0.22, H, D, 0.62);
   const bend=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
     outEnd, outEnd.clone().add(new THREE.Vector3(0,-0.05,0.01)), outEnd.clone().add(new THREE.Vector3(0.015,-0.08,0.07)),
@@ -58,7 +63,16 @@ export function buildAda(group, k){
   const strainer=new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.22, 20, 1, true), glass);
   strainer.position.copy(inEnd).add(new THREE.Vector3(0,-0.1,0));
   group.add(strainer);
-  const slotMat=new THREE.MeshBasicMaterial({ color:0x9fc8c0, transparent:true, opacity:0.35, depthWrite:false });
+  const slotMat=new THREE.MeshBasicMaterial({ color:0x83b7af, transparent:true, opacity:0.32, depthWrite:false });
+  slotMat.customProgramCacheKey=()=>'shell_intake_slots';
+  slotMat.onBeforeCompile=sh=>{
+    sh.vertexShader='#define USE_UV\n'+sh.vertexShader;
+    sh.fragmentShader='#define USE_UV\n'+sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      vec2 slot = abs(vUv - 0.5);
+      float visibleSlot = 1.0 - smoothstep(0.5, 1.6, fwidth(vUv.x));
+      diffuseColor.a *= visibleSlot * (1.0 - smoothstep(0.16, 0.5, slot.x))
+                                   * (1.0 - smoothstep(0.43, 0.5, slot.y));`);
+  };
   for(let i=0;i<6;i++){            // 滤网的竖向细缝：几道淡色细条，转一圈
     const a=i/6*Math.PI*2;
     const s=new THREE.Mesh(new THREE.PlaneGeometry(0.003, 0.17), slotMat);
@@ -68,7 +82,7 @@ export function buildAda(group, k){
   }
 
   // ---- 两盏方形吊灯：圆角铝壳 + 下方乳白发光面 + 吊线 ----
-  const alu=new THREE.MeshStandardMaterial({ color:0xc8ccd1, roughness:0.28, metalness:0.92 });
+  const alu=k.brushedMetal(0xc8ccd1, 0.31, 0.92);
   const lightMat=k.lightPanel(0xf4f8ff);
   const ly=H+0.55;
   for(const x of [-1.15, 1.15]){

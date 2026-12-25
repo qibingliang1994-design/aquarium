@@ -12,7 +12,7 @@ import * as THREE from 'three';
  * ================================================================ */
 
 const loader=new THREE.TextureLoader();
-/** @type {Map<string, { map:THREE.Texture, nor:THREE.Texture, loaded:boolean, listeners:((p:any)=>void)[] }>} */
+/** @type {Map<string, { map:THREE.Texture, nor:THREE.Texture, loaded:boolean, failed:boolean, listeners:((p:any)=>void)[] }>} */
 const cache=new Map();
 
 const placeholder=(/** @type {number[]} */ rgba,/** @type {boolean} */ srgb)=>{
@@ -27,7 +27,7 @@ export function surfacePair(/** @type {string} */ name){
   let p=cache.get(name);
   if(p) return p;
   /** @type {any} */
-  p={ map:placeholder([255,255,255,255],true), nor:placeholder([128,128,255,255],false), loaded:false, listeners:[] };
+  p={ map:placeholder([255,255,255,255],true), nor:placeholder([128,128,255,255],false), loaded:false, failed:false, listeners:[] };
   cache.set(name,p);
   let left=2;
   const done=()=>{ if(--left<=0){ p.loaded=true; for(const f of p.listeners.splice(0)) f(p); } };
@@ -38,7 +38,7 @@ export function surfacePair(/** @type {string} */ name){
       t.anisotropy=8;
       if(srgb) p.map=t; else p.nor=t;
       done();
-    },undefined,()=>done());                // 失败也放行：保持占位外观
+    },undefined,()=>{ p.failed=true; done(); });   // 仍通知监听者，着色时不放大白色占位图
   };
   load(true); load(false);
   return p;
@@ -54,15 +54,15 @@ export function onTexPair(/** @type {any} */ p,/** @type {(pair:any)=>void} */ f
  * 屏幕导数重建切线系后扰动。scale：每单位长度的平铺次数；k：法线强度；gain：albedo 增益；
  * world：按世界坐标而不是物件局部坐标采样（实例化小单元用）
  */
-export function injectSurfaceTex(/** @type {any} */ mat,/** @type {{ name:string, scale?:number, k?:number, gain?:number, key?:string, world?:boolean }} */
-  { name, scale=2.6, k=1.1, gain=1.8, key='stex', world=false }){
+export function injectSurfaceTex(/** @type {any} */ mat,/** @type {{ name:string, scale?:number, k?:number, gain?:number, key?:string, world?:boolean, stoneMid?:number }} */
+  { name, scale=2.6, k=1.1, gain=1.8, key='stex', world=false, stoneMid=0 }){
   const pair=surfacePair(name);
   // 共享 uniform 引用：贴图加载完成后只改 .value，所有已编译的程序立即生效
-  const uni={ tMap:{ value:pair.map }, tNor:{ value:pair.nor }, uTexOn:{ value:pair.loaded?1:0 },
+  const uni={ tMap:{ value:pair.map }, tNor:{ value:pair.nor }, uTexOn:{ value:pair.loaded && !pair.failed?1:0 },
     uTexS:{ value:scale }, uTexK:{ value:k }, uTexGain:{ value:gain } };
-  onTexPair(pair,(/** @type {any} */ t)=>{ uni.tMap.value=t.map; uni.tNor.value=t.nor; uni.uTexOn.value=1; });
+  onTexPair(pair,(/** @type {any} */ t)=>{ uni.tMap.value=t.map; uni.tNor.value=t.nor; uni.uTexOn.value=t.failed?0:1; });
   const prev=mat.onBeforeCompile, prevKey=mat.customProgramCacheKey?.() ?? '';
-  mat.customProgramCacheKey=()=>`${prevKey}_${key}`;
+  mat.customProgramCacheKey=()=>`${prevKey}_${key}${stoneMid ? '_stone'+stoneMid : ''}`;
   mat.onBeforeCompile=(/** @type {any} */ sh)=>{
     prev?.(sh);
     Object.assign(sh.uniforms, uni);
@@ -85,7 +85,7 @@ vec3 planeSlope(vec2 uv, vec3 a, vec3 b){
 }\n`
       +sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       {
-        vec3 w3 = pow( abs( vONrm ), vec3( 4.0 ) ); w3 /= max(w3.x + w3.y + w3.z, 1e-6);
+        vec3 w3 = vONrm*vONrm; w3 *= w3; w3 /= max(w3.x + w3.y + w3.z, 1e-6);
         vec2 uvx = vOPos.zy * uTexS, uvy = vOPos.xz * uTexS, uvz = vOPos.xy * uTexS;
         vec3 alb = texture2D( tMap, uvx ).rgb * w3.x + texture2D( tMap, uvy ).rgb * w3.y + texture2D( tMap, uvz ).rgb * w3.z;
         diffuseColor.rgb *= mix( vec3( 1.0 ), alb * uTexGain, uTexOn );
@@ -93,7 +93,15 @@ vec3 planeSlope(vec2 uv, vec3 a, vec3 b){
         vec3 a=cross(dFdy(-vViewPosition),normal), b=cross(normal,dFdx(-vViewPosition));
         vec3 slope=planeSlope(uvx,a,b)*w3.x+planeSlope(uvy,a,b)*w3.y+planeSlope(uvz,a,b)*w3.z;
         normal=normalize(normal+slope*(0.72*uTexK*uTexOn));
-        roughnessFactor=clamp(roughnessFactor+uTexOn*(0.08-0.19*clamp(alb.g*uTexGain,0.,1.)),0.42,1.);
+        ${stoneMid ? `// 按各石材线性亮度中位数区分湿润断面和吸光孔隙。局部原点随摆放贴底。
+        float level=dot(alb,vec3(0.3333))*uTexGain;
+        float relief=smoothstep(0.5*${stoneMid},1.35*${stoneMid},level);
+        float resolved=1.-smoothstep(0.012,0.055,length(fwidth(vOPos))*uTexS);
+        float face=mix(0.5,relief,uTexOn*resolved);
+        float foot=1.-smoothstep(-0.01,0.064,vOPos.y+0.016*(face-0.5));
+        diffuseColor.rgb*=(0.73+0.34*face)*(1.-0.29*foot);
+        roughnessFactor=clamp(roughnessFactor+0.1+0.09*foot-0.32*face,0.36,1.);`
+        : 'roughnessFactor=clamp(roughnessFactor+uTexOn*(0.08-0.19*clamp(alb.g*uTexGain,0.,1.)),0.42,1.);'}
       }`);
   };
   return mat;
@@ -108,20 +116,20 @@ vec3 planeSlope(vec2 uv, vec3 a, vec3 b){
  */
 export function injectUvTex(mat, { name, k=1, gain=1.8, key='uvtex', bark }){
   const pair=surfacePair(name), bp=bark ? surfacePair(bark.name) : pair;
-  const uni={ tUvMap:{ value:pair.map }, tUvNor:{ value:pair.nor }, uUvOn:{ value:pair.loaded?1:0 }, uUvK:{ value:k }, uUvGain:{ value:gain },
-    tBkMap:{ value:bp.map }, tBkNor:{ value:bp.nor }, uBkOn:{ value:bark && bp.loaded?1:0 },
+  const uni={ tUvMap:{ value:pair.map }, tUvNor:{ value:pair.nor }, uUvOn:{ value:pair.loaded && !pair.failed?1:0 }, uUvK:{ value:k }, uUvGain:{ value:gain },
+    tBkMap:{ value:bp.map }, tBkNor:{ value:bp.nor }, uBkOn:{ value:bark && bp.loaded && !bp.failed?1:0 },
     uBkS:{ value:bark?.scale ?? 1 }, uBkK:{ value:bark?.k ?? 1 }, uBkGain:{ value:bark?.gain ?? 1 } };
-  onTexPair(pair,(/** @type {any} */ t)=>{ uni.tUvMap.value=t.map; uni.tUvNor.value=t.nor; uni.uUvOn.value=1; });
-  if(bark) onTexPair(bp,(/** @type {any} */ t)=>{ uni.tBkMap.value=t.map; uni.tBkNor.value=t.nor; uni.uBkOn.value=1; });
+  onTexPair(pair,(/** @type {any} */ t)=>{ uni.tUvMap.value=t.map; uni.tUvNor.value=t.nor; uni.uUvOn.value=t.failed?0:1; });
+  if(bark) onTexPair(bp,(/** @type {any} */ t)=>{ uni.tBkMap.value=t.map; uni.tBkNor.value=t.nor; uni.uBkOn.value=t.failed?0:1; });
   const prev=mat.onBeforeCompile, prevKey=mat.customProgramCacheKey?.() ?? '';
   mat.customProgramCacheKey=()=>`${prevKey}_${key}`;
   mat.onBeforeCompile=(/** @type {any} */ sh)=>{
     prev?.(sh);
     Object.assign(sh.uniforms, uni);
-    sh.vertexShader='attribute float aBark;\nvarying vec2 vTexUv; varying float vBark;\n'
-      +sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTexUv = uv; vBark = aBark;');
+    sh.vertexShader='attribute float aBark;\nvarying vec2 vTexUv; varying float vBark, vWoodY;\n'
+      +sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTexUv = uv; vBark = aBark; vWoodY = position.y;');
     sh.fragmentShader=`uniform sampler2D tUvMap, tUvNor, tBkMap, tBkNor; uniform float uUvOn, uUvK, uUvGain, uBkOn, uBkS, uBkK, uBkGain;
-varying vec2 vTexUv; varying float vBark;\n`
+varying vec2 vTexUv; varying float vBark, vWoodY;\n`
       +sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       {
         vec3 alb = texture2D( tUvMap, vTexUv ).rgb * uUvGain;
@@ -142,7 +150,12 @@ varying vec2 vTexUv; varying float vBark;\n`
           alb = vec3( 0.86 + 0.12 * ring + 0.2 * dN3( vec3( vTexUv * 19.0, 7.0 ) ) ) * ( 1.0 - 0.55 * check );
           tn = vec3( 0.0, 0.0, 1.0 );
         }
-        roughnessFactor=clamp(roughnessFactor+uUvOn*(0.04+0.08*bk-0.18*clamp(alb.r,0.,1.)),0.45,1.);
+        // 磨亮的顺纹反光，树皮、断口和近底的浸水木纤维吸光更强。
+        float submerged=1.-smoothstep(-0.02,0.02,vWPos.y-uCauA.z);
+        float grain=smoothstep(0.32,0.9,alb.r)*(1.-bk)*(1.-eg);
+        float polish=mix(0.4,grain,1.-smoothstep(0.02,0.12,length(fwidth(vTexUv))));
+        roughnessFactor=clamp(roughnessFactor+uUvOn*(0.09+0.08*bk-0.34*polish*submerged)+0.12*(1.-submerged),0.38,1.);
+        diffuseColor.rgb*=mix(0.68,1.,smoothstep(0.,0.14,vWoodY))*(1.-uUvOn*submerged*(0.19-0.15*polish));
         diffuseColor.rgb *= mix( vec3( 1.0 ), alb, uUvOn );
         tn = mix( vec3( 0.0, 0.0, 1.0 ), tn, uUvOn );
         vec3 dp1 = dFdx( -vViewPosition ), dp2 = dFdy( -vViewPosition );
@@ -169,10 +182,11 @@ export function injectVeins(m, { color='vec3(0.56,0.57,0.54)', k=0.72, f=1, w=1,
         vec3 q=vOPos+0.07*(vec3(dN3(vOPos*7.),dN3(vOPos*7.+17.),dN3(vOPos*7.+31.))-0.5);
         vec3 fq=vec3(4.3,3.1,3.7)*${f.toFixed(2)};
         vec3 f=vec3(dot(q,vec3(0.52,0.78,0.35)), dot(q,vec3(-0.71,0.46,0.53)), dot(q,vec3(0.28,-0.35,0.89)))*fq+vec3(0.,0.3,0.6);
-        vec3 d=abs(fract(f)-0.5)/fq;
+        vec3 d=abs(fract(f)-0.5)/max(fq,vec3(1e-5));
         vec3 on=smoothstep(0.42,0.62,vec3(dN3(vOPos*3.3),dN3(vOPos*3.3+9.),dN3(vOPos*3.3+23.)));
         vec3 w=(0.001+0.0032*on*(0.5+dN3(vOPos*11.)))*${w.toFixed(2)};
-        vec3 line=(1.-smoothstep(w*0.45,w+fwidth(q.x+q.y+q.z)*0.5,d))*on;
+        vec3 px=fwidth(f)/max(fq,vec3(1e-5));
+        vec3 line=(1.-smoothstep(w*0.45,w+px*0.5,d))*on*(1.-smoothstep(w,4.*w,px));
         float v=max(line.x,max(line.y,line.z));
         diffuseColor.rgb=mix(diffuseColor.rgb,${color},v*${k.toFixed(2)});
       }

@@ -45,6 +45,25 @@ export function buildTaihu(/** @type {any} */ rng, /** @type {number} */ seed){
     injectCaustics(m, 0.5, 'taihu');
     injectSurfaceDetail(m, { freq:20, k:0.4, ao:0.3, key:'taihudet' });
     injectSurfaceTex(m, { name:'r_pale', scale:2.0, k:0.8, gain:1.7, key:'taihupale' });   // 浅色层岩（与苔石同一张，CC0）：灰白偏暖，不带龙王石贴图的橙
+    const prev=m.onBeforeCompile, key=m.customProgramCacheKey();
+    m.customProgramCacheKey=()=>`${key}_limestone`;
+    m.onBeforeCompile=(sh,renderer)=>{
+      prev.call(m,sh,renderer);
+      // 顶点色已经区分孔壁与凸脊，不让照片贴图的明暗反过来控制湿光。
+      sh.fragmentShader=sh.fragmentShader.replace('#include <lights_physical_fragment>', `{
+        float hollow=1.-smoothstep(0.12,0.32,vColor.g);
+        float ridge=smoothstep(0.4,0.55,vColor.g);
+        float foot=1.-smoothstep(0.,0.105,vOPos.y);
+        vec3 p=vOPos*vec3(19.,28.,19.);
+        float fade=1.-smoothstep(0.22,0.85,length(fwidth(p)));
+        float patchiness=mix(0.5,dN3(p),fade);
+        float moss=max(hollow,foot)*smoothstep(0.38,0.72,patchiness);
+        diffuseColor.rgb*=mix(vec3(1.),vec3(0.65,0.8,0.48),moss)*(1.-0.27*foot);
+        roughnessFactor=mix(roughnessFactor,0.51,ridge*(0.55+0.4*patchiness));
+        roughnessFactor=mix(roughnessFactor,0.65,hollow);
+      }
+      #include <lights_physical_fragment>`);
+    };
     return m;
   });
   const ph=[rng()*6.28, rng()*6.28, rng()*6.28];
@@ -76,9 +95,13 @@ export function buildTaihu(/** @type {any} */ rng, /** @type {number} */ seed){
     const nx=nrm[i*3], ny=nrm[i*3+1], nz=nrm[i*3+2];
     // 沿法线外探：外面仍在石头里 = 处于凹处/孔内
     const cav=Math.max(0, Math.min(1, f(x+nx*0.09, y+ny*0.09, z+nz*0.09)*8+0.5));
-    c.copy(base).lerp(light, fbm3(x*4+P.o, y*4, z*4, 2)*0.9);
-    c.lerp(dark, cav*0.85);
-    c.lerp(moss, Math.max(0, -y-0.6)*1.6*(0.6+0.4*ny));
+    // 贯穿孔中间沿法线探出去仍可能是空气，用到扭轴的椭圆距离补足孔深。
+    const radial=Math.hypot(x-0.22*Math.sin(y*2.1+ph[0]), (z-0.14*Math.sin(y*1.7+ph[1]))/0.72);
+    const depth=(1-sstep(0.11,0.41,radial))*(1-sstep(0.55,0.85,y))*sstep(-0.91,-0.79,y);
+    const shade=Math.max(cav,depth), grain=fbm3(x*4+P.o, y*4, z*4, 2);
+    c.copy(base).lerp(light, Math.min(1,grain*0.85+0.24*sstep(0.36,0.56,radial)));
+    c.lerp(dark, shade*0.88);
+    c.lerp(moss, Math.max(shade*0.42,sstep(0.55,0.92,-y)*0.68)*grain*(0.7+0.3*ny));
     col[i*3]=c.r; col[i*3+1]=c.g; col[i*3+2]=c.b;
   }
   const g=new THREE.BufferGeometry();

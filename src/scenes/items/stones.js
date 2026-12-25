@@ -19,10 +19,10 @@ const CRAG={ base:0x9f9585, dark:0x2c2620, light:0xc4bcae }, SLATE={ base:0x5b61
 
 // 照片贴图（public/tex/，CC0）：层岩 = Poly Haven marble_cliff_04，苔藓 = ambientCG Moss002
 const paleMat = () => shared('mat:rockPale', ()=>{
-  const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.86, metalness:0.02});
+  const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.72, metalness:0});
   injectCaustics(m, 0.55, 'rock');
   injectSurfaceDetail(m, { freq:14, k:0.12, ao:0.3, key:'rockdet' });      // 照片法线已给足细节，程序噪声只留一点凹处积暗
-  injectSurfaceTex(m, { name:'r_pale', scale:1.7, k:0.8, gain:1.75, key:'pale' });
+  injectSurfaceTex(m, { name:'r_pale', scale:1.7, k:0.8, gain:1.75, key:'pale', stoneMid:0.69 });
   injectVeins(m, { color:'diffuseColor.rgb*0.22', k:0.85, f:2.1, w:0.75, key:'crack' });   // 细裂隙
   return m;
 });
@@ -79,10 +79,10 @@ export function buildMossRock(/** @type {any} */ rng, /** @type {number} */ seed
 }
 
 const slateMat = () => shared('mat:slate', ()=>{
-  const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.78, metalness:0.02});
+  const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.56, metalness:0});
   injectCaustics(m, 0.45, 'rock');
   injectSurfaceDetail(m, { freq:9, k:0.22, ao:0.3, stretch:[1,9,1], key:'slatedet' });   // 竖向压密的噪声 = 顺层的细纹
-  injectSurfaceTex(m, { name:'r_dark', scale:2.2, k:1.1, gain:11, key:'slate' });
+  injectSurfaceTex(m, { name:'r_dark', scale:2.2, k:0.92, gain:11, key:'slate', stoneMid:0.38 });
   return m;
 });
 

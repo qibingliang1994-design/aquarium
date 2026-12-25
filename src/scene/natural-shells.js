@@ -5,16 +5,37 @@ import { bedHeight, channelCenter, concentrateGrid, createBed, relief } from './
 import { injectBedMaterial } from './bed-material.js';
 import { pondD, edgePoint, terrainHeight } from './pond-shape.js';
 import { injectCaustics } from './caustics.js';
-import { injectFloat } from './water-wave.js';
 import { injectWet } from './wet.js';
-import { injectSurfaceDetail, injectTranslucency } from '../scenes/items/common.js';
+import { injectSurfaceDetail } from '../scenes/items/common.js';
 import { ribbons } from '../scenes/items/leaf-shapes.js';
 import { bladeMat, bladeDepth } from '../scenes/items/blade-mat.js';
 import { makeRockGeo } from '../scenes/items/natural-geo.js';
-import { padGeo, reedGeo } from '../scenes/items/wetland.js';
+import { padGeo, padMaterial, reedGeo } from '../scenes/items/wetland.js';
 import { shellCount } from '../systems/shell-lod.js';
 import { createFarTrees } from './far-trees.js';
 import { waterlineOf } from './rock-ripples.js';
+
+/** 接在焦散和石纹之后。水膜在水线最亮，毛细湿痕更高，深水处交回水体吸收。 */
+function wetStone(/** @type {THREE.MeshStandardMaterial} */ mat, /** @type {string} */ tag){
+  injectWet(mat, tag);
+  const prev=mat.onBeforeCompile, key=mat.customProgramCacheKey();
+  mat.customProgramCacheKey=()=>`${key}_capillary`;
+  mat.onBeforeCompile=(sh,renderer)=>{
+    prev.call(mat,sh,renderer);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <lights_physical_fragment>', `{
+      float h=vWPos.y-uCauA.z;
+      vec3 p=vWPos*vec3(7.0,2.0,7.0);
+      float grain=mix(dN3(p),0.5,smoothstep(0.3,1.0,length(fwidth(p))));
+      float rise=0.045+0.115*grain;
+      float band=smoothstep(-0.16,-0.015,h);
+      float damp=band*(1.0-smoothstep(0.2*rise,rise,h));
+      float film=band*(1.0-smoothstep(0.0,0.65*rise,h));
+      diffuseColor.rgb*=mix(vec3(1.0),vec3(0.6,0.62,0.63),damp);
+      roughnessFactor=mix(roughnessFactor,min(roughnessFactor,0.32+0.08*grain),film);
+    }
+    #include <lights_physical_fragment>`);
+  };
+}
 
 /* ================================================================
  * 自然水域外壳：池塘 / 溪流 / 小河
@@ -235,7 +256,7 @@ function buildOutdoor(waterY){
   const rockMat=new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.9 });
   injectCaustics(rockMat, 0.4, 'orock');
   injectSurfaceDetail(rockMat, { freq:12, k:0.4, ao:0.3, key:'orockdet' });
-  injectWet(rockMat, 'orock');
+  wetStone(rockMat, 'orock');
   const rockN=20;
   for(let k=0;k<3;k++){
     const geo=makeRockGeo(0.46, 800+k*91, 'river');
@@ -269,7 +290,7 @@ function buildOutdoor(waterY){
     const pebMat=new THREE.MeshStandardMaterial({ roughness:0.72 });
     injectCaustics(pebMat, 0.36, 'pebble');
     injectSurfaceDetail(pebMat, { freq:32, k:0.14, ao:0.12, key:'shorePebble' });
-    injectWet(pebMat, 'opeb');
+    wetStone(pebMat, 'opeb');
     const im=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), pebMat, pts.length);
     const m=new THREE.Matrix4(), q=new THREE.Quaternion(), s=new THREE.Vector3(), v=new THREE.Vector3(), e=new THREE.Euler(), c=new THREE.Color();
     const pal=[0x9a958a, 0x7d776c, 0xb4ab98, 0x6a645b];
@@ -313,9 +334,7 @@ function buildOutdoor(waterY){
   }
   if(padPts.length){
     const pad=padGeo();
-    const padMat=new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.42, side:THREE.DoubleSide });
-    injectTranslucency(padMat, { k:0.48 });
-    injectFloat(padMat, 'outPad');
+    const padMat=padMaterial('outPad');
     const im=new THREE.InstancedMesh(pad, padMat, padPts.length);
     const m=new THREE.Matrix4(), q=new THREE.Quaternion(), s=new THREE.Vector3(), v=new THREE.Vector3(), up=new THREE.Vector3(0,1,0), c=new THREE.Color();
     padPts.forEach((pt, i)=>{
@@ -358,7 +377,7 @@ export function buildNaturalShell(kind, dims, { waterY }){
   const rockMat=new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.9 });
   injectCaustics(rockMat, 0.55, 'rock');
   injectSurfaceDetail(rockMat, { freq:14, k:0.45, ao:0.35, key:'rockdet' });
-  injectWet(rockMat, 'rock');
+  wetStone(rockMat, 'rock');
   const rockPts=scatter(rng, H, waterY, K.rocks, (h)=>h>waterY-0.35 && h<waterY+0.35, 1.6);
   // 溪流：滩头压两堆露出水面的石头，干石 → 湿石 → 水下一路连着
   if(kind==='stream') for(const [x,z] of [[0.55,-1.3],[0.95,-1.18],[1.5,-1.22],[2.0,-1.5],[-0.75,1.42],[-1.2,1.3],[-1.75,1.18],[-2.3,1.45]]) rockPts.unshift({ x, z, h:H(x,z), d:0.5 });
@@ -385,7 +404,7 @@ export function buildNaturalShell(kind, dims, { waterY }){
     const pebMat=new THREE.MeshStandardMaterial({ roughness:0.7 });
     injectCaustics(pebMat, 0.36, 'pebble');
     injectSurfaceDetail(pebMat, { freq:32, k:0.14, ao:0.12, key:'shorePebble' });
-    injectWet(pebMat, 'peb');
+    wetStone(pebMat, 'peb');
     const mesh=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1), pebMat, pts.length);
     const m=new THREE.Matrix4(), q=new THREE.Quaternion(), s=new THREE.Vector3(), v=new THREE.Vector3(), e=new THREE.Euler(), c=new THREE.Color();
     const pal=[0x9a958a,0x7d776c,0xb4ab98,0x6a645b,0xa38f72];
@@ -413,9 +432,7 @@ export function buildNaturalShell(kind, dims, { waterY }){
   if(K.pads){
     const pts=scatter(rng, H, waterY, K.pads, (h,d)=>h<waterY-0.12 && d>0.15, 1.5);
     const pad=padGeo();
-    const padMat=new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.42, side:THREE.DoubleSide });
-    injectTranslucency(padMat, { k:0.48 });
-    injectFloat(padMat, 'shorePad');                   // 随水面波动
+    const padMat=padMaterial('shorePad');
     const mesh=new THREE.InstancedMesh(pad, padMat, pts.length);
     const m=new THREE.Matrix4(), q=new THREE.Quaternion(), s=new THREE.Vector3(), v=new THREE.Vector3(), up=new THREE.Vector3(0,1,0), c=new THREE.Color();
     mesh.userData.shellFull=pts.length;

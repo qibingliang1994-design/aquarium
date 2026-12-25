@@ -1,6 +1,6 @@
 // @ts-check
 import * as THREE from 'three';
-import { rrange } from '../../utils.js';
+import { makeRng, rrange } from '../../utils.js';
 import { injectCaustics } from '../../scene/caustics.js';
 import { castAll } from './common.js';
 
@@ -39,11 +39,6 @@ function jarTexture(seed){
   const w=1024, h=512, cv=document.createElement('canvas'); cv.width=w; cv.height=h;
   const ctx=/** @type {CanvasRenderingContext2D} */ (cv.getContext('2d'));
   const Y=(/** @type {number} */ hh)=>(1-vOf(hh))*h;          // 高度 → canvas 行（flipY：v=1 在顶部）
-  ctx.fillStyle='#f2f1ea'; ctx.fillRect(0,0,w,h);
-  // 内壁：釉色偏灰、往里渐暗
-  const gi=ctx.createLinearGradient(0,0,0,(1-V_LIP)*h);
-  gi.addColorStop(0,'#5a5a56'); gi.addColorStop(1,'#d9d7cf');
-  ctx.fillStyle=gi; ctx.fillRect(0,0,w,(1-V_LIP)*h);
   const ink=(/** @type {number} */ a)=>`rgba(${BLUE},${a})`;
   const line=(/** @type {number} */ hh, /** @type {number} */ lw, /** @type {number} */ a=0.85)=>{ ctx.fillStyle=ink(a); ctx.fillRect(0, Y(hh)-lw/2, w, lw); };
   const ph=(seed%97)/97*Math.PI*2;
@@ -116,6 +111,40 @@ function jarTexture(seed){
       ctx.stroke();
     }
   }
+  // 趁底釉还透明，只在笔迹里积蓝料，再把一层淡晕铺到笔锋背后。
+  const rnd=makeRng(seed), lip=Y(HJ);
+  ctx.globalCompositeOperation='source-atop';
+  for(let i=0;i<600;i++){
+    const x=rnd()*w, y=lip+rnd()*(h-lip), r=3+rnd()*15;
+    const g=ctx.createRadialGradient(x,y,0,x,y,r);
+    g.addColorStop(0,rnd()<0.6?'rgba(9,29,89,.46)':'rgba(102,160,195,.37)');
+    g.addColorStop(1,'rgba(31,58,140,0)');
+    ctx.fillStyle=g; ctx.fillRect(x-r,y-r,2*r,2*r);
+  }
+  ctx.globalCompositeOperation='destination-over';
+  ctx.filter='blur(2px)'; ctx.globalAlpha=0.4; ctx.drawImage(cv,0,0);
+  ctx.filter='none'; ctx.globalAlpha=1;
+  const gi=ctx.createLinearGradient(0,0,0,lip);
+  gi.addColorStop(0,'#858985'); gi.addColorStop(1,'#eaf1ed');
+  ctx.fillStyle=gi; ctx.fillRect(0,0,w,h);
+  ctx.globalCompositeOperation='source-over';
+  // 极淡的分叉开片烘进 mipmap。侧卧后局部 +x 朝沙面，对应车削 UV 的 1/4 圈。
+  ctx.strokeStyle='rgba(68,89,91,.1)'; ctx.lineWidth=0.7;
+  for(let i=0;i<320;i++){
+    let x=rnd()*w, y=lip+rnd()*(h-lip), a=rnd()*Math.PI*2;
+    ctx.beginPath(); ctx.moveTo(x,y);
+    for(let j=0;j<5;j++){
+      a+=rnd()-0.5;
+      x+=Math.cos(a)*9; y+=Math.sin(a)*9; ctx.lineTo(x,y);
+      if(j===2){ ctx.lineTo(x-12*Math.sin(a),y+12*Math.cos(a)); ctx.moveTo(x,y); }
+    }
+    ctx.stroke();
+  }
+  ctx.fillStyle='rgba(152,136,95,.11)';
+  for(let i=0;i<650;i++){
+    const x=w*(0.25+(rnd()-rnd())*0.2), y=lip+rnd()*(h-lip);
+    ctx.beginPath(); ctx.ellipse(x,y,1+rnd()*8,1+rnd()*4,ph,0,Math.PI*2); ctx.fill();
+  }
   const tex=new THREE.CanvasTexture(cv);
   tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=8;
   return tex;
@@ -126,8 +155,27 @@ const MATS=new Map();
 function jarMat(/** @type {number} */ seed){
   const k=seed%3;
   if(!MATS.has(k)){
-    const m=new THREE.MeshPhysicalMaterial({ map:jarTexture(k*31+7), roughness:0.16, clearcoat:0.85, clearcoatRoughness:0.08, side:THREE.DoubleSide });
+    const m=new THREE.MeshPhysicalMaterial({ map:jarTexture(k*31+7), roughness:0.11, clearcoat:0.95, clearcoatRoughness:0.05, envMapIntensity:1.25, side:THREE.DoubleSide });
     injectCaustics(m, 0.4, 'jar');
+    const prev=m.onBeforeCompile, key=m.customProgramCacheKey();
+    m.customProgramCacheKey=()=>`${key}_buriedGlaze`;
+    m.onBeforeCompile=(sh,renderer)=>{
+      prev.call(m,sh,renderer);
+      sh.vertexShader='varying vec2 vJar;\n'+sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n vJar=position.xy;');
+      sh.fragmentShader='varying vec2 vJar;\n'+sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+        float inside=smoothstep(${V_LIP.toFixed(6)},1.0,vMapUv.y);
+        float foot=1.0-smoothstep(0.01,0.068,vJar.y);
+        float silt=max(foot*0.48,smoothstep(0.045,0.138,vJar.x-0.15*vJar.y));
+        float dull=max(silt,inside);
+        diffuseColor.rgb*=mix(vec3(1.),vec3(0.88,0.84,0.75),silt)*(1.-0.68*inside);
+        roughnessFactor=mix(roughnessFactor,0.48,dull);
+        #include <lights_physical_fragment>
+        #ifdef USE_CLEARCOAT
+          material.clearcoat*=1.-0.60*dull;
+          material.clearcoatRoughness=max(material.clearcoatRoughness,0.34*dull);
+        #endif`);
+    };
     MATS.set(k, m);
   }
   return MATS.get(k);

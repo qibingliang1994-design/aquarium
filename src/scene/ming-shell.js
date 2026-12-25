@@ -1,5 +1,6 @@
 // @ts-check
 import * as THREE from 'three';
+import { makeRng } from '../utils.js';
 
 /* ================================================================
  * 明式红木缸体：紫檀色木框（推光漆面）+ 翘头横梁灯檐 + 两盏六角宫灯 + 明式柜
@@ -43,9 +44,24 @@ function rosewoodBase(ctx, /** @type {number} */ w, /** @type {number} */ h){
 
 /** @param {THREE.Group} group @param {{ W:number, H:number, D:number, CAB_H:number, CAB_Y:number, box:Function, woodTexture:Function, lightPanel:Function }} k */
 export function buildMing(group, { W, H, D, CAB_H, CAB_Y, box, woodTexture, lightPanel }){
-  const rose=woodTexture('rosewood', 0x5c2a18, 0x26100a, { lines:30, warp:2.6 });
-  const wood=new THREE.MeshPhysicalMaterial({ map:rose, roughness:0.38, clearcoat:0.7, clearcoatRoughness:0.22 });   // 推光漆：温润高光
-  const brass=new THREE.MeshStandardMaterial({ color:0xb8913f, roughness:0.32, metalness:0.9 });
+  // woodTexture 把线性通道直接写入 sRGB 画布，选色时预留这次压暗。柜面和木框共用薄漆。
+  const lacquer={ roughness:0.44, clearcoat:0.46, clearcoatRoughness:0.31 };
+  const wood=new THREE.MeshPhysicalMaterial({ map:woodTexture('rosewood', 0x9d6957, 0x623d34, { lines:30, warp:2.6 }), ...lacquer });
+  // 铜面叶外圈经常擦拭，内圈留褐绿氧化斑。拉手正面也能露出擦亮的金色。
+  const patina=canvasTex('ming-brass',256,256,(ctx,w,h)=>{
+    const g=ctx.createRadialGradient(128,128,0,128,128,128);
+    g.addColorStop(0,'#b58846'); g.addColorStop(0.72,'#937035');
+    g.addColorStop(0.89,'#d7ab61'); g.addColorStop(1,'#aa7f3d');
+    ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+    const rnd=makeRng(17);
+    for(let i=0;i<180;i++){
+      const x=rnd()*w, y=rnd()*h, r=2+18*rnd();
+      const spot=ctx.createRadialGradient(x,y,0,x,y,r);
+      spot.addColorStop(0,'rgba(48,83,66,.47)'); spot.addColorStop(1,'rgba(48,83,66,0)');
+      ctx.fillStyle=spot; ctx.fillRect(x-r,y-r,2*r,2*r);
+    }
+  });
+  const brass=new THREE.MeshStandardMaterial({ map:patina, roughness:0.43, metalness:0.79 });
 
   // 木框：上下框 + 四角立柱（立柱略粗，顶端出头）
   for(const sz of [-1,1]) box(wood, W+0.14, 0.08, 0.07, 0, H+0.01, sz*(D/2+0.02), 0.012);
@@ -71,6 +87,18 @@ export function buildMing(group, { W, H, D, CAB_H, CAB_Y, box, woodTexture, ligh
 
   // 宫灯：挂在横梁两端，六角木框 + 红纱灯罩（自发光，交给泛光晕开；不加点光源——灯数变化会让所有材质重编译）+ 流苏
   const silk=new THREE.MeshStandardMaterial({ color:0x8a1810, emissive:0xe8241a, emissiveIntensity:1.2, roughness:0.7, side:THREE.DoubleSide });
+  // 两盏灯合批后仍保留各自的圆柱 UV，每 1/6 圈正对一根木骨。
+  silk.customProgramCacheKey=()=>'ming_silk_core';
+  silk.onBeforeCompile=sh=>{
+    sh.vertexShader='varying vec2 vSilk;\n'+sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n vSilk=uv;');
+    sh.fragmentShader='varying vec2 vSilk;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      float panel=vSilk.x*6.;
+      float fade=1.-smoothstep(0.15,0.65,fwidth(panel));
+      float across=mix(0.64,1.-smoothstep(0.1,0.51,abs(fract(panel)-0.5)),fade);
+      float core=across*(1.-smoothstep(0.04,0.51,abs(vSilk.y-0.5)));
+      totalEmissiveRadiance*=mix(vec3(0.42,0.52,0.48),vec3(1.65,9.,2.2),core);`);
+  };
   const tassel=new THREE.MeshStandardMaterial({ color:0xc8301c, roughness:0.8 });
   for(const sx of [-1,1]){
     const lx=sx*(BL/2-0.02), top=BY-0.04;
@@ -99,7 +127,7 @@ export function buildMing(group, { W, H, D, CAB_H, CAB_Y, box, woodTexture, ligh
   const CW=W+0.3, CD=D+0.3, legH=0.12, bodyH=CAB_H-legH-0.02, bodyY=CAB_Y+CAB_H/2-bodyH/2;
   box(wood, CW, bodyH, CD, 0, bodyY, 0, 0.015);
   const apronTex=canvasTex('ming-apron', 2048, 64, (ctx, w, h)=>{ rosewoodBase(ctx, w, h); fret(ctx, 6, 8, w-12, h-16, 'rgba(201,152,92,.85)'); });
-  const apron=new THREE.Mesh(new THREE.PlaneGeometry(CW-0.06, 0.07), new THREE.MeshPhysicalMaterial({ map:apronTex, roughness:0.4, clearcoat:0.6 }));
+  const apron=new THREE.Mesh(new THREE.PlaneGeometry(CW-0.06, 0.07), new THREE.MeshPhysicalMaterial({ map:apronTex, ...lacquer }));
   apron.position.set(0, bodyY+bodyH/2-0.05, CD/2+0.003); group.add(apron);
   const doorTex=canvasTex('ming-door', 512, 512, (ctx, w, h)=>{
     rosewoodBase(ctx, w, h);
@@ -118,7 +146,7 @@ export function buildMing(group, { W, H, D, CAB_H, CAB_Y, box, woodTexture, ligh
     }
     ctx.beginPath(); ctx.arc(cx,cy,16,0,Math.PI*2); ctx.fillStyle='rgba(205,150,86,.9)'; ctx.fill();
   });
-  const doorMat=new THREE.MeshPhysicalMaterial({ map:doorTex, roughness:0.4, clearcoat:0.65, clearcoatRoughness:0.25 });
+  const doorMat=new THREE.MeshPhysicalMaterial({ map:doorTex, ...lacquer });
   const doors=4, dw=(CW-0.1)/doors, dh=bodyH-0.16;
   for(let i=0;i<doors;i++){
     const x=-CW/2+0.05+dw*(i+0.5);

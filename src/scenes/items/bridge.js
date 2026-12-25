@@ -23,24 +23,38 @@ function stoneTex(){
   if(_tex) return _tex;
   const w=512, h=512, cv=document.createElement('canvas'); cv.width=w; cv.height=h;
   const ctx=/** @type {CanvasRenderingContext2D} */ (cv.getContext('2d'));
-  ctx.fillStyle='#4a4a44'; ctx.fillRect(0,0,w,h);       // 灰缝
+  ctx.fillStyle='#545b56'; ctx.fillRect(0,0,w,h);       // 灰缝
   const rows=7, bh=h/rows;
   let s=7;
   const rnd=()=>{ s=(s*16807)%2147483647; return s/2147483647; };
   for(let r=0;r<rows;r++){
-    let x=-(r%2)*50-rnd()*40;
-    while(x<w){
-      const bw=90+rnd()*110, l=146+rnd()*40, tint=rnd()*12-6;
-      ctx.fillStyle=`rgb(${l+tint},${l+tint*0.6+2},${l-5})`;
-      ctx.fillRect(x+3, r*bh+3, bw-6, bh-6);
-      // 风化：几团低透明度的柔和深浅斑（径向渐变，不是硬边小方块）
-      for(let k=0;k<5;k++){
-        const cx=x+rnd()*bw, cy=r*bh+rnd()*bh, rr=10+rnd()*28, dark=rnd()<0.6;
-        const g=ctx.createRadialGradient(cx,cy,0,cx,cy,rr);
-        g.addColorStop(0, dark ? 'rgba(70,72,62,.22)' : 'rgba(225,222,210,.18)'); g.addColorStop(1,'rgba(0,0,0,0)');
-        ctx.fillStyle=g; ctx.fillRect(Math.max(x+3,cx-rr), Math.max(r*bh+3,cy-rr), Math.min(2*rr, bw-6), Math.min(2*rr, bh-6));
+    const offset=(r%2)*64, y=r*bh;
+    let x=-offset;
+    for(let j=0;j<4;j++){
+      const end=(j+1)*128-offset+(j===3?0:rnd()*36-18), bw=end-x;
+      const l=143+rnd()*36, tint=rnd()*10-5;
+      const block=`rgb(${l-9+tint},${l+1},${l+3-tint})`, seed=s;
+      // 错缝行首的半块延续到贴图右边，石边留浅茬和缝底积灰。
+      for(const left of x<0?[x,x+w]:[x]){
+        s=seed;
+        ctx.fillStyle=block;
+        ctx.fillRect(left+2,y+2,bw-4,bh-4);
+        ctx.fillStyle='rgba(218,225,211,.38)'; ctx.fillRect(left+3,y+2,bw-6,2);
+        ctx.fillStyle='rgba(35,44,40,.32)'; ctx.fillRect(left+2,y+bh-5,bw-4,3);
+        for(let i=0;i<38;i++){
+          ctx.fillStyle=rnd()<0.6?'rgba(53,63,59,.43)':'rgba(197,207,190,.38)';
+          ctx.fillRect(left+rnd()*(bw-5),y+(rnd()<0.5?0:bh-5)+rnd()*2,1+rnd()*4,1+rnd()*3);
+        }
+        ctx.save(); ctx.beginPath(); ctx.rect(left+2,y+2,bw-4,bh-4); ctx.clip();
+        for(let k=0;k<5;k++){
+          const cx=left+rnd()*bw, cy=y+rnd()*bh, rr=10+rnd()*28, dark=rnd()<0.6;
+          const g=ctx.createRadialGradient(cx,cy,0,cx,cy,rr);
+          g.addColorStop(0, dark ? 'rgba(70,72,62,.22)' : 'rgba(225,222,210,.18)'); g.addColorStop(1,'rgba(0,0,0,0)');
+          ctx.fillStyle=g; ctx.fillRect(cx-rr,cy-rr,2*rr,2*rr);
+        }
+        ctx.restore();
       }
-      x+=bw;
+      x=end;
     }
   }
   _tex=new THREE.CanvasTexture(cv);
@@ -50,17 +64,43 @@ function stoneTex(){
   return _tex;
 }
 
+/** 桥体与券脸的局部坐标已对齐，独立柱头和望柱都在各自原点附近，不套桥脚湿痕。 */
+function weatherStone(/** @type {THREE.MeshStandardMaterial} */ m){
+  const prev=m.onBeforeCompile, key=m.customProgramCacheKey();
+  m.customProgramCacheKey=()=>`${key}_archWet`;
+  m.onBeforeCompile=(sh,renderer)=>{
+    prev.call(m,sh,renderer);
+    sh.vertexShader='varying vec3 vBridge;\n'+sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n vBridge=position;');
+    sh.fragmentShader='varying vec3 vBridge;\n'+sh.fragmentShader.replace('#include <lights_physical_fragment>', `{
+      float radius=length(vBridge.xy-vec2(0.,${ARCH_Y}));
+      float arch=1.-smoothstep(${R},${(R+0.038).toFixed(3)},radius);
+      float tunnel=arch*(1.-smoothstep(0.04,0.15,abs(vBridge.z)));
+      float foot=1.-smoothstep(0.,0.12,vBridge.y);
+      float wet=max(foot,0.55*arch+0.45*tunnel)*smoothstep(0.1,0.22,radius);
+      vec3 p=vBridge*vec3(18.,34.,21.);
+      float fade=1.-smoothstep(0.22,0.85,length(fwidth(p)));
+      float moss=wet*mix(0.35,smoothstep(0.38,0.78,dN3(p)),fade);
+      diffuseColor.rgb*=mix(vec3(1.),vec3(0.62,0.79,0.5),moss)*(1.-wet*(0.19+0.24*tunnel));
+      roughnessFactor=mix(roughnessFactor,0.48+0.13*moss,wet);
+    }
+    #include <lights_physical_fragment>`);
+  };
+  return m;
+}
+
 export function buildBridge(/** @type {any} */ rng){
   const mat=shared('mat:bridge', ()=>{
-    const m=new THREE.MeshStandardMaterial({ map:stoneTex(), color:0xd8d6cb, roughness:0.88, metalness:0 });
+    const m=new THREE.MeshStandardMaterial({ map:stoneTex(), color:0xdce0db, roughness:0.91, metalness:0 });
     injectCaustics(m, 0.5, 'bridge');
     injectSurfaceDetail(m, { freq:16, k:0.35, ao:0.3, key:'bridgedet' });
-    return m;
+    return weatherStone(m);
   });
   const capMat=shared('mat:bridgeCap', ()=>{
-    const m=new THREE.MeshStandardMaterial({ color:0xb9b7ab, roughness:0.8 });
+    const m=new THREE.MeshStandardMaterial({ color:0xadb7b5, roughness:0.54 });
     injectCaustics(m, 0.5, 'bridgecap');
-    return m;
+    injectSurfaceDetail(m, { freq:22, k:0.14, ao:0.14, key:'bridgecapdet' });
+    return weatherStone(m);
   });
   const group=new THREE.Group();
 

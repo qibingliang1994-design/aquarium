@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rrange } from '../../utils.js';
-import { shared, injectSway, paintGradient, castAll, UP } from './common.js';
+import { shared, injectSway, injectTranslucency, paintGradient, castAll, UP } from './common.js';
 import { injectSurfaceTex, surfacePair, onTexPair } from './surface-tex.js';
 import { injectWet } from '../../scene/wet.js';
+import { CAU_U } from '../../scene/caustics.js';
 
 /* ================================================================
  * 岸边景物：松、秋枫、岸草、石灯。材质按类型共享，几何每个物件一份。
@@ -14,7 +15,20 @@ import { injectWet } from '../../scene/wet.js';
 
 const BARK = () => shared('mat:bark', () => {
   const m = new THREE.MeshStandardMaterial({ color:0xd2bfae, roughness:0.92, metalness:0 });
-  injectSurfaceTex(m, { name:'b_pine', scale:1.5, k:0.85, gain:1.2, key:'bark' });
+  m.customProgramCacheKey = () => 'pinePlates';
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uBarkWater = CAU_U.uCauA;
+    // 沿用树皮贴图的暗缝，让水沿缝隙爬得更高。世界高度兼容批绘制。
+    sh.fragmentShader = 'uniform vec4 uBarkWater;\n'+sh.fragmentShader.replace('#include <lights_physical_fragment>', `{
+      float h = cameraPosition.y + (vec4(-vViewPosition,0.0)*viewMatrix).y - uBarkWater.z;
+      float crack = (1.0-smoothstep(0.045,0.113,diffuseColor.g))*uTexOn;
+      float soak = 1.0-smoothstep(0.01,0.12+0.085*crack,h);
+      diffuseColor.rgb *= (1.0-0.18*crack)*(1.0-0.29*soak);
+      roughnessFactor = mix(min(1.0,roughnessFactor+0.06*crack),0.46+0.1*crack,soak);
+    }
+    #include <lights_physical_fragment>`);
+  };
+  injectSurfaceTex(m, { name:'b_pine', scale:1.5, k:1.04, gain:1.28, key:'bark' });
   injectWet(m, 'bark');
   return m;
 });
@@ -26,12 +40,24 @@ const NEEDLE = () => shared('mat:needle', () => {
       THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
   };
   m.customProgramCacheKey = () => 'needle';
+  injectTranslucency(m, { k:0.13, tint:[0.94,1,0.62] });
   injectWet(m, 'needle');
   return m;
 });
 const LEAF = () => shared('mat:maple', () => {
   const m = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.62, metalness:0, side:THREE.DoubleSide });   // 顶点色 = 叶心深叶尖浅（mapleLeafGeo），再乘 instanceColor 的秋色
   injectSway(m, 0.04, 1.6, 'maple', false, 0.22);
+  m.defines = { ...m.defines, USE_UV:'' };
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.customProgramCacheKey = () => `${key}_cuticle`;
+  m.onBeforeCompile = (sh, renderer) => {
+    prev.call(m, sh, renderer);
+    // ShapeGeometry 的 UV 是叶面局部坐标，叶尖比叶心光滑，叶背偏哑。
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+      roughnessFactor *= 1.07-0.29*smoothstep(0.02,0.15,length(vUv))+(gl_FrontFacing ? 0.0 : 0.12);
+      #include <lights_physical_fragment>`);
+  };
+  injectTranslucency(m, { k:0.26, tint:[1.12,0.84,0.48] });
   injectWet(m, 'maple');
   return m;
 });
@@ -45,14 +71,34 @@ const GRASS = () => shared('mat:bankgrass', () => {
 });
 const STONE = () => shared('mat:lichen', () => {
   const m = new THREE.MeshStandardMaterial({ color:0xd5d0c8, roughness:0.9, metalness:0 });
-  injectSurfaceTex(m, { name:'r_lichen', scale:2.4, k:1, gain:1.6, key:'lichen' });
+  m.customProgramCacheKey = () => 'stoneMoss';
+  m.onBeforeCompile = sh => {
+    // 贴图浅色斑块与朝上积水面重叠处长苔，保留原石纹和雨天反光。
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', `{
+      float up = smoothstep(-0.2,0.8,transformNormalByInverseViewMatrix(nonPerturbedNormal,viewMatrix).y);
+      float moss = smoothstep(0.035,0.115,diffuseColor.g)*(0.28+0.72*up)*uTexOn;
+      diffuseColor.rgb *= mix(vec3(1.0),vec3(0.54,1.12,0.58),moss);
+      roughnessFactor = min(1.0,roughnessFactor+0.09*moss);
+    }
+    #include <lights_physical_fragment>`);
+  };
+  injectSurfaceTex(m, { name:'r_lichen', scale:2.4, k:1.08, gain:1.72, key:'lichen' });
   injectWet(m, 'lichen');
   return m;
 });
 /** 火室共用这一份，昼夜只改 emissiveIntensity */
-export const lanternGlow = () => shared('mat:lanternGlow', () => new THREE.MeshStandardMaterial({
-  color:0x2a1408, emissive:new THREE.Color(0xffb060), emissiveIntensity:0.04, roughness:0.45, metalness:0,
-}));
+export const lanternGlow = () => shared('mat:lanternGlow', () => {
+  const m = new THREE.MeshStandardMaterial({
+    color:0x583a21, emissive:new THREE.Color(0xf4b574), emissiveIntensity:0.04, roughness:0.82, metalness:0,
+  });
+  m.defines = { ...m.defines, USE_UV:'' };
+  m.customProgramCacheKey = () => 'lanternPaper';
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance *= 0.88-0.36*smoothstep(0.14,0.65,length(vUv-0.5));`);
+  };
+  return m;
+});
 export const fireflyMat = () => shared('mat:firefly', () => {
   const m = new THREE.PointsMaterial({ color:0xc6ff8a, size:0.09, transparent:true, opacity:0, depthWrite:false, toneMapped:false });
   m.onBeforeCompile = sh => {
@@ -91,7 +137,7 @@ export function buildPine(rng, seed){
       const w = side ? r*0.78 : r, at = new THREE.Vector3(side ? -r*0.42 : 0, side ? -r*0.12 : r*0.16, side*r*0.62)
         .applyAxisAngle(UP, a).add(tip);
       const core = base.clone();
-      paintGradient(core, c0.clone().multiplyScalar(0.5), c0, -1, 1);
+      paintGradient(core, c0.clone().multiplyScalar(0.6), c0, -1, 1);
       tufts.push(core.scale(w*0.66, w*0.27, w*0.6).translate(at.x, at.y, at.z));
       tufts.push(needles(at, w));
     }
@@ -106,7 +152,7 @@ export function buildPine(rng, seed){
       const th = i*2.39996, h = 1-1.35*(i+0.5)/bundles, rr = Math.sqrt(Math.max(0, 1-h*h));
       out.set(Math.cos(th)*rr, h, Math.sin(th)*rr);
       root.set(out.x*w*0.62, out.y*w*0.25, out.z*w*0.56).add(at);
-      const tone = 0.74+0.3*rng()+0.24*h;
+      const tone = 0.78+0.22*rng()+0.21*h;
       for(let j=0;j<per;j++){
         dir.set(out.x+rrange(rng,-0.65,0.65), out.y*0.5+rrange(rng,0.05,0.75), out.z+rrange(rng,-0.65,0.65)).normalize();
         wide.crossVectors(dir, UP).normalize().multiplyScalar(0.013+0.006*rng());
@@ -115,7 +161,7 @@ export function buildPine(rng, seed){
         for(let v=0;v<3;v++){
           pos.set(tri.slice(v*3, v*3+3), k*3);
           nor.set([out.x*0.6, 0.55+out.y*0.5, out.z*0.6], k*3);
-          c.copy(v===2 ? c1 : c0).multiplyScalar(tone*(v===2 ? 1.12 : 0.85));
+          c.copy(v===2 ? c1 : c0).multiplyScalar(tone*(v===2 ? 1.04 : 0.91));
           col.set([c.r, c.g, c.b], k*3);
           k++;
         }

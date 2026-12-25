@@ -34,15 +34,20 @@ const COLOR = `#include <color_fragment>
         vec2 q = vec2( x, v*vLeaf.z );                       // 以叶宽为单位、两个方向等比的叶面坐标
         vec2 dq = fwidth( q );
         float px = max( dq.x, dq.y );                        // 一个像素跨过多少叶宽
-        float hue = hdN( q*2.3+id*7.1 ), fine = hdN( q*11.0+id*3.7 );
+        float hue = hdN( q*2.3+id*7.1 );
+        float fine = mix( hdN( q*11.0+id*3.7 ), 0.5, smoothstep( 0.025, 0.085, px ) );
         if( kind > 2.5 ){
-          // 极小的圆叶：等宽窄条裁成倒卵形
-          float cx = abs( x )*2.0, cy = v*2.0-1.0, e = pow( cx/( 0.82+0.18*cy ), 2.2 )+pow( abs( cy ), 2.6 );
+          // 极小的圆叶：等宽窄条裁成倒卵形，拉深团块高低阴影（Canopy AO），略收纯绿荧光感
+          float cx = abs( x )*2.0, cy = v*2.0-1.0, e = pow( max( cx/max( 0.82+0.18*cy, 0.01 ), 0.0 ), 2.2 )+pow( max( abs( cy ), 0.0 ), 2.6 );
           if( e > 1.0 ) discard;
           float mid = 1.0-smoothstep( 0.0, 0.05+px, ax );
-          diffuseColor.rgb *= ( 0.9+0.2*hue )*( 1.0-0.16*smoothstep( 0.55, 1.0, e ) )*( 0.8+0.2*smoothstep( 0.0, 0.3, v ) );
-          diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb*vec3( 1.3, 1.24, 0.95 ), mid*0.4 );
-          lfThin = 0.85+0.2*age; lfRough = 0.5+0.16*fine;
+          float clump = hdN( vSwW.xz*6.8 );
+          float micro = hdN( vSwW.xz*21.0+vSwW.y*9.0 );
+          // 草毯叶面集中在局部高度 0.025～0.06，按实际冠层高度分出嫩梢。
+          float matAO = mix( 0.42, 0.98, clamp( smoothstep( 0.024, 0.064, vSwH )*0.48+clump*0.36+micro*0.16, 0.0, 1.0 ) );
+          diffuseColor.rgb *= vec3( 0.82, 0.86, 0.78 )*( 0.86+0.24*hue )*( 1.0-0.22*smoothstep( 0.52, 1.0, e ) )*( 0.74+0.26*smoothstep( 0.0, 0.34, v ) )*matAO;
+          diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb*vec3( 1.2, 1.16, 0.9 ), mid*0.3 );
+          lfThin = 0.6+0.2*age; lfRough = mix( 0.54-0.13*age+0.08*e, 0.81, under )+0.12*( fine-0.5 );
         } else if( kind > 0.5 ){
           float mid = ( 1.0-smoothstep( 0.012, 0.03+px, ax*( 1.0+v*1.6 ) ) )*( 1.0-smoothstep( 0.2, 0.7, px*8.0 ) ), side = 0.0, net = 0.0, swell;
           if( kind < 1.5 ){
@@ -64,8 +69,11 @@ const COLOR = `#include <color_fragment>
           float vein = clamp( mid+side*0.7+net*0.28, 0.0, 1.0 );
           lfFade = 1.0-smoothstep( 0.05, 0.2, px );
           lfH = swell*0.5-mid*0.9-side*0.55-net*0.16+fine*0.18;           // 叶面：脉是沟；叶背：脉是棱（法线随面翻转，正好相反）
-          // 叶色：大块斑驳 + 细颗粒；叶脉偏浅黄绿
-          diffuseColor.rgb *= ( 0.84+0.3*hue )*( 0.94+0.12*fine );
+          // 叶色：大块斑驳 + 细颗粒 + 更深的冠层自遮挡；收掉过艳荧光黄绿
+          float canopyAO = ( 0.54+0.46*smoothstep( 0.06, 0.72, vSwH ) )*( 0.84+0.24*hdN( vSwW.xz*5.2+vSwW.y*2.4 ) );
+          float gYel = smoothstep( 0.06, 0.24, diffuseColor.g-diffuseColor.r );
+          diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.88, 0.90, 0.92 ), gYel*0.6 );
+          diffuseColor.rgb *= ( 0.84+0.3*hue )*( 0.94+0.12*fine )*canopyAO;
           diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb*vec3( 1.42, 1.3, 1.05 )+vec3( 0.006, 0.007, 0.002 ), vein*0.55 );
           // 老叶：褐斑、藻点，叶缘和叶尖先枯黄
           float old = 1.0-smoothstep( 0.02, 0.3, age ), blot = smoothstep( 0.68, 0.84, hdN( q*vec2( 3.1, 1.9 )+id*13.7 )*0.7+fine*0.3 );
@@ -73,9 +81,9 @@ const COLOR = `#include <color_fragment>
           diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.085, 0.058, 0.02 )*( 0.7+0.6*fine ), old*clamp( blot*0.55+rim*0.45, 0.0, 0.7 ) );
           diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb*vec3( 1.12, 1.06, 0.8 ), smoothstep( 0.8, 1.0, v )*0.4 );
           diffuseColor.rgb *= 0.74+0.26*smoothstep( 0.0, 0.24, v );        // 叶基在丛里，暗一些
-          diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb*vec3( 1.06, 1.08, 1.12 )+0.006, under*0.7 );   // 叶背发灰、发白
+          diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb*vec3( 1.09, 1.07, 1.10 )+0.002, under*0.7 );   // 叶背稍浅，保留阴影色
           lfThin = mix( 0.62, 1.1, age )*( 1.0-0.62*vein )*( 0.84+0.32*hue )*( 1.0-0.5*old*blot );
-          lfRough = mix( mix( 0.66, 0.42, age ), 0.72, under )+0.16*( fine-0.5 )+0.1*vein;
+          lfRough = mix( mix( 0.55, 0.34, age ), 0.79, under )+0.12*( fine-0.5 )+0.1*vein;
         } else {
           diffuseColor.rgb *= 0.82+0.34*hdN( vec2( vSwW.y*60.0, ( vSwW.x+vSwW.z )*240.0 ) );   // 茎：纵向纤维
         }
@@ -84,7 +92,7 @@ const COLOR = `#include <color_fragment>
 /** 高模水草的共享材质（按画面里所有高模草共用一份） */
 export const bladeHdMat = () => shared('mat:blade_hd', ()=>{
   const m=new THREE.MeshPhysicalMaterial({ vertexColors:true, roughness:0.6, metalness:0, side:THREE.DoubleSide,
-    sheen:0.25, sheenRoughness:0.5, sheenColor:new THREE.Color(0xc4e09a), specularIntensity:0.5 });
+    sheen:0.25, sheenRoughness:0.5, sheenColor:new THREE.Color(0xc4e09a), specularIntensity:0.64 });
   injectSway(m, 0.1, 2.1, 'blade_hd', true);
   injectVeins(m);
   injectTranslucency(m, { k:1.15, mask:'lfThin' });
@@ -93,7 +101,7 @@ export const bladeHdMat = () => shared('mat:blade_hd', ()=>{
 
 function injectVeins(/** @type {any} */ mat){
   const prev=mat.onBeforeCompile, prevKey=mat.customProgramCacheKey();
-  mat.customProgramCacheKey=()=>`${prevKey}_veins`;
+  mat.customProgramCacheKey=()=>`${prevKey}_veins_wax`;
   mat.onBeforeCompile=(/** @type {any} */ sh, /** @type {any} */ r)=>{
     prev(sh, r);
     sh.uniforms.uTimeH=U.time; sh.uniforms.uTimeP=U.time; sh.uniforms.uPearl=pearlOn; sh.uniforms.uNightP=U.night;

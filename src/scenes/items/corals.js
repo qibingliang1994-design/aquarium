@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rrange, vnoise } from '../../utils.js';
+import { U } from '../../uniforms.js';
 import { injectCaustics } from '../../scene/caustics.js';
 import { shared, injectSway, injectTranslucency, setPhase, castAll, injectSurfaceDetail, UP } from './common.js';
 
@@ -81,19 +82,45 @@ function branchGeometry(/** @type {any[]} */ segs, /** @type {any} */ cBase, /**
   return g;
 }
 
+// 附着在礁石上时，基部随局部原点走，不能按离缸底的高度判断。
+function reefPosition(/** @type {any} */ sh){
+  sh.vertexShader='varying vec3 vReef;\n'+sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vReef=position;');
+  sh.fragmentShader='varying vec3 vReef;\n'+sh.fragmentShader;
+}
+
 export const coralMat = () => shared('mat:coral', ()=>{
-  const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.62, metalness:0, emissive:0x000000});
+  const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.48, metalness:0});
   injectCaustics(m, 0.5, 'coral');
-  injectSurfaceDetail(m, { freq:70, k:0.55, ao:0.4, key:'coraldet' });   // 珊瑚虫孔（corallite）般的细密颗粒
-  injectTranslucency(m, { k:0.28, tint:[1,0.8,0.9] });
-  const prev=m.onBeforeCompile;
+  injectSurfaceDetail(m, { freq:58, k:0.37, ao:0.28, key:'coraldet' });   // 珊瑚虫孔（corallite）般的细密颗粒
+  injectTranslucency(m, { k:0.39, tint:[1.1,0.82,0.76] });
+  const prev=m.onBeforeCompile, key=m.customProgramCacheKey();
+  m.customProgramCacheKey=()=>`${key}_polyp`;
   m.onBeforeCompile=(sh,r)=>{
     prev.call(m,sh,r);
-    sh.fragmentShader=sh.fragmentShader.replace('#include <opaque_fragment>', `
+    reefPosition(sh);
+    sh.uniforms.uNightC=U.night;
+    sh.fragmentShader='uniform float uNightC;\n'+sh.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      float cBase=smoothstep(-0.01,0.105,vReef.y);
+      diffuseColor.rgb*=mix(vec3(0.58,0.52,0.54),vec3(1.),cBase);`)
+      .replace('#include <lights_physical_fragment>', `{
+        // 虫孔暗而粗糙，孔沿留下湿润的亮唇，远处只保留原有低频起伏。
+        vec3 p=vReef*86.;
+        float fade=1.-smoothstep(0.26,0.85,length(fwidth(p)));
+        float cell=dN3(p);
+        float pit=(1.-smoothstep(0.22,0.41,cell))*fade;
+        float lip=(1.-smoothstep(0.015,0.13,abs(cell-0.43)))*fade;
+        diffuseColor.rgb*=1.-0.38*pit+0.10*lip;
+        roughnessFactor=clamp(roughnessFactor+0.24*pit-0.10*lip,0.34,0.9);
+      }
+      #include <lights_physical_fragment>`)
+      .replace('#include <opaque_fragment>', `
       float tip=smoothstep(0.35,0.95,max(vColor.r,max(vColor.g,vColor.b)));
-      outgoingLight+=vColor.rgb*tip*0.18;
+      float rim=pow(max(1.-dot(normal,normalize(vViewPosition)),0.),3.);
+      float tissue=(1.-uNightC)*cBase;
+      outgoingLight+=totalDiffuse*vec3(1.1,0.84,0.76)*(0.07*tip+0.16*rim)*tissue;
       #include <opaque_fragment>
-      gl_FragColor.a=1.0-tip;
+      gl_FragColor.a=1.-tip*0.18*tissue;
     `);
   };
   return m;
@@ -112,10 +139,10 @@ export function buildCoralFan(/** @type {any} */ rng){
   const mat=shared('mat:fan', ()=>{
     const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.7, side:THREE.DoubleSide});
     injectSway(m, 0.045, 3.0, 'fan', true, 0.7);
-    injectTranslucency(m, { k:0.55, tint:[1.15, 0.95, 0.8] });   // 海扇是薄网：逆光透出本色
+    injectTranslucency(m, { k:0.43, tint:[1.08, 0.95, 0.86] });   // 海扇是薄网：逆光透出本色
     return m;
   });
-  const [c0,c1]=pick(rng, [[0x9a2a40,0xff7a6a],[0x5e3496,0xc890ff],[0xb07f26,0xffe08a]]);
+  const [c0,c1]=pick(rng, [[0x903747,0xe88272],[0x603f85,0xb08bd9],[0x9e7835,0xe8ca8b]]);
   const segs=growBranches(rng, { len:0.135, rad:0.014, depth:5, kids:[3,2,0.9], spread:0.55, planar:true });
   const g=branchGeometry(segs, c0, c1, 4);
   setPhase(g, rng()*6.283);
@@ -165,7 +192,7 @@ function taperTube(curve, rFn, cb, ct, { segs=10, radial=6, tipK=0.9 }={}){
   g.setAttribute('color', new THREE.BufferAttribute(col,3));
   g.deleteAttribute('uv');
   const end=curve.getPointAt(1), tip=new THREE.SphereGeometry(rFn(1)*tipK*1.6, radial, 4).translate(end.x,end.y,end.z);
-  const tc=new Float32Array(tip.attributes.position.count*3).map((_,i)=>[b.r,b.g,b.b][i%3]*1.15);
+  const tc=new Float32Array(tip.attributes.position.count*3).map((_,i)=>[b.r,b.g,b.b][i%3]*1.04);
   tip.setAttribute('color', new THREE.BufferAttribute(tc,3)); tip.deleteAttribute('uv');
   const out=mergeGeometries([g, tip]);
   g.dispose(); tip.dispose();
@@ -175,17 +202,47 @@ function taperTube(curve, rFn, cb, ct, { segs=10, radial=6, tipK=0.9 }={}){
 
 /** 半透明触手（海葵、皮革珊瑚共用） */
 export const tentacleMat=()=>shared('mat:tentacle', ()=>{
-  const m=new THREE.MeshPhysicalMaterial({vertexColors:true, roughness:0.49, sheen:0.32, sheenColor:new THREE.Color(0xffe5ef), sheenRoughness:0.5});
+  const m=new THREE.MeshPhysicalMaterial({vertexColors:true, roughness:0.4, sheen:0.21, sheenColor:new THREE.Color(0xffe5ef), sheenRoughness:0.5});
   injectSway(m, 0.035, 6.0, 'tentacle', true, 0.2);
-  injectTranslucency(m, { k:0.7, tint:[1.1, 1.0, 1.0] });       // 海葵触手半透明
+  injectTranslucency(m, { k:0.66, tint:[1.05, 0.98, 0.98] });       // 海葵触手半透明，收克制防荧光贴纸感
+  const prev=m.onBeforeCompile, prevKey=m.customProgramCacheKey();
+  m.customProgramCacheKey=()=>`${prevKey}_anem_wet`;
+  m.onBeforeCompile=(sh, r)=>{
+    prev.call(m, sh, r);
+    sh.fragmentShader=sh.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      float thinTip=smoothstep(0.06,0.88,vSwH);
+      diffuseColor.rgb *= (0.47+0.53*thinTip)*vec3(0.88,0.92,0.93);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      roughnessFactor=mix(0.52,0.32,thinTip);`)
+      .replace('#include <opaque_fragment>', `{
+        float nvA = clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 );
+        outgoingLight += totalDiffuse * pow( max( 1.0 - nvA, 0.0 ), 2.4 ) * 0.24 * thinTip * ( 1.0 - uNightS );
+      }
+      #include <opaque_fragment>`);
+  };
   return m;
 });
 
 /** 海葵：带纵纹的柱体 + 口盘 + 一圈弯曲渐细、末端圆头的触手（实例化，各自摆动），小丑鱼最爱 */
 export function buildAnemone(/** @type {any} */ rng){
-  const [cc,cb,ct]=pick(rng, [[0x7a4a3a,0xb04a86,0xffc2ec],[0x4a5a3a,0x3a9a6a,0xd2ffe2],[0x7a4a2e,0xc8643a,0xffe0b4],[0x5a4a5e,0x8a62c8,0xf2dcff]]);
+  const [cc,cb,ct]=pick(rng, [[0x7a4a3a,0x9f4578,0xe8a8d4],[0x4a5a3a,0x34885e,0x9be6c4],[0x7a4a2e,0xb85c36,0xebc89c],[0x5a4a5e,0x7a56b4,0xd2b8ef]]);
   const tentMat=tentacleMat();
-  const colMat=shared('mat:anemoneCol', ()=>new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.55}));
+  const colMat=shared('mat:anemoneCol', ()=>{
+    const m=new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.46});
+    injectCaustics(m, 0.36, 'anemoneCol');
+    injectSurfaceDetail(m, { freq:34, k:0.17, ao:0.22, stretch:[2,0.55,2], key:'folds' });
+    const prev=m.onBeforeCompile;
+    m.onBeforeCompile=(sh,r)=>{
+      prev.call(m,sh,r);
+      reefPosition(sh);
+      sh.fragmentShader=sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        float disc=smoothstep(0.034,0.052,vReef.y);
+        float mouth=1.-smoothstep(0.006,0.043,length(vReef.xz));
+        diffuseColor.rgb*=mix(0.48,1.,smoothstep(-0.015,0.052,vReef.y))*(1.-0.46*mouth*disc);`);
+    };
+    return m;
+  });
   const group=new THREE.Group();
   // 柱体：底部略外扩，竖向条纹
   const column=new THREE.CylinderGeometry(0.064,0.09,0.075,28,4).translate(0,0.015,0);

@@ -74,7 +74,14 @@ describe('后期链读写审计', () => {
       expect(lights).toBe(scene);
       view.traverse(o => visited.push(o));
     };
+    // 阴影深度材质借原物件提交：编译时没有雾，事后材质与雾都还原
+    const depth = new THREE.MeshDepthMaterial(), skin = shown.material, fog = scene.fog = new THREE.FogExp2(0, 0.1), casters = [];
+    shown.castShadow = true; shown.customDepthMaterial = depth;
+    renderer.compile = view => { expect(scene.fog).toBeNull(); view.traverse(o => casters.push([o, o.material])); };
     await chain.precompile();
+    expect(casters).toEqual([[shown, depth]]);
+    expect(shown.material).toBe(skin);
+    expect(scene.fog).toBe(fog);
     expect(visited.includes(shown)).toBe(true);
     expect(visited.includes(hidden)).toBe(false);
     expect(visited.includes(shadow)).toBe(false);
@@ -102,6 +109,17 @@ describe('后期链读写审计', () => {
     });
     expect(() => chain.waterPass.precompile(renderer)).toThrow('预编译中断');
     expect(renderer.getRenderTarget()).toBeNull();
+  });
+
+  it('全屏 pass 预编译：首帧用到的后期材质都提前提交，之后画一帧不再新增材质', async () => {
+    const { renderer, chain, frame } = await setup();
+    const early = new Set();
+    renderer.compile = view => view.traverse(o => { for (const m of [o.material].flat()) if (m) early.add(m); });
+    chain.precompilePasses();
+    expect(renderer.getRenderTarget()).toBeNull();
+    for (const m of [...chain.renderPass.ao.materials, chain.renderPass.aa.material, chain.bloom.material, chain.grade.material]) expect(early.has(m)).toBe(true);
+    expect(chain.renderPass.ao.materials).toEqual(chain.renderPass.ao.materials);   // 每次取到同一份，不会编译了一份又画另一份
+    frame();
   });
 
   it('玻璃缸、相机在缸外：全开时各阶段按表执行', async () => {

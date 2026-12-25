@@ -48,7 +48,7 @@ export function createBloom(grade){
     }
     dispose(){ levels.forEach(rt=>rt.dispose()); mat.dispose(); quad.dispose(); }
   }
-  const pass=new Bloom();
+  const pass=Object.assign(new Bloom(), { material:mat });
   grade.uniforms.tGlow={ value:levels[1].texture };
   grade.uniforms.tHalo={ value:levels[2].texture };
   grade.uniforms.uBloom={ get value(){ return pass.enabled ? 0.22 : 0; } };

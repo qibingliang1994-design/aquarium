@@ -15,9 +15,9 @@ import { ProceduralView } from './school-view-procedural.js';
 /** @typedef {import('./species.js').FishSpec} FishSpec */
 /** @typedef {import('./fish-sim.js').Obstacle} Obstacle */
 /** @typedef {import('./school-views.js').GlbData} GlbData */
-/** glass：玻璃内壁半宽（自然水域为 null：没有玻璃可吸附）；sim：换模型时接手的已有模拟
+/** glass：玻璃内壁半宽（自然水域为 null：没有玻璃可吸附）；sim / view：换模型时接手的已有模拟与旧视图
  * @typedef {{ growth?:number[], capacity?:number, gloss?:number, swim?:{x:number,z:number}, yCeil?:number, waterY?:number,
- *   glass?:{x:number,z:number}|null, sim?:FishSim }} SchoolOpts */
+ *   glass?:{x:number,z:number}|null, sim?:FishSim, view?:any }} SchoolOpts */
 
 export class School {
   /** @param {FishSpec} spec @param {Obstacle[]} obstacles @param {GlbData|null} glbData @param {SchoolOpts} [opts] */
@@ -25,6 +25,7 @@ export class School {
     const prev=opts.sim ?? null;
     if(prev) spec=prev.spec;                     // 接手：沿用旧模拟的物种对象（条数在里面）
     this.glbMode=!!glbData;
+    this.sample=!!glbData?.sample;                // 还在用首访小样：原件到了要再换一次
     const capacity=prev ? prev.capacity : Math.max(spec.count, Math.floor(opts.capacity??spec.count), 1);
     // 顺序同拆分前：group → 视图（rand + uuid）→ 模拟（出生点 rand）→ 光泽 → 首帧
     this.group=new THREE.Group();
@@ -34,6 +35,7 @@ export class School {
       : glbData ? clipView(this.group, spec, glbData, capacity)
       : new ProceduralView(this.group, spec, capacity);
     this.sim=prev ?? new FishSim(spec, obstacles, { ...opts, capacity });
+    if(prev && this.view instanceof PhotoView) this.view.takeGait(opts.view);
     this.spec=this.sim.spec;
     this.capacity=this.sim.capacity;
     this._alias();

@@ -1,5 +1,7 @@
 // @ts-check
 import * as THREE from 'three';
+import { media, RANK, isCached } from '../../systems/media-queue.js';
+import { loadTexSample } from './tex-sample.js';
 
 /* ================================================================
  * 照片级 PBR 表面贴图（素材：SkentSun/aquarium-editor，MIT，public/tex/）
@@ -12,7 +14,7 @@ import * as THREE from 'three';
  * ================================================================ */
 
 const loader=new THREE.TextureLoader();
-/** @type {Map<string, { map:THREE.Texture, nor:THREE.Texture, loaded:boolean, failed:boolean, listeners:((p:any)=>void)[] }>} */
+/** @type {Map<string, { map:THREE.Texture, nor:THREE.Texture, loaded:boolean, failed:boolean, sample?:THREE.Texture[], listeners:((p:any)=>void)[] }>} */
 const cache=new Map();
 
 const placeholder=(/** @type {number[]} */ rgba,/** @type {boolean} */ srgb)=>{
@@ -29,8 +31,14 @@ export function surfacePair(/** @type {string} */ name){
   /** @type {any} */
   p={ map:placeholder([255,255,255,255],true), nor:placeholder([128,128,255,255],false), loaded:false, failed:false, listeners:[] };
   cache.set(name,p);
-  let left=2;
-  const done=()=>{ if(--left<=0){ p.loaded=true; for(const f of p.listeners.splice(0)) f(p); } };
+  let left=2, settle=()=>{};
+  const done=()=>{
+    if(--left>0) return;
+    p.loaded=true; p.failed&&=!p.sample;           // 原图没取到但有小样：留着小样
+    for(const f of p.listeners.splice(0)) f(p);
+    for(const t of p.sample ?? []) if(t!==p.map && t!==p.nor) t.dispose();
+    settle();
+  };
   const load=(/** @type {boolean} */ srgb)=>{
     loader.load(`tex/${name}${srgb?'':'_n'}.webp`,(/** @type {any} */ t)=>{
       t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;
@@ -40,13 +48,16 @@ export function surfacePair(/** @type {string} */ name){
       done();
     },undefined,()=>{ p.failed=true; done(); });   // 仍通知监听者，着色时不放大白色占位图
   };
-  load(true); load(false);
+  // 首访先贴小样，原图排在后面；原图已在离线缓存里就不取小样
+  media.add(RANK.TEX_SAMPLE,async()=>{ if(!await isCached(`tex/${name}.webp`)) await loadTexSample(name,p,loader); }).catch(()=>{});
+  media.add(RANK.TANK,()=>new Promise(ok=>{ settle=()=>ok(undefined); load(true); load(false); }));
   return p;
 }
 
-/** 贴图到位回调（已加载则立即执行） */
+/** 贴图到位回调（已加载则立即执行；先到的是小样时会调两次） */
 export function onTexPair(/** @type {any} */ p,/** @type {(pair:any)=>void} */ f){
-  if(p.loaded) f(p); else p.listeners.push(f);
+  if(p.loaded || p.sample) f(p);
+  if(!p.loaded) p.listeners.push(f);
 }
 
 /**

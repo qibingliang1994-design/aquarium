@@ -51,6 +51,9 @@ export const DEFER_MODELS = Object.freeze(['koi']);
 /** 物种模型路径（图鉴预览与加载共用；没有模型的物种返回 null） @param {string} id */
 export const speciesModelPath = id => Object.hasOwn(MODEL_FILES, id) ? MODEL_FILES[id] : null;
 
+/** 首访小样路径（照片皮鱼都有，scripts/samples/build.mjs 生成；锦鲤没有） @param {string} id */
+export const speciesSamplePath = id => Object.hasOwn(MODEL_FILES, id) && !DEFER_MODELS.includes(id) ? `samples/fish/${id}.bin` : null;
+
 /** 启动加载计划：当前场景在场且有模型、又不在延后名单里的物种先等（挡首帧），其余全部后台补载
  * @param {Record<string, number>} fish 当前场景文档的鱼数
  * @param {readonly string[]} [defer]

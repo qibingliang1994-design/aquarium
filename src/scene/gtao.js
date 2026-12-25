@@ -155,6 +155,8 @@ export function createGTAO({ camera }){
   return {
     texture: rtBlur.texture,
     uniforms: u,
+    /** 当前档位用到的材质（预编译用） */
+    get materials(){ return [matFor(tier[0], tier[1]), blurMat]; },
     /** @param {number} level 画质档 */
     setLevel(level){ tier = AO_TIERS[Math.min(level, AO_TIERS.length - 1)]; },
     /** @param {THREE.WebGLRenderer} renderer @param {THREE.DepthTexture} depth @param {number} w @param {number} h 场景 RT 尺寸 */

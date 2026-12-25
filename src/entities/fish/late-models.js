@@ -21,3 +21,23 @@ export function adoptLateModels(glbMap, arrived, useModel){
   }
   return upgraded;
 }
+
+/** 迟到模型排队换：每换掉一群在场的鱼（建实例、拆图集、传显卡）歇一口气再换下一种，不把几种的耗时叠进同一帧。
+ * start() 之前到的先存着——首帧还在等小样时，别的模型可能已经到了
+ * @param {(id:string, model:any)=>boolean} adopt 换上一种，返回是否真的动了在场的鱼
+ * @param {()=>Promise<void>} [rest] */
+export function createLateQueue(adopt, rest=()=>new Promise(r=>{ setTimeout(r,120); })){
+  /** @type {[string, any][]} */ const list=[];
+  let running=true;                              // start() 放行
+  async function drain(){
+    if(running) return;
+    running=true;
+    for(let next; (next=list.shift());) if(adopt(...next)) await rest();
+    running=false;
+  }
+  return {
+    /** @param {string} id @param {any} model 失败为 null */
+    push(id, model){ list.push([id,model]); drain(); },
+    start(){ running=false; drain(); },
+  };
+}

@@ -4,7 +4,6 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <meta name="theme-color" content="#04070c"/>
-<link rel="manifest" href="./manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="./icons/icon-192.png"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
@@ -322,6 +321,21 @@
       var t=document.getElementById('loadingText'); if(t) t.textContent='正在准备鱼群与水景…';
       setTimeout(function(){ if(!window.__aqReady) fail(); },17000);
     },8000);
+  })();
+</script>
+
+<script>
+  // 首访：主脚本一下完就去取默认水景的小样（先鱼后贴图），不等它解析执行（main.js 里同地址的 fetch 直接接上）。
+  // 有存档或已装离线包时不取。名单由 tests/samples.test.js 对照默认水景
+  (function(){
+    try{ if(localStorage.length || (navigator.serviceWorker && navigator.serviceWorker.controller)) return; }catch(e){ return; }
+    var js=document.querySelector('link[rel=modulepreload]'); if(!js) return;
+    js.addEventListener('load',function(){
+      ('fish/tetra fish/gold fish/cory fish/guppy fish/betta fish/harlequin fish/rummy '+
+       'tex/s_oiso tex/s_aquasoil tex/s_white tex/r_pale tex/w_drift tex/b_log tex/r_dark tex/m_moss').split(' ').forEach(function(f){
+        var l=document.createElement('link'); l.rel='preload'; l.as='fetch'; l.crossOrigin='anonymous'; l.href='./samples/'+f+'.bin'; document.head.appendChild(l);
+      });
+    });
   })();
 </script>
 

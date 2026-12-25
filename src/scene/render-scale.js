@@ -15,7 +15,7 @@ import { createGTAO } from './gtao.js';
 
 /**
  * @param {{ scene:THREE.Scene, camera:THREE.PerspectiveCamera }} opts
- * @returns {Pass & { target:THREE.WebGLRenderTarget, source:{ readonly texture:THREE.Texture, readonly depthTexture:THREE.DepthTexture }, ao:ReturnType<typeof createGTAO>, setScale(k:number):void, setMSAA(n:number):void, setAA(on:boolean):void, setAO(k:number):void, readonly aoK:number }}
+ * @returns {Pass & { target:THREE.WebGLRenderTarget, source:{ readonly texture:THREE.Texture, readonly depthTexture:THREE.DepthTexture }, ao:ReturnType<typeof createGTAO>, aa:ReturnType<typeof createEdgeAA>, setScale(k:number):void, setMSAA(n:number):void, setAA(on:boolean):void, setAO(k:number):void, readonly aoK:number }}
  */
 export function createScaledRenderPass({ scene, camera }){
   const rt=new THREE.WebGLRenderTarget(2,2,{type:THREE.HalfFloatType});
@@ -61,5 +61,5 @@ export function createScaledRenderPass({ scene, camera }){
   const pass=new ScaledRenderPass();
   /** 后续 pass 读取的场景颜色（抗锯齿后或原样）+ 深度 */
   const source={ get texture(){ return aaOn ? aaRT.texture : rt.texture; }, get depthTexture(){ return /** @type {THREE.DepthTexture} */ (rt.depthTexture); } };
-  return Object.assign(pass, { target: rt, source, ao });
+  return Object.assign(pass, { target: rt, source, ao, aa });
 }

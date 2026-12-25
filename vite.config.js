@@ -24,18 +24,28 @@ export default defineConfig({
   plugins: [{
     name: 'aquarium-offline',
     apply: 'build',
-    generateBundle(_, bundle){
+    // 排在最后：要等 Vite 写出最终首页
+    generateBundle:{ order:'post', handler(_, bundle){
+      const sha = (/** @type {any} */ data) => createHash('sha256').update(data).digest('hex');
       // 首次访问时页面已经请求过了主包，刚装好的 SW 收不到那些 fetch。
       const entries = Object.keys(bundle).filter(f => /\.(js|css)$/.test(f)).sort();
-      // 只改首页时也让浏览器安装新版本，失败时保留上一组入口文件。
-      const html = createHash('sha256').update(fs.readFileSync(path.join(projectDir, 'index.html'))).digest('hex');
       const media = ['tex', 'icons', 'scenes'].flatMap(dir => fs.readdirSync(path.join(projectDir, 'public', dir))
         .filter(f => /\.(webp|png|jpg)$/.test(f)).map(f => dir + '/' + f));
       media.push(...Object.values(MODEL_FILES));
+      // 媒体文件名没有哈希，把内容摘要写进 SW：内容变了才会装新版本，没变的从上一版缓存搬过去
+      const sums = Object.fromEntries(media.map(f => [f, sha(fs.readFileSync(path.join(projectDir, 'public', f)))]));
+      const page = bundle['index.html'];
+      if (page?.type !== 'asset') throw Error('离线构建找不到 index.html');
+      const html = String(page.source);
+      // 两个号同时写进首页和 SW。构建号：只改首页或只换媒体也算新版本，安装时核对首页是不是这一版；
+      // 媒体号：SW 靠它认出页面要的媒体是不是自己装的那一组，只改代码的部署不用重下模型和贴图
+      const mediaId = sha(JSON.stringify(sums)), id = sha(JSON.stringify([html, entries, mediaId]));
+      page.source = html.replace('<meta charset="utf-8"/>', `$&\n<meta name="aquarium-build" content="${id}"/>\n<meta name="aquarium-media" content="${mediaId}"/>`);
+      if (page.source === html) throw Error('首页缺少 <meta charset="utf-8"/>，写不进构建号');
       const sw = fs.readFileSync(path.join(projectDir, 'public/sw.js'), 'utf8');
       this.emitFile({ type:'asset', fileName:'sw.js',
-        source:sw.replace('/* build */ { entries:[], media:[] }', JSON.stringify({ entries, media, html })) });
-    },
+        source:sw.replace('/* build */ { entries:[], media:[] }', JSON.stringify({ entries, media, sums, mediaId, id })) });
+    } },
   }, {
     name: 'strip-dev-importmap',
     apply: 'build',

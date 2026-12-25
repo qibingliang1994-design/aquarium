@@ -150,6 +150,22 @@ class PromoReviewKitTests(unittest.TestCase):
         self.assertGreater(info["block8MaxDiff"]["inside"], 50.0)
         self.assertAlmostEqual(info["gainOffset"][0], -6.0, delta=0.5)
 
+    def test_load_font_and_matrix_chinese_labels(self):
+        import numpy as np
+        from PIL import Image
+        import review_kit
+        font = review_kit._load_font(22)
+        self.assertIsNotNone(font)
+        f1 = self._save_solid("zh/a.png", (20, 30, 40), size=(120, 80))
+        f2 = self._save_solid("zh/b.png", (40, 60, 80), size=(120, 80))
+        out = self.root / "zh_mat.jpg"
+        review_kit.make_matrix([f1, f2], ["改前", "盲审修后(r2)"], ["经典混养白天"], out, cell_width=240)
+        with Image.open(out) as im:
+            arr = np.asarray(im)
+            # 顶部列头区与左侧行头区应有明显亮色文字像素，而非纯底色 (18,18,22)
+            self.assertGreater(int((arr[:40, 110:].max(axis=2) > 120).sum()), 30)
+            self.assertGreater(int((arr[40:, :110].max(axis=2) > 120).sum()), 30)
+
     def test_breakdown_static_and_sweep(self):
         import numpy as np
         from PIL import Image
@@ -172,6 +188,48 @@ class PromoReviewKitTests(unittest.TestCase):
         res = review_kit.make_breakdown_sweep([self.root / "l1", self.root / "l2"], out_dir, labels=["成片", "素模"])
         self.assertEqual(res["frames"], 3)
         self.assertEqual(len(list(out_dir.glob("*.png"))), 3)
+
+
+@unittest.skipUnless(has("numpy", "PIL"), "webshot 离线测试需要 numpy 和 Pillow")
+class WebShotTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_parse_targets_and_init_script(self):
+        import webshot
+        targets = webshot.parse_targets("classic,classic:1,reef:0.25", default_night=0.0)
+        self.assertEqual(
+            targets,
+            [("classic-day", "classic", 0.0), ("classic-night", "classic", 1.0), ("reef-n025", "reef", 0.25)],
+        )
+        script = webshot.build_init_script("reef", seed=99, quality="0")
+        self.assertIn("aquarium.settings", script)
+        self.assertIn("reef", script)
+        self.assertIn("Math.random", script)
+        self.assertIn("Date.now", script)
+        self.assertIn("window.__aqReady", script)
+
+    def test_build_compare_outputs_matrices_and_colorstats(self):
+        import numpy as np
+        from PIL import Image
+        import webshot
+        base = self.root / "before"
+        after = self.root / "after"
+        base.mkdir()
+        after.mkdir()
+        Image.fromarray(np.full((96, 128, 3), (30, 60, 90), dtype=np.uint8)).save(base / "classic-day.png")
+        Image.fromarray(np.full((96, 128, 3), (30, 60, 90), dtype=np.uint8)).save(after / "classic-day.png")
+        res = webshot.build_compare(after, base, ["classic-day"], crop=(8, 8, 64, 48), cell_width=160)
+        self.assertTrue(Path(res["compare"]).is_file())
+        self.assertTrue(Path(res["compareCrop"]).is_file())
+        self.assertTrue(Path(res["colorstats"]).is_file())
+        data = json.loads(Path(res["colorstats"]).read_text(encoding="utf8"))
+        self.assertEqual(data["classic-day"]["pixelDiff"]["maxChannelDiff"], 0)
+        self.assertEqual(data["classic-day"]["pixelDiff"]["changedOver2Ratio"], 0.0)
 
 
 if __name__ == "__main__":

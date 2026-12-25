@@ -7,14 +7,41 @@
   breakdown 把像素级对齐的多层画面（成片 / plain:1 素模 / albedo / normal / indirect 等）拼成斜线滑屏拆解
 """
 import argparse
+from functools import lru_cache
 import json
 import math
 import subprocess
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 IMG_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+FONT_CANDIDATES = (
+    "C:/Windows/Fonts/msyh.ttc",
+    "C:/Windows/Fonts/msyhbd.ttc",
+    "C:/Windows/Fonts/simhei.ttf",
+    "C:/Windows/Fonts/NotoSansSC-VF.ttf",
+    "C:/Windows/Fonts/NotoSerifSC-VF.ttf",
+    "C:/Windows/Fonts/simsun.ttc",
+    "C:/Windows/Fonts/arial.ttf",
+    "/System/Library/Fonts/PingFang.ttc",
+    "/System/Library/Fonts/STHeiti Light.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+)
+
+
+@lru_cache(maxsize=32)
+def _load_font(size):
+    """按系统优先级加载支持中文的 TrueType 字体，均缺失时回退 Pillow 默认字体。"""
+    for path in FONT_CANDIDATES:
+        if Path(path).is_file():
+            try:
+                return ImageFont.truetype(path, size=int(size))
+            except OSError:
+                continue
+    return ImageFont.load_default(size=int(size))
 
 
 def _parse_box(text):
@@ -33,7 +60,7 @@ def _load_rgb(path):
 
 def _draw_tag(im, text, xy=(8, 6), size=20):
     d = ImageDraw.Draw(im)
-    d.text(xy, text, fill=(255, 255, 255), stroke_width=2, stroke_fill=(0, 0, 0), font_size=size)
+    d.text(xy, text, font=_load_font(size), fill=(255, 255, 255), stroke_width=2, stroke_fill=(0, 0, 0))
 
 
 def _iter_source_frames(src, every=8, fps=30.0):
@@ -144,13 +171,17 @@ def make_matrix(files, cols_labels, rows_labels, out_path, crop=None, cell_width
             tiles.append(im)
     w0, h0 = tiles[0].size
     cell_h = max(1, round(h0 * cell_width / w0))
-    head_h, side_w = 40, 110
+    col_font = _load_font(22)
+    row_font = _load_font(20)
+    probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    max_row_w = max((probe.textlength(label, font=row_font) for label in rows_labels), default=0)
+    head_h, side_w = 40, max(110, int(math.ceil(max_row_w)) + 24)
     canvas = Image.new("RGB", (side_w + cell_width * n_cols, head_h + cell_h * n_rows), (18, 18, 22))
     draw = ImageDraw.Draw(canvas)
     for c, label in enumerate(cols_labels):
-        draw.text((side_w + c * cell_width + 12, 8), label, fill=(240, 240, 240), font_size=22)
+        draw.text((side_w + c * cell_width + 12, 8), label, font=col_font, fill=(240, 240, 240))
     for r, label in enumerate(rows_labels):
-        draw.text((10, head_h + r * cell_h + cell_h // 2 - 12), label, fill=(220, 220, 220), font_size=20)
+        draw.text((10, head_h + r * cell_h + cell_h // 2 - 12), label, font=row_font, fill=(220, 220, 220))
         for c in range(n_cols):
             tile = tiles[r * n_cols + c].resize((cell_width, cell_h), Image.Resampling.LANCZOS)
             canvas.paste(tile, (side_w + c * cell_width, head_h + r * cell_h))

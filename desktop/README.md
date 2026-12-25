@@ -229,6 +229,7 @@ python tools/passes.py cam_hero                # 逐 pass 分项
 python tools/film.py <输出.mp4> <场景>          # 10 秒环绕视频，一段约 34 秒，三段同时录共 52 秒
 python -X utf8 tools/shader_lookup.py "焦散"    # 离线检索 1,000 份 GLSL 图形学研究（支持中英文词条与 --group / --list-groups）
 python -X utf8 tools/colorstats.py <渲染图> <实拍图>  # 输出亮度分位、RGB 均值、环形主色相角与饱和度差（smoke --turn --ref 默认输出，fishshot 加 --color-diff）
+python -X utf8 tools/webshot.py <输出目录> --scenes classic,classic:1,reef,planted [--base <改前目录> --crop x,y,w,h --seq 8]  # 网页版确定性拍图对照（固定种子+冻结 rAF/Date.now+等贴图就绪+renderAudit）
 ```
 
 画质升级宣传片（都在 `tools/promo/`，4K 60 帧，分镜在 `shots.json`，时间表在 `plan.py`）：

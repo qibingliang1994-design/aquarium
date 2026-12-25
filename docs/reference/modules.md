@@ -8,7 +8,7 @@
 
 | Area | Modules |
 |---|---|
-| Frame timing & randomness | `systems/time-source.js` (`delta` / `fix` / `release`) → `systems/frame-clock.js` (camera `dt`, sim `simDt` ≤ 0.05 s, pause, FPS window); `systems/render-gate.js` + `scene/frame-inputs.js` 暂停时画面输入没变就不重画（见 main-loop.md）; `systems/random.js` `random()` = seedable sim RNG; care / light timer / turbidity stay on `Date.now()` |
+| Frame timing & randomness | `systems/time-source.js` (`delta` / `fix` / `release`) → `systems/frame-clock.js` (camera `dt`, sim `simDt` ≤ 0.05 s, pause, FPS window); `systems/render-gate.js` + `scene/frame-inputs.js` 暂停或图鉴、水景列表打开时，画面输入没变就不重画（见 main-loop.md）; `systems/random.js` `random()` = seedable sim RNG; care / light timer / turbidity stay on `Date.now()` |
 | World & rendering | `scene/setup.js` (renderer, camera, controls, lights); `scene/post-chain.js` (composer + per-frame stages: reflect → caustics → shadow tick → scaled scene + GTAO/FXAA → tank-lens water pass → bloom → grading; `FRAME_STAGES` declares reads/writes); `scene/render-audit.js`; `scene/daynight.js`, `scene/sky-dome.js`, `scene/water-reflect.js`, `scene/caustics*.js` |
 | Tank | `scene/tank-dims.js` (`TANK`), `scene/tank.js` (sand height field, water, backdrop), `scene/tank-shells.js` / `natural-shells.js`, `scenes/tank-bounds.js` `boundsFor(id)` (single source for swim/place/feed/click bounds) |
 | Fish | `entities/fish/catalog.js` (`FISH_IDS` from `SPECIES` order, `FISH_MAX`, `MODEL_FILES`, load plan, editor options), `species.js`, `species-meta.js`, `species-models.js`, `late-models.js`, `fish-sim.js` (`FishSim`, pure) + `school.js` facade + `school-views.js` / `school-view-procedural.js`; shading in `fish/` |

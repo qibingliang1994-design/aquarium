@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { causticsOn, CAUSTIC_FACING, CAU_U, CAUSTICS_GLSL, CAUSTIC_LIFT_GLSL } from '../scene/caustics.js';
 import { VAT_VERT_HEAD } from './vat-glsl.js';
-import { injectTranslucency } from '../scenes/items/common.js';
+import { DIRECT_ANCHOR, injectTranslucency } from '../scenes/items/common.js';
 import { bodyAxis } from './body-axis.js';
 
 /* ================================================================
@@ -155,8 +155,8 @@ export function decorateFishMaterial(mat, opts={}){
   const ud=(/** @type {any} */ (mat.userData)); const paint = ud.paint, frame = ud.frame;
   const { causticK, sway, vat, inst } = opts;
   const eye = !!ud.eye, skin = frame ? ud.skin : null;
-  const flags = `${paint?'g':''}${causticK?'c':''}${sway?'s':''}${vat?'v':''}${eye?'e':''}${skin ? (skin.f > 0 ? 'k' : 'm') : ''}`;
-  mat.customProgramCacheKey = ()=> `fishfx_${flags}`;
+  const flags = `${frame?'f':''}${inst?'i':''}${paint?'g':''}${causticK?'c':''}${sway?'s':''}${vat?'v':''}${eye?'e':''}${skin ? (skin.f > 0 ? 'k' : 'm') : ''}`;
+  mat.customProgramCacheKey = ()=> `fishfx_v2_${flags}`;
   mat.onBeforeCompile = (/** @type {any} */ sh)=>{
     Object.assign(sh.uniforms, { uRimK:fishRim.k, uRimColor:fishRim.color });
     let vHead = 'varying float vYN;\n', vBody = '';
@@ -221,7 +221,34 @@ export function decorateFishMaterial(mat, opts={}){
         #include <opaque_fragment>`);
   };
   mat.needsUpdate = true;
+  if(!eye && !ud.fin && !inst) injectBodyLight(mat);
   if(ud.fin) injectTranslucency(mat, { k:FIN_TR, tint:FIN_TINT });   // 鳍膜很薄：逆光时透出自身颜色
+}
+
+/** 顶光绕到侧腹，薄边逆光时透出本色。照片鱼先注入鳍膜透光，沿用它展开的逐灯光照块。
+ * @param {any} mat @param {boolean} [photo] */
+export function injectBodyLight(mat, photo=false){
+  const prev=mat.onBeforeCompile, key=mat.customProgramCacheKey();
+  mat.customProgramCacheKey=()=>`${key}_body`;
+  mat.onBeforeCompile=(/** @type {any} */ sh, /** @type {any} */ r)=>{
+    prev(sh,r);
+    const light=`${DIRECT_ANCHOR}
+      ${photo ? 'if(vPart < 0.5)' : ''}{
+        float nl=dot(geometryNormal,directLight.direction);
+        float top=smoothstep(0.15,0.85,dot(directLight.direction,viewMatrix[1].xyz));
+        float wrap=max((nl+0.42)/1.42-dotNL,0.);
+        float thin=1.-saturate(dot(geometryNormal,geometryViewDir));
+        float back=saturate(-nl)*saturate(dot(geometryViewDir,-directLight.direction)+0.32);
+        vec3 albedo=material.diffuseColor;
+        float luma=dot(albedo,vec3(0.2126,0.7152,0.0722));
+        float pigment=smoothstep(0.025,0.12,luma)*(1.-smoothstep(0.48,0.82,luma));
+        vec3 scatter=vec3(0.96,1.,1.)*wrap*0.24+vec3(1.,0.74,0.56)*back*(0.04+0.13*thin);
+        reflectedLight.directDiffuse+=min(directLight.color,vec3(5.))*BRDF_Lambert(albedo)*scatter*top*pigment;
+      }`;
+    sh.fragmentShader=photo ? sh.fragmentShader.replace(DIRECT_ANCHOR,light)
+      : sh.fragmentShader.replace('#include <lights_physical_pars_fragment>',
+        THREE.ShaderChunk.lights_physical_pars_fragment.replace(DIRECT_ANCHOR,light));
+  };
 }
 
 /** 鳍逆光透光（低模鳍与照片皮鱼的鳍共用） */

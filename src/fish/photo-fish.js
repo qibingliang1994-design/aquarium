@@ -1,6 +1,6 @@
 // @ts-check
 import * as THREE from 'three';
-import { decorateFishMaterial, FIN_TR, FIN_TINT } from './glb-style.js';
+import { decorateFishMaterial, injectBodyLight, FIN_TR, FIN_TINT } from './glb-style.js';
 import { injectTranslucency } from '../scenes/items/common.js';
 import { enhancePhotoGeometry } from './fish-parts.js';
 import { U } from '../uniforms.js';
@@ -430,9 +430,10 @@ export class PhotoFish {
       deco(sh, r);
       sh.fragmentShader = partFragment(sh.fragmentShader);
     };
-    mat.customProgramCacheKey = ()=> `photofish_v4_${grid ? 'grid' : ''}_${causticK ? 'c' : ''}_${hasSplit ? 's' : ''}`;
+    mat.customProgramCacheKey = ()=> `photofish_v5_${grid ? 'grid' : ''}_${causticK ? 'c' : ''}_${hasSplit ? 's' : ''}`;
     // 鳍膜很薄：逆光时透出自身颜色（与低模鳍同一套透光项，光色已含阴影；原来是按轮廓强度补的自发光，夜里也亮）
     injectTranslucency(mat, { k:FIN_TR, mask:'vFinP', tint:FIN_TINT });
+    injectBodyLight(mat, true);
     this.material = mat;
     const mesh = new THREE.InstancedMesh(geo, mat, capacity);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

@@ -1,6 +1,7 @@
 // @ts-check
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { U } from '../uniforms.js';
 import { causticsOn } from './caustics.js';
 import { CAU_U, CAUSTICS_GLSL, compileCaustics } from './caustics-gen.js';
 
@@ -65,7 +66,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
     uLampCol:waterUniforms.uLampCol, uLampK:waterUniforms.uLampK,
     // —— 水体自己的 ——
     uNatural:waterUniforms.uClear, uCaustics:causticsOn, uWaterOn:{value:1}, uTurb:{value:0},              // 开缸浊度 0..1（ambience 每帧写）
-    uWaterY:{value:waterY},
+    uWaterY:{value:waterY}, uNight:U.night,
     uMin:{value:box.min.clone()}, uMax:{value:box.max.clone()},
     uSigma:{value:new THREE.Vector3(0.5,0.18,0.24)}, uSigmaK:{value:0.4},
     uShafts:{value:0.1}, uShaftCol:{value:new THREE.Vector3(1,0.95,0.85)},
@@ -91,7 +92,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
       uniform vec2 uRes, uLampHalf, uLampXZ, uLampXZ2, uTexel;
       uniform vec3 uCam, uSky, uDeep, uLampCol, uSigma, uShaftCol, uLightDir, uMin, uMax, uColor;
       uniform float uFrame, uTime, uFlow, uChop, uWaterY, uLampY, uLampK, uSigmaK, uShafts, uShadowOn, uTurb, uLightAtt,
-                    uMirrorOn, uSideOn, uWaterOn, uNatural, uCaustics,
+                    uMirrorOn, uSideOn, uWaterOn, uNatural, uCaustics, uNight,
                     uScale, uDofOn, uFocus, uK, uMaxR, uTaps, uHazeOn, uDensity, uMaxMix;
       uniform mat4 uShadowM, uMirrorVP, uMirrorLVP, uMirrorRVP;
       uniform sampler2D tShadow, tMirror, tMirrorL, tMirrorR;
@@ -100,6 +101,26 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
       varying vec2 vUv;
       #define REFR_K ${REFR_K.toFixed(2)}
       ${GRAD_GLSL}
+      // 毛细波只扰动光学法线。掠射时每像素覆盖更远，先衰减短波，避免远端闪烁。
+      vec2 opticalGrad(vec2 xz, float dist, float cosView){
+        vec2 q=xz-vec2(uFlow*uTime*0.9,0.);
+        float footprint=dist*uTexel.y/max(abs(cosView),0.025);
+        vec2 a=vec2(27.,19.), b=vec2(-21.,43.);
+        vec2 fine=a*0.00032*cos(dot(q,a)+3.2*uTime)*(1.-smoothstep(0.025,0.085,footprint))
+                 +b*0.00015*cos(dot(q,b)-4.6*uTime)*(1.-smoothstep(0.018,0.062,footprint));
+        return waterGrad(xz,uTime,uFlow)+fine*uChop;
+      }
+      // 水面投影压缩了倒影，按斜率展开细半径交叉采样，保留珊瑚枝条与水草轮廓而不糊成团。景深关闭时也只读场景色。
+      vec3 surfaceReflection(vec2 uv, vec2 slope){
+        vec2 radius=vec2(0.85,1.25)+min(abs(slope)*18.,vec2(1.2));
+        vec2 a=uTexel*uScale*radius*vec2(0.86,0.5);
+        vec2 b=uTexel*uScale*radius*vec2(-0.5,0.86);
+        return texture2D(tScene,uv).rgb*0.36+0.16*(
+          texture2D(tScene,clamp(uv+a,vec2(0.001),vec2(0.999))).rgb+
+          texture2D(tScene,clamp(uv-a,vec2(0.001),vec2(0.999))).rgb+
+          texture2D(tScene,clamp(uv+b,vec2(0.001),vec2(0.999))).rgb+
+          texture2D(tScene,clamp(uv-b,vec2(0.001),vec2(0.999))).rgb);
+      }
       float ign(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(0.06711056,0.00583715)))); }
       float coc(float depth){
         // 逆投影的齐次 w 就是视深的倒数，景深采样不必逐点求两次倒数。
@@ -116,6 +137,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
       float shadowVis(vec3 p){
         if(uShadowOn<0.5) return 1.0;
         vec4 sc=uShadowM*vec4(p,1.0);
+        if(sc.w<=1e-5) return 1.0;
         sc.xyz/=sc.w;
         if(sc.x<0.0||sc.x>1.0||sc.y<0.0||sc.y>1.0) return 1.0;
         float d=textureLod(tShadow, sc.xy, 0.0).x;
@@ -134,7 +156,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
         return c;
       }
       vec2 boxHit(vec3 o, vec3 d, out int f0, out int f1){
-        vec3 inv=1.0/d;
+        vec3 inv=mix(vec3(-1.),vec3(1.),step(0.,d))/max(abs(d),vec3(1e-6));
         vec3 ta=(uMin-o)*inv, tb=(uMax-o)*inv;
         vec3 tmin=min(ta,tb), tmax=max(ta,tb);
         float t0=max(max(tmin.x,tmin.y),tmin.z), t1=min(min(tmax.x,tmax.y),tmax.z);
@@ -160,7 +182,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
         vec2 refrUv=vUv;
         vec3 refrN=vec3(0.0,1.0,0.0);
         if(fromTop){
-          vec2 gr=waterGrad(pIn.xz, uTime, uFlow);
+          vec2 gr=opticalGrad(pIn.xz,tIn,d.y);
           refrN=normalize(vec3(-gr.x,1.0,-gr.y));
           // 物理折射：用平滑连续的水体盒路径（不依赖 tDepth(vUv)，杜绝前景鱼与深背景间的深度跳变重影与波面折叠），
           // 再以折射采样点的真实深度同步 P/tSc/tOut，确保光柱散射 S、吸收 T 与画面像素严格对齐、无原位暗剪影
@@ -193,7 +215,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
           vec3 ray=refract(d,n,1.0/1.5);
           float eH=f0==0 ? min(pIn.z-uMin.z, uMax.z-pIn.z) : min(pIn.x-uMin.x, uMax.x-pIn.x);
           float eV=min(pIn.y-uMin.y, uWaterY-pIn.y);
-          float edgeFade=smoothstep(0.0, 0.05, min(eH, eV));
+          float edgeFade=smoothstep(0.,0.095,eH)*smoothstep(0.,0.07,eV);
           float dRef=max(tIn+0.5*max(th.y-tIn, 0.0), 0.8);
           vec4 sc=uVP*vec4(o+d*dRef+(ray-d)*(0.028*edgeFade), 1.0);
           vec2 uv=clamp(sc.xy/max(sc.w,1e-4)*0.5+0.5, vec2(0.001), vec2(0.999));
@@ -205,7 +227,8 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
             vec4 vpR=uProjInv*vec4(vec3(uv, zR)*2.0-1.0, 1.0);
             vec3 PR=(uViewInv*vec4(vpR.xyz/vpR.w, 1.0)).xyz;
             float tScR=distance(PR, o);
-            if(PR.y<uWaterY+0.002 && tScR>tIn+1e-4){
+            // 玻璃入射点已在水下，远处背板穿过水位时也应连续折射，否则玻璃棱会错开数像素。
+            if(tScR>tIn+1e-4){
               refrUv=uv;
               P=PR;
               tSc=tScR;
@@ -240,7 +263,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
         }
         // ---- 俯视水面：菲涅尔混入灯带/房间反射（颜色已带折射偏移与景深）----
         if(fromTop){
-          float cosI=max(dot(-d,refrN),0.0);
+          float cosI=clamp(dot(-d,refrN),0.0,1.0);
           float F=0.02+0.98*pow(1.0-cosI,5.0);
           vec3 reflected=roomEnv(pIn, reflect(d,refrN));
           col=mix(col,reflected,F);
@@ -250,32 +273,85 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
         // ---- 仰视水面：全内反射显示缸内镜像（镜像 RT 只在相机入水时渲染）----
         if(outTop){
           vec3 h=o+d*th.y;
-          vec2 gr=waterGrad(h.xz, uTime, uFlow);
-          vec3 n=normalize(vec3(-gr.x,-1.0,-gr.y));
+          vec2 gr=opticalGrad(h.xz,th.y,d.y);
+          vec3 n=normalize(vec3(gr.x,-1.0,gr.y));
           float cosI=clamp(dot(-d,n),0.0,1.0);
           float sinT=1.333*sqrt(max(1.0-cosI*cosI,0.0));
-          float R=1.0;
-          if(sinT<1.0){
-            float r0=0.02;
-            R=r0+(1.0-r0)*pow(1.0-sqrt(max(1.0-sinT*sinT,0.0)),5.0);
-            R=mix(R,1.0,smoothstep(0.85,1.0,sinT));
-          }
-          // 没有镜像 RT（相机在缸外、低于水面，隔着前玻璃仰视水面）时用屏幕空间近似：
-          // 反射线在缸内走一段、投回屏幕取当前画面（那里正是缸内的水草 / 鱼 / 水色），出屏退到水色。
-          // 原来是 col*0.15，全反射角度下水面底面成了一整块黑板
-          vec3 rd=reflect(d,n);
-          rd=mix(rd, vec3(1e-4), step(abs(rd), vec3(1e-4)));   // 防 0/0 → NaN（NaN 会被泛光糊成黑块）
-          vec3 tq=(mix(uMin,uMax,step(0.0,rd))-h)/rd;
-          float tx=max(min(min(tq.x,tq.y),tq.z),0.0);
-          vec4 sc=uVP*vec4(h+rd*tx*0.55,1.0);
-          vec2 suv=sc.xy/max(sc.w,1e-4)*0.5+0.5;
-          float onS=step(0.0,sc.w)*step(0.0,suv.x)*step(suv.x,1.0)*step(0.0,suv.y)*step(suv.y,1.0);
-          vec3 refl=mix(uColor*0.8, texture2D(tScene, clamp(suv,vec2(0.001),vec2(0.999))).rgb, onS*0.85);
+          // 斯涅尔窗临界角附近，像素内的微法线陆续进入全反射。
+          float cosT=sqrt(max(1.0-sinT*sinT,0.0));
+          float R=mix(0.02+0.98*pow(max(1.-cosT,0.),5.),1.,smoothstep(0.93,1.,sinT));
+          vec3 refl;
           if(uMirrorOn>0.5){
             vec4 mc=uMirrorVP*vec4(h+vec3(gr.x,0.0,gr.y)*0.06,1.0);
-            vec2 muv=clamp(mc.xy/mc.w*0.5+0.5, vec2(0.001), vec2(0.999));
+            vec2 muv=clamp(mc.xy/max(mc.w,1e-4)*0.5+0.5, vec2(0.001), vec2(0.999));
             refl=texture2D(tMirror, muv).rgb;
+          }else{
+            // 缸外仰视：沿反射线做 6 步屏幕空间深度命中（加一次中点细化），优先映出前/中/后景真实近水面珊瑚、水草与鱼。
+            vec3 rd=mix(vec3(d.x,-d.y,d.z),reflect(d,n),smoothstep(0.,0.36,d.y));
+            rd.y=min(rd.y,-0.2*d.y);
+            vec3 tq=abs(mix(uMin,uMax,step(0.,rd))-h)/max(abs(rd),vec3(1e-5));
+            float tx=min(min(tq.x,tq.y),tq.z);
+            float tHit=tx*0.72, prevT=0.0;
+            vec2 hitUv=vec2(0.5);
+            float hitW=0.0, hitOk=0.0;
+            for(int i=1;i<=6;i++){
+              float ft=(float(i)-0.25)/6.0;
+              float tr=tx*(0.06+0.86*ft*ft);
+              vec3 q=h+rd*tr;
+              vec4 sc=uVP*vec4(q,1.0);
+              if(sc.w>0.05){
+                vec2 uv=sc.xy/sc.w*0.5+0.5;
+                if(uv.x>0.002 && uv.x<0.998 && uv.y>0.002 && uv.y<0.998){
+                  float zs=texture2D(tDepth,uv).x;
+                  if(zs<0.9999){
+                    vec4 vps=uProjInv*vec4(vec3(uv,zs)*2.0-1.0,1.0);
+                    vec3 ps=(uViewInv*vec4(vps.xyz/max(abs(vps.w),1e-5)*sign(vps.w+1e-6),1.0)).xyz;
+                    float ds=distance(ps,o), dq=distance(q,o);
+                    float thick=0.22+0.26*ft;
+                    if(ps.y<uWaterY-0.003 && dq>=ds-0.05 && dq<=ds+thick){
+                      // 命中后二分一次细化边界，消除步进硬阶
+                      float tm=0.5*(prevT+tr);
+                      vec3 qm=h+rd*tm;
+                      vec4 scm=uVP*vec4(qm,1.0);
+                      if(scm.w>0.05){
+                        vec2 uvm=scm.xy/scm.w*0.5+0.5;
+                        float zm=texture2D(tDepth,clamp(uvm,vec2(0.001),vec2(0.999))).x;
+                        if(zm<0.9999){
+                          vec4 vpm=uProjInv*vec4(vec3(uvm,zm)*2.0-1.0,1.0);
+                          vec3 pm=(uViewInv*vec4(vpm.xyz/max(abs(vpm.w),1e-5)*sign(vpm.w+1e-6),1.0)).xyz;
+                          if(pm.y<uWaterY-0.003 && distance(qm,o)>=distance(pm,o)-0.05){ uv=uvm; tr=tm; }
+                        }
+                      }
+                      hitUv=uv; tHit=tr; hitOk=1.0;
+                      vec2 bd=min(uv,1.0-uv);
+                      hitW=smoothstep(0.0,0.035,min(bd.x,bd.y));
+                      break;
+                    }
+                  }
+                }
+              }
+              prevT=tr;
+            }
+            if(hitOk>0.5){
+              vec3 sampleCol=surfaceReflection(clamp(hitUv,vec2(0.001),vec2(0.999)),gr);
+              float peak=max(sampleCol.r,max(sampleCol.g,sampleCol.b));
+              float fade=exp(-tHit*0.42);
+              refl=mix(uColor*0.78,sampleCol/(1.0+0.95*peak),0.74*hitW*fade);
+            }else{
+              vec4 sc=uVP*vec4(h+rd*tx*0.62,1.0);
+              vec2 uv=sc.xy/max(sc.w,1e-4)*0.5+0.5;
+              vec2 bd=min(uv,1.0-uv);
+              float vis=smoothstep(0.0,0.04,min(bd.x,bd.y))*smoothstep(0.0,0.05,sc.w);
+              vec3 bg=surfaceReflection(clamp(uv,vec2(0.001),vec2(0.999)),gr);
+              float peak=max(bg.r,max(bg.g,bg.b));
+              refl=mix(uColor*0.78,bg/(1.0+1.4*peak),0.26*vis);
+            }
+            // 后玻璃交线处逐渐接回原画面，避免倒影带切断玻璃棱。
+            R*=smoothstep(0.,0.20,tx)*smoothstep(0.,0.25,L);
           }
+          vec2 lampEdge=min(abs(h.xz-uLampXZ),abs(h.xz-uLampXZ2))-uLampHalf;
+          float glint=smoothstep(0.025,0.095,dot(gr,d.xz))*(1.-smoothstep(0.,0.48,length(max(lampEdge,vec2(0.)))));
+          refl+=uLampCol*uLampK*(1.-uNight)*0.028*glint;
           refl*=exp(-uSigma*uSigmaK*L*0.9);
           col=mix(col,refl,R);
         }
@@ -287,7 +363,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
           float R=1.0-smoothstep(0.6,0.72,cosI);
           if(R>0.0){
             vec4 mc=d.x>0.0 ? uMirrorRVP*vec4(h,1.0) : uMirrorLVP*vec4(h,1.0);
-            vec2 muv=clamp(mc.xy/mc.w*0.5+0.5, vec2(0.001), vec2(0.999));
+            vec2 muv=clamp(mc.xy/max(mc.w,1e-4)*0.5+0.5, vec2(0.001), vec2(0.999));
             vec3 refl=d.x>0.0 ? texture2D(tMirrorR,muv).rgb : texture2D(tMirrorL,muv).rgb;
             refl*=exp(-uSigma*uSigmaK*(L+(uMax.x-uMin.x)*0.5));
             col=mix(col,refl,R*0.92);
@@ -306,7 +382,7 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
             float dt=L/n;
             float cosP=dot(uLightDir,d);
             float ph=0.55;
-            float hg=(1.0-ph*ph)/pow(1.0+ph*ph-2.0*ph*cosP,1.5)/12.566;
+            float hg=(1.0-ph*ph)/pow(max(1.0+ph*ph-2.0*ph*cosP,1e-4),1.5)/12.566;
             float phase=0.35/12.566+hg*0.65;
             // 光程 down+t 沿射线线性增长，递推透射率，避免每步计算三次 exp。
             vec3 falloff=exp(-sig*(1.-d.y)*dt);
@@ -319,7 +395,9 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
               vec2 edge=min(abs(p.xz-uLampXZ),abs(p.xz-uLampXZ2))-uLampHalf;
               float spread=0.16+0.52*max(uLampY-p.y,0.);
               float cone=1.-smoothstep(0.,spread,length(max(edge,vec2(0.))));
-              S+=energy*shadowVis(p)*cauLite(p)*(0.12+1.45*cone);
+              // 入水处的柔光跟随灯盘和阴影，往下渐收，让深处保留对比。
+              float shallow=(1.-uNight)*(1.-smoothstep(0.,1.35,uWaterY-p.y));
+              S+=energy*shadowVis(p)*cauLite(p)*(0.12+cone*(1.45+shallow*(0.36+0.65*cone)));
               energy*=falloff;
             }
             S*=phase*uShafts*3.4*scat;
@@ -338,10 +416,10 @@ export function createWaterPass({ camera, scene, light, waterY, box, waterUnifor
             float along=pIn.x+pIn.z*1.3;
             float swell=0.5+0.5*sin(along*3.1+sin(along*7.7+uTime*0.23)*1.1+uTime*0.31);
             float dy=pIn.y-uWaterY+0.004+0.0022*sin(along*9.0+uTime*0.7);
-            float thick=mix(0.0045,0.0085,swell);
+            float thick=mix(0.006,0.010,swell);
             col*=1.0-0.3*smoothstep(-0.034,-0.012,dy)*(1.0-smoothstep(-0.010,0.0,dy));
             col+=(uLampCol*uLampK*0.8+vec3(0.2))*vec3(0.5,0.55,0.56)
-                *(1.0-smoothstep(0.0,thick,abs(dy)))*mix(0.10,0.62,swell*swell);
+                *(1.0-smoothstep(0.0,thick,abs(dy)))*mix(0.08,0.46,swell*swell)*smoothstep(0.,0.035,L);
           }
         }
         // ---- 水体纵深雾化（自然水域的水面着色器已按水深处理通透度，玻璃缸由上面的吸收接管；

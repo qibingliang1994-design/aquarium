@@ -27,6 +27,7 @@ import { loadSpeciesModels } from './entities/fish/species-models.js';
 import { modelLoadPlan } from './entities/fish/catalog.js';
 import { adoptLateModels } from './entities/fish/late-models.js';
 import { createFrameClock } from './systems/frame-clock.js';
+import { createRenderGate } from './systems/render-gate.js';
 import { createTimeSource } from './systems/time-source.js';
 import { SPECIES_META } from './entities/fish/species-meta.js';
 import { MILESTONES } from './systems/care.js';
@@ -49,6 +50,7 @@ import { createTankInput, randomFeedPoint } from './ui/tank-input.js';
 import { createPhotoMode } from './ui/photo-mode.js';
 import { createThumbnails } from './ui/thumbnails.js';
 import { createPostChain } from './scene/post-chain.js';
+import { createFrameInputs } from './scene/frame-inputs.js';
 import { installDebug } from './debug.js';
 import { createCameraDrift } from './scene/camera-drift.js';
 import { createPromo } from './promo/promo.js';
@@ -316,6 +318,8 @@ function setPaused(on){
   if(sp) sp.textContent=paused ? '继续' : '暂停';
 }
 bPause.addEventListener('click',()=>{ setPaused(!paused); bPause.blur(); });
+/** 画面该不该定住：主循环停模拟、停渲、停画质采样都只认这一处，恢复后每帧照画 */
+const halted=()=>paused;
 
 /* ---------- 缩略图：固定正面机位补拍，实现与推迟条件见 ui/thumbnails.js ---------- */
 const thumbs=createThumbnails({ camera, composer, renderer, store, runtime, ambience,
@@ -517,19 +521,39 @@ renderer.domElement.addEventListener('webglcontextlost',()=>{
 });
 renderer.domElement.addEventListener('webglcontextrestored',()=>{
   sky.restoreEnvironment(world.restoreGPU());
-  if(paused) updateCaustics(renderer, hoodSpot, { t:U.time.value, dt:0, flow:U.flow.value, chop:U.chop.value, on:causticsOn.value>0 });
+  if(halted()) updateCaustics(renderer, hoodSpot, { t:U.time.value, dt:0, flow:U.flow.value, chop:U.chop.value, on:causticsOn.value>0 });
   contextLost=false;
+  inputs.invalidate();
 });
 
-function frame(){
+/* ---------- 暂停停渲：输入与上次画完时相同就不走后期链（见 systems/render-gate.js、scene/frame-inputs.js） ---------- */
+const inputs=createFrameInputs({ renderer, scene, camera, composer });
+/** 本帧倒影开关与镜头呼吸：只在渲染时才作用到场景上，扫描看不到，单独写 */
+let reflectOn=false, drifting=false;
+const gate=createRenderGate(w=>{
+  w.num(reflectOn && reflect.wanted ? 1 : 0); w.num(drifting ? 1 : 0);
+  if(drifting){ const o=drift.off; w.num(o.px); w.num(o.py); w.num(o.pz); w.num(o.tx); w.num(o.ty); }
+  inputs.writeView(w);
+}, inputs.writeScene);
+for(const ev of ['pointerdown','pointermove','pointerup','wheel','click','keydown','input','change'])
+  addEventListener(ev, ()=>gate.look(), { passive:true, capture:true });   // 用户操作：当帧就看场景
+// 窗口重新露出时浏览器可能已回收画布内容
+for(const ev of ['visibilitychange','pageshow']) addEventListener(ev, ()=>inputs.invalidate(), { capture:true });
+const statsTail=()=>`${quality.label}${settings.qualityMode==='auto' ? '（自动调节）' : '（已锁定）'} · ${runtime.fishTotal()} 条鱼`;
+let idle=false, statsText='';                     // idle = 暂停且画面静止，正在停渲
+const setStats=(/** @type {string} */ s)=>{ if(s!==statsText) statsEl.textContent=statsText=s; };
+
+/** @param {boolean} [force] 工具逐帧调用时为真：每次都真画 */
+function frame(force=false){
   if(contextLost) return;
-  renderer.info.reset();                          // 与 autoReset=false 配对：统计覆盖主场景+阴影+后期整帧
-  const ft=frameClock.tick(time.delta(), paused);
+  const still=halted();
+  if(!still) renderer.info.reset();              // 与 autoReset=false 配对：统计覆盖主场景+阴影+后期整帧；停渲时保留上一完整帧的数
+  const ft=frameClock.tick(time.delta(), still);
   const rawDt=ft.rawDt, dt=ft.dt;
   U.time.value+=ft.simDt;
   const t=U.time.value;
 
-  if(!paused) ambience.update(dt, t);             // 昼夜（自动循环 / 本地时间）+ 开缸浊度
+  if(!still) ambience.update(dt, t);             // 昼夜（自动循环 / 本地时间）+ 开缸浊度
 
   if(camTween){                                 // 相机运镜
     camTween.t+=dt;
@@ -546,7 +570,7 @@ function frame(){
 
   const wxNow=weather.frame();                   // 每帧只算一次天气帧
   let shake=null;
-  if(!paused){
+  if(!still){
     // 兴奋度：有饲料 → 升到食欲上限（饿 → 疯抢，饱 → 懒散）
     const care=runtime.care;
     care.update(dt);
@@ -582,18 +606,28 @@ function frame(){
   } else {
     bubbles.mesh.visible=settings.bubbles && air.on;
   }
-  sound.update(dt, !paused && settings.bubbles && air.on);
+  sound.update(dt, !still && settings.bubbles && air.on);
   editor.update(t);
   const natural=isNatural(runtime.doc.tank);
-  if(!paused) sky.update(dt, dayNight.k, wxNow, hoodSpot.position, natural);
+  if(!still) sky.update(dt, dayNight.k, wxNow, hoodSpot.position, natural);
   sky.place(camera.position);
   reflect.setDim(reflectDim(dayNight.k, wxNow));
   runtime.glowShore(dayNight.k);                 // 先点灯，反射 pass 里的石灯才是亮的
   // 反射 → 焦散泼溅（按实时波面，随浪与水流走；焦散关时不画）→ 阴影限频（频率随画质档）→ 后期链；
   // 暂停时焦散与阴影都不更新。shake = 敲玻璃的镜头轻震，只影响本帧渲染
-  const drifting=drift.update(dt, t, !!camTween || editor.active || photo.on || paused)>0;
-  chain.render({ drift:drifting ? { off:drift.off, target:controls.target } : null, reflectOn:natural && !editor.active && waterMesh.visible, rawDt, shake,
-    sim:paused ? null : { t, dt, flow:U.flow.value, chop:U.chop.value, caustics:causticsOn.value>0 } });
+  drifting=drift.update(dt, t, !!camTween || editor.active || photo.on || still)>0;
+  reflectOn=natural && !editor.active && waterMesh.visible;
+  if(still && !force && !gate.due()){
+    frameClock.skip();
+    setStats(`已暂停，画面静止时不重画 · ${statsTail()}`);   // 锁档、鱼数可能不改画面也会变，每帧对一次
+    if(!idle){ idle=true; updateCareHud(); }
+    return;
+  }
+  idle=false;
+  if(still) renderer.info.reset();
+  chain.render({ drift:drifting ? { off:drift.off, target:controls.target } : null, reflectOn, rawDt, shake,
+    sim:still ? null : { t, dt, flow:U.flow.value, chop:U.chop.value, caustics:causticsOn.value>0 } });
+  if(still && !force) gate.drawn(); else gate.reset();
 
   const w=(/** @type {any} */ (window));
   if(!w.__aqReady){                              // 首帧：隐藏加载层
@@ -607,14 +641,15 @@ function frame(){
   // FPS / 自动画质：按真实帧间隔统计（页面隐藏回来的大间隔重置窗口，不计入）
   const fps=ft.fps;
   if(fps!=null){
-    statsEl.textContent=`实时 ${fps} FPS · ${quality.label}${settings.qualityMode==='auto' ? '（自动调节）' : '（已锁定）'} · ${runtime.fishTotal()} 条鱼`;   // 设置 › 画面
+    setStats(`实时 ${fps} FPS · ${statsTail()}`);   // 设置 › 画面
     updateCareHud();
     if(settings.qualityMode==='auto') quality.sample(fps, ft.realT);   // 门槛/迟滞按真实秒计：低帧率下模拟时间会被 clamp 拖慢
   }
 }
 // 一次提交首屏材质，避免首帧绘制时每遇到一种材质都停下来等驱动编译。
 chain.precompile().catch(err=>console.warn('[scene] 首屏预编译失败，由首帧接管', err));
-renderer.setAnimationLoop(frame);
+const loop=()=>frame();                            // three 会传时间戳进来，不能直接当 force
+renderer.setAnimationLoop(loop);
 
 addEventListener('resize',()=>{
   if(!innerWidth || !innerHeight) return;         // 最小化 / 隐藏时尺寸为 0：保持原来的投影与画布，恢复时会再来一次 resize
@@ -629,7 +664,7 @@ addEventListener('resize',()=>{
 installDebug({ composer, schools, obstacles, air, feeder, dayNight, ambience, settings, input, fishCard, runtime, store, editor, camera, controls, waterPass, lure, renderPass,
   bloom, lens, scene, hoodSpot, waterMesh, glassHigh, modelPreviewStats, updateCareHud, switchScene, randomFeedPoint,
   sky, reflect,
-  stopCamTween:()=>{ camTween=null; }, renderer, loopFrame:frame, quality, time, drift,
+  stopCamTween:()=>{ camTween=null; }, renderer, loopFrame:()=>frame(true), quality, time, drift,
   isPaused:()=>paused, setPaused,
   setCycle:(/** @type {boolean} */ on)=>{ settings.cycle=on; },   // 只改本次运行，不落盘
   settingsPanel,
@@ -645,7 +680,7 @@ installDebug({ composer, schools, obstacles, air, feeder, dayNight, ambience, se
   glbLoaded:()=>Object.keys(glbMap).filter(k=>/** @type {any} */ (glbMap)[k]),
   // 隐藏页面里 rAF 停摆（three 的动画循环已被启动占位）时重启主循环；
   // 配合先把 window.requestAnimationFrame 换成 setTimeout 垫片使用
-  restartLoop(){ renderer.setAnimationLoop(null); renderer.setAnimationLoop(frame); } });
+  restartLoop(){ renderer.setAnimationLoop(null); renderer.setAnimationLoop(loop); } });
 
 lab?.mountLab({ runtime, quality, tweenCam, home:()=>camPresets()[0] });
 

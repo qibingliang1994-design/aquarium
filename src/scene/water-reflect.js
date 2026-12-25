@@ -62,6 +62,8 @@ export function createWaterReflect({ renderer, scene, camera, waterMesh, waterUn
       else setOn(0);
     },
     get on(){ return waterUniforms.uReflectOn.value; },
+    /** 当前档位与调试开关是否允许画倒影（停渲判断用：这两样改了，场景里要等画过才看得出来） */
+    get wanted(){ return tier.on && force!==false; },
     /** @param {number} v 0..1，雨雾夜压暗 */
     setDim(v){ waterUniforms.uReflectDim.value = v; },
     /** 调试：false 强制不渲 @param {boolean|null} on */

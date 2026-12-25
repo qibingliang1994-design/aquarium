@@ -9,9 +9,49 @@ import * as THREE from 'three';
  *   uniform 是共享引用，贴图到位后改 value 热替换，不触发重编译
  * - 组合式注入：与 injectCaustics / injectSurfaceDetail 叠加（各自重发
  *   `#include <…>` 锚点，顺序无关），customProgramCacheKey 串接防程序串味
+ * - 2048² WebP 交给浏览器后台线程解码：直接上传 <img> 会在主线程同步解码，老设备每张卡近半秒
  * ================================================================ */
 
 const loader=new THREE.TextureLoader();
+
+/** 旧 Safari / Firefox 不认下面的解码选项，门槛与 three 的 GLTFLoader 相同 */
+function canDecodeOffThread(){
+  if(typeof createImageBitmap!=='function') return false;
+  const ua=navigator.userAgent, v=Number(/(?:Firefox|Version)\/(\d+)/.exec(ua)?.[1] ?? 0);
+  if(ua.includes('Firefox')) return v>=98;
+  return !/^((?!chrome|android).)*safari/i.test(ua) || v>=17;
+}
+
+/** 位图进显卡后换回压缩原图：位图每张常驻 16 MB，<img> 只占文件大小，上下文恢复时 three 照样能重传
+ * @param {THREE.Texture} t @param {ImageBitmap} bitmap @param {Blob} blob */
+function releaseAfterUpload(t,bitmap,blob){
+  t.onUpdate=()=>{
+    t.onUpdate=null;
+    const img=new Image(), url=URL.createObjectURL(blob);
+    img.onload=()=>{ URL.revokeObjectURL(url); t.image=img; t.flipY=true; bitmap.close(); };   // 不加版本号，不会重传
+    img.onerror=()=>URL.revokeObjectURL(url);   // 换不回来就留着位图
+    img.src=url;
+  };
+}
+
+/** 加载一张贴图。后台解码走不通（不支持、断网、解码失败）都退回 <img>，由它决定成败
+ * @param {string} url @param {(t:THREE.Texture)=>void} ok @param {()=>void} fail */
+function loadTexture(url,ok,fail){
+  const viaImg=()=>{ loader.load(url,ok,undefined,fail); };
+  if(!canDecodeOffThread()) return viaImg();
+  // 低优先级与 <img> 相同，慢网下不和首帧要用的模型抢带宽
+  fetch(url,/** @type {RequestInit} */ ({ priority:'low' })).then(async r=>{
+    if(!r.ok) throw new Error(`${r.status}`);
+    const blob=await r.blob();
+    // WebGL 上传 ImageBitmap 时不理会 flipY / 预乘 / 色彩转换，都在解码时定好
+    const bitmap=await createImageBitmap(blob,{ imageOrientation:'flipY', premultiplyAlpha:'none', colorSpaceConversion:'none' });
+    const t=new THREE.Texture(bitmap);
+    t.flipY=false; t.needsUpdate=true;
+    releaseAfterUpload(t,bitmap,blob);
+    return t;
+  }).then(ok,viaImg);
+}
+
 /** @type {Map<string, { map:THREE.Texture, nor:THREE.Texture, loaded:boolean, failed:boolean, listeners:((p:any)=>void)[] }>} */
 const cache=new Map();
 
@@ -32,13 +72,13 @@ export function surfacePair(/** @type {string} */ name){
   let left=2;
   const done=()=>{ if(--left<=0){ p.loaded=true; for(const f of p.listeners.splice(0)) f(p); } };
   const load=(/** @type {boolean} */ srgb)=>{
-    loader.load(`tex/${name}${srgb?'':'_n'}.webp`,(/** @type {any} */ t)=>{
+    loadTexture(`tex/${name}${srgb?'':'_n'}.webp`,t=>{
       t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;
       t.wrapS=t.wrapT=THREE.RepeatWrapping;
       t.anisotropy=8;
       if(srgb) p.map=t; else p.nor=t;
       done();
-    },undefined,()=>{ p.failed=true; done(); });   // 仍通知监听者，着色时不放大白色占位图
+    },()=>{ p.failed=true; done(); });   // 仍通知监听者，着色时不放大白色占位图
   };
   load(true); load(false);
   return p;

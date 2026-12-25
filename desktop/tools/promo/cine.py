@@ -15,6 +15,7 @@ from driver import ROOT, Run, Sink
 from live import browser
 from slot import hold
 from clips import Encoder
+from review_kit import make_contact
 
 OUT, FPS = ROOT/'.tmp/promo/film', 30
 
@@ -174,6 +175,7 @@ def main():
     ap.add_argument('--span')
     ap.add_argument('--n',type=int,default=48)
     ap.add_argument('--size',default='1080x1920')
+    ap.add_argument('--contact',type=int,default=0,help='拍完后按每 N 帧自动出全片接触表，如 --contact 8')
     ap.add_argument('--port',type=int,default=5195)
     a = ap.parse_args()
     if a.draft:
@@ -215,6 +217,9 @@ def main():
                 off = drift(shot.track,film.shoot(part,a.n,enc),lo)
                 enc.done()
                 print('鱼位与规划时的最大偏差',off,flush=True)
+                if a.contact>0:
+                    cinfo = make_contact(OUT/f'{name}.mp4',OUT/f'{name}-contact.jpg',every=a.contact,fps=FPS)
+                    print('接触表',cinfo['output'],f"({cinfo['count']} 格)",flush=True)
             print(shot.name,f'{time.time()-t0:.0f} 秒',film.r.errors[:3],flush=True)
             film.close()
 

@@ -9,6 +9,7 @@ import numpy as np
 from types import SimpleNamespace
 from PIL import Image
 from playwright.sync_api import sync_playwright
+from colorstats import compare_images
 from driver import ROOT, Run
 from live import browser
 from slot import hold
@@ -74,7 +75,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument('out'); ap.add_argument('--scene', default='classic'); ap.add_argument('--ids', default=''); ap.add_argument('--kinds', default=','.join(KINDS)); ap.add_argument('--views', default='final')
     ap.add_argument('--size', default='1920x1080'); ap.add_argument('--frames', type=int, default=24); ap.add_argument('--opt', default='{}'); ap.add_argument('--port', type=int, default=5195); ap.add_argument('--fmt', default='jpg'); ap.add_argument('--suffix', default=''); ap.add_argument('--js', default=''); ap.add_argument('--fish', default='', help='换掉鱼单，如 bitterling:4'); ap.add_argument('--fresh', action='store_true', help='不用常驻页面，新开一张干净的'); ap.add_argument('--make', action='store_true', help='先重新合成 --ids 里的鱼'); ap.add_argument('--sheet', action='store_true')
     ap.add_argument('--coats', default='', help='依次拍这几个个体，如 0,3'); ap.add_argument('--base', default='', help='改前目录，拼改前改后对照')
-    ap.add_argument('--ref', nargs='+', default=[], help='实拍特写，拼在对照图最下面一行'); ap.add_argument('--sway', action='store_true', help='另收一段慢转，和 --base 比帧间跳动'); a = ap.parse_args()
+    ap.add_argument('--ref', nargs='+', default=[], help='实拍特写，拼在对照图最下面一行'); ap.add_argument('--color-diff', action='store_true', help='与首张 --ref 输出数值色差对照并写入 color-diff.json'); ap.add_argument('--sway', action='store_true', help='另收一段慢转，和 --base 比帧间跳动'); a = ap.parse_args()
     if missing := [f for f in a.ref if not pathlib.Path(f).is_file()]: ap.error('找不到参照图：'+'、'.join(missing))
     if a.make: make(a.ids.split(',') if a.ids else ap.error('--make 要配 --ids'))
     hold(); r = Run(SimpleNamespace(out=str(ROOT/'.tmp/check/fishshot'), scene=a.scene, port=a.port, size=a.size, query={'fish':a.fish} if a.fish else {}), ['fishshot'])
@@ -94,6 +95,12 @@ def main():
         print(out/'compare.jpg' if pairs else f'{a.base} 里没有同名的改前图')
         for f in swings: print(swaydiff(base/f.name, f) if (base/f.name).exists() else f'{a.base} 里没有 {f.name}，改前也要加 --sway 拍一次')
     if a.ref and pic: Image.fromarray(with_refs(np.asarray(Image.open(pic).convert('RGB')), a.ref)).save(pic, quality=93, subsampling=0)
+    if a.color_diff and a.ref:
+        diffs = {}
+        for name in done:
+            diffs[name] = compare_images(out/name, a.ref[0])
+            print(f'[色差 {name}] {diffs[name]["summary"]}')
+        (out/'color-diff.json').write_text(json.dumps(diffs, ensure_ascii=False, indent=2), encoding='utf8')
     if log := dict.fromkeys(r.errors+r.warnings): print('\n'.join(log)[:4000])
 
 

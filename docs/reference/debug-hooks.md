@@ -12,3 +12,12 @@ Added during the architecture migration (see `src/debug.js` for the full, curren
 - `drift(on)` — enable / disable the idle camera float for this run; returns `{ enabled, off }`. Turn it off for same-camera screenshots taken after 7 idle seconds.
 - `careObj` — the current scene's care object (drive a milestone, check that the arrival persisted).
 - `editor().debug.session` — the `edit-session` instance behind the editor.
+
+## 桌面版调试接口补充（`desktop/src/debug.js` · `window.__dt`）
+
+除 [desktop/README.md](../../desktop/README.md#常驻页面) 已列出的接口外，像素级排障可使用：
+
+- `await __dt.inspectPixel(x, y, { labels=false, includeHidden=false, maxHits=16 })`：
+  - `rayHits`：沿该像素视线穿透的 `tank` / `exterior` / `image`（折射代理）物件列表（含 `name`、`entityId`、`visible`、`distance`、`point`、`instanceId`）；`includeHidden: true` 时包含隐藏物体。
+  - `channels`：该像素处 `gAlb`、`gNor`、`gMat`、`direct`、`indirect`、`comp`、`face` 的可读浮点读数（自动解码 Float16）。
+  - `gbuffer`（传 `{ labels: true }` 时）：重画一次 G-buffer 标签并读回该像素最终赢得深度测试的对象标签、实体 ID 与精确世界坐标（读完自动 `pipe.cut()` 防污染后续帧）。

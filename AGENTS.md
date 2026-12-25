@@ -16,7 +16,7 @@
 ## 按需查阅
 
 - [设计与验收](DESIGN.md) · [架构与分卷索引](ARCHITECTURE.md) · [工程约束与命令](CLAUDE.md)
-- [模块速查与渲染](docs/reference/modules.md) · [鱼群与新增物种](docs/reference/fish-pipeline.md) · [造景编辑与新增物件](docs/reference/scenes-editor.md) · [主循环与设置项](docs/reference/main-loop.md) · [调试接口](docs/reference/debug-hooks.md) · [工具链、CI 与测试分组](docs/reference/toolchain-tests.md)
+- [模块速查与渲染](docs/reference/modules.md) · [鱼群与新增物种](docs/reference/fish-pipeline.md) · [造景编辑与新增物件](docs/reference/scenes-editor.md) · [主循环与设置项](docs/reference/main-loop.md) · [调试接口](docs/reference/debug-hooks.md) · [工具链、CI 与测试分组](docs/reference/toolchain-tests.md) · [视觉故障速查](docs/reference/visual-faults.md) · [独立盲审模板](docs/reference/visual-blind-review.md)
 - [桌面鱼种制作流程](docs/desktop-fish-iteration.md) · [AI 生图 Nano Banana 3](docs/reference/nano-banana.md)（只走 agy-gemini-app）· [回放与固定步长](docs/回放与固定步长.md) · [源素材清单](docs/源素材清单.md) · [桌面版入口](desktop/README.md)
 - 代码改动让参考文档过时时，同一次改动里更新对应页。
 

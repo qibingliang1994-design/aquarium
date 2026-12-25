@@ -1,5 +1,5 @@
 /* window.__dt：验收协议的驱动接口（定格、机位、通道剥离、像素回读、GPU 计时） */
-import { Vector3, Box3, RenderTarget, RGBAFormat, UnsignedByteType, NearestFilter } from 'three/webgpu';
+import { Vector2, Vector3, Box3, Raycaster, RenderTarget, RGBAFormat, UnsignedByteType, NearestFilter } from 'three/webgpu';
 import { giCodeRead } from './gi.js';
 import { createMeter } from './light/meter.js';
 import { attribute, float, mrt, select, uv, vec3, vec4, positionWorld, sqrt, uniform, wgslFn } from 'three/tsl';
@@ -254,8 +254,76 @@ export function installDebug(ctx){
     },
     relit:false,
     restartGI(){ gi.restart(); },
+    /** 像素级反查（先问场景那里有什么，再动材质）：
+     *  给定画布像素 (x, y)，返回：
+     *  - rayHits：沿视线穿透的缸内/缸外/折射代理物件列表（includeHidden=true 时含隐藏物件）
+     *  - channels：该像素处 G-buffer（albedo/normal/mat）与线性通道（direct/indirect/comp/face）的浮点读数
+     *  - gbuffer（opts.labels=true 时）：重画一次标签缓冲读回该像素最终赢得深度测试的对象名、实体 ID 与世界坐标 */
+    async inspectPixel(x, y, opts={}){
+      const { x:w, y:h } = F.res.value;
+      const px = Math.max(0, Math.min(w - 1, Math.round(x))), py = Math.max(0, Math.min(h - 1, Math.round(y)));
+      const ndc = new Vector2(((px + 0.5) / w) * 2 - 1, 1 - ((py + 0.5) / h) * 2);
+      const rc = new Raycaster(); rc.setFromCamera(ndc, camera);
+      const roots = [['tank', tank.group], ['exterior', exterior], ['image', ctx.images.root]];
+      const isVis = o => { for(let p = o; p; p = p.parent) if(!p.visible) return false; return true; };
+      const includeHidden = !!opts.includeHidden, rayHits = [];
+      for(const [layer, root] of roots){
+        if(!root) continue;
+        for(const hit of rc.intersectObject(root, true)){
+          const src = hit.object.userData.src ?? hit.object;
+          const visible = isVis(hit.object) && (src === hit.object || isVis(src));
+          if(!includeHidden && !visible) continue;
+          const item = tank.hard.list.find(e=>e.hi===src || e.lo===src);
+          rayHits.push({
+            layer,
+            name: item?.kind ?? src.name ?? hit.object.name ?? '',
+            entityId: item?.id ?? '',
+            visible,
+            distance: +hit.distance.toFixed(4),
+            point: hit.point.toArray().map(v=>+v.toFixed(4)),
+            instanceId: hit.instanceId ?? null,
+          });
+        }
+      }
+      rayHits.sort((a,b)=>a.distance - b.distance);
+      const readPx = async (name, idx, half) => {
+        const raw = await api.read(name, px, py, 1, 1, idx);
+        return (half ? raw.map(f16) : raw.map(v=>v/255)).map(v=>+v.toFixed(4));
+      };
+      const channels = {
+        gAlb: await readPx('g', 0, false),
+        gNor: await readPx('g', 1, true),
+        gMat: await readPx('g', 2, false),
+        direct: await readPx('lit', 0, true),
+        indirect: await readPx('lit', 1, true),
+        comp: await readPx('comp', 0, true),
+        face: await readPx('face', 0, true),
+      };
+      let gbuffer = null;
+      if(opts.labels){
+        const res = await api.labels(false);
+        const raw = await api.read('g', px, py, 1, 1, 1);
+        const vals = raw.map(f16), idx = Math.round(vals[3]);
+        gbuffer = {
+          label: res.labels[idx] ?? '未知',
+          entityId: res.entities[idx] ?? '',
+          id: idx,
+          worldPos: vals.slice(0,3).map(v=>+v.toFixed(4)),
+        };
+        pipe.cut();
+      }
+      return { px, py, res:[w,h], rayHits: rayHits.slice(0, opts.maxHits ?? 16), channels, gbuffer };
+    },
   };
   window.__dt = api;
+}
+
+/** IEEE 754 Float16 bit-pattern → JS number（用于单像素线性缓冲可读回读） */
+export function f16(h){
+  const s = (h & 0x8000) ? -1 : 1, e = (h >> 10) & 0x1f, m = h & 0x03ff;
+  if(e === 0) return s * Math.pow(2, -14) * (m / 1024);
+  if(e === 31) return m ? NaN : s * Infinity;
+  return s * Math.pow(2, e - 15) * (1 + m / 1024);
 }
 
 /** 回读的数据交给检查工具：它开了收件口（window.__sink）就直接传二进制，1080p 半浮点一张约 40 毫秒；没开就转 base64，约半秒。

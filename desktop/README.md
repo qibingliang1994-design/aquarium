@@ -227,6 +227,8 @@ python tools/quiet.py                           # 现在的环境能不能测性
 python -X utf8 -m unittest discover -s tools    # 工具自己的单测，也随 Vitest 跑
 python tools/passes.py cam_hero                # 逐 pass 分项
 python tools/film.py <输出.mp4> <场景>          # 10 秒环绕视频，一段约 34 秒，三段同时录共 52 秒
+python -X utf8 tools/shader_lookup.py "焦散"    # 离线检索 1,000 份 GLSL 图形学研究（支持中英文词条与 --group / --list-groups）
+python -X utf8 tools/colorstats.py <渲染图> <实拍图>  # 输出亮度分位、RGB 均值、环形主色相角与饱和度差（smoke --turn --ref 默认输出，fishshot 加 --color-diff）
 ```
 
 画质升级宣传片（都在 `tools/promo/`，4K 60 帧，分镜在 `shots.json`，时间表在 `plan.py`）：
@@ -240,7 +242,11 @@ python -X utf8 tools/promo/cut.py <输出目录> [--at 秒,秒]  # 剪辑与字�
 竖屏短片“一粒光”（26.3 秒 1080×1920，[导演阐述](../docs/promo/一粒光/导演阐述.md)）。运镜、光点路线、焦点和灯光都在 `light_shots.py`：
 
 ```bash
-python -X utf8 tools/promo/cine.py reef --draft            # 小样；--track 只记鱼位，--at 1.2,3.5 出高清静帧
+python -X utf8 tools/promo/cine.py reef --draft            # 小样；--track 只记鱼位，--at 1.2,3.5 出高清静帧，--contact 8 拍完自动出全片接触表
+python -X utf8 tools/promo/review_kit.py contact <视频或帧目录> <输出.jpg> --every 8   # 全片接触表与静态段统计
+python -X utf8 tools/promo/review_kit.py matrix <输出.jpg> --cols A,B,C --rows t0,t1 --files … [--crop x,y,w,h]  # 多方案×多时刻 Look 矩阵
+python -X utf8 tools/promo/review_kit.py patch <原图> <重渲图> <输出图> --box x,y,w,h  # 局部 ROI 羽化替换 + 8×8 分块接缝检验
+python -X utf8 tools/promo/review_kit.py breakdown <输出> --files <成片> <素模> <法线> --layers 成片,素模,法线 [--sweep]  # 像素级滑屏拆解
 python -X utf8 tools/promo/cine.py reef --span 0,250 --n 96   # 正片按格号分段拍；pond 的 0–24 格用 --n 240，光斑才圆
 python -X utf8 tools/promo/cine.py pond --span 117,294 --size 3200x1800 --n 12   # 横幅画面，放进屏幕里
 python -X utf8 tools/promo/light_cut.py screen             # 拆成屏幕贴图并画上鼠标箭头

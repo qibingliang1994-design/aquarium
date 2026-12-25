@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BoxGeometry, Matrix4, Mesh, PlaneGeometry, Vector3 } from 'three';
 import { float, vec3 } from 'three/tsl';
 import { gMaterial } from '../desktop/src/gbuffer.js';
-import { hasEmission, hasSand, isBackStrip, isLampPlane } from '../desktop/src/debug.js';
+import { f16, hasEmission, hasSand, isBackStrip, isLampPlane } from '../desktop/src/debug.js';
 import { HX, HZ, TH, WY } from '../desktop/src/dims.js';
 import { LAMP_Y } from '../desktop/src/lamps.js';
 import { SCENES, SCENE_NAMES } from '../desktop/src/scenes/index.js';
@@ -31,6 +31,16 @@ it('未出现在相机内的非灯具也要识别发光编码，粗糙度为 1 �
   const albedo = vec3(.5);
   expect(hasEmission(gMaterial({ albedo, rough:float(1) }))).toBe(false);
   expect(hasEmission(gMaterial({ albedo, emissive:float(.01) }))).toBe(true);
+});
+
+it('Float16 单像素解码覆盖零、正负数、次正规数与特殊值',()=>{
+  expect(f16(0x0000)).toBe(0);
+  expect(f16(0x3c00)).toBe(1);
+  expect(f16(0x3800)).toBe(0.5);
+  expect(f16(0xc000)).toBe(-2);
+  expect(f16(0x0001)).toBeCloseTo(2**-24, 12);
+  expect(f16(0x7c00)).toBe(Infinity);
+  expect(Number.isNaN(f16(0x7e00))).toBe(true);
 });
 
 it('光源按尺寸与位置关系认：灯面、背光条算，墙面、地面、挪了位的板不算',()=>{

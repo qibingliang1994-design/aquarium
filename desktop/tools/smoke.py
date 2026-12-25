@@ -17,6 +17,7 @@ from urllib.request import urlopen
 import numpy as np
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
+from colorstats import compare_arrays
 from driver import ROOT, TOOLS, Run
 from live import browser
 from slot import hold
@@ -190,6 +191,14 @@ def capture(r):
         r.image('turn',pic)
         compare(r,pic,'turn')
         Image.fromarray(with_refs(pic,r.args.ref)).save(r.out/'turn.jpg',quality=93)
+        if r.args.ref:
+            ref_arr = np.asarray(Image.open(r.args.ref[0]).convert('RGB'))
+            # 默认用侧面格（第 1 行第 3 列）或整张转身图与首张参考图做数值色彩对照，供快速定位偏色/明暗差
+            h2, w3 = pic.shape[0]//2, pic.shape[1]//3
+            side_cell = pic[:h2, w3*2:w3*3]
+            stats = compare_arrays(side_cell, ref_arr)
+            r.meta['refColor'] = stats
+            print('相对首张参照(侧格):', stats['summary'])
         if r.errors:
             raise RuntimeError(r.errors[0])
 

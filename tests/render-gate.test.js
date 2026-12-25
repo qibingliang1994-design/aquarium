@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { FrameSnapshot, createRenderGate, SETTLE_FRAMES, LOOK_EVERY } from '../src/systems/render-gate.js';
+import { FrameSnapshot, createRenderGate, haltState, SETTLE_FRAMES, LOOK_EVERY } from '../src/systems/render-gate.js';
 import { createFrameInputs, writeValue } from '../src/scene/frame-inputs.js';
 import { createFrameClock } from '../src/systems/frame-clock.js';
 
@@ -203,6 +203,50 @@ describe('画面输入收集', () => {
       expect(s.matches(w=>writeValue(w, v))).toBe(true);
       expect(s.matches(w=>writeValue(w, other[i]))).toBe(false);
     });
+  });
+});
+
+describe('画面该不该定住', () => {
+  it.each([
+    // paused, dialog, busy → covered, still
+    [false, false, false, false, false],
+    [false, true,  false, true,  true],
+    [false, true,  true,  false, false],   // 换缸、运镜、镜头滑行、首帧没出：先照常播放
+    [false, false, true,  false, false],
+    [true,  false, false, false, true],    // 暂停：镜头照走，covered 必须为否
+    [true,  true,  false, true,  true],
+    [true,  true,  true,  false, true],    // 暂停时换机位再开对话框：镜头先走完，模拟仍停着
+    [true,  false, true,  false, true],
+  ])('暂停 %s · 对话框 %s · 没做完 %s', (paused, dialog, busy, covered, still) => {
+    expect(haltState({ paused, dialog, busy })).toEqual({ covered, still });
+  });
+
+  it('打开对话框：画完收尾就不再画；关闭后第一帧就画，每帧都画', () => {
+    let time=0, dialog=false;
+    const gate=createRenderGate(w=>w.num(time), w=>w.num(time));
+    /** 与 main.js 的 frame 同一顺序 */
+    const frames=(/** @type {number} */ n)=>{
+      let drawn=0;
+      for(let i=0;i<n;i++){
+        const { still }=haltState({ paused:false, dialog, busy:false });
+        if(!still) time+=1/60;
+        if(still && !gate.due()) continue;
+        drawn++;
+        if(still) gate.drawn(); else gate.reset();
+      }
+      return drawn;
+    };
+    expect(frames(10)).toBe(10);
+    for(let k=0;k<20;k++){                         // 反复开关不留尾巴
+      dialog=true;
+      expect(frames(60)).toBe(SETTLE_FRAMES+1);
+      expect(frames(60)).toBe(0);
+      const t=time;
+      dialog=false;
+      expect(frames(1)).toBe(1);
+      expect(time-t).toBeCloseTo(1/60);            // 接着原处走，不补时间
+      expect(frames(10)).toBe(10);
+    }
   });
 });
 

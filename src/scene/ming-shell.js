@@ -32,21 +32,17 @@ function fret(ctx, /** @type {number} */ x0, /** @type {number} */ y0, /** @type
   }
 }
 
-/** 紫檀木纹底 @param {CanvasRenderingContext2D} ctx */
-function rosewoodBase(ctx, /** @type {number} */ w, /** @type {number} */ h){
-  ctx.fillStyle='#3a1a10'; ctx.fillRect(0,0,w,h);
-  for(let i=0;i<h;i+=2){
-    const k=0.5+0.5*Math.sin(i*0.21+Math.sin(i*0.037)*3);
-    ctx.fillStyle=`rgba(${k>0.6?'92,44,26':'28,10,6'},${0.12+0.1*k})`;
-    ctx.fillRect(0,i,w,2);
+/** @param {THREE.Group} group @param {{ W:number, H:number, D:number, CAB_H:number, CAB_Y:number, box:Function, woodTexture:Function, woodMaps:Function, lightPanel:Function }} k */
+export function buildMing(group, { W, H, D, CAB_H, CAB_Y, box, woodMaps, lightPanel }){
+  // 经漆面压深后接近牙板原底色 #3a1a10。纹饰只叠在颜色层，三张图共用整幅 UV。
+  const { map, bumpMap, roughnessMap }=woodMaps('rosewood', 0x7c4632, 0x411c12, { lines:30, warp:2.6 });
+  const lacquer={ bumpMap, bumpScale:0.42, roughnessMap, roughness:0.46, clearcoat:0.64, clearcoatRoughness:0.21 };
+  const wood=new THREE.MeshPhysicalMaterial({ map, ...lacquer });
+  /** @param {CanvasRenderingContext2D} ctx @param {number} w @param {number} h */
+  function rosewoodBase(ctx, w, h){
+    ctx.imageSmoothingQuality='high';
+    ctx.drawImage(map.image,0,0,w,h);
   }
-}
-
-/** @param {THREE.Group} group @param {{ W:number, H:number, D:number, CAB_H:number, CAB_Y:number, box:Function, woodTexture:Function, lightPanel:Function }} k */
-export function buildMing(group, { W, H, D, CAB_H, CAB_Y, box, woodTexture, lightPanel }){
-  // woodTexture 把线性通道直接写入 sRGB 画布，选色时预留这次压暗。柜面和木框共用薄漆。
-  const lacquer={ roughness:0.44, clearcoat:0.46, clearcoatRoughness:0.31 };
-  const wood=new THREE.MeshPhysicalMaterial({ map:woodTexture('rosewood', 0x9d6957, 0x623d34, { lines:30, warp:2.6 }), ...lacquer });
   // 铜面叶外圈经常擦拭，内圈留褐绿氧化斑。拉手正面也能露出擦亮的金色。
   const patina=canvasTex('ming-brass',256,256,(ctx,w,h)=>{
     const g=ctx.createRadialGradient(128,128,0,128,128,128);

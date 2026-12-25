@@ -18,12 +18,26 @@ let W=0, H=0, D=0, T=0;                 // 缸体外尺寸，由 buildShell 传�
 const CAB_H=0.72, CAB_Y=-0.38;          // 柜体高度与中心（顶面 ≈ -0.02，地面 -0.75）
 
 /* ---------- 程序化木纹（按 key 缓存，跨场景复用） ---------- */
+/** @type {Map<string, {map:THREE.CanvasTexture, bumpMap:THREE.CanvasTexture, roughnessMap:THREE.CanvasTexture}>} */
 const TEX=new Map();
 /** @param {string} key @param {number} base @param {number} dark @param {any} [opts] */
-function woodTexture(key, base, dark, { lines=26, warp=2.2 }={}){
-  if(TEX.has(key)) return TEX.get(key);
-  const w=1024, h=256, cv=document.createElement('canvas'); cv.width=w; cv.height=h;
-  const ctx=/** @type {CanvasRenderingContext2D} */ (cv.getContext('2d')), img=ctx.createImageData(w,h), d=img.data;
+function woodTexture(key, base, dark, opts={}){
+  return woodMaps(key, base, dark, opts).map;
+}
+/** @param {string} key @param {number} base @param {number} dark @param {{lines?:number, warp?:number}} [opts] */
+function woodMaps(key, base, dark, { lines=26, warp=2.2 }={}){
+  const cached=TEX.get(key);
+  if(cached) return cached;
+  const w=1024, h=256;
+  const layer=()=>{
+    const cv=document.createElement('canvas'); cv.width=w; cv.height=h;
+    const ctx=/** @type {CanvasRenderingContext2D} */ (cv.getContext('2d'));
+    const tex=new THREE.CanvasTexture(cv);
+    tex.anisotropy=8;
+    return { ctx, img:ctx.createImageData(w,h), tex };
+  };
+  const color=layer(), bump=layer(), rough=layer();
+  const d=color.img.data, heights=bump.img.data, roughness=rough.img.data;
   // 画布字节是 sRGB：按温润漆面曲线适当压深（避免全转 sRGB 后红木发粉、白蜡发灰、橡木发飘）
   const toWood=(/** @type {number} */ hex)=>{
     const c=new THREE.Color(hex).convertLinearToSRGB();
@@ -34,23 +48,29 @@ function woodTexture(key, base, dark, { lines=26, warp=2.2 }={}){
     // 顺纹扭曲共用同一坐标，晚材渐深，导管在早材处更显眼。
     const band=vnoise(x*0.003,y*0.016);
     const grain=y + (band-0.5)*warp*6 + (vnoise(x*0.012,y*0.034)-0.5)*1.7;
-    const phase=grain/h*lines + vnoise(x*0.002,grain*0.07)*0.45;
+    const phase=grain/h*lines + vnoise(x*0.002,grain*0.07)*0.85;
     const ring=0.5-0.5*Math.cos(phase*Math.PI*2);
     const fiber=vnoise(x*0.033,grain*0.82);
     const pore=sstep(0.7,0.95,fiber)*(1-0.65*ring);
-    const k=Math.min(1,0.06+0.44*ring*ring+0.20*fiber+0.24*pore+0.18*band);
+    const late=ring*ring*(0.6+0.4*band);
+    const k=Math.min(1,0.08+0.44*late+0.20*fiber+0.24*pore+0.18*band);
     const warmth=(vnoise(x*0.004+7,grain*0.028)-0.5)*0.08;
     const i=(y*w+x)*4;
     d[i]=Math.min(255,(a.r+(b.r-a.r)*k)*(1+warmth)*255);
     d[i+1]=Math.min(255,(a.g+(b.g-a.g)*k)*255);
     d[i+2]=Math.min(255,(a.b+(b.b-a.b)*k)*(1-warmth)*255);
     d[i+3]=255;
+    // 早材导管微凹偏哑，致密晚材微凸且更易抛光。高度和粗糙度都按线性值写入。
+    heights[i]=heights[i+1]=heights[i+2]=Math.max(0,Math.min(255,(0.52+0.34*late-0.46*pore-0.10*fiber)*255));
+    roughness[i]=roughness[i+1]=roughness[i+2]=Math.max(0,Math.min(255,(0.78-0.24*late+0.16*pore+0.09*fiber)*255));
+    heights[i+3]=roughness[i+3]=255;
   }
-  ctx.putImageData(img,0,0);
-  const tex=new THREE.CanvasTexture(cv);
-  tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=8;
-  TEX.set(key, tex);
-  return tex;
+  for(const { ctx, img } of [color,bump,rough]) ctx.putImageData(img,0,0);
+  color.tex.colorSpace=THREE.SRGBColorSpace;
+  bump.tex.colorSpace=rough.tex.colorSpace=THREE.NoColorSpace;
+  const maps={ map:color.tex, bumpMap:bump.tex, roughnessMap:rough.tex };
+  TEX.set(key, maps);
+  return maps;
 }
 
 /** 合批后用世界坐标保持拉丝间距，不随各个盒子的 UV 拉伸。
@@ -169,9 +189,9 @@ const BUILDERS={
     const panel=new THREE.Mesh(new THREE.PlaneGeometry(W*0.9,0.15), lightMat);
     panel.rotation.x=Math.PI/2; panel.position.set(0, ly-0.016, -0.05); group.add(panel);
     cables(group, [-W*0.4, W*0.4], ly, -0.05);
-    const oak=woodTexture('oak', 0xc9a173, 0x8e653f);
-    const body=new THREE.MeshStandardMaterial({ map:oak, roughness:0.62 });
-    const door=new THREE.MeshStandardMaterial({ map:oak, roughness:0.55 });
+    const oak=woodMaps('oak', 0xc9a173, 0x8e653f);
+    const body=new THREE.MeshStandardMaterial({ ...oak, bumpScale:0.72, roughness:0.68 });
+    const door=new THREE.MeshStandardMaterial({ ...oak, bumpScale:0.64, roughness:0.60 });
     cabinet(group, { body, door, doors:2, kick:0x1a120b });
     return lightMat;
   },
@@ -215,19 +235,20 @@ const BUILDERS={
   // 和风木框：胡桃木上下框与立柱 + 木质灯檐（暖光）+ 竖格栅柜
   zen(/** @type {any} */ group){
     const { box }=kit(group);
-    const walnut=woodTexture('walnut', 0x8c5f3c, 0x4a2c18, { lines:18, warp:3 });
+    const walnut=woodMaps('walnut', 0x8c5f3c, 0x4a2c18, { lines:18, warp:3 });
     const CW=W+0.3, CD=D+0.3;
-    walnut.wrapT=THREE.MirroredRepeatWrapping;
-    const wood=new THREE.MeshPhysicalMaterial({ map:walnut, roughness:0.48, clearcoat:0.3, clearcoatRoughness:0.32 });
+    for(const tex of Object.values(walnut)) tex.wrapT=THREE.MirroredRepeatWrapping;
+    const wood=new THREE.MeshPhysicalMaterial({ ...walnut, bumpScale:0.34, roughness:0.59, clearcoat:0.3, clearcoatRoughness:0.32 });
     // 合批后只有格栅突出柜面。沿竖条取连续木纹，避免每根都缩放并重复整张贴图。
-    wood.customProgramCacheKey=()=>'shell_walnut';
+    wood.customProgramCacheKey=()=>'shell_walnut_maps';
     wood.onBeforeCompile=sh=>{
       sh.uniforms.uCabFront={ value:CD/2 };
       sh.vertexShader='uniform float uCabFront;\n'+sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
-        if(position.z > uCabFront + 0.0005) vMapUv = vec2(0.75 + position.y, position.x * 1.6);`);
-      sh.fragmentShader=sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        float grainFade = 1.0 - smoothstep(0.012, 0.055, fwidth(vMapUv.y));
-        roughnessFactor += (0.07 - sampledDiffuseColor.g) * grainFade;`);
+        if(position.z > uCabFront + 0.0005) {
+          vMapUv = vec2(0.75 + position.y, position.x * 1.6);
+          vBumpMapUv = vMapUv;
+          vRoughnessMapUv = vMapUv;
+        }`);
     };
     for(const sz of [-1,1]) box(wood, W+0.14, 0.09, 0.07, 0, H+0.01, sz*(D/2+0.02), 0.01);
     for(const sx of [-1,1]) box(wood, 0.07, 0.09, D+0.11, sx*(W/2+0.035), H+0.01, 0, 0.01);
@@ -261,12 +282,12 @@ const BUILDERS={
 
   // 明式红木：紫檀推光漆框 + 翘头灯檐 + 宫灯 + 回纹牙板、团花门心、马蹄足的明式柜（ming-shell.js）
   ming(/** @type {any} */ group){
-    return buildMing(group, { W, H, D, CAB_H, CAB_Y, box:kit(group).box, woodTexture, lightPanel });
+    return buildMing(group, { W, H, D, CAB_H, CAB_Y, box:kit(group).box, woodTexture, woodMaps, lightPanel });
   },
 
   // ADA 水景缸：超白无框 + 玻璃 Lily Pipe + 方形铝吊灯 + 白蜡木柜（ada-shell.js）
   ada(/** @type {any} */ group){
-    return buildAda(group, { W, H, D, T, CAB_H, CAB_Y, box:kit(group).box, woodTexture, lightPanel, cabinet, glassEdges, siliconeSeams, cables, polishedGlass, brushedMetal });
+    return buildAda(group, { W, H, D, T, CAB_H, CAB_Y, box:kit(group).box, woodTexture, woodMaps, lightPanel, cabinet, glassEdges, siliconeSeams, cables, polishedGlass, brushedMetal });
   },
 };
 

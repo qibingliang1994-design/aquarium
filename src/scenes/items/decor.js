@@ -9,6 +9,7 @@ import { makeRockGeo } from './natural-geo.js';
 import { cragGeo } from './stone-geo.js';
 import { reefArchGeo } from './reef-arch-geo.js';
 import { woodTube, growLimb, forkOf, exitOf } from './wood-geo.js';
+import { fuseLimbs } from './wood-fuse.js';
 import { addMossShells } from './moss-shell.js';
 
 /* ================================================================
@@ -115,19 +116,27 @@ const ARCH_TWIG={ tint:WOOD_TINT, spread:[0.4,0.6], kids:[0,2], curl:0.16, top:1
 
 /** 沉木：渐细的主干拱 + 主侧枝 + 随机细枝 + 根部扎沙；原经典布局中位于 (0,-0.57)，坐标已减去该处沙面 */
 export function buildWood(/** @type {any} */ rng, /** @type {number} */ seed){
-  const mossMat=shared('mat:woodMoss', ()=>new THREE.MeshStandardMaterial({color:0x4a6b2f, roughness:1, flatShading:true}));
+  const mossMat=shared('mat:woodMoss', ()=>{
+    const m=new THREE.MeshStandardMaterial({color:0x49642d, roughness:0.78});
+    injectCaustics(m, 0.38, 'woodMoss');
+    injectSurfaceDetail(m, { freq:105, k:0.18, ao:0.31, key:'woodMossDet' });
+    return m;
+  });
   const V=(/** @type {number} */ x,/** @type {number} */ y,/** @type {number} */ z)=>new THREE.Vector3(x, y-0.3, z+0.57);
   const curve=new THREE.CatmullRomCurve3([V(-0.74,0.27,-0.54), V(-0.62,0.52,-0.57), V(-0.38,0.82,-0.6), V(0,1.0,-0.58),
     V(0.42,0.78,-0.6), V(0.66,0.42,-0.55), V(0.76,0.26,-0.53)]);
   const len=curve.getLength();
   /** @type {THREE.BufferGeometry[]} */ const geos=[];
+  /** @type {import('./wood-geo.js').Limb[]} */ const trace=[];
+  const shape={ flute:0.45, oval:0.22, ridgeK:0.10 };
+  const twigOpts={ ...ARCH_TWIG, ...shape, kink:0.25, trace };
   /** @type {{t:number, r:number, w:number}[]} */ const forks=[];
   const mainR=(/** @type {number} */ t)=>0.034+0.032*(1-t)+0.05*Math.max(0,1-t/0.07)**2+0.02*Math.max(0,(t-0.94)/0.06)**2;
   // 侧枝：从主干轴心长出（埋着的一段收细、出主干处鼓起颈圈），按持续转向弯出去；主侧枝再分一级杈，有的折断成短桩
   const twig=(/** @type {number} */ t0, /** @type {THREE.Vector3} */ dir, /** @type {number} */ l, /** @type {number} */ r0, /** @type {number} */ depth)=>{
     const rp=mainR(t0), ang=curve.getTangentAt(t0).angleTo(dir);
     forks.push(forkOf(t0, r0, rp));
-    growLimb(rng, seed, ARCH_TWIG, geos, curve.getPointAt(t0), dir, l, r0, depth, false, exitOf(rp, Math.min(ang, Math.PI-ang)));
+    growLimb(rng, seed, twigOpts, geos, curve.getPointAt(t0), dir, l, r0, depth, false, exitOf(rp, Math.min(ang, Math.PI-ang)));
   };
   twig(0.36, new THREE.Vector3(-0.45,0.9,-0.05), 0.48, 0.026, 1);
   const n=2+Math.floor(rng()*2);
@@ -136,27 +145,31 @@ export function buildWood(/** @type {any} */ rng, /** @type {number} */ seed){
     twig(t, new THREE.Vector3(rrange(rng,-0.3,0.6), 1, rrange(rng,-0.3,0.3)), rrange(rng,0.18,0.32), 0.012, 0);
   }
   // 主干：左端是粗根（喇叭口扎进沙里），向右逐渐变细；纵向裂缝、树瘤，两头埋沙处是劈裂断口
-  geos.push(woodTube(curve, mainR, { segs:Math.round(len*40), radial:16, seed, tint:WOOD_TINT, ridgeK:0.07, ridges:5,
+  geos.push(woodTube(curve, mainR, { ...shape, segs:Math.round(len*40), radial:16, seed, tint:WOOD_TINT, ridges:5, furrows:2,
     cracks:1, knots:2, end:'break', start:'break', forks }));
+  trace.push({ curve, rad:mainR });
   // 根须：粗端向两侧扎进沙里
   for(const dz of [-1,1]){
     const a=curve.getPointAt(0.02);
     const pts=[a.clone(), a.clone().add(new THREE.Vector3(-0.08,-0.06,dz*0.08)), a.clone().add(new THREE.Vector3(-0.14,-0.11,dz*0.16))];
-    geos.push(woodTube(new THREE.CatmullRomCurve3(pts), t=>0.024*(1-t*0.6), { segs:8, radial:8, seed:seed+20+dz, tint:WOOD_TINT, ridges:2, knots:0, end:'break', pinch:0.3, flareAt:0.03 }));
+    const root=new THREE.CatmullRomCurve3(pts), rad=(/** @type {number} */ t)=>0.024*(1-t*0.6);
+    geos.push(woodTube(root, rad, { ...shape, segs:8, radial:8, seed:seed+20+dz, tint:WOOD_TINT, ridges:2, knots:0, end:'break', pinch:0.3, flareAt:0.03 }));
+    trace.push({ curve:root, rad });
   }
+  fuseLimbs(geos, trace);
   const group=new THREE.Group();
   const merged=mergeGeometries(geos, false);
   for(const g of geos) g.dispose();
   if(merged) group.add(new THREE.Mesh(merged, woodMat()));
-  // 苔藓团：贴在主干上表面（主干截面有起伏，按半径抬到表面上）
+  // 苔藓压成薄片，嵌进主干上方的木脊
   const ts=[0.2,0.34,0.5,0.63];
   const moss=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.32,1), mossMat, ts.length);
   const mm=new THREE.Matrix4(), mq=new THREE.Quaternion(), ms=new THREE.Vector3(), mp=new THREE.Vector3();
   ts.forEach((t,i)=>{
-    mp.copy(curve.getPointAt(t)); mp.y+=mainR(t)*0.88;
+    mp.copy(curve.getPointAt(t)); mp.y+=mainR(t)*0.72;
     mp.x+=rrange(rng,-0.04,0.04); mp.z+=rrange(rng,-0.015,0.015);
     const s=rrange(rng,0.03,0.05);
-    ms.set(s*2,s*0.6,s*1.5);
+    ms.set(s*2.3,s*0.20,s*1.65);
     mq.setFromAxisAngle(UP, rng()*6.283);
     moss.setMatrixAt(i, mm.compose(mp,mq,ms));
   });

@@ -25,23 +25,22 @@ function growWood(rng, seed, o){
   return { object:castAll(new THREE.Mesh(geometry, woodMat())), obstacles };
 }
 
-/** 红沉木枝（杜鹃根）：细、三级分叉，主枝斜伸 17°~31°（"躺着伸出去"，不是立着）；局部长度约 1。
- *  S 形弯、枝头收成细尖，末梢常挂一两根发丝细枝，少数侧杈是折断的短桩 */
+/** 红沉木枝（杜鹃根）：主枝斜伸 14°~26°，细杈向上错开，末梢留一点厚度。 */
 export function buildBranchWood(/** @type {any} */ rng, /** @type {number} */ seed){
-  return growWood(rng, seed, { tint:{ base:0x5c3324, dark:0x1c0d07, light:0x8a6a58 },   // 栗红褐，朝上的棱面泡得发灰发浅
-    r0:0.042, len:[0.85,1.05], elev:[0.3,0.55], depth:2, spread:[0.45,0.62], kids:[0,3,4],
-    curl:0.24, tipK:0.1, brk:0.18, stub:[0.22,0.42], twigs:0.55, zMax:0.34, mainEnd:'tip', mainStart:'break', rootFlare:0.45,
-    density:2.6, oval:0.2, ridgeK:0.09, cracks:0, knots:1, bark:0, kink:0.34 });
+  return growWood(rng, seed, { tint:{ base:0x854936, dark:0x361d15, light:0xbc8266 },   // 湿红栗褐，亮脊留暖棕红
+    r0:0.045, len:[0.84,1.00], elev:[0.24,0.46], depth:2, spread:[0.46,0.64], kids:[0,3,4],
+    flow:[1,0.26,0], flowK:0.09, arch:0.06, fan:0.18, up:0.62, flute:0.35,
+    curl:0.30, tipK:0.14, brk:0.18, stub:[0.22,0.42], twigs:0.56, zMax:0.32, mainEnd:'tip', mainStart:'break', rootFlare:0.45,
+    density:2.6, oval:0.24, ridgeK:0.11, cracks:0, knots:1, bark:0, kink:0.32 });
 }
 
-/** 灰沉木枝（id 沿用 logWood）：水泡褪色的灰褐漂木粗枝，一头扎沙一头斜搭起来，几根交错成一堆。
- *  比红沉木枝略粗、略直，两级分杈，不少侧杈折断成参差的短桩，主枝末端是断口；纵向裂缝、树瘤，偶尔残留一小片树皮。
- *  基部半径 0.045（缩放 1.7 时直径约 4 cm，往上收细）：造景沉木是枝，不是原木 */
+/** 灰沉木枝（id 沿用 logWood）：灰褐长枝沿宽沟扭转，主梢收圆，侧杈间留劈裂短桩和残皮。 */
 export function buildLogWood(/** @type {any} */ rng, /** @type {number} */ seed){
-  return growWood(rng, seed, { tint:{ base:0x72675d, dark:0x221c17, light:0xb0a79c },   // 灰褐，朝上的棱面泡得发白
-    r0:0.045, len:[1.15,1.4], elev:[0.3,0.72], depth:2, spread:[0.32,0.5], kids:[0,2,3],   // 仰角 17°~41°：陡的几根撑起木堆的高处
-    curl:0.18, tipK:0.14, brk:0.4, stub:[0.25,0.55], twigs:0.35, up:0.35, zMax:0.3, mainEnd:'break', mainStart:'break', rootFlare:0.3,
-    density:2.6, oval:0.18, ridgeK:0.09, cracks:1, knots:2, bark:0.15, kink:0.28 });
+  return growWood(rng, seed, { tint:{ base:0x998779, dark:0x35271f, light:0xd8c9b8 },   // 暖银灰褐，裂缝留深棕
+    r0:0.048, len:[1.18,1.38], elev:[0.16,0.38], depth:2, spread:[0.32,0.5], kids:[0,2,3],
+    flow:[1,0.22,0], flowK:0.10, arch:0.12, fan:0.22, up:0.42, flute:0.55,
+    curl:0.24, tipK:0.14, brk:0.24, stub:[0.25,0.55], twigs:0.35, zMax:0.3, mainEnd:'tip', mainStart:'break', rootFlare:0.3,
+    density:2.6, oval:0.22, ridgeK:0.12, cracks:2, knots:2, bark:0.18, kink:0.28 });
 }
 
 /** 苔藓垫材质（核与壳层同款：壳层由 moss-shell.js 各自生成一份） */

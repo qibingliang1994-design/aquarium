@@ -46,7 +46,7 @@ export function fuseLimbs(geos, limbs, { soft=1.1, crease:ck=0.62 }={}){
     const n=clamp(Math.round(curve.getLength()/0.035), 4, 30), box=new THREE.Box3();
     const pts=Array.from({ length:n+1 }, (_, k)=>curve.getPointAt(k/n)), rs=pts.map((_, k)=>rad(k/n));
     pts.forEach(p=>box.expandByPoint(p));
-    return { pts, rs, box:box.expandByScalar(Math.max(...rs)*(1+soft)), tones:ringTones(geos[i]), segs:geos[i].userData.tube.segs };
+    return { pts, rs, box:box.expandByScalar(Math.max(...rs)*(1+soft)), tones:ringTones(geos[i]), segs:geos[i].userData.tube.sideSegs };
   });
   /** 点到一根枝表面的有符号距离；最近的轴上点写进 _q @param {THREE.Vector3} p @param {typeof chains[0]} c */
   const near=(p, c)=>{
@@ -91,6 +91,7 @@ export function fuseLimbs(geos, limbs, { soft=1.1, crease:ck=0.62 }={}){
       _n.fromBufferAttribute(nrm, i).lerp(_q.fromArray(to, i*3), w[i]*0.5).normalize();
       nrm.setXYZ(i, _n.x, _n.y, _n.z);
     }
+    weldSeam(g, g.userData.tube.segs, g.userData.tube.radial);
   });
   return { girth, crease };
 }

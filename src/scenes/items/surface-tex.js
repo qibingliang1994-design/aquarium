@@ -122,7 +122,7 @@ export function injectUvTex(mat, { name, k=1, gain=1.8, key='uvtex', bark }){
   onTexPair(pair,(/** @type {any} */ t)=>{ uni.tUvMap.value=t.map; uni.tUvNor.value=t.nor; uni.uUvOn.value=t.failed?0:1; });
   if(bark) onTexPair(bp,(/** @type {any} */ t)=>{ uni.tBkMap.value=t.map; uni.tBkNor.value=t.nor; uni.uBkOn.value=t.failed?0:1; });
   const prev=mat.onBeforeCompile, prevKey=mat.customProgramCacheKey?.() ?? '';
-  mat.customProgramCacheKey=()=>`${prevKey}_${key}`;
+  mat.customProgramCacheKey=()=>`${prevKey}_${key}_fiber`;
   mat.onBeforeCompile=(/** @type {any} */ sh)=>{
     prev?.(sh);
     Object.assign(sh.uniforms, uni);
@@ -131,6 +131,10 @@ export function injectUvTex(mat, { name, k=1, gain=1.8, key='uvtex', bark }){
     sh.fragmentShader=`uniform sampler2D tUvMap, tUvNor, tBkMap, tBkNor; uniform float uUvOn, uUvK, uUvGain, uBkOn, uBkS, uBkK, uBkGain;
 varying vec2 vTexUv; varying float vBark, vWoodY;\n`
       +sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      // 湿带沿同一批深沟上爬，水线两侧共用一个浸水权重。
+      float woodHeight = vWPos.y - uCauA.z;
+      float submerged = 1.0 - smoothstep( -0.018, 0.0, woodHeight );
+      float woodGroove;
       {
         vec3 alb = texture2D( tUvMap, vTexUv ).rgb * uUvGain;
         vec3 tn = texture2D( tUvNor, vTexUv ).xyz * 2.0 - 1.0; tn.xy *= uUvK;
@@ -141,22 +145,39 @@ varying vec2 vTexUv; varying float vBark, vWoodY;\n`
         vec3 bn = texture2D( tBkNor, vTexUv * uBkS ).xyz * 2.0 - 1.0; bn.xy *= uBkK;
         alb = mix( alb, bc, bk );
         tn = mix( tn, bn, bk );
+        float px = length( fwidth( vTexUv ) );
+        float resolved = 1.0 - smoothstep( 0.014, 0.075, px * mix( 1.0, uBkS, bk ) );
+        float up = transformNormalByInverseViewMatrix( normal, viewMatrix ).y;
+        float shade = 1.0 - smoothstep( -0.85, 0.02, up );
+        float crown = smoothstep( 0.12, 0.85, up );
+        const vec3 lum = vec3( 0.2126, 0.7152, 0.0722 );
+        // 漂木与树皮乘增益后的线性亮度中位数分别约 0.66、0.28，不能把整片树皮当深沟。
+        float relief = dot( alb, lum ) / max( mix( 0.66, 0.28, bk ), 0.01 );
+        woodGroove = ( 1.0 - smoothstep( 0.38, 0.84, relief ) ) * resolved * uUvOn;
+        float ridge = smoothstep( 0.91, 1.26, relief ) * ( 1.0 - bk ) * resolved;
+        float woodRough = roughnessFactor + 0.08 * bk + 0.16 * woodGroove - ( 0.2 + 0.04 * crown ) * ridge;
+        tn.xy *= resolved;
         float eg = clamp( -vBark, 0.0, 1.0 );
         if( eg > 0.5 ){
-          float r = length( vTexUv ), th = atan( vTexUv.y, vTexUv.x );
-          float n = dN3( vec3( vTexUv * 2.3, 3.0 ) ), w = fwidth( r ) * 34.0;
-          float ring = sin( ( r + n * 0.22 ) * 34.0 ) * ( 1.0 - smoothstep( 0.8, 2.6, w ) );      // 年轮：被木质不均匀地挤歪，远处淡出
-          float check = smoothstep( 0.93, 1.0, abs( cos( th * 3.5 + n * 5.0 ) ) ) * smoothstep( 0.12, 0.6, r );
-          alb = vec3( 0.86 + 0.12 * ring + 0.2 * dN3( vec3( vTexUv * 19.0, 7.0 ) ) ) * ( 1.0 - 0.55 * check );
-          tn = vec3( 0.0, 0.0, 1.0 );
+          float r = length( vTexUv ), th = atan( vTexUv.y, abs( vTexUv.x ) < 1e-6 ? 1e-6 : vTexUv.x );
+          float sap = smoothstep( 0.24, 0.8, r );
+          float n = dN3( vec3( vTexUv * 2.3, 3.0 ) ), phase = ( r + n * 0.22 ) * 34.0;
+          float ring = sin( phase ) * resolved;
+          float check = smoothstep( 0.93, 1.0, abs( cos( th * 3.5 + n * 5.0 ) ) ) * smoothstep( 0.12, 0.6, r ) * resolved;
+          woodGroove = check * uUvOn;
+          alb = vec3( 0.84 + 0.16 * sap + 0.13 * ring ) * ( 1.0 - 0.55 * check );
+          // 年轮高度的径向斜率决定微法线；朽心吸光，边材磨润。
+          tn = vec3( -0.22 * cos( phase ) * resolved * vTexUv / max( r, 1e-4 ), 1.0 );
+          woodRough = 0.76 - 0.21 * sap - 0.09 * ring + 0.12 * check;
         }
-        // 磨亮的顺纹反光，树皮、断口和近底的浸水木纤维吸光更强。
-        float submerged=1.-smoothstep(-0.02,0.02,vWPos.y-uCauA.z);
-        float grain=smoothstep(0.32,0.9,alb.r)*(1.-bk)*(1.-eg);
-        float polish=mix(0.4,grain,1.-smoothstep(0.02,0.12,length(fwidth(vTexUv))));
-        roughnessFactor=clamp(roughnessFactor+uUvOn*(0.09+0.08*bk-0.34*polish*submerged)+0.12*(1.-submerged),0.38,1.);
-        diffuseColor.rgb*=mix(0.68,1.,smoothstep(0.,0.14,vWoodY))*(1.-uUvOn*submerged*(0.19-0.15*polish));
         diffuseColor.rgb *= mix( vec3( 1.0 ), alb, uUvOn );
+        diffuseColor.rgb *= mix( 0.76, 1.0, smoothstep( 0.0, 0.14, vWoodY ) ) * ( 1.0 + 0.07 * crown - 0.2 * shade );
+        // 同一指数让弱通道略多吸光，保留顶点色的栗红与灰褐差异。
+        vec3 soaked = pow( max( diffuseColor.rgb, vec3( 0.0 ) ), vec3( 1.018 + 0.035 * woodGroove ) );
+        diffuseColor.rgb = mix( diffuseColor.rgb, soaked, submerged * uUvOn );
+        float film = submerged * crown * woodGroove * smoothstep( 0.56, 0.82, dN3( vWPos * 5.3 ) );
+        diffuseColor.rgb = mix( diffuseColor.rgb, dot( diffuseColor.rgb, lum ) * vec3( 0.56, 0.59, 0.36 ), 0.16 * film );
+        roughnessFactor = mix( roughnessFactor, clamp( woodRough + 0.09 * shade + 0.12 * film, 0.44, 0.96 ), uUvOn );
         tn = mix( vec3( 0.0, 0.0, 1.0 ), tn, uUvOn );
         vec3 dp1 = dFdx( -vViewPosition ), dp2 = dFdy( -vViewPosition );
         vec2 duv1 = dFdx( vTexUv ), duv2 = dFdy( vTexUv );
@@ -198,15 +219,23 @@ export function injectVeins(m, { color='vec3(0.56,0.57,0.54)', k=0.72, f=1, w=1,
  * 按世界高度与实时水面高算，拖动、缩放、倾斜后自动跟着走。接在 injectCaustics 与 injectSurfaceDetail 之后（用 vWPos / uCauA / dN3） @param {any} m */
 export function injectWetLine(m){
   const prev=m.onBeforeCompile, key=m.customProgramCacheKey();
-  m.customProgramCacheKey=()=>`${key}_wet`;
+  m.customProgramCacheKey=()=>`${key}_wetLine`;
   m.onBeforeCompile=(/** @type {any} */ sh, /** @type {any} */ rd)=>{
     prev.call(m, sh, rd);
     sh.fragmentShader=sh.fragmentShader.replace('#include <lights_physical_fragment>', `{
-        float h=vWPos.y-uCauA.z;
-        float top=0.02+0.11*dN3(vWPos*vec3(9.,2.,9.))*dN3(vWPos*3.1+5.)*2.+0.03*dN3(vWPos*31.);
-        float wet=smoothstep(-0.015,0.005,h)*(1.-smoothstep(top*0.6,top,h));
-        diffuseColor.rgb*=mix(vec3(1.),vec3(0.5,0.47,0.45),wet);
-        roughnessFactor=mix(roughnessFactor,0.38,wet*0.8);
+        // 毛细前沿高出水面 2–9 cm，深裂隙比相邻凸脊爬得更高；水下近岸平稳接暗，避免水线处跳出亮红橙带。
+        float patchNoise = dN3( vWPos * vec3( 9.0, 2.0, 9.0 ) );
+        float top = 0.02 + 0.045 * patchNoise + 0.025 * woodGroove;
+        float edge = max( 0.008, fwidth( woodHeight ) );
+        float dry = smoothstep( top - edge, top + edge, woodHeight );
+        float deepFade = smoothstep( -0.01, -0.14, woodHeight );
+        float gray = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+        vec3 bark = mix( diffuseColor.rgb, vec3( gray ), 0.54 ) * 1.18;
+        vec3 band = diffuseColor.rgb * vec3( 0.50, 0.46, 0.44 );
+        vec3 under = diffuseColor.rgb * mix( vec3( 0.62, 0.57, 0.53 ), vec3( 0.92, 0.90, 0.88 ), deepFade );
+        diffuseColor.rgb = mix( mix( band, bark, dry ), under, submerged );
+        float surfaceRough = mix( 0.34 + 0.08 * woodGroove, 0.86 + 0.08 * patchNoise, dry );
+        roughnessFactor = mix( surfaceRough, roughnessFactor, submerged );
       }
       #include <lights_physical_fragment>`);
   };

@@ -14,21 +14,26 @@ import { CAU_U } from '../../scene/caustics.js';
  * ================================================================ */
 
 const BARK = () => shared('mat:bark', () => {
-  const m = new THREE.MeshStandardMaterial({ color:0xd2bfae, roughness:0.92, metalness:0 });
-  m.customProgramCacheKey = () => 'pinePlates';
+  const m = new THREE.MeshStandardMaterial({ color:0xd2c7bc, roughness:0.92, metalness:0 });
+  m.customProgramCacheKey = () => 'pinePlatesV2';
   m.onBeforeCompile = sh => {
     sh.uniforms.uBarkWater = CAU_U.uCauA;
     // 沿用树皮贴图的暗缝，让水沿缝隙爬得更高。世界高度兼容批绘制。
     sh.fragmentShader = 'uniform vec4 uBarkWater;\n'+sh.fragmentShader.replace('#include <lights_physical_fragment>', `{
       float h = cameraPosition.y + (vec4(-vViewPosition,0.0)*viewMatrix).y - uBarkWater.z;
-      float crack = (1.0-smoothstep(0.045,0.113,diffuseColor.g))*uTexOn;
-      float soak = 1.0-smoothstep(0.01,0.12+0.085*crack,h);
-      diffuseColor.rgb *= (1.0-0.18*crack)*(1.0-0.29*soak);
-      roughnessFactor = mix(min(1.0,roughnessFactor+0.06*crack),0.46+0.1*crack,soak);
+      float detail = uTexOn*(1.0-smoothstep(0.03,0.22,length(fwidth(vOPos))*uTexS));
+      float crack = (1.0-smoothstep(0.026,0.088,diffuseColor.g))*detail;
+      float plate = smoothstep(0.052,0.128,diffuseColor.g)*detail;
+      float soak = 1.0-smoothstep(0.005,0.14+0.105*crack,h);
+      // 干皮凸片褪成暖灰，裂缝和近水的湿皮保留深褐，远景树干保留清晰裂纹不死黑。
+      vec3 dry = vec3(1.34,1.12,0.89)*dot(diffuseColor.rgb,vec3(0.3,0.6,0.1));
+      diffuseColor.rgb = mix(diffuseColor.rgb,dry,0.56*plate*(1.0-soak));
+      diffuseColor.rgb *= (1.0-0.28*crack)*(1.0-0.24*soak);
+      roughnessFactor = mix(min(1.0,roughnessFactor+0.07*crack),0.43+0.13*crack,soak);
     }
     #include <lights_physical_fragment>`);
   };
-  injectSurfaceTex(m, { name:'b_pine', scale:1.5, k:1.04, gain:1.28, key:'bark' });
+  injectSurfaceTex(m, { name:'b_pine', scale:1.5, k:1.25, gain:1.78, key:'bark' });
   injectWet(m, 'bark');
   return m;
 });
@@ -109,6 +114,44 @@ export const fireflyMat = () => shared('mat:firefly', () => {
   return m;
 });
 
+/** 重算法线后合拢侧面 UV 纵缝，端盖仍保留独立法线。
+ * @param {THREE.CylinderGeometry} geo */
+function smoothTube(geo){
+  geo.computeVertexNormals();
+  const { radialSegments:radial, heightSegments:segs } = geo.parameters;
+  const n = geo.attributes.normal, v = new THREE.Vector3(), w = new THREE.Vector3();
+  for(let i=0;i<=segs;i++){
+    const a = i*(radial+1), b = a+radial;
+    v.fromBufferAttribute(n, a).add(w.fromBufferAttribute(n, b)).normalize();
+    n.setXYZ(a, v.x, v.y, v.z);
+    n.setXYZ(b, v.x, v.y, v.z);
+  }
+}
+
+/** 沿弧长搬移渐细圆柱的各圈和端盖，保留原索引与 UV。
+ * @param {THREE.Curve<THREE.Vector3>} curve @param {number} r0 @param {number} r1
+ * @param {number} segs @param {number} radial @param {number} [flare] @param {boolean} [open] */
+function taperTube(curve, r0, r1, segs, radial, flare=0, open=true){
+  const len = curve.getLength(), centers = curve.getSpacedPoints(segs);
+  const { normals, binormals } = curve.computeFrenetFrames(segs, false);
+  const geo = new THREE.CylinderGeometry(r1, r0, len, radial, segs, open);
+  const p = geo.attributes.position, v = new THREE.Vector3();
+  for(let i=0;i<p.count;i++){
+    const j = Math.round((p.getY(i)/len+0.5)*segs);
+    const x = p.getX(i), z = p.getZ(i);
+    let scale = 1;
+    if(flare){
+      const a = Math.atan2(x,z), t = j/segs;
+      const lobe = 0.6+0.35*Math.cos(3*a+0.4)+0.15*Math.sin(4*a);
+      scale += flare*lobe*Math.exp(-12*t)+0.035*Math.sin(2*a+4*t);
+    }
+    v.copy(centers[j]).addScaledVector(normals[j], x*scale).addScaledVector(binormals[j], -z*scale);
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  smoothTube(geo);
+  return geo;
+}
+
 /**
  * @param {any} rng @param {number} seed
  */
@@ -123,13 +166,6 @@ export function buildPine(rng, seed){
   const tufts = [];
   const base = mergeVertices(new THREE.IcosahedronGeometry(1,1).deleteAttribute('uv').deleteAttribute('normal'));
   base.computeVertexNormals();
-  /** @param {THREE.Vector3} from @param {THREE.Vector3} to @param {number} r0 @param {number} r1 @param {boolean} [open] */
-  function limb(from, to, r0, r1, open=false){
-    const d = to.clone().sub(from), mid = from.clone().lerp(to, 0.5);
-    const part = new THREE.CylinderGeometry(r1, r0, d.length(), 6, 1, open);
-    part.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0), d.normalize()));
-    wood.push(part.translate(mid.x, mid.y, mid.z));
-  }
   // 每团树冠 = 一小块暗色内芯 + 一圈向外上方张开的针束；层间留出透缝，轮廓是针尖而不是球面
   /** @param {THREE.Vector3} tip @param {number} a @param {number} r */
   function crown(tip, a, r){
@@ -174,16 +210,22 @@ export function buildPine(rng, seed){
     geo.setIndex([...Array(n).keys()]);
     return geo;
   }
-  const fork = new THREE.Vector3(lean, 1.24, 0), top = new THREE.Vector3(-lean*0.4, 2.69, 0);
-  const foot = new THREE.Vector3(0,-0.005,0);
-  limb(foot, fork, 0.15, 0.076);
-  limb(fork, top, 0.078, 0.018);
+  const top = new THREE.Vector3(-lean*0.4, 2.69, 0);
+  const trunk = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0,-0.04,0), new THREE.Vector3(-0.09+lean*0.4,0.48,0.04),
+    new THREE.Vector3(0.12+lean,1.18,0.07), new THREE.Vector3(0.08+lean,1.63,-0.02),
+    new THREE.Vector3(-0.085,2.21,-0.05), top,
+  ]);
+  wood.push(taperTube(trunk, 0.137, 0.018, 12, 10, 0.43, false));
   for(let i=0;i<9;i++){
     const t = i/8, a = i*2.4+rng()*0.95, length = (0.49-0.15*t)*(0.86+rng()*0.21);
-    const y = 0.79+1.48*t+0.06*Math.sin(i*2.4);
-    const root = y<fork.y ? foot.clone().lerp(fork, (y-foot.y)/(fork.y-foot.y)) : fork.clone().lerp(top, (y-fork.y)/(top.y-fork.y));
-    const tip = new THREE.Vector3(length, 0.14+rng()*0.19, 0).applyAxisAngle(new THREE.Vector3(0,1,0), a).add(root);
-    limb(root, tip, 0.046-0.018*t, 0.012, true);
+    const root = trunk.getPointAt(0.305+0.54*t+0.022*Math.sin(i*2.4));
+    const rise = 0.11+rng()*0.16, sweep = Math.sin(a*1.6);
+    const tip = new THREE.Vector3(length, rise, 0).applyAxisAngle(UP, a).add(root);
+    const branch = new THREE.CubicBezierCurve3(root,
+      new THREE.Vector3(length*0.43, -0.09+0.06*t, 0.065*sweep).applyAxisAngle(UP, a).add(root),
+      new THREE.Vector3(length*0.8, rise*0.18, 0.05*sweep).applyAxisAngle(UP, a).add(root), tip);
+    wood.push(taperTube(branch, 0.049-0.021*t+0.003*sweep, 0.011, 6, 6));
     crown(tip, a, 0.4-0.1*t);
   }
   crown(top, rng()*Math.PI, 0.34);
@@ -223,20 +265,49 @@ function mapleLeafGeo(){
 /** @param {any} rng @param {number} seed */
 export function buildMaple(rng, seed){
   const g = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.13, 1.45, 6), BARK());
-  trunk.position.y = 0.7;
-  g.add(trunk);
+  const trunk = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0,-0.04,0), new THREE.Vector3(-0.055,0.26,0.025),
+    new THREE.Vector3(-0.11,0.53,0.055), new THREE.Vector3(-0.034,0.9,0.02),
+    new THREE.Vector3(0.035,1.17,-0.018), new THREE.Vector3(0.012,1.42,-0.055),
+  ]);
+  g.add(new THREE.Mesh(taperTube(trunk, 0.123, 0.046, 10, 10, 0.42, false), BARK()));
   // 主枝从树干向上分叉，叶簇围绕枝尖与树冠中心交替排布，低画质减叶后仍覆盖每枝。
   const crowns = [new THREE.Vector3(0, 2.06, 0)];
+  const leader = new THREE.CatmullRomCurve3([
+    trunk.getPointAt(0.96), new THREE.Vector3(-0.046,1.61,-0.08),
+    new THREE.Vector3(-0.07,1.84,0.015), crowns[0],
+  ]);
+  const twigs = [taperTube(leader, 0.046, 0.009, 6, 7)];
   for(let i=0;i<3;i++){
-    const root = new THREE.Vector3(0, 0.96+i*0.11, 0);
-    const tip = new THREE.Vector3(Math.cos(i*2.1)*0.48, 1.68+i*0.08, Math.sin(i*2.1)*0.48);
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.052, root.distanceTo(tip), 5), BARK());
+    const root = trunk.getPointAt([0.66,0.76,0.86][i]);
+    const a = [0.14,1.95,4.31][i], reach = [0.54,0.43,0.49][i];
+    const tip = new THREE.Vector3(Math.cos(a)*reach, [1.67,1.82,1.76][i], Math.sin(a)*reach);
+    const geo = new THREE.CylinderGeometry(0.015, 0.05-0.004*i, root.distanceTo(tip), 8, 5);
+    const b = new THREE.Mesh(geo, BARK());
     b.position.lerpVectors(root, tip, 0.5);
-    b.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), tip.clone().sub(root).normalize());
+    b.quaternion.setFromUnitVectors(UP, tip.clone().sub(root).normalize());
+    // 仅弯曲中间四圈，二级枝从相应弯曲截面的中心出发。
+    const p = geo.attributes.position;
+    for(let j=1;j<5;j++){
+      const t = j/5, bow = Math.sin(t*Math.PI);
+      const offset = new THREE.Vector3(0.085*bow, 0, (0.11*t-0.025)*bow).applyAxisAngle(UP, -a);
+      for(let k=0;k<=8;k++){
+        const v = (5-j)*9+k;
+        p.setXYZ(v, p.getX(v)+offset.x, p.getY(v), p.getZ(v)+offset.z);
+      }
+      if(j===2 || (j===3 && i!==1)){
+        const start = offset.applyQuaternion(b.quaternion).add(root.clone().lerp(tip, t));
+        const side = j===2 ? -1 : 1;
+        const end = new THREE.Vector3(-0.085, 0.1, side*0.21).applyAxisAngle(UP, -a).add(tip);
+        const mid = start.clone().lerp(end, 0.5).add(new THREE.Vector3(-0.06, 0, side*0.08).applyAxisAngle(UP, -a));
+        twigs.push(taperTube(new THREE.QuadraticBezierCurve3(start, mid, end), 0.021, 0.005, 4, 5));
+      }
+    }
+    smoothTube(geo);
     crowns.push(tip);
     g.add(b);
   }
+  g.add(new THREE.Mesh(mergeGeometries(twigs), BARK()));
   const n = 128;
   const leaf = mapleLeafGeo();
   const mesh = new THREE.InstancedMesh(leaf, LEAF(), n);

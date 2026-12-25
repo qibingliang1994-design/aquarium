@@ -38,7 +38,7 @@ function hookPipe(group, mat, x, H, D, drop){
   return new THREE.Vector3(x, H-drop, back+0.075);
 }
 
-/** @param {THREE.Group} group @param {any} k { W,H,D,T,CAB_H,CAB_Y, box, woodTexture, lightPanel, cabinet, glassEdges, siliconeSeams, cables, polishedGlass, brushedMetal } */
+/** @param {THREE.Group} group @param {any} k { W,H,D,T,CAB_H,CAB_Y, box, woodTexture, woodMaps, lightPanel, cabinet, glassEdges, siliconeSeams, cables, polishedGlass, brushedMetal } */
 export function buildAda(group, k){
   const { W, H, D, box }=k;
   k.glassEdges(group);
@@ -94,9 +94,9 @@ export function buildAda(group, k){
   k.cables(group, [-1.15-0.24, -1.15+0.24, 1.15-0.24, 1.15+0.24], ly, -0.05);
 
   // ---- 白蜡木柜：浅色直纹木、两扇无把手平板门、深色内凹踢脚 ----
-  const ash=k.woodTexture('ash', 0xe2d3b8, 0xb59c78, { lines:34, warp:1.4 });
-  const body=new THREE.MeshStandardMaterial({ map:ash, roughness:0.58 });
-  const door=new THREE.MeshStandardMaterial({ map:ash, roughness:0.5 });
+  const ash=k.woodMaps('ash', 0xe4d4b9, 0xbda27d, { lines:34, warp:1.4 });
+  const body=new THREE.MeshStandardMaterial({ ...ash, bumpScale:0.64, roughness:0.66 });
+  const door=new THREE.MeshStandardMaterial({ ...ash, bumpScale:0.56, roughness:0.58 });
   k.cabinet(group, { body, door, doors:2, kick:0x15120e });
   return lightMat;
 }

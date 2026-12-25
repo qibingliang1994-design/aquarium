@@ -22,7 +22,7 @@ const matchOwn = async req => {
 };
 const PRECACHE = ['./', './manifest.webmanifest', ...BUILD.entries];
 const shell = new Set(PRECACHE.map(f => new URL(f, self.registration.scope).href));
-const MAX_ENTRIES = 80;
+const MAX_ENTRIES = 120;
 const MAX_BYTES = 64 * 1024 * 1024;   // 要装得下整份构建产物（v2.4.0 约 35 MB），否则先淘汰的是最早写入的脚本，离线打不开
 
 const NAV_WAIT = 1200;     // 首页连同正文的总时限：正常网络远用不完，超时就先开已装好的版本，新版由 sw.js 更新带来
@@ -91,7 +91,7 @@ async function home(/** @type {FetchEvent} */ e){
 }
 
 function isHeavy(/** @type {URL} */ url){
-  return /\.(glb|gltf|webp|png|jpe?g|ktx2)(\?|$)/i.test(url.pathname);
+  return /\.(glb|gltf|bin|webp|png|jpe?g|ktx2)(\?|$)/i.test(url.pathname);
 }
 
 function weightOf(/** @type {Response} */ res){

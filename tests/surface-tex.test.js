@@ -1,7 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
-/** 假浏览器：记录请求、解码和 <img> 的次数。imgs 里的图由测试手动触发 load / error */
-let log, imgs, bitmaps, reply;
+/** 假浏览器：记录原图请求、解码和 <img> 的次数。imgs 里的图由测试手动触发 load / error。
+ * 首访小样（samples/）一律取不到，它的加载另由 tests/samples.test.js 覆盖 */
+let log, imgs, bitmaps, reply, fetchTex;
 class FakeImage {
   constructor(){ this.on={}; imgs.push(this); }
   addEventListener(k, f){ this.on[k]=f; }
@@ -17,7 +18,8 @@ beforeEach(() => {
   vi.stubGlobal('navigator', { userAgent:'Mozilla/5.0 Chrome/140.0 Safari/537.36' });
   vi.stubGlobal('Image', FakeImage);
   vi.stubGlobal('document', { createElementNS:()=>new FakeImage() });
-  vi.stubGlobal('fetch', vi.fn(async (url, opt)=>{ log.push([url, opt]); return reply(url); }));
+  fetchTex=vi.fn(async (url, opt)=>{ log.push([url, opt]); return reply(url); });
+  vi.stubGlobal('fetch', async (url, opt)=>url.startsWith('samples/') ? { ok:false, status:404 } : fetchTex(url, opt));
   vi.stubGlobal('createImageBitmap', vi.fn(async ()=>{ const b=new FakeBitmap(); bitmaps.push(b); return b; }));
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
   vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
@@ -60,7 +62,7 @@ it('传进显卡后换回压缩原图：放掉 16 MB 位图，上下文恢复时
   expect(bitmap.close).toHaveBeenCalledTimes(1);
   expect([t.image, t.flipY, t.version]).toEqual([imgs[0], true, 1]);   // 版本不动，不触发重传
   expect(t.onUpdate).toBeNull();
-  expect(fetch).toHaveBeenCalledTimes(2);        // 用手上的数据，不再走网络
+  expect(fetchTex).toHaveBeenCalledTimes(2);        // 用手上的数据，不再走网络
 });
 
 it('原图换不回来就留着位图', async () => {
@@ -84,7 +86,7 @@ const viaImg=async (ev='load')=>{
 it('不支持 createImageBitmap 时照旧用 <img>', async () => {
   vi.stubGlobal('createImageBitmap', undefined);
   const { p }=await viaImg();
-  expect(fetch).not.toHaveBeenCalled();
+  expect(fetchTex).not.toHaveBeenCalled();
   expect([p.map.image, p.map.flipY, p.map.version]).toEqual([imgs[0], true, 1]);
 });
 it.each([

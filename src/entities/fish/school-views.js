@@ -21,7 +21,7 @@ import { biteEnvelope, BITE_DUR } from './fish-sim.js';
 
 /** @typedef {import('./fish-sim.js').FishSim} FishSim */
 /** @typedef {import('./species.js').FishSpec} FishSpec */
-/** @typedef {{ template:THREE.Object3D, animations:any[], photo?:import('../../fish/photo-fish.js').PhotoSource }} GlbData */
+/** @typedef {{ sample?:boolean, template:THREE.Object3D, animations:any[], photo?:import('../../fish/photo-fish.js').PhotoSource }} GlbData */
 
 /** 摆姿态用的临时节点，各视图共用这一个（Object3D 的 uuid 也消耗 Math.random，多建一个会错开同种子轨迹） */
 export const POSE=new THREE.Object3D();
@@ -91,6 +91,8 @@ export class PhotoView {
     group.add(this.photo.group);
     this.photo.setCount(spec.count);
   }
+  /** 小样换原件：两边同一套步态，相位和鳍的开合接着走，姿势不跳 @param {any} old */
+  takeGait(old){ if(old?.kind==='photo') this.gait=old.gait; }
   /** @param {FishSim} sim */
   adopt(sim){ sim.thrust=this.gait.thrust; }
   /** @param {FishSim} sim @param {number} i @param {number} dt @param {any} ctx */

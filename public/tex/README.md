@@ -41,3 +41,7 @@
 ## 2K 超分与 RNM 法线增强（2026-12-15）
 
 全部 14 套贴图（含 `_n.webp` 法线）已通过 Nano Banana 3 与 `scripts/upgrade-tex-hd.py` 升级至 2048²（WebP 质量 74 / 72）：保持与原图一致的 R/G/B 均值与标准差（锁定 `uTexGain` 亮度标定），经半周期平移余弦无缝融合并通过 `seam_ratio` 校验，同时将原 1K 宏观法线与 2K 微观斜率按 OpenGL `nor_gl` 约定通过 RNM（Reoriented Normal Mapping）融合重建。
+
+## 首访小样（`public/samples/tex/`）
+
+每对贴图另有一份 192² 小样，首次打开时先用，原图下完就换掉。小样是本目录文件的缩小版，授权随原件。换了这里任何一张图，都要重跑 `node scripts/samples/build.mjs`，否则 `tests/samples.test.js` 会失败。

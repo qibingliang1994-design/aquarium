@@ -115,12 +115,12 @@ describe('Service Worker 缓存归属（1D）', () => {
     const on = loadSW(caches, async req => ({ ok:true, clone:()=>({ body:req.url, headers:new Map() }) }),
       { entries:['app.js'], media:[] });
     await fire(on.install);
-    await Promise.all(Array.from({length:85}, (_,i) =>
+    await Promise.all(Array.from({length:125}, (_,i) =>
       fire(on.fetch, { request:{ method:'GET', url:SCOPE+i+'.glb' } })));
     const keys = [...caches.all.values()][0];
-    expect(keys.size).toBe(80);
+    expect(keys.size).toBe(120);
     expect(keys.has(SCOPE+'0.glb')).toBe(false);
-    expect(keys.has(SCOPE+'84.glb')).toBe(true);
+    expect(keys.has(SCOPE+'124.glb')).toBe(true);
     expect(keys.has(SCOPE+'app.js')).toBe(true);
   });
 

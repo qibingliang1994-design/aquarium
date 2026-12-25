@@ -289,6 +289,7 @@ def capture_all(args):
                         while ((!d.modelStatus().every(s => s.loaded || s.error) || !texturesReady()) && performance.now() < deadline) {
                             await new Promise(r => setTimeout(r, 100));
                         }
+                        await d.mediaIdle?.();                      // 首访先画小样，原件全部下完再拍
                         if (document.fonts?.ready) await document.fonts.ready;
                         for (const sel of ['#hud', '#dock', '#settingsPopover', '#stats', '.toast', '#loading']) {
                             const el = document.querySelector(sel);

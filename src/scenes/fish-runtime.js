@@ -24,7 +24,7 @@ export function createFishRuntime({ School, tankGroup, glbMap, schools, obstacle
   /** @type {any} */ let care=null;
   const countsOf=(/** @type {Record<string, number>} */ fish)=>SPECIES.map(s=>fish[s.id] ?? 0);
 
-  /** @param {any} spec @param {any} model @param {{ sim?:any }} [extra] 换模型时接手的旧模拟 */
+  /** @param {any} spec @param {any} model @param {{ sim?:any, view?:any }} [extra] 换模型时接手的旧模拟 */
   function make(spec, model, extra={}){
     const b=box();
     const s=new School(spec, obstacles, model,
@@ -78,15 +78,16 @@ export function createFishRuntime({ School, tankGroup, glbMap, schools, obstacle
     return s;
   }
 
-  /** 后台模型到位后，把还在用程序化身体的该物种换成模型：新 School 直接接手旧模拟（FishSim），
+  /** 后台模型到位后，把还在用程序化身体或首访小样的该物种换成原件：新 School 直接接手旧模拟（FishSim），
    * 位置、速度、停栖、吸附、换气、咬食、成长都原样延续，只换渲染视图 @param {string} speciesId */
   function useModel(speciesId){
     const idx=schools.findIndex((/** @type {any} */ s)=>s.spec.id===speciesId);
-    if(idx<0 || schools[idx].glbMode || !glbMap[speciesId] || !care) return false;
-    const prev=schools[idx];
+    const model=glbMap[speciesId], prev=schools[idx];
+    if(!prev || !model || !care) return false;
+    if(prev.glbMode && !(prev.sample && !model.sample)) return false;   // 已是原件，或小样换小样
     const base=SPECIES.find(s=>s.id===speciesId);
     if(!base) return false;
-    const s=make({ ...base, count:prev.spec.count }, glbMap[speciesId], { sim:prev.sim });
+    const s=make({ ...base, count:prev.spec.count }, model, { sim:prev.sim, view:prev.view });
     prev.dispose();
     schools[idx]=s;
     onSchools?.();

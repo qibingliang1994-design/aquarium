@@ -82,6 +82,7 @@ export function createEdgeAA(){
     fragmentShader:FRAG, depthTest:false, depthWrite:false });
   const quad=new FullScreenQuad(mat);
   return {
+    material:mat,
     /** ao：环境光遮蔽贴图（r = 可见度）与强度 0..1；不传 = 不乘
      * @param {THREE.WebGLRenderer} renderer @param {THREE.Texture} src @param {THREE.WebGLRenderTarget} dst
      * @param {{ texture:THREE.Texture, k:number }|null} [ao] */

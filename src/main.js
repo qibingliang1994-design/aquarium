@@ -23,9 +23,12 @@ import { reflectDim } from './systems/reflect.js';
 import { createSky } from './scene/sky-dome.js';
 import { createWaterReflect } from './scene/water-reflect.js';
 import { SPECIES } from './entities/fish/species.js';
-import { loadSpeciesModels } from './entities/fish/species-models.js';
+import { loadSpeciesModels, fetchSpeciesSample, parseSpeciesSample } from './entities/fish/species-models.js';
+import { startFishModels } from './entities/fish/first-models.js';
 import { modelLoadPlan } from './entities/fish/catalog.js';
-import { adoptLateModels } from './entities/fish/late-models.js';
+import { adoptLateModels, createLateQueue } from './entities/fish/late-models.js';
+import { releasePhotoSource, photoFishProbe } from './fish/photo-fish.js';
+import { media, RANK, isCached } from './systems/media-queue.js';
 import { createFrameClock } from './systems/frame-clock.js';
 import { createTimeSource } from './systems/time-source.js';
 import { SPECIES_META } from './entities/fish/species-meta.js';
@@ -68,8 +71,10 @@ if(lab) browseOnly();
 const isWriter=lab ? false : await acquireWriter();
 const store=createSceneStore();
 lab?.openLab(store);
-const { blocking }=modelLoadPlan(store.active().fish);
-const initialModels=loadSpeciesModels(SPECIES, { only:blocking });
+const lateModels=createLateQueue((id, model)=>adoptModel(id, model));
+const initialModels=startFishModels(store.active().fish, { cached:isCached, queue:media, onLate:lateModels.push,
+  sample:fetchSpeciesSample, parse:(raw, id)=>parseSpeciesSample(raw, /** @type {any} */ (SPECIES.find(s=>s.id===id))),
+  original:(only, rank, onResult)=>loadSpeciesModels(SPECIES, { only, rank, onResult }) });
 
 const world=createWorld();
 const { renderer, scene, camera, controls, hemi, hoodSpot, fillLight, waterGlow, rim }=world;
@@ -82,8 +87,8 @@ const chain=createPostChain({ renderer, scene, camera, light:hoodSpot, waterY:TA
         max:new THREE.Vector3(TANK.W/2-TANK.glass, TANK.waterY, TANK.D/2+TANK.glass) },
   waterUniforms });
 const { composer, renderPass, waterPass, bloom, grade }=chain;
-try{ waterPass.precompile(renderer); }
-catch(err){ console.warn('[scene] 水下效果预编译失败，由首帧接管',err); }
+try{ chain.precompilePasses(); }
+catch(err){ console.warn('[scene] 后期预编译失败，由首帧接管',err); }
 const lens=waterPass;               // 镜头（景深/雾化）API 已并入水体 pass；保留别名，调用点不变
 const focusPt=new THREE.Vector3();
 setCausticsWaterY(TANK.waterY);
@@ -101,13 +106,10 @@ const lure=createLure({ tankGroup, camera, canvas:renderer.domElement });   // �
 const dayNight=createDayNight({ scene, lights:{ hoodSpot, hemi, fillLight, waterGlow, rim },
   waterUniforms, sandMat, shell:tank.shell, floorGlowMat, schools, fishRim, dimBackdrop:tank.dimBackdrop });
 
-// 预加载骨骼动画模型（失败物种自动回退程序化鱼）。
-// 渐进启动：只先等"当前场景用到的物种"，其余后台补载进同一个 map（后续建 School 自然用上）
-// 锦鲤单文件 2.5MB，不挡首帧（catalog DEFER_MODELS）：先用程序化身体，模型到了再原位换上
-const glbMap=await initialModels;
-console.info('[fish] GLB loaded:', blocking.filter(id=>/** @type {any} */ (glbMap)[id]).join(', ')||'none (procedural fallback)');
-loadSpeciesModels(SPECIES, { skip:blocking, onResult:adoptModel })
-  .catch(err=>console.warn('[fish] 后台模型换装失败，保留程序化鱼', err));
+// 首帧只等在缸鱼的小样（各约 15 KB），原件随后逐种原位换上；回访时原件已在离线缓存里，直接等原件。
+// 锦鲤没有小样，不挡首帧：先用程序化身体，模型到了再换（entities/fish/first-models.js）
+// 布景与编译不等鱼：先用程序化身体把鱼群建起来，画第一帧之前再换上（见文件末尾）
+/** @type {Record<string, any>} */ const glbMap={};
 
 /* ---------- 设置（localStorage aquarium.settings：默认值 / 读取 / 迁移见 settings-store.js） ---------- */
 const { settings, save: saveSettings }=createSettingsStore();
@@ -177,12 +179,21 @@ const runtime=createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles, 
   onItems:()=>pearlDirty=true,                // 布景变了：下一帧重取出泡点（首次应用时 runtime 还没赋值）
   level:settings.qualityMode==='auto' ? 0 : Number(settings.qualityMode),
   canSave:()=>!store.readOnly });             // 场景存档来自更新版本：饲养存档也只读
+// 首屏材质分三批提交给驱动并行编译：缸和鱼的着色器最长，趁布景还没建先交；布景建好再交一批；小样到了补齐（文件末尾）
+const precompile=()=>chain.precompile().catch(err=>console.warn('[scene] 首屏预编译失败，由首帧接管', err));
+{ const probe=photoFishProbe(); scene.add(probe); precompile(); scene.remove(probe); }
 runtime.apply(store.active(), { fresh:true });
+// 等着换小样的鱼先藏起来，不为用不上的程序化身体编译着色器
+const awaited=schools.filter(s=>modelLoadPlan(store.active().fish).blocking.includes(s.spec.id));
+for(const s of awaited) s.group.visible=false;
 // 每个物种到达时只更新当前场景和已打开的图鉴。单个慢请求不挡住其他预览。
 function adoptModel(/** @type {string} */ id, /** @type {any} */ model){
-  if(model) adoptLateModels(glbMap, { [id]:model }, key=>runtime.useModel(key));
-  else glbMap[id] ??= null;   // undefined 还在加载，null 明确失败
+  const old=glbMap[id];
+  const swapped=!!model && adoptLateModels(glbMap, { [id]:model }, key=>runtime.useModel(key)).length>0;
+  if(!model) glbMap[id] ??= null;   // undefined 还在加载，null 明确失败；已有小样的留着小样
+  else if(old?.sample) releasePhotoSource(old.photo);
   if(!guideEl.hidden) renderEncyclopediaPreviews(glbMap);
+  return swapped;
 }
 dayNight.setLamp(settings.lamp);               // 灯光亮度（设置面板滑杆），先于昼夜状态应用
 dayNight.jump(settings.night||0);              // 启动即应用已保存的昼晚状态
@@ -332,6 +343,7 @@ const switcher=createSceneSwitcher({ store,
   fade:{ show:()=>fadeEl.classList.add('on'), hide:()=>fadeEl.classList.remove('on') },
   prepare:()=>{ if(paused) setPaused(false); feeder.clear(); bubbles.reset(); pearling.reset(); fishCard.hide(); },
   apply:(doc)=>{
+    for(const id of Object.keys(doc.fish)) if(doc.fish[id]>0) media.promote(id, RANK.TANK);   // 新缸的鱼先下
     runtime.apply(doc, { fresh:true });
     syncHud(); updateCareHud();
     camIdx=0; tweenCam(camPresets()[0], 1.8);
@@ -432,9 +444,9 @@ onWeather=(/** @type {any} */ st)=>{
 addEventListener('pointerdown',()=>sound.ensure(),{ once:true });
 installBackup({ toast });                         // 设置弹层里的存档导出/导入
 
-/* ---------- PWA：生产构建注册 Service Worker（离线可玩），dev / npm run serve 不介入 ---------- */
+/* ---------- PWA：生产构建注册 Service Worker（离线可玩），dev / npm run serve 不介入。等画面要的都下完再装，不抢带宽 ---------- */
 if(import.meta.env?.PROD && 'serviceWorker' in navigator){
-  navigator.serviceWorker.register('./sw.js').catch(err=>console.warn('[pwa] 注册失败', err));
+  media.idle().then(()=>navigator.serviceWorker.register('./sw.js')).catch(err=>console.warn('[pwa] 注册失败', err));
 }
 
 /* ---------- 拍照模式 / 全局按键 ---------- */
@@ -601,6 +613,8 @@ function frame(){
     const l=$('loading');
     l.classList.add('done');
     setTimeout(()=>l.remove(),350);
+    // 安装清单会带出 40 KB 图标，首帧之后再声明
+    document.head.append(Object.assign(document.createElement('link'),{ rel:'manifest', href:'./manifest.webmanifest' }));
     wakeHud();
   }
 
@@ -612,8 +626,12 @@ function frame(){
     if(settings.qualityMode==='auto') quality.sample(fps, ft.realT);   // 门槛/迟滞按真实秒计：低帧率下模拟时间会被 clamp 拖慢
   }
 }
-// 一次提交首屏材质，避免首帧绘制时每遇到一种材质都停下来等驱动编译。
-chain.precompile().catch(err=>console.warn('[scene] 首屏预编译失败，由首帧接管', err));
+precompile();
+const firstModels=await initialModels;
+console.info('[fish] first models:', Object.entries(firstModels).map(([id,m])=>id+(m?.sample ? '(sample)' : m ? '' : '(failed)')).join(', ')||'none (procedural fallback)');
+for(const [id,m] of Object.entries(firstModels)) adoptModel(id, m);
+for(const s of awaited) s.group.visible=true;     // 小样和原件都没有的，露出程序化身体
+precompile();
 renderer.setAnimationLoop(frame);
 
 addEventListener('resize',()=>{
@@ -642,11 +660,13 @@ installDebug({ composer, schools, obstacles, air, feeder, dayNight, ambience, se
   },
   weather:()=>weather.snapshot(),
   setWaterOn:(/** @type {boolean} */ on)=>{ waterOn=on; applyWaterMode(); },   // __aqDebug.water：关=回退网格水面
-  glbLoaded:()=>Object.keys(glbMap).filter(k=>/** @type {any} */ (glbMap)[k]),
+  mediaIdle:()=>media.idle(),
+  glbLoaded:()=>Object.keys(glbMap).filter(k=>glbMap[k] && !glbMap[k].sample),
   // 隐藏页面里 rAF 停摆（three 的动画循环已被启动占位）时重启主循环；
   // 配合先把 window.requestAnimationFrame 换成 setTimeout 垫片使用
   restartLoop(){ renderer.setAnimationLoop(null); renderer.setAnimationLoop(frame); } });
 
+lateModels.start();
 lab?.mountLab({ runtime, quality, tweenCam, home:()=>camPresets()[0] });
 
 /* ---------- 宣传片导演模式：?promo=1 才激活（分镜/逐帧导出，见 promo/promo.js），正常启动零开销 ---------- */

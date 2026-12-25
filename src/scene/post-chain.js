@@ -68,6 +68,24 @@ export function createPostChain({ renderer, scene, camera, light, waterY, box, w
   // 第三个参数传真实场景，光源、环境、雾仍由场景提供。
   const visible=new THREE.Group();
   visible.traverse=visit=>scene.traverseVisible(o=>{ if(o.layers.test(camera.layers)) visit(o); });
+  /** 自定义阴影深度材质不在场景图里，compile 看不到，会在首帧里逐个同步编译。
+   * 暂时换到原物件上提交（实例化等参数要与真正绘制时一致），朝向与透明测试照 WebGLShadowMap 的规则取 */
+  function compileDepth(){
+    /** @type {[any, any][]} */ const swapped=[];
+    visible.traverse((/** @type {any} */ o)=>{ if(o.castShadow && o.customDepthMaterial && !Array.isArray(o.material)) swapped.push([o, o.material]); });
+    const casters=new THREE.Group();
+    casters.traverse=visit=>{ for(const [o] of swapped) visit(o); };
+    const fog=scene.fog; scene.fog=null;           // 画阴影时没有雾，程序键要一致
+    try{
+      for(const [o, m] of swapped){
+        const d=o.customDepthMaterial;
+        d.side=m.shadowSide ?? [THREE.BackSide, THREE.FrontSide, THREE.DoubleSide][m.side];
+        d.map=m.map; d.alphaMap=m.alphaMap; d.alphaTest=m.alphaTest;
+        o.material=d;
+      }
+      renderer.compile(casters, camera, scene);
+    }finally{ scene.fog=fog; for(const [o, m] of swapped) o.material=m; }
+  }
   /** @param {any} f */
   function renderFrame(f){
     pre.reflect?.render(f.reflectOn);
@@ -86,8 +104,24 @@ export function createPostChain({ renderer, scene, camera, light, waterY, box, w
     // 色彩空间、色调映射会进入着色器缓存键，预编译要和真正绘制时用同一离屏目标。
     async precompile(){
       const prev=renderer.getRenderTarget();
-      try{ renderer.setRenderTarget(renderPass.target); return renderer.compileAsync(visible, camera, scene); }
+      try{
+        renderer.setRenderTarget(renderPass.target);
+        const done=renderer.compileAsync(visible, camera, scene);
+        compileDepth();
+        return done;
+      }
       finally{ renderer.setRenderTarget(prev); }
+    },
+    /** 各全屏 pass 的程序与场景无关，建好渲染器就能提交，等首帧画到时已经编好 */
+    precompilePasses(){
+      waterPass.precompile(renderer);
+      const prev=renderer.getRenderTarget(), geometry=new THREE.PlaneGeometry().deleteAttribute('normal');   // 与 FullScreenQuad 的顶点属性一致
+      try{
+        renderer.setRenderTarget(renderPass.target);
+        renderer.compile(new THREE.Mesh(geometry, [...renderPass.ao.materials, renderPass.aa.material, bloom.material]), camera);
+        renderer.setRenderTarget(null);                    // 调色直接上屏，色彩空间不同
+        renderer.compile(new THREE.Mesh(geometry, grade.material), camera);
+      }finally{ renderer.setRenderTarget(prev); }
     },
     /** @param {{ reflect:{ render(on:boolean):void }, shadowTick:(dt:number)=>void }} p */
     attach(p){ pre.reflect=p.reflect; pre.shadowTick=p.shadowTick; },

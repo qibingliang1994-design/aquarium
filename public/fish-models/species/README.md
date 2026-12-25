@@ -84,3 +84,7 @@ blender -b --factory-startup --python scripts/photo-fish/blender_export.py -- _f
 ## 2K 贴图精修（2026-12-15）
 
 除已 2K 化的 `species-panda.glb` 与骨骼模型 `species-koi.glb` 外，其余 17 种在用照片皮模型（6 种海水珊瑚鱼 + 11 种淡水鱼）均已通过 Nano Banana 3 与 `scripts/upgrade-fish-hd.py` 完成 2× 分辨率精修：严格对齐原 UV/轮廓与 3D 眼球坐标，修补淡水鱼低 Alpha 鳍膜孔洞，清除 8-连通域孤立噪点并执行边缘前景色外扩溢色（WebP 88–90 质量写回）。
+
+## 首访小样（`public/samples/fish/`）
+
+除锦鲤外，每个在用模型另有一份减面、缩图的小样（`<id>.bin`），首次打开时先用，原件下完就换掉。小样是对应 glb 的衍生作品，来源、署名和授权与上表里的原件相同（含 CC BY-SA 的几种）。模型改了就重跑 `node scripts/samples/build.mjs`（先 `npm ci --prefix desktop --ignore-scripts`），否则 `tests/samples.test.js` 会失败。

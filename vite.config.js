@@ -32,6 +32,8 @@ export default defineConfig({
       const media = ['tex', 'icons', 'scenes'].flatMap(dir => fs.readdirSync(path.join(projectDir, 'public', dir))
         .filter(f => /\.(webp|png|jpg)$/.test(f)).map(f => dir + '/' + f));
       media.push(...Object.values(MODEL_FILES));
+      // 首访小样也进离线包：某个原件没装上时，下次仍有小样可画
+      for (const dir of ['samples/fish', 'samples/tex']) media.push(...fs.readdirSync(path.join(projectDir, 'public', dir)).map(f => dir + '/' + f));
       // 媒体文件名没有哈希，把内容摘要写进 SW：内容变了才会装新版本，没变的从上一版缓存搬过去
       const sums = Object.fromEntries(media.map(f => [f, sha(fs.readFileSync(path.join(projectDir, 'public', f)))]));
       const page = bundle['index.html'];

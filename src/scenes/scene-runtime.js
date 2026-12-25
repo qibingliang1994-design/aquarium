@@ -15,6 +15,7 @@ import { createSceneEnv } from './scene-env.js';
 import { ITEM_META } from './item-meta.js';
 import { boundsFor } from './tank-bounds.js';
 import { footprintOf, reachOf, rangeIn, symRange, clampTo } from './item-reach.js';
+import { firstSolidHit } from './perch-ray.js';
 import { shoreLod, plantKeep, plantTier } from '../systems/shore-lod.js';
 import { plantDetail, fitPlant } from './items/plants.js';
 import { lanternGlow, fireflyMat } from './items/shore.js';
@@ -106,8 +107,8 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
     // 取中心和四周五点：高度求平均，朝向取各点法线之和，落在尖棱上也不会歪到一边
     for(const [dx, dz] of [[0,0],[r,0],[-r,0],[0,r],[0,-r]]){
       ray.set(hitN.set(it.x+dx, 3, it.z+dz), down);
-      const hit=ray.intersectObjects(hosts, true).find(h=>h.face && !h.object.userData.mossShell && !(/** @type {any} */ (h.object).isInstancedMesh));
-      if(!hit?.face) continue;
+      const hit=firstSolidHit(ray, hosts);
+      if(!hit) continue;
       sum+=hit.point.y; k++; top=Math.max(top, hit.point.y);
       n.add(hitN.copy(hit.face.normal).transformDirection(hit.object.matrixWorld));
     }

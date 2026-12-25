@@ -10,7 +10,7 @@ Added during the architecture migration (see `src/debug.js` for the full, curren
 - `fixedStep(dt)` / `fixedStep(null)` — pin the frame interval / return to the wall clock; returns the step or `null`.
 - `renderAudit()` — run one frame through `scene/render-audit.js`: target sequence, self-read violations, programs that failed to link.
 - `drift(on)` — enable / disable the idle camera float for this run; returns `{ enabled, off }`. Turn it off for same-camera screenshots taken after 7 idle seconds.
-- 暂停且画面静止时主循环不重画。`loopFrame()` / `renderAudit()` 每次调用都真画一帧；改了状态后等 rAF 也会自动重画（所有钩子都落在画面输入里）。停渲时画布没有新内容，`toDataURL` / `drawImage` 前先调 `loopFrame()`；`perf()` 返回上一完整帧的统计。
+- 暂停，或图鉴、“我的水景”打开着，且画面静止时主循环不重画，模拟时间也不走（`paused()` 只反映暂停按钮，对话框打开时仍是 `false`）。`loopFrame()` / `renderAudit()` 每次调用都真画一帧；改了状态后等 rAF 也会自动重画（所有钩子都落在画面输入里）。停渲时画布没有新内容，`toDataURL` / `drawImage` 前先调 `loopFrame()`；`perf()` 返回上一完整帧的统计。
 - `careObj` — the current scene's care object (drive a milestone, check that the arrival persisted).
 - `editor().debug.session` — the `edit-session` instance behind the editor.
 

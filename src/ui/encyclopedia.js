@@ -177,8 +177,8 @@ export function renderEncyclopediaPreviews(models){
             if(!model) o.geometry.dispose();
           });
         }
-        entries.set(id,{ model,w,h,loaded:!!model,error:model===null });
-        canvas.setAttribute('aria-label',label+(model?'模型预览':model===null?'示意模型，原模型加载失败':'示意模型，正在加载'));
+        entries.set(id,{ model,w,h,loaded:!!model && !model.sample,error:model===null });
+        canvas.setAttribute('aria-label',label+(model && !model.sample?'模型预览':model===null?'示意模型，原模型加载失败':'示意模型，正在加载'));
       }catch(err){
         entries.set(id,{ error:true });
         canvas.setAttribute('aria-label',label+'预览失败');

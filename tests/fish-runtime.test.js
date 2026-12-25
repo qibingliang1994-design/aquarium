@@ -16,7 +16,7 @@ let made = 0;
 class FakeSchool {
   constructor(spec, obstacles, model, opts) {
     made++;
-    this.spec = spec; this.model = model; this.opts = opts; this.glbMode = !!model;
+    this.spec = spec; this.model = model; this.opts = opts; this.glbMode = !!model; this.sample = !!model?.sample; this.view = { of: model };
     this.capacity = opts.capacity; this.group = { id: `g${made}` }; this.disposed = false;
     const n = this.capacity;
     // 真 School 的状态在 FishSim 里；换模型时 opts.sim 接手旧模拟
@@ -110,6 +110,23 @@ describe('鱼群与饲养生命周期（阶段 4）', () => {
     expect(now.yaw[0]).toBe(1.25);
     expect(rt.useModel('clown')).toBe(false);                 // 已是模型模式
     expect(rt.useModel('tetra')).toBe(false);                 // 不在当前场景
+  });
+
+  it('首访小样：先换上小样，原件到了再换一次并接手旧视图；小样不顶替原件', async () => {
+    const glbMap = {};
+    const { rt, schools } = await setup(glbMap);
+    rt.set(reef, { reset: true });
+    glbMap.clown = { template: {}, sample: true };
+    expect(rt.useModel('clown')).toBe(true);                  // 首帧之前：程序化身体换成小样
+    const old = schools[1];
+    expect(old.sample).toBe(true);
+    expect(rt.useModel('clown')).toBe(false);                 // 表里还是小样，不重建
+    glbMap.clown = { template: {} };
+    expect(rt.useModel('clown')).toBe(true);
+    expect(schools[1].sim).toBe(old.sim);
+    expect(schools[1].opts.view).toBe(old.view);
+    expect(old.disposed).toBe(true);
+    expect(rt.useModel('clown')).toBe(false);
   });
 
   it('发鱼：原地加一条、同步文档计数并记入缸时间；满额返回 null', async () => {

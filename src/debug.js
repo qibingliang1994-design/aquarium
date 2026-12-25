@@ -22,7 +22,8 @@ export function installDebug(/** @type {any} */  d){
   const sleep=()=>sstep(0.55,0.9,dayNight.k)*(1-U.excite.value)*(1-input.fear);
   /** @type {any} */ (window).__aqDebug={
     renderer, loopFrame, restartLoop, composer:d.composer, schools, cameraObj:camera,
-    glbLoaded:()=>glbLoaded?.() ?? [],
+    glbLoaded:()=>glbLoaded?.() ?? [],                 // 只算原件，首访小样不算
+    mediaIdle:()=>d.mediaIdle?.(),                      // 模型与贴图原件全部下完时兑现（截图前等它，免得拍到小样）
     // 实例化蒙皮自检：位姿贴图重建 vs three 蒙皮的最大相对误差（游动片段，给定相位）
     vatCheck:(/** @type {number} */ si, /** @type {number} */ phase=0.37, /** @type {'swim'|'fast'|'bite'} */ clip='swim')=>{ const s=schools[si]; const c=clip==='fast' ? s?.fastClip : clip==='bite' ? s?.biteClip : s?.swimClip; return s?.vat && c ? vatSelfCheck(s.vat.bake, s.template, c, phase, clip) : null; },
     quality:()=>({ level:quality.level, label:quality.label }),

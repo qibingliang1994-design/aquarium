@@ -251,6 +251,13 @@ export function photoSource(root){
 /** @type {WeakMap<THREE.Texture, { bodyMap:THREE.Texture, finMap:THREE.Texture, splitV:number } | null>} */
 const atlasSplitCache = new WeakMap();
 
+/** 释放不再使用的照片皮来源（首访小样换成原件之后） @param {PhotoSource} src */
+export function releasePhotoSource(src){
+  const split = atlasSplitCache.get(src.map);
+  split?.bodyMap.dispose(); split?.finMap.dispose();
+  src.map.dispose(); src.geometry.dispose();
+}
+
 /** 将上下分区的照片图集物理拆分为独立的躯干贴图与鱼鳍贴图，彻底阻断 Mipmap 跨区渗色与底边环绕
  * @param {THREE.Texture} map @param {number} splitV
  * @returns {{ bodyMap:THREE.Texture, finMap:THREE.Texture, splitV:number } | null} */
@@ -323,6 +330,19 @@ function splitPhotoAtlas(map, splitV){
   const res = { bodyMap:texture(bytes.subarray(0, mid), splitY), finMap:texture(data, finH), splitV:splitY / H };
   atlasSplitCache.set(map, res);
   return res;
+}
+
+/** 编译样件：与淡水照片皮鱼同一套着色器，模型还没下来就能先提交编译。材质一直留着，程序才不会被回收
+ * @returns {THREE.Object3D} */
+export function photoFishProbe(){
+  const map = new THREE.Texture(document.createElement('canvas'));
+  map.image.width = map.image.height = 4; map.colorSpace = THREE.SRGBColorSpace;
+  const geometry = new THREE.BufferGeometry(), v = [0,0,0, 1,0,0, 0,1,0];
+  // 上半图集是躯干（部位 0），下半是鳍（部位 3），走分图集的那一支
+  for(const [name, size, data] of /** @type {[string, number, number[]][]} */ ([['position', 3, [...v, ...v]], ['normal', 3, [...v, ...v]],
+    ['uv', 2, [0,0, 1,0, 0,0.5, 0,0.5, 1,0.5, 0,1]], ['_fin', 3, [0,0,0, 0,0,0, 0,0,0, 3,1,0, 3,1,0, 3,1,0]], ['_piv', 3, [...v, ...v]]]))
+    geometry.setAttribute(name, new THREE.Float32BufferAttribute(data, size));
+  return new PhotoFish({ geometry, map, swim:{ snout:1, length:1, lambda:1, freq:1, amp:1 } }, { capacity:1, causticK:{ value:0 }, castShadow:true }).group;
 }
 
 /** 本物种的着色器常量（逐材质一份；程序按源码共享）

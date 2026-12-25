@@ -6,6 +6,7 @@ import { groundY } from '../scene/ground.js';
 import { School } from '../entities/fish/school.js';
 import { buildItem, disposeItem } from './catalog.js';
 import { createItemBatch } from './item-batch.js';
+import { createItemPool } from './item-pool.js';
 import { createContactShadows } from './contact-shadow.js';
 import { THEMES } from './themes.js';
 import { TANK_STYLES, isNatural } from './tank-styles.js';
@@ -163,18 +164,28 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
     if(!seat) e.shadow=contact.fit(it, e.shadow ?? null);   // 接地暗斑跟着位置/缩放重贴沙面
     else if(e.shadow){ contact.remove(e.shadow); e.shadow=null; }
   }
-  function build(/** @type {any} */ item){
+  /** 只由种类和种子决定的部分。建得慢的退场后留在池里，切回来直接取 */
+  const pool=createItemPool();
+  function shapeOf(/** @type {any} */ item){
+    const kept=pool.take(item.type, item.seed);
+    if(kept) return kept;
     const { object, obstacles:local, passages:holes=[] }=buildItem(item.type, item.seed);
     env.clipMaterials(object);
+    return { object, local, holes, ext:localExtents(object), fp:object.userData.plant ? [0,0] : footprintOf(object) };   // 水草的摆放范围只用 ext（limitsOf）
+  }
+  function build(/** @type {any} */ item){
+    const { object, local, holes, ext, fp }=shapeOf(item);
     const root=new THREE.Group();
     root.matrixAutoUpdate=false;                 // 变换只在 place() 里更新
     root.userData.itemId=item.id;
     root.add(object);
     itemsGroup.add(root);
-    const e={ item:{ ...item }, root, local, holes, ext:localExtents(object), fp:object.userData.plant ? [0,0] : footprintOf(object) };   // 水草的摆放范围只用 ext（limitsOf）
-    return e;
+    return { item:{ ...item }, root, local, holes, ext, fp };
   }
-  function destroy(/** @type {any} */ e){ e.root.removeFromParent(); disposeItem(e.root); if(e.shadow) contact.remove(e.shadow); }
+  function destroy(/** @type {any} */ e){
+    e.root.removeFromParent(); disposeItem(e.root); if(e.shadow) contact.remove(e.shadow);
+    pool.put(e.item.type, e.item.seed, { object:e.root.children[0], local:e.local, holes:e.holes, ext:e.ext, fp:e.fp });
+  }
 
   // 物件局部障碍 → 世界障碍；同时刷新气泡发射点
   function refreshDerived(){
@@ -205,6 +216,7 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
     }
     live.clear();
     for(const [id,e] of next) live.set(id,e);
+    pool.trim();
     settle();
   }
 
@@ -303,6 +315,8 @@ export function createSceneRuntime({ tankGroup, tank, glbMap, schools, obstacles
     rebuildBatches(){ batch.resync(rootsOf(), true); },
     /** 调试/验证用：当前批构成（每桶一次绘制） */
     batchStats: () => batch.stats(),
+    /** 调试/验证用：慢件池里的件数和字节数 */
+    poolStats: () => pool.stats(),
     /** @param {string} id */
     rootOf: (/** @type {string} */ id) => live.get(id)?.root ?? null,
     /** 编辑器摆放钳制用：该物件中心点允许区间（真实俯视轮廓，place() 同一套），配 item-reach.clampTo 用

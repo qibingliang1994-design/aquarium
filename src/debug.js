@@ -152,6 +152,7 @@ export function installDebug(/** @type {any} */  d){
       drawSize:[renderer.domElement.width, renderer.domElement.height] }; },
     // 物件绘制批：每桶一次多绘制；sources = 桶内合批的原网格数（对比 setBatching(false) 前后 perf().calls 可量化收益）
     itemBatches:()=>runtime.batchStats(),
+    itemPool:()=>runtime.poolStats(),   // 慢件池（item-pool.js）：退场后留在内存里的件数和字节数
     setBatching:(/** @type {boolean} */ on)=>runtime.setBatching(on),
     // —— 水体合成（water-pass.js）：water(false) 回退网格水面做 A/B；absorb(k) 吸收强度；shafts(k) 光柱 ——
     water:(/** @type {boolean} */ on=true)=>{ d.setWaterOn?.(on); return { composite:on }; },

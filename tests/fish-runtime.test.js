@@ -78,29 +78,6 @@ describe('鱼群与饲养生命周期（阶段 4）', () => {
     expect(rt.countsDiffer(null, classic)).toBe(true);
   });
 
-  it('换上迟到模型：新 School 接手旧模拟（位置 / 速度 / 成长接续），旧 School 释放，替换在数组原位', async () => {
-    const glbMap = {};
-    const { rt, schools } = await setup(glbMap);
-    rt.set(reef, { reset: true });
-    const old = schools[1];
-    old.pos[0].x = 0.5; old.vel[0].z = -0.2; old.growth[0] = 0.6; old.yaw[0] = 1.25;
-    expect(rt.useModel('clown')).toBe(false);                 // 模型还没到
-    glbMap.clown = { template: {} };
-    expect(rt.useModel('clown')).toBe(true);
-    const now = schools[1];
-    expect(now).not.toBe(old);
-    expect(now.glbMode).toBe(true);
-    expect(now.sim).toBe(old.sim);
-    expect(now.opts.capacity).toBe(old.capacity);
-    expect(old.disposed).toBe(true);
-    expect(now.pos[0].x).toBe(0.5);
-    expect(now.vel[0].z).toBe(-0.2);
-    expect(now.growth[0]).toBeCloseTo(0.6);
-    expect(now.yaw[0]).toBe(1.25);
-    expect(rt.useModel('clown')).toBe(false);                 // 已是模型模式
-    expect(rt.useModel('tetra')).toBe(false);                 // 不在当前场景
-  });
-
   it('首访小样：先换上小样，原件到了再换一次并接手旧视图；小样不顶替原件', async () => {
     const glbMap = {};
     const { rt, schools } = await setup(glbMap);

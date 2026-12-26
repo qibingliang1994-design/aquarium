@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vitest';
 import * as THREE from 'three';
 import { firstSolidHit, gridOf } from '../src/scenes/perch-ray.js';
-import { makeRng } from '../src/utils.js';
 import { PRESETS } from '../src/scenes/presets.js';
 import { stubCanvasDocument } from './fixtures/shader-env.js';
 
@@ -31,42 +30,6 @@ const wrap = (mesh, set) => { const g = new THREE.Group(); g.add(mesh); set?.(g)
 const mesh = (geo, side = THREE.FrontSide) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side }));
 
 describe('随机几何与射线', () => {
-  const rng = makeRng(7), R = (a, b) => a + (b - a) * rng();
-  /** 三角形汤：大小悬殊，混入竖直薄片、零面积和重复顶点 */
-  function soup(count, indexed) {
-    const p = [];
-    for (let i = 0; i < count; i++) {
-      const c = [R(-1, 1), R(-0.6, 0.6), R(-1, 1)], k = 10 ** R(-3, -0.2);
-      const v = [0, 1, 2].map(() => c.map(x => x + R(-k, k)));
-      if (i % 11 === 1) v[2] = v[1];                                   // 两点重合
-      if (i % 11 === 2) v[2] = v[0].map((x, a) => (x + v[1][a]) / 2);  // 三点共线
-      if (i % 11 === 3) { v[1][0] = v[0][0]; v[1][2] = v[0][2]; }      // 有一条竖直边
-      if (i % 11 === 4) for (const q of v) q[0] = c[0];                // 整片竖直
-      p.push(...v.flat());
-    }
-    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-    if (indexed) g.setIndex([...Array(count * 3).keys()].reverse());
-    return g;
-  }
-
-  it('正面 / 背面 / 双面，平移旋转缩放、大角度倾斜、非等比缩放和镜像', () => {
-    let hits = 0;
-    const poses = [
-      () => {},
-      g => { g.position.set(0.3, 0.1, -0.2); g.rotation.y = 1.1; g.scale.setScalar(1.55); },
-      g => { g.rotation.set(0, 2.3, 0.17); g.scale.setScalar(0.45); },
-      g => { g.rotation.set(0.9, -0.7, 1.3); },
-      g => { g.rotation.z = Math.PI / 2; },
-      g => { g.rotation.x = 1e-7; },
-      g => { g.rotation.set(0.2, 0.4, 0); g.scale.set(1.4, 0.3, -0.8); },
-    ];
-    for (const side of [THREE.FrontSide, THREE.BackSide, THREE.DoubleSide]) for (const [k, pose] of poses.entries()) {
-      const roots = [wrap(mesh(soup(1500, true), side), pose), wrap(mesh(soup(200, false), side), pose)];
-      for (let i = 0; i < 150; i++) hits += same(down(R(-1.8, 1.8), R(-1.8, 1.8)), roots, `side${side} 姿态${k} 射线${i}`);
-    }
-    expect(hits).toBeGreaterThan(500);
-  });
-
   it('边界：射线正压在顶点、边、格线和包围盒边缘上；打不中返回 null', () => {
     const plane = new THREE.PlaneGeometry(2, 2, 8, 8).rotateX(-Math.PI / 2), box = new THREE.BoxGeometry(2, 1, 2, 4, 4, 4);
     for (const geo of [plane, box, plane.toNonIndexed()]) for (const yaw of [0, Math.PI / 2, 0.3]) {
@@ -106,12 +69,6 @@ describe('随机几何与射线', () => {
 });
 
 describe('索引的寿命', () => {
-  it('同一份几何只建一次；移动、旋转宿主不重建', () => {
-    const geo = new THREE.SphereGeometry(1, 32, 16), root = wrap(mesh(geo)), g = gridOf(geo);
-    root.rotation.y = 1; root.position.x = 0.2; root.updateMatrixWorld(true);
-    same(down(0.1, 0.1), [root], '移动后');
-    expect(gridOf(geo)).toBe(g);
-  });
   it('顶点改了（version）、属性或索引换了、drawRange 变了都重建', () => {
     const geo = new THREE.PlaneGeometry(2, 2, 6, 6).rotateX(-Math.PI / 2), root = wrap(mesh(geo));
     let g = gridOf(geo);

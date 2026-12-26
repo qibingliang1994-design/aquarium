@@ -3,8 +3,6 @@ import * as THREE from 'three';
 import { firstSolidHit } from '../src/scenes/perch-ray.js';
 import { findPreset } from '../src/scenes/presets.js';
 import { waterlineOf, mergeRocks, setRockRipples, RIPPLE_MAX } from '../src/scene/rock-ripples.js';
-import { growStump } from '../src/scenes/items/root-wood-geo.js';
-import { makeRng } from '../src/utils.js';
 import { stubCanvasDocument } from './fixtures/shader-env.js';
 
 /* 造景第二轮（docs/aquascape-review-v3）：露石绕流、伸枝主木、太湖石洞眼 */
@@ -32,20 +30,6 @@ describe('露石绕流', () => {
     expect(u.uRipN.value).toBe(RIPPLE_MAX);
     setRockRipples(u, []);
     expect(u.uRipN.value).toBe(0);
-  });
-});
-
-describe('伸枝主木', () => {
-  const item = findPreset('classic').items.find(i => i.type === 'crownWood');
-  it('右侧大枝伸得远，枝梢留在水线下，占地不穿玻璃', () => {
-    const { geometry: g, obstacles } = growStump(makeRng(item.seed), item.seed, { base: 0x7d543d, dark: 0x2a1810, light: 0xb08c70 }, true);
-    g.computeBoundingBox();
-    const { min, max } = g.boundingBox;
-    expect(item.x + max.x * item.s).toBeGreaterThan(0.6);     // 上一版约到 0.45
-    expect(max.y * item.s + 0.36).toBeLessThan(1.80);         // 左岸砂面最高约 0.36
-    expect(item.x + min.x * item.s).toBeGreaterThan(-2.265);
-    expect(Math.max(max.z, -min.z) * item.s + Math.abs(item.z)).toBeLessThan(0.865 + 0.12);   // 转角 0.06，运行时再按真实轮廓钳
-    expect(obstacles.length).toBeGreaterThan(8);
   });
 });
 

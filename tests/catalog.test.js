@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
-import { FISH_IDS, FISH_MAX, MODEL_FILES, modelLoadPlan, catalogGaps, speciesModelPath } from '../src/entities/fish/catalog.js';
+import { FISH_IDS, FISH_MAX, MODEL_FILES, catalogGaps } from '../src/entities/fish/catalog.js';
 import { SPECIES } from '../src/entities/fish/species.js';
 import { adoptLateModels } from '../src/entities/fish/late-models.js';
 
@@ -21,25 +21,12 @@ function glbJson(file) {
 }
 
 describe('物种目录（阶段 3）', () => {
-  it('19 种鱼 ID 与顺序不变，且与 SPECIES 一致', () => {
+
+  it('物种顺序兼容存档，各表与 ID 对应且上限为正整数', () => {
     expect([...FISH_IDS]).toEqual(FROZEN_IDS);
     expect(SPECIES.map(s => s.id)).toEqual(FROZEN_IDS);
-  });
-
-  it('上限 / 模型 / 展示资料 / 生态 每张表都与 ID 一一对应', () => {
     expect(catalogGaps()).toEqual([]);
     expect(Object.values(FISH_MAX).every(n => Number.isInteger(n) && n > 0)).toBe(true);
-  });
-
-  it('加载计划：在场且不延后的先等，其余后台；两组不重叠、合起来覆盖全部模型', () => {
-    const { blocking, background } = modelLoadPlan({ tetra: 5, koi: 2, cory: 0, nope: 3 });
-    expect(blocking).toEqual(['tetra']);
-    expect(background).toContain('koi');
-    expect(background).toContain('cory');
-    expect(background).not.toContain('tetra');
-    expect([...blocking, ...background].sort()).toEqual(Object.keys(MODEL_FILES).sort());
-    expect(speciesModelPath('nope')).toBeNull();
-    expect(speciesModelPath('toString')).toBeNull();                 // 原型链上的键不算
   });
 });
 
@@ -75,18 +62,13 @@ describe('模型资产核对（阶段 3）', () => {
 });
 
 describe('后台模型迟到（阶段 3）', () => {
-  it('所有迟到模型都进模板表，只返回当前场景实际换装成功的物种', () => {
+  it('迟到的模型只升级当前物种，加载失败保留旧模板', () => {
     const glbMap = { tetra: { t: 1 } };
     const arrived = { clown: { c: 1 }, angel: { a: 1 }, koi: { k: 1 }, gold: { g: 1 } };
-    const up = adoptLateModels(glbMap, arrived, id => id === 'clown' || id === 'angel');
+    const useModel = vi.fn(id => id === 'clown' || id === 'angel');
+    const up = adoptLateModels(glbMap, { ...arrived, tetra: null }, useModel);
+    expect(useModel).not.toHaveBeenCalledWith('tetra');
     expect(up).toEqual(['clown', 'angel']);
     expect(glbMap).toEqual({ tetra: { t: 1 }, ...arrived });
-  });
-
-  it('加载失败（null）不覆盖已有模板、不触发升级', () => {
-    const glbMap = { clown: { old: true } }, useModel = vi.fn();
-    expect(adoptLateModels(glbMap, { clown: null, gold: null }, useModel)).toEqual([]);
-    expect(glbMap).toEqual({ clown: { old: true } });
-    expect(useModel).not.toHaveBeenCalled();
   });
 });

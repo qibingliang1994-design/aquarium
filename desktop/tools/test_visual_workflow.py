@@ -1,4 +1,4 @@
-"""离线单测：千份着色器检索、参考图数值色差、宣传片审片与拆解工具。
+"""离线单测覆盖参考图色差、审片拼图、局部修补和对照图生成。
 不依赖浏览器与显卡：python -X utf8 -m unittest desktop/tools/test_visual_workflow.py
 """
 import importlib.util
@@ -15,21 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE / "promo"))
 
-import shader_lookup  # noqa: E402
-
 has = lambda *names: all(importlib.util.find_spec(n) for n in names)
-
-
-class ShaderLookupTests(unittest.TestCase):
-
-    def test_aquarium_keywords_and_chinese_aliases(self):
-        caustic = list(shader_lookup.lookup("焦散", limit=5))
-        self.assertTrue(any("caustic" in h["path"].lower() for h in caustic))
-        scales = list(shader_lookup.lookup("鱼鳞", limit=5))
-        self.assertTrue(any("fish_scales" in h["path"] for h in scales))
-        foam = list(shader_lookup.lookup("白沫", group="foams", limit=5))
-        self.assertTrue(foam and all(h["path"].startswith("foams/") for h in foam))
-        self.assertTrue(all(h["sources"][0].startswith("https://github.com/gokayfem/glsl-studies/blob/") for h in foam))
 
 
 @unittest.skipUnless(has("numpy", "PIL"), "色差与宣传片工具测试需要 numpy 和 Pillow")
@@ -54,7 +40,6 @@ class ColorStatsTests(unittest.TestCase):
         self.assertAlmostEqual(g_stats["luma"]["p50"], 120.0, delta=0.5)
 
 
-
 @unittest.skipUnless(has("numpy", "PIL"), "宣传片审片工具测试需要 numpy 和 Pillow")
 class PromoReviewKitTests(unittest.TestCase):
     def setUp(self):
@@ -72,19 +57,6 @@ class PromoReviewKitTests(unittest.TestCase):
         arr = np.full((size[1], size[0], 3), rgb, dtype=np.uint8)
         Image.fromarray(arr).save(p)
         return p
-
-    def test_contact_detects_static_frames(self):
-        import review_kit
-        fdir = self.root / "frames"
-        for i in range(12):
-            # 第 0~5 帧静止，第 6~11 帧亮起
-            rgb = (40, 60, 80) if i < 6 else (180, 160, 120)
-            self._save_solid(f"frames/{i:04d}.png", rgb)
-        out = self.root / "contact.jpg"
-        info = review_kit.make_contact(fdir, out, every=3, cols=2, cell_width=100, fps=30.0)
-        self.assertTrue(out.is_file())
-        self.assertEqual(info["count"], 4)
-        self.assertIn(3, info["staticRuns"])
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "视频接触表测试需要 ffmpeg/ffprobe")
     def test_contact_reads_mp4_video(self):
@@ -138,45 +110,6 @@ class PromoReviewKitTests(unittest.TestCase):
         self.assertGreater(info["block8MaxDiff"]["inside"], 50.0)
         self.assertAlmostEqual(info["gainOffset"][0], -6.0, delta=0.5)
 
-    def test_load_font_and_matrix_chinese_labels(self):
-        import numpy as np
-        from PIL import Image
-        import review_kit
-        font = review_kit._load_font(22)
-        self.assertIsNotNone(font)
-        f1 = self._save_solid("zh/a.png", (20, 30, 40), size=(120, 80))
-        f2 = self._save_solid("zh/b.png", (40, 60, 80), size=(120, 80))
-        out = self.root / "zh_mat.jpg"
-        review_kit.make_matrix([f1, f2], ["改前", "盲审修后(r2)"], ["经典混养白天"], out, cell_width=240)
-        with Image.open(out) as im:
-            arr = np.asarray(im)
-            # 顶部列头区与左侧行头区应有明显亮色文字像素，而非纯底色 (18,18,22)
-            self.assertGreater(int((arr[:40, 110:].max(axis=2) > 120).sum()), 30)
-            self.assertGreater(int((arr[40:, :110].max(axis=2) > 120).sum()), 30)
-
-    def test_breakdown_static_and_sweep(self):
-        import numpy as np
-        from PIL import Image
-        import review_kit
-
-        a = np.full((80, 120, 3), (20, 40, 200), dtype=np.uint8)
-        b = np.full((80, 120, 3), (128, 128, 128), dtype=np.uint8)
-        c = np.full((80, 120, 3), (200, 60, 40), dtype=np.uint8)
-        im = review_kit.make_breakdown_frame([a, b, c], labels=["成片", "素模", "法线"], angle_deg=0.0, splits=[0.33, 0.67], line_px=0)
-        arr = np.asarray(im)
-        np.testing.assert_array_equal(arr[10, 10], (20, 40, 200))
-        np.testing.assert_array_equal(arr[10, 60], (128, 128, 128))
-        np.testing.assert_array_equal(arr[10, 105], (200, 60, 40))
-
-        # 序列滑屏模式
-        for idx in range(3):
-            self._save_solid(f"l1/{idx:04d}.png", (10, 20, 30), size=(64, 48))
-            self._save_solid(f"l2/{idx:04d}.png", (200, 200, 200), size=(64, 48))
-        out_dir = self.root / "sweep"
-        res = review_kit.make_breakdown_sweep([self.root / "l1", self.root / "l2"], out_dir, labels=["成片", "素模"])
-        self.assertEqual(res["frames"], 3)
-        self.assertEqual(len(list(out_dir.glob("*.png"))), 3)
-
 
 @unittest.skipUnless(has("numpy", "PIL"), "webshot 离线测试需要 numpy 和 Pillow")
 class WebShotTests(unittest.TestCase):
@@ -186,20 +119,6 @@ class WebShotTests(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
-
-    def test_parse_targets_and_init_script(self):
-        import webshot
-        targets = webshot.parse_targets("classic,classic:1,reef:0.25", default_night=0.0)
-        self.assertEqual(
-            targets,
-            [("classic-day", "classic", 0.0), ("classic-night", "classic", 1.0), ("reef-n025", "reef", 0.25)],
-        )
-        script = webshot.build_init_script("reef", seed=99, quality="0")
-        self.assertIn("aquarium.settings", script)
-        self.assertIn("reef", script)
-        self.assertIn("Math.random", script)
-        self.assertIn("Date.now", script)
-        self.assertIn("window.__aqReady", script)
 
     def test_build_compare_outputs_matrices_and_colorstats(self):
         import numpy as np

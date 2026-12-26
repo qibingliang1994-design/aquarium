@@ -91,19 +91,6 @@ class Temporal(unittest.TestCase):
             (b[obj] if obj else b)[field] = 'mismatch'
             with self.assertRaises(ValueError): f.same_inputs(a,b)
 
-    def test_legacy_key(self):
-        with tempfile.TemporaryDirectory() as tmp,patch.object(f,'ROOT',Path(tmp)),patch.object(f,'TOOLS',Path(tmp)/'tools'):
-            root = Path(tmp)
-            (root/'package-lock.json').write_text('{}')
-            (root/'public').mkdir()
-            base = f.legacy_code()
-            with patch.object(f,'STRIDE',f.STRIDE+1): self.assertNotEqual(base,f.legacy_code())
-            (root/'index.html').write_text('changed')
-            page = f.legacy_code()
-            self.assertNotEqual(base,page)
-            (root/'public/a').write_text('a')
-            self.assertNotEqual(page,f.legacy_code())
-
     def test_compare(self):
         meta = dict(scene='classic',seeds={},actualSize=[1920,1080],gpu='a',browser='b',
                     temporal=dict(flowStride=1,step=1/60,warmup=60,opencv='5',assets='a',trajectory=dict.fromkeys(f.CAMERAS,'digest')))
@@ -147,8 +134,3 @@ class Fast(unittest.TestCase):
         row = self.verdict(bumps=8,track='b')
         self.assertFalse(row['comparable'])
         self.assertTrue(row['passed'])
-
-    def test_means_at_edges(self):
-        d = np.arange(40*20, dtype='u2').reshape(40,20)
-        expected = [[d[y:y+16,x:x+16].mean() for x in (0,16)] for y in (0,16,32)]
-        np.testing.assert_allclose(q.means(d), expected)

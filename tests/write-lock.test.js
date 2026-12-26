@@ -27,13 +27,6 @@ describe('多窗口单写者', () => {
     expect(canWrite()).toBe(true);
   });
 
-  it('第一个窗口拿到锁：可写', async () => {
-    stubLocks(false);
-    const { acquireWriter, canWrite } = await import('../src/systems/write-lock.js');
-    expect(await acquireWriter()).toBe(true);
-    expect(canWrite()).toBe(true);
-  });
-
   it('锁被别的窗口持有：场景存档与饲养存档都不写', async () => {
     stubLocks(true);
     const mem = stubStorage();

@@ -243,19 +243,13 @@ class Assets(unittest.TestCase):
         return [s for s,k in self.keys(need).items() if k!=(before or self.before)[s]]
 
     def test_default_studio_fish(self):
+        self.put(self.assets/'models/nobody/a.bin','改过')
+        self.assertEqual(self.changed(),[])
         # 单缸独占与多缸共享的模型各改一次。
         for scene, fish in [('reef','clown'), ('classic ashy','panda')]:
             before = self.keys()
             self.put(self.assets/f'models/studio/fish_{fish}/a.bin','改过')
             self.assertCountEqual(self.changed(before=before),scene.split())
-
-    def test_reef_only(self):
-        mine = self.need['reef']-set().union(*(v for s,v in self.need.items() if s!='reef'))
-        self.assertIn('models/coral_anemone',mine)
-        self.put(self.assets/'models/coral_anemone/a.bin','改过')
-        self.assertEqual(self.changed(),['reef'])
-        self.put(self.assets/'models/coral_anemone/new.bin')
-        self.assertEqual(self.changed(),['reef'])
 
     def test_shared(self):
         for f in ('hdris/a.bin','textures/wood_floor/a.bin','models/moss_base/a.bin','以后新加的目录/x.bin','readme.txt'):
@@ -263,10 +257,6 @@ class Assets(unittest.TestCase):
                 before = self.keys()
                 self.put(self.assets/f,'改过')
                 self.assertEqual(self.changed(before=before),SCENES)
-
-    def test_unused(self):
-        self.put(self.assets/'models/nobody/a.bin','改过')
-        self.assertEqual(self.changed(),[])
 
     def test_fallback_counts_everything(self):
         for name,need in (('名单导不出',dict.fromkeys(SCENES)),('名单里的目录不存在',{s:{'models/missing'} for s in SCENES})):
@@ -379,16 +369,21 @@ class Quiet(unittest.TestCase):
             self.assertEqual(check['quiet'],before['quiet'] and after['quiet'])
 
 
+def table_sample():
+    """2026-12-17 的 T1.2 样本，供豁免判定和汇总流程各自修改。"""
+    v = [.0266*k for k in (1., .5, .25, 1.)]
+    return dict(pixels=dict(table=0,wall=118067,shadow=440), causticDelta=dict(table=0,wall=.00123,shadow=0.),
+                linear=dict(table=[0]*4,wall=v,shadow=[x/4 for x in v]), ratios={},
+                audit=dict(additive=0,emission=0,gap=-2.86e-8),passed=False)
+
+
 @unittest.skipUnless(has('numpy','PIL'),'核验沿用条款原来的 judge，要 numpy 与 Pillow')
 class Waivers(unittest.TestCase):
     """数值取自 2026-12-17 的原始结果"""
-    ratio = [1.,.5,.25,1.]
 
     def setUp(self):
         self.table = waivers.load()
-        v = [.0266*k for k in self.ratio]
-        self.t12 = dict(pixels=dict(table=0,wall=118067,shadow=440),causticDelta=dict(table=0,wall=.00123,shadow=0.),linear=dict(table=[0]*4,wall=v,shadow=[x/4 for x in v]),
-                        ratios={},audit=dict(additive=0,emission=0,gap=-2.86e-8),passed=False)
+        self.t12 = table_sample()
         wave = lambda peak,ok: dict(spatialPeaks=[.5,peak],temporal=[.9,.936],closest=[1,2],correlation=.982,passed=ok)
         self.t51 = dict(normal=wave(.663,True),highlight=wave(.9276,False),passed=False)
         area = lambda d,leak=0.,ok=True: dict(samples=9000,difference255=d,pixel255=2.,leak=leak,light255=.5,passed=ok)
@@ -408,12 +403,6 @@ class Waivers(unittest.TestCase):
                 d = copy.deepcopy(base)
                 change(d)
                 self.assertEqual(self.kind(scene,clause,d),'new')
-
-    def test_table(self):
-        self.assertEqual(sorted(self.table),sorted([(s,c) for s in ('iwagumi','donha','yururi','ashy') for c in ('T1.2','T5.1')]+[('donha','T5.3'),('ashy','T5.3'),('pond','L2.1'),('garden','L2.1')]))
-        for w in self.table.values():
-            for f in w['evidence']:
-                self.assertTrue((waivers.ROOT/f.split('#')[0]).is_file(),f)
 
     def test_no_table(self):
         self.broken('iwagumi','T1.2',self.t12,
@@ -484,6 +473,9 @@ class Waivers(unittest.TestCase):
             self.assertEqual(listed[i],[('F5.3','fishTrail')],i)
 
     def test_only_listed_scenes(self):
+        for entry in self.table.values():
+            for f in entry['evidence']:
+                self.assertTrue((waivers.ROOT/f.split('#')[0]).is_file(),f)
         for s,c,d in (('classic','T1.2',self.t12),('reef','T5.1',self.t51),('iwagumi','T5.3',self.donha),('donha','T6.1',dict(passed=False))):
             self.assertEqual(self.kind(s,c,d),'new')
         self.assertEqual(self.kind('classic','T6.1',dict(passed=True)),'pass')
@@ -513,23 +505,6 @@ class Flow(unittest.TestCase):
         pic[240:264] = 255
         with self.assertRaisesRegex(ValueError,'灰阶'):
             smoke.check_chart(pic)
-
-    def test_smoke_turn(self):
-        import numpy as np
-        import smoke
-        from PIL import Image
-        r = mock.Mock(); r.args.species, r.args.coat = 'ranchu',1
-        r.screen.side_effect = [np.full((540,960,3),40*k,'u1') for k in range(6)]
-        pic = smoke.turn(r)
-        self.assertEqual(pic.shape,(1080,2880,3))
-        self.assertEqual([int(pic[y,x,0]) for y in (500,1040) for x in (900,1860,2820)],[0,40,80,120,160,200])
-        pins = [c.args[1] for c in r.ev.call_args_list if '__dt.pin(p)' in c.args[0]]
-        self.assertTrue(all(p['i']==1 for p in pins))
-        self.assertAlmostEqual(pins[0]['yaw'],np.pi/2)                        # 第一格正对镜头
-        with tempfile.TemporaryDirectory() as t:
-            ref = Path(t)/'实拍.png'; Image.new('RGB',(4000,540)).save(ref)
-            self.assertEqual(smoke.with_refs(pic,[ref]).shape[1],2880)
-            self.assertGreater(smoke.with_refs(pic,[ref]).shape[0],1080)
 
     def test_smoke_missing_subject(self):
         import numpy as np
@@ -629,11 +604,9 @@ class Flow(unittest.TestCase):
     def test_summary_and_exit(self):
         import check
         with tempfile.TemporaryDirectory() as t:
-            w = Waivers('test_table')
-            w.setUp()
-            bad = copy.deepcopy(w.t12)
+            bad = table_sample()
             bad['audit']['gap'] = .06
-            for name,d in (('ok',w.t12),('bad',bad)):
+            for name,d in (('ok',table_sample()),('bad',bad)):
                 (Path(t)/f'{name}.json').write_text(json.dumps({'T1.2':d}),encoding='utf8')
             table = waivers.load()
             cache = {'reef/T6.1':dict(passed=True),'ashy/T1.2':dict(passed=False,path=f'{t}/ok.json'),'donha/T1.2':dict(passed=False,path=f'{t}/bad.json'),'yururi/T1.2':dict(passed=False,path=f'{t}/没了.json')}
@@ -804,16 +777,6 @@ class FishMetrics(unittest.TestCase):
         old[2,5] = 2 + 9/32
         self.assertEqual(check()['slowMissed'],2)
 
-    def test_film_code(self):
-        """标识位：64 档玻璃 / 反射编码各加 +1（鳍膜）、−1.2（鱼皮）、0，只有 +1 算鳍膜，且编码都解得回来"""
-        import numpy as np
-        from fishgate import Gate
-        c = np.arange(8,48); enc = lambda d: np.floor(c/64*255+d+0.5)/255
-        for d,want in ((0,False),(1,True),(-1.2,False)):
-            g = np.zeros((len(c),4)); g[:,3] = enc(d)
-            assert (Gate.film(g)==want).all(), d; assert (np.rint(g[:,3]*64)==c).all(), d
-            r = g[:,3]*255-np.rint(g[:,3]*64)*255/64; assert (np.abs(r)>0.507).all()==(d!=0), d
-
     def test_ghost_attribution(self):
         import numpy as np
         from fishmove import attribute, cv2
@@ -832,21 +795,6 @@ class FishMetrics(unittest.TestCase):
         for plant in (0,20):
             self.assertAlmostEqual(check(fish=20,plant=plant)['fishTrail'],10,delta=.2)
         self.assertEqual(check(fish=6)['fishTrail'],0)
-
-@unittest.skipUnless(has('numpy','PIL','playwright'), '慢转对比需要 numpy、Pillow 与 playwright')
-class Sway(unittest.TestCase):
-    """慢转对比：匀速变化不算跳动，忽明忽暗要抓住，没改的地方不计入"""
-    def test_jitter(self):
-        import numpy as np
-        from fishshot import jitter
-        ramp = np.stack([np.full((8,8),60+2*k,'u1') for k in range(12)])
-        self.assertEqual(jitter(ramp,ramp)[0].sum(),0)
-        steady = ramp.copy(); steady[:,:4] += 20
-        m, a, b = jitter(ramp,steady)
-        self.assertEqual((m.sum(),a,b),(32,0,0))
-        flash = steady.copy(); flash[::2,:4] += 30
-        m, a, b = jitter(ramp,flash)
-        self.assertEqual((m.sum(),a,b),(32,0,60))
 
 
 class Live(unittest.TestCase):
@@ -867,9 +815,6 @@ class Live(unittest.TestCase):
 
     def plan(self, key='k', **old):
         return self.live.plan({**self.old,**old},key,self.live.state(self.desk))
-
-    def test_reuse(self):
-        self.assertEqual(self.plan(),[])
 
     def test_lock_dir_ignores_temp(self):
         """沙箱进程的临时目录会退到当前目录：换临时目录、换当前目录都得锁同一处，否则显卡排队失效"""
@@ -894,18 +839,15 @@ class Live(unittest.TestCase):
             self.assertEqual(slot.lock_dir(root),root/'.tmp/locks')
 
     def test_only_fish(self):
+        self.assertEqual(self.plan(),[])
         self.put('public/assets/models/fish_a/alb.webp','改过')
         self.assertEqual(self.plan(),['fish_a'])
-
-    def test_reload_after_motion_bake(self):
-        self.put('.assets-src/ranchu-motion.bin','新动作')
-        self.assertEqual(self.plan(),'reload')
 
     def test_reload(self):
         self.assertEqual(self.plan(key='别的地址'),'reload')
         self.assertEqual(self.plan(busy=True),'reload')                       # 上次没正常收尾
         self.assertEqual(self.live.plan(None,'k',self.live.state(self.desk)),'reload')
-        for f in ('src/main.js','public/assets/models/stone/a.bin','public/assets/models/fish_c/alb.webp'):
+        for f in ('.assets-src/ranchu-motion.bin','src/main.js','public/assets/models/stone/a.bin','public/assets/models/fish_c/alb.webp'):
             with self.subTest(f):
                 self.setUp()
                 self.put(f,'改过')

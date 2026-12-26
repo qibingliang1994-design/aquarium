@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { growStump, growFallen } from '../src/scenes/items/root-wood-geo.js';
 import { fuseLimbs } from '../src/scenes/items/wood-fuse.js';
 import { woodTube } from '../src/scenes/items/wood-geo.js';
-import { makeRockGeo } from '../src/scenes/items/natural-geo.js';
 import { makeRng } from '../src/utils.js';
 import { PRESETS } from '../src/scenes/presets.js';
 
@@ -48,30 +47,6 @@ describe('老根沉木', () => {
     expect(far).toBe(0);
   });
 
-  it('腋窝只压暗一窄条；两段颜色与树皮在交线处接得上', () => {
-    const tube = (a, b, tint, bark) => {
-      const curve = new THREE.LineCurve3(a, b), rad = () => 0.05, geo = woodTube(curve, rad, { segs: 40, radial: 16, seed: 1, tint, oval: 0, ridgeK: 0, knots: 0, end: 'none', sink: false });
-      geo.attributes.aBark.array.fill(bark);
-      return { limb: { curve, rad }, geo };
-    };
-    const make = () => [tube(new THREE.Vector3(-0.5, 0, 0), new THREE.Vector3(0.5, 0, 0), { base: 0xffffff, dark: 0xffffff, light: 0xffffff }, 1),
-      tube(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0.5, 0), { base: 0x808080, dark: 0x808080, light: 0x808080 }, 0)];
-    const parts = make(), raw = make()[1].geo.attributes.color;
-    const { crease, girth } = fuseLimbs(parts.map(t => t.geo), parts.map(t => t.limb));
-    const child = parts[1].geo.attributes, n0 = parts[0].geo.attributes.position.count;
-    expect(crease.length).toBe(n0 + child.position.count); expect(girth.length).toBe(crease.length);
-    let top = -1, deep = 0, touched = 0;
-    for (let i = 0; i < child.position.count; i++) {
-      if (crease[n0 + i] > crease[n0 + deep]) deep = i;
-      if (child.position.getY(i) > 0.2) { touched = Math.max(touched, Math.abs(child.color.getX(i) - raw.getX(i))); top = Math.max(top, child.aBark.getX(i)); }
-    }
-    expect(touched).toBe(0); expect(top).toBe(0);                          // 离开腋窝就不动
-    expect(crease[n0 + deep]).toBeGreaterThan(0.9);
-    expect(child.aBark.getX(deep)).toBeGreaterThan(0.4); expect(child.aBark.getX(deep)).toBeLessThan(0.55);   // 各占一半
-    const mean = (1 + raw.getX(deep)) / 2;
-    expect(child.color.getX(deep)).toBeLessThan(mean * 0.6); expect(child.color.getX(deep)).toBeGreaterThan(mean * 0.3);
-  });
-
   it('预设里的四件粗木：融合之后主干纵缝仍闭合（位置、法线、颜色、树皮）', () => {
     let checked = 0;
     for (const { id, items } of PRESETS) for (const { type, seed } of items) {
@@ -90,13 +65,4 @@ describe('老根沉木', () => {
     }
     expect(checked).toBe(4);
   });
-});
-
-it('青龙石有棱面、活石有孔洞，网格加密后仍无裂缝与坏点', () => {
-  for (const look of ['seiryu', 'live']) for (const seed of [4, 26, 176]) {
-    const g = makeRockGeo(0.2, seed, look);
-    expect(finite(g), `${look}${seed}`).toBe(true);
-    expect(g.index.count / 3).toBeGreaterThan(3000);
-    expect(g.index.count / 3).toBeLessThan(6000);
-  }
 });

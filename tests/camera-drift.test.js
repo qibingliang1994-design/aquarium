@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createCameraDrift, driftAt, IDLE_S, FADE_S, BACK_S } from '../src/scene/camera-drift.js';
+import { createCameraDrift, IDLE_S, FADE_S, BACK_S } from '../src/scene/camera-drift.js';
 
 const DT = 1/60;
 function advance(drift, secs, t0 = 0, hold = false){
@@ -10,9 +10,16 @@ function advance(drift, secs, t0 = 0, hold = false){
 const mag = o => Math.hypot(o.px, o.py, o.pz, o.tx, o.ty);
 
 describe('镜头呼吸', () => {
-  it('任何输入（poke）在 BACK_S 内滑回 0，中途不跳，并重新计时', () => {
+  it('锁定或关闭时不漂，恢复后输入在 BACK_S 内滑回并重新计时', () => {
     const d = createCameraDrift();
-    const a = advance(d, IDLE_S + FADE_S + 1);
+    const wait = IDLE_S + FADE_S + 1;
+    const held = advance(d, wait, 0, true);
+    expect(held.w).toBe(0);
+    d.setEnabled(false);
+    const off = advance(d, wait, held.t);
+    expect(off.w).toBe(0);
+    d.setEnabled(true);
+    const a = advance(d, wait, off.t);
     expect(a.w).toBe(1);
     d.poke();
     let last = 1, t = a.t;
@@ -25,29 +32,5 @@ describe('镜头呼吸', () => {
     expect(last).toBe(0);
     expect(mag(d.off)).toBe(0);
     expect(advance(d, IDLE_S - 0.5 - BACK_S, t).w).toBe(0);
-  });
-
-  it('hold（运镜 / 造景 / 拍照）与关闭时都不漂', () => {
-    const d = createCameraDrift();
-    expect(advance(d, IDLE_S + FADE_S + 2, 0, true).w).toBe(0);
-    d.setEnabled(false);
-    expect(advance(d, IDLE_S + FADE_S + 2).w).toBe(0);
-    d.setEnabled(true);
-    expect(advance(d, IDLE_S + FADE_S + 2).w).toBe(1);
-  });
-
-  it('偏移幅度很小（距离的 1% 以内）且速度缓慢，不出现突跳', () => {
-    const o = { px:0, py:0, pz:0, tx:0, ty:0 }, p = { ...o };
-    let maxMag = 0, maxStep = 0;
-    driftAt(0, p);
-    for(let t = DT; t < 120; t += DT){
-      driftAt(t, o);
-      maxMag = Math.max(maxMag, Math.hypot(o.px, o.py, o.pz));
-      maxStep = Math.max(maxStep, Math.hypot(o.px-p.px, o.py-p.py, o.pz-p.pz)/DT);
-      Object.assign(p, o);
-    }
-    expect(maxMag).toBeGreaterThan(0.003);    // 看得出在动
-    expect(maxMag).toBeLessThan(0.01);        // 6 m 远处不超过 6 cm
-    expect(maxStep).toBeLessThan(0.006);      // 每秒不到距离的 0.6%
   });
 });

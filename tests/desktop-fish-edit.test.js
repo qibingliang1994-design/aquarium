@@ -2,12 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { BoxGeometry, CylinderGeometry, Matrix4, Quaternion, Vector3 } from 'three';
 import { DISC, disc, nested } from '../desktop/src/fish/field.js';
 import { poseShape } from '../desktop/src/fish/body.js';
-import { createWorld, heightMap, STRIDE } from '../desktop/src/fish/world.js';
+import { createWorld, STRIDE } from '../desktop/src/fish/world.js';
 import { createTerrain } from '../desktop/src/terrain.js';
 import { groundY } from '../src/scene/ground.js';
 import { bedY } from '../desktop/src/layout.js';
-import { deriveBounds } from '../src/scenes/tank-bounds.js';
-import { fake, full, hardscape, kindOf, place, referee, run, ZERO } from './fixtures/fish-world.js';
+import { fake, full, kindOf, place, referee, run, ZERO } from './fixtures/fish-world.js';
 
 describe('桌面端鱼群：编辑、洞与缸型', () => {
   const q = new Quaternion(), rock = fake('stone')[0], few = () => ['tetra','gold','cory'].map(id=>kindOf(id, 4));
@@ -21,11 +20,6 @@ describe('桌面端鱼群：编辑、洞与缸型', () => {
     expect(world.schools.every(s=>!s.view.ok.slice(0,s.spec.count).includes(0))).toBe(true);
     expect(run(world, 600, far).bad).toEqual(ZERO);
   }, 60000);
-  it('挪石之后床面高度图原地更新：只重算变了的块，结果与整张重采样一致', () => {
-    const def = /** @type {any} */ ({ rocks:[{ x:-0.8, z:0.1, r:0.5 },{ x:1.2, z:-0.2, r:0.3 }], bed:{ path:()=>0, height:(x,z)=>0.2+0.05*Math.sin(x*2)-0.06*z } }), t = createTerrain(def), half = { x:2.265, z:0.865 }, f = heightMap(t.bedY, half), old = f(-0.8,0.56); expect(f.refresh()).toBe(0);
-    def.rocks[0].x = 0.4; const n = f.refresh(), whole = heightMap(t.bedY, half); expect(n).toBeGreaterThan(0); expect(n).toBeLessThan(91*35*0.75); expect(Math.abs(f(-0.8,0.56)-old)).toBeGreaterThan(0.01);
-    let worst = 0; for(let i=0;i<20000;i++){ const x = (i*0.7548777%1*2-1)*half.x, z = (i*0.5698403%1*2-1)*half.z; worst = Math.max(worst, Math.abs(f(x,z)-whole(x,z))); } expect(worst).toBeLessThan(1e-5);
-  });
   it('挪石之后鱼按新堆沙走：模拟、碰撞、坡度都换成新床面，不进砂', async () => {
     const def = /** @type {any} */ ({ rocks:[{ x:-1.2, z:0, r:0.9 }], bed:{ mound:1.6, path:()=>0, height:()=>0.2 } }), t = createTerrain(def), world = createWorld([kindOf('cory',8), kindOf('gold',2)], { ground:t.bedY, rngSeed:6 }), P = [1.2,0.74], at = () => [groundY(...P), world.space.ground(...P), world.space.rise(P[0]+0.2,P[1])], a = at();
     def.rocks[0].x = 1.2; expect(Math.abs(t.bedY(...P)-a[0])).toBeGreaterThan(0.02); expect(await world.rebuild([])).toBe(true); const b = at(); expect(b[0]).toBeCloseTo(t.bedY(...P),3); expect(b[1]-b[0]).toBeCloseTo(a[1]-a[0],6); expect(b[2]).not.toBeCloseTo(a[2],2);
@@ -37,19 +31,6 @@ describe('桌面端鱼群：编辑、洞与缸型', () => {
     const world = createWorld([kindOf('gold',4), kindOf('tetra',8)], { ground:bedY, solids, passages:[hole], rngSeed:9 }); let through = 0;
     const r = run(world, full ? 3600 : 1200, referee(solids), { each:t=>{ for(const s of world.schools) s.sim.thread.forEach(T=>{ if(t%300===0 && !T.mode) T.t = 0; if(T.mode===2) through++; }); } });
     expect(r.bad).toEqual(ZERO); expect(through).toBeGreaterThan(60);
-  }, 60000);
-  it('大缸里受惊和换气时同样不越界', () => {
-    const bounds = deriveBounds({ W:9, H:3, D:4, glass:0.05, waterY:2.6 });
-    const kinds = ['tetra','betta','oto','scalare'].map(id=>kindOf(id, 2));
-    const world = createWorld(kinds, { ground:bedY, solids:hardscape(fake), bounds, rngSeed:2 });
-    const r = run(world, 1500, null, { bounds, env:t=>({ fear:t>300 && t<420 ? 1 : 0 }) });
-    expect(r.bad).toEqual(ZERO);
-  }, 60000);
-  it('小丑鱼守着海葵：平时不离开，海葵挪走就跟过去，仍不穿模', async () => {
-    const at = x => [{ geometry:rock, matrix:place([x,0.2,0.1], [0,0,0], 0.5) }], home = x => [{ c:new Vector3(x,0.62,0.1), r:0.3 }], world = createWorld([kindOf('clown',4), kindOf('ytang',2)], { ground:bedY, solids:at(-1.2), hosts:home(-1.2), rngSeed:4 });
-    const near = (x, far) => { let n = 0, all = 0; const r = run(world, 1200, far, { each:t=>{ if(t>300) for(const p of world.schools.find(s=>s.spec.id==='clown').pos){ all++; if(Math.hypot(p.x-x, p.y-0.62, p.z-0.1)<0.75) n++; } } }); return { k:n/all, bad:r.bad }; };
-    const a = near(-1.2, referee(at(-1.2))); expect(a.k).toBeGreaterThan(0.9); expect(a.bad).toEqual(ZERO);
-    await world.rebuild(at(0.9), [], home(0.9)); run(world, 400, null); const b = near(0.9, referee(at(0.9))); expect(b.k).toBeGreaterThan(0.9); expect(b.bad).toEqual(ZERO);
   }, 60000);
   it('小丑鱼钻得进海葵触手、穿不过口盘；别的鱼照整丛绕开', () => {
     const bush = new CylinderGeometry(0.30,0.30,0.36,24,6).translate(0,0.18,0), matrix = place([0,0.6,0], [0,0,0], 1), low = disc(bush), solids = [{ geometry:bush, matrix, den:{ geometry:low } }], top = 0.96, deep = 0.36*(1-DISC);

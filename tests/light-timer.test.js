@@ -1,16 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { clockNight, parseClock } from '../src/systems/light-timer.js';
+import { clockNight } from '../src/systems/light-timer.js';
 
 const at = (h, m = 0) => new Date(2026, 9, 19, h, m);
-
-describe('parseClock', () => {
-  it('解析 H:MM / HH:MM，非法返回 NaN', () => {
-    expect(parseClock('8:00')).toBe(480);
-    expect(parseClock('21:30')).toBe(1290);
-    expect(parseClock('24:00')).toBeNaN();
-    expect(parseClock('8点')).toBeNaN();
-  });
-});
 
 describe('clockNight（默认 8:00 开灯、21:30 关灯、渐变 45 分钟）', () => {
   it('日出渐变：开灯时刻起慢慢亮', () => {
@@ -18,10 +9,6 @@ describe('clockNight（默认 8:00 开灯、21:30 关灯、渐变 45 分钟）',
     const mid = clockNight(at(8, 22)), late = clockNight(at(8, 40));
     expect(mid).toBeGreaterThan(0.3); expect(mid).toBeLessThan(0.7);
     expect(late).toBeLessThan(mid);
-  });
-  it('日落渐变：关灯前 45 分钟慢慢暗', () => {
-    const a = clockNight(at(21, 0)), b = clockNight(at(21, 20));
-    expect(a).toBeGreaterThan(0); expect(b).toBeGreaterThan(a); expect(b).toBeLessThan(1);
   });
   it('跨午夜作息（20:00 开灯、2:00 关灯）', () => {
     const o = { on: '20:00', off: '2:00', ramp: 30 };

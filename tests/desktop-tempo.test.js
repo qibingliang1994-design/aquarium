@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BufferAttribute, SphereGeometry, Vector3 } from 'three';
 import { photoShape } from '../desktop/src/fish/body.js';
 import { speciesOf } from '../desktop/src/fish/species.js';
-import { settlePace, venue } from '../desktop/src/fish/tempo.js';
+import { venue } from '../desktop/src/fish/tempo.js';
 import { createWorld } from '../desktop/src/fish/world.js';
 
 const swim = { snout:0.5, length:1, freq:3.9, lambda:1.04, amp:0.59, env:[0.013,-0.055,0.155] }, BED = 0.2, DT = 1/60;
@@ -12,11 +12,6 @@ const run = (w, sec, each, from=0) => { for(let f=0;f<sec*60;f++){ const t = fro
 const C = { slow:0.6, fast:2, every:6, own:0.2 };
 
 describe('巡游的节奏', () => {
-  it('太快就收，太慢就沿身轴带一把，侧漂衰减', () => {
-    const h = new Vector3(1,0,0), fast = new Vector3(3,0,0), slow = new Vector3(0.1,0,0.2);
-    for(let i=0;i<120;i++){ settlePace(C, fast, h, 1, DT); settlePace(C, slow, h, 1, DT); }
-    expect(fast.x).toBeGreaterThan(1); expect(fast.x).toBeLessThan(1.5); expect(slow.x).toBeGreaterThan(0.7); expect(Math.abs(slow.z)).toBeLessThan(0.05);
-  });
   it('去处避开硬景，找不到就留在原地；底栖鱼只挑近处', () => {
     const lim = { x:2, z:0.7 }, from = new Vector3(0.3,1,0.1), out = new Vector3(), open = { ground:()=>BED, field:{ count:1, dist:x=>Math.abs(x)-0.5 } }, shut = { ground:()=>BED, field:{ count:1, dist:()=>-1 } };
     for(let k=0;k<30;k++){

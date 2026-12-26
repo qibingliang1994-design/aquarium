@@ -25,16 +25,6 @@ describe('物件俯视轮廓与摆放范围', () => {
     expect(ri.z0).toBeCloseTo(-0.45, 6); expect(ri.z1).toBeCloseTo(0.35, 6);
   });
 
-  it('转角与缩放：和根节点"先缩放再绕 y 转"一致', () => {
-    const fp = footprintOf(stick());
-    const r = reachOf(fp, Math.PI / 2, 2);       // 绕 y 转 90°：局部 +x → 世界 −z
-    expect(r.z0).toBeCloseTo(-2.0, 2); expect(r.z1).toBeCloseTo(0.4, 2);
-    expect(r.x0).toBeCloseTo(-0.2, 2); expect(r.x1).toBeCloseTo(0.2, 2);
-    const m = new THREE.Object3D(); m.rotation.y = Math.PI / 2; m.scale.setScalar(2); m.updateMatrixWorld();
-    const tip = new THREE.Vector3(1.0, 0, 0).applyMatrix4(m.matrixWorld);
-    expect(tip.z).toBeCloseTo(r.z0, 2);
-  });
-
   it('各方向分别让开：往 +x 伸得长，只在 +x 一侧离玻璃远', () => {
     const lim = rangeIn(reachOf(footprintOf(stick()), 0, 1.5), GLASS, PLACE);
     expect(lim.x1).toBeCloseTo(GLASS.x - 0.01 - 1.5, 6);

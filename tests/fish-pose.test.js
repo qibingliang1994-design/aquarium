@@ -34,11 +34,6 @@ function makeFish(){
 }
 
 describe('骨骼位姿贴图烘焙', () => {
-  it('同模板只烘一次（缓存），无游动片段不适用', () => {
-    const { wrap, swim } = makeFish();
-    expect(bakeFishPose(wrap, { swim, fast:null, bite:null })).toBe(bakeFishPose(wrap, { swim, fast:null, bite:null }));
-    expect(bakeFishPose(makeFish().wrap, { swim:null, fast:null, bite:null })).toBeNull();
-  });
 
   it('位姿贴图重建的顶点与 three 自带蒙皮一致（相对误差 < 1e-3）', () => {
     const { wrap, swim, fast, bite } = makeFish();

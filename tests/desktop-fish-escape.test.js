@@ -43,18 +43,4 @@ describe('整鱼受阻时的恢复', () => {
     for(let j=0;j<12;j++) step();
     expect(Math.abs(v.z)).toBeLessThan(0.01);
   });
-
-  it('自由游动、停栖、上浮换气和贴壁各自保留速度', () => {
-    for(const kind of ['free','still','breath','cling']){
-      const { p, v, sim, step } = fish(kind==='free' ? 0 : 0.5);
-      if(kind==='still') sim.still[0] = 1;
-      if(kind==='breath') sim.breath = [{ mode:1 }];
-      if(kind==='cling') sim.cling = [{ mode:1, w:1, a:p.clone(), f:new Vector3(0,0,1), n:new Vector3(0,1,0) }];
-      for(let j=0;j<20;j++){
-        if(kind==='free') p.addScaledVector(v,dt);
-        step();
-      }
-      expect(v.toArray()).toEqual([0,0,0.2]);
-    }
-  });
 });

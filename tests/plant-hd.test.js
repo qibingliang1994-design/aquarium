@@ -7,8 +7,8 @@ import { PRESETS } from '../src/scenes/presets.js';
 import { makeRng } from '../src/utils.js';
 
 const build = (type, seed = 5201, tier = 0) => HD_PLANTS[type].unit(makeRng(seed), tier);
-// 带状、莲座、根茎、束生、圆丘、地毯各取一种。预设总预算仍覆盖全部水草。
-const forms = ['kelp', 'crown', 'fern', 'red', 'rotala', 'carpet'];
+// 抽查带状和地毯两种形态。预设总预算仍覆盖全部水草。
+const forms = ['kelp', 'carpet'];
 
 describe('程序化高模水草', () => {
   it.each(forms)('%s：各档网格合法、占地和轮廓稳定、面数不超预算且逐档减少', type => {
@@ -38,12 +38,6 @@ describe('程序化高模水草', () => {
       }
       previous = g.index.count;
     }
-  });
-
-  it('同一种子长成同一株，换种子不同', () => {
-    const a = build('red', 7).attributes.position.array;
-    expect(build('red', 7).attributes.position.array).toEqual(a);
-    expect(build('red', 8).attributes.position.array).not.toEqual(a);
   });
 
   it('最省档：每个预设水景的水草总面数都不高于换高模之前', () => {

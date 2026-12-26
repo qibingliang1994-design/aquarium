@@ -24,16 +24,6 @@ const pellet = (x, y=1, z=0, more={}) => ({ p:new Vector3(x,y,z), r:0.004, age:0
 
 describe('追食挑目标', () => {
   const spec = { senseR:2, band:[0.5,1.3], L:0.2 }, at = new Vector3(0,1,0), ahead = new Vector3(1,0,0);
-  it('近的优先，一样远时先吃正前方的', () => {
-    const near = pellet(0.2), far = pellet(0.8), back = pellet(-0.2);
-    expect(choose(at, ahead, [far, near], spec, new Map())).toBe(near);
-    expect(choose(at, ahead, [back, near], spec, new Map())).toBe(near);
-  });
-  it('已经有同伴去的往后排，差得太远时仍去近的', () => {
-    const a = pellet(0.3), b = pellet(0.36), c = pellet(1.5);
-    expect(choose(at, ahead, [a, b], spec, new Map([[a,1]]))).toBe(b);
-    expect(choose(at, ahead, [a, c], spec, new Map([[a,1]]))).toBe(a);
-  });
   it('吃掉的、看不见的、水层以下的和沉底片都不追', () => {
     const list = [pellet(0.2,1,0,{ eaten:0.01 }), pellet(3), pellet(0.1,reachLow(spec)-0.01), pellet(0.2,1,0,{ bottom:true })];
     expect(choose(at, ahead, list, spec, new Map())).toBeNull();

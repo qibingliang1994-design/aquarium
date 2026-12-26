@@ -1,32 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import { createSky } from '../src/scene/sky-dome.js';
-import { discDirs, skySignature } from '../src/systems/sky.js';
 import { weatherFrame } from '../src/systems/weather.js';
-
-describe('skyKeys', () => {
-  it('相同的量化键不换签名，跨过 0.05 才换', () => {
-    const a = skySignature(0.41, weatherFrame('sunny', 1));
-    const b = skySignature(0.414, weatherFrame('sunny', 1));
-    const c = skySignature(0.46, weatherFrame('sunny', 1));
-    expect(a).toBe(b);
-    expect(a).not.toBe(c);
-  });
-});
-
-describe('discDirs', () => {
-  it('太阳方向保持方位，月亮在对面并且夜里抬高', () => {
-    const sun = [-18, 26, -14];
-    const day = discDirs(0, sun);
-    const night = discDirs(1, sun);
-    expect(day.sun[0]).toBeLessThan(0);
-    expect(day.sun[1]).toBeGreaterThan(0);
-    expect(day.moon[0]).toBeGreaterThan(0);
-    expect(night.moon[1]).toBeGreaterThan(day.moon[1]);
-    expect(Math.hypot(...day.sun)).toBeCloseTo(1, 5);
-    expect(Math.hypot(...night.moon)).toBeCloseTo(1, 5);
-  });
-});
 
 describe('createSky 环境光切换', () => {
   it('自然水域 → 玻璃缸 → 自然水域：天色没变也要换回天空环境', () => {

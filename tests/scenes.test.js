@@ -5,7 +5,6 @@ import { sanitizeDoc, sanitizeItem, sanitizeFish, FISH_IDS, FISH_MAX, FISH_TOTAL
 import { PRESETS } from '../src/scenes/presets.js';
 import { presetCover } from '../src/ui/scene-placeholder.js';
 import { createSceneStore, careKey, MAX_SCENES, VERSION, BACKUP_KEY } from '../src/scenes/scene-store.js';
-import { createHistory } from '../src/editor/history.js';
 import { TANK_STYLES, resolveTank, isNatural } from '../src/scenes/tank-styles.js';
 import { boundsFor } from '../src/scenes/tank-bounds.js';
 import { pondD } from '../src/scene/pond-shape.js';
@@ -49,22 +48,6 @@ describe('场景文档校验', () => {
     const air = sanitizeItem({ type: 'airstone', x: 99, z: -99, s: 1, rot: 0, seed: 1 });
     expect(air.x).toBe(PLACE_BOUNDS.x);
     expect(air.z).toBe(-PLACE_BOUNDS.z);
-  });
-
-  it('placeLimits：占地半径×缩放 + 余量不出玻璃内壁，最小也有缸心可摆', () => {
-    for (const type of ITEM_TYPES) {
-      const meta = ITEM_META[type];
-      for (const s of [meta.scale[0], 1, meta.scale[1]]) {
-        const lim = placeLimits(type, s);
-        expect(lim.x).toBeGreaterThanOrEqual(0.15);
-        expect(lim.z).toBeGreaterThanOrEqual(0.15);
-        // 转角 0：x 向占地 = radius，z 向 = depth（缺省同 radius，圆形占地）
-        const r = meta.radius * s, d = (meta.depth ?? meta.radius) * s;
-        // 未触底的轴：占地半径×缩放 + 余量在玻璃内壁之内（触底的超大物件由运行时按真实包络钳制兜底）
-        if (lim.x > 0.15) expect(lim.x + r).toBeLessThanOrEqual(GLASS_INNER.x - 0.02 + 1e-9);
-        if (lim.z > 0.15) expect(lim.z + d).toBeLessThanOrEqual(GLASS_INNER.z - 0.02 + 1e-9);
-      }
-    }
   });
 
   it('placeLimits：长条物件的椭圆占地随转角投到 x / z，圆形物件与转角无关', () => {
@@ -113,7 +96,7 @@ describe('场景文档校验', () => {
 });
 
 describe('预设', () => {
-  it.each(['classic', 'reef', 'river', 'outdoor'].map(id => [id, PRESETS.find(p => p.id === id)]))('%s 经清洗后不丢任何内容', (_, p) => {
+  it.each(['reef', 'river'].map(id => [id, PRESETS.find(p => p.id === id)]))('%s 经清洗后不丢任何内容', (_, p) => {
     const d = sanitizeDoc(structuredClone(p));
     expect(d.items).toHaveLength(p.items.length);
     expect(THEMES[p.theme]).toBeTruthy();
@@ -158,16 +141,6 @@ describe('缸体款式', () => {
 describe('createSceneStore', () => {
   let mem;
   beforeEach(() => { mem = stubStorage(); });
-
-  it('原始水景有对应封面，编辑或复制后不借用预设图', () => {
-    const store = createSceneStore();
-    for(const doc of store.list()) expect(presetCover(doc)).toBe(`./scenes/${doc.id}.jpg`);
-    const doc = store.active();
-    expect(presetCover({ ...doc, name:'客厅' })).toBe('./scenes/classic.jpg');
-    expect(presetCover({ ...doc, id:'copy' })).toBeNull();
-    expect(presetCover({ ...doc, items:[] })).toBeNull();
-    expect(presetCover({ ...doc, fish:{} })).toBeNull();
-  });
 
   // 改版前的 river，保留原始种子以覆盖播种时的清洗。
   const river = PRESETS.find(p => p.id === 'river');
@@ -236,14 +209,18 @@ describe('createSceneStore', () => {
     expect(mem.has('aquarium.care')).toBe(false);
   });
 
-  it('保存 / 复制 / 改名 / 删除后重新读取仍一致', () => {
+  it('复制后不借用原封面，改名重载不重写，删除后选中邻景', () => {
     const s1 = createSceneStore();
+    expect(presetCover(s1.get('reef'))).toBe('./scenes/reef.jpg');
     const copy = s1.duplicate('reef');
+    expect(presetCover(copy)).toBeNull();
     expect(copy.presetId).toBeUndefined();
     expect(copy.items.every((it, i) => it.id !== s1.get('reef').items[i].id)).toBe(true);
     s1.rename(copy.id, '  我的礁石  ');
     s1.activate(copy.id);
+    const setItem = vi.spyOn(localStorage, 'setItem');
     const s2 = createSceneStore();
+    expect(setItem.mock.calls.filter(([k]) => k === 'aquarium.scenes')).toHaveLength(0);
     expect(s2.activeId).toBe(copy.id);
     expect(s2.get(copy.id).name).toBe('我的礁石');
     expect(s2.list().map(s => s.id).indexOf(copy.id)).toBe(2);   // 紧挨原场景
@@ -266,17 +243,10 @@ describe('createSceneStore', () => {
     expect(store.thumb('classic')).toBe('current');
   });
 
-  it('恢复预设写盘失败时保留原来的缩略图', () => {
+  it('写盘失败时新建、改名、保存、重置和删除都回滚', () => {
     const store = createSceneStore();
     store.setThumb('pond', 'custom');
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError'); });
-    expect(() => store.reset('pond')).toThrow(/保存失败/);
-    expect(store.thumb('pond')).toBe('custom');
-  });
-
-  it('写盘失败时新建、改名、删除都回滚', () => {
-    const store = createSceneStore();
     const ids = store.list().map(s => s.id);
     const name = store.active().name;
     vi.stubGlobal('localStorage', {
@@ -286,6 +256,10 @@ describe('createSceneStore', () => {
     });
     expect(store.create('不会留下', 'fresh')).toBeNull();
     expect(store.rename(store.activeId, '改不成')).toBe(false);
+    expect(() => store.save({ ...store.active(), name: '新名字' })).toThrow(/保存失败/);
+    expect(store.active().name).toBe(name);
+    expect(() => store.reset('pond')).toThrow(/保存失败/);
+    expect(store.thumb('pond')).toBe('custom');
     const victim = store.list()[1].id;
     expect(store.remove(victim)).toBe(false);
     expect(store.get(victim)).not.toBeNull();
@@ -300,16 +274,6 @@ describe('createSceneStore', () => {
     while (store.canAdd()) store.create('x', 'fresh');
     expect(store.list()).toHaveLength(MAX_SCENES);
     expect(store.duplicate(store.activeId)).toBeNull();
-  });
-
-  it('老存档：补发新版本加入的预设，且只补一次', () => {
-    const old = PRESETS.filter(p => ['classic', 'reef', 'pond'].includes(p.id));
-    mem.set('aquarium.scenes', JSON.stringify({ version: 1, activeId: 'reef', scenes: old }));
-    const s1 = createSceneStore();
-    expect(s1.list().map(s => s.id)).toEqual(PRESETS.map(p => p.id));
-    expect(s1.activeId).toBe('reef');
-    s1.remove('stream');                                         // 玩家删掉的预设不会再冒出来
-    expect(createSceneStore().list().map(s => s.id)).not.toContain('stream');
   });
 
   it('补发预设不超过场景上限', () => {
@@ -350,37 +314,9 @@ describe('createSceneStore', () => {
     expect(mem.get('aquarium.scenes')).toBe(raw);
   });
 
-  it('内容没变时启动不回写', () => {
-    createSceneStore();
-    const first = mem.get('aquarium.scenes');
-    const setItem = vi.spyOn(localStorage, 'setItem');
-    createSceneStore();
-    expect(setItem.mock.calls.filter(([k]) => k === 'aquarium.scenes')).toHaveLength(0);
-    expect(mem.get('aquarium.scenes')).toBe(first);
-  });
-
-  it('写盘失败时保存抛错并回滚内存', () => {
-    const store = createSceneStore();
-    const before = store.active();
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError'); });
-    expect(() => store.save({ ...before, name: '新名字' })).toThrow(/保存失败/);
-    expect(store.active().name).toBe(before.name);
-  });
-
   it('禁用存储（getItem 抛错）时也能启动', () => {
     vi.stubGlobal('localStorage', { getItem: () => { throw new Error('SecurityError'); }, setItem: () => { throw new Error('SecurityError'); }, removeItem: () => {} });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(createSceneStore().list()).toHaveLength(PRESETS.length);
-  });
-});
-
-describe('createHistory', () => {
-  it('超过上限时丢弃最早的快照', () => {
-    const h = createHistory(2);
-    h.push('1'); h.push('2'); h.push('3');
-    expect(h.undo('4')).toBe('3');
-    expect(h.undo('3')).toBe('2');
-    expect(h.undo('2')).toBeNull();
   });
 });

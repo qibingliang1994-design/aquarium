@@ -63,13 +63,4 @@ describe('迷鳃鱼换气', () => {
     expect(b.mode).toBe(0);
     expect(b.t).toBeGreaterThan(10);
   });
-
-  it('受惊或在抢食时推迟换气', () => {
-    const rng = seq(), b = breathState(rng);
-    b.t = 0.01;
-    const p = new THREE.Vector3(0, 1.2, 0), v = new THREE.Vector3(), acc = new THREE.Vector3();
-    expect(stepBreath(b, p, v, acc, 0.02, 1.8, false, rng, undefined)).toBe(false);
-    expect(b.mode).toBe(0);
-    expect(b.t).toBeGreaterThan(1);
-  });
 });

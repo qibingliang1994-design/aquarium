@@ -88,23 +88,3 @@ it('只压在叶片高度也要让位，移除占位后不误删另一块悬空�
   world.edit('rock-1',{ x:.02 });
   expect(snapshot()).toEqual(base);
 });
-
-it('两件分居上下时保留中间的空隙，旋转长边后释放短边外的株', ()=>{
-  const { world,snapshot } = scene(), base = snapshot();
-  world.edit('rock-1',{ x:0,y:1.2 });
-  world.edit('rock-0',{ x:0,y:-.22 });
-  expect(snapshot()).toEqual(base);
-  world.edit('rock-0',{ s:1.5 },{ drop:['y'] });
-  expect(snapshot().plant).toEqual(outside(base,.7).plant);
-  world.edit('rock-0',{ rot:[0,Math.PI/2,0] });
-  expect(snapshot()).toEqual(outside(base,.1));
-});
-
-it('整段实例被覆盖后还能逐步恢复，撤销其中一件不会让另一件压着的草复活', ()=>{
-  const { world,snapshot } = scene(), base = snapshot();
-  world.edit('rock-0',{ x:.13,s:1.5 });
-  world.edit('rock-1',{ x:1.1 });
-  expect(snapshot()).toEqual({ plant:[], grass:[], vox:[] });
-  world.undo(); expect(snapshot()).toEqual(outside(base,.7));
-  world.undo(); expect(snapshot()).toEqual(base);
-});

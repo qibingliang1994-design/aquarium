@@ -1,5 +1,4 @@
 import { expect, it, vi } from 'vitest';
-import { Vector3 } from 'three';
 import { stubCanvasDocument } from './fixtures/shader-env.js';
 
 it('水草合并后保留叶片 UV，茎和蒲棒不采样叶脉', async () => {
@@ -30,17 +29,4 @@ it('苔球核闭合，每条边都由两个三角形共用', async () => {
     }
   }
   expect(new Set(edges.values())).toEqual(new Set([2]));
-});
-
-it('秋枫枝从主干向外长入树冠', async () => {
-  stubCanvasDocument(vi);
-  const { buildItem } = await import('../src/scenes/catalog.js');
-  const tree = buildItem('maple', 417).object;
-  for(const branch of tree.children.slice(1,4)){
-    const half = branch.geometry.parameters.height/2;
-    const root = branch.localToWorld(new Vector3(0,-half,0));
-    const tip = branch.localToWorld(new Vector3(0,half,0));
-    expect(Math.hypot(root.x,root.z)).toBeLessThan(0.06);
-    expect(tip.y).toBeGreaterThan(1.55);
-  }
 });

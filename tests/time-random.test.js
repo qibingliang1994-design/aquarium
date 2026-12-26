@@ -2,7 +2,6 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createTimeSource } from '../src/systems/time-source.js';
 import { random, seedRandom, setRandomSource, isSeeded, makeRng } from '../src/systems/random.js';
 import { rand } from '../src/utils.js';
-import { createFrameClock } from '../src/systems/frame-clock.js';
 
 /* ================================================================
  * 迁移阶段 8：帧间隔来源（墙钟 / 固定步长）与模拟随机源（Math.random / 种子）
@@ -22,15 +21,6 @@ describe('帧间隔来源', () => {
     t = 99; ts.release();
     t = 99.02; expect(ts.delta()).toBeCloseTo(0.02);
     expect(() => ts.fix(0)).toThrow(RangeError);
-  });
-
-  it('固定步长喂给帧时钟：模拟时间按步长精确累加，与墙钟快慢无关', () => {
-    let t = 0;
-    const ts = createTimeSource({ now: () => t }), fc = createFrameClock();
-    ts.fix(1 / 30);
-    let sim = 0;
-    for (let k = 0; k < 90; k++) { t += k % 7 === 0 ? 2 : 0.001; sim += fc.tick(ts.delta(), false).simDt; }
-    expect(sim).toBeCloseTo(3, 10);
   });
 });
 

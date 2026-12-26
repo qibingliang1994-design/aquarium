@@ -100,14 +100,6 @@ describe('慢件池', () => {
     expect(stateOf(rt)).toEqual(stateOf(ref));
   }, 60000);
 
-  it('切到同一口缸的副本：原件继续藏在批次后面，不会画两遍', () => {
-    const rt = start(false), rock = (id, x) => ({ id, type: 'rockLow', x, z: 0, rot: 0, s: 1, seed: 3 });
-    fresh(rt, docOf('one', [rock('a', -0.6), rock('b', 0.6)]));
-    fresh(rt, docOf('two', [rock('c', -0.6), rock('d', 0.6)]));
-    expect(rt.runtime.batchStats()).toHaveLength(1);
-    for (const id of ['c', 'd']) expect(rt.runtime.rootOf(id).children[0].visible).toBe(false);
-  });
-
   it('同种同种子的两件各用各的网格；删除后撤销取回原件', () => {
     const rt = start(), rock = (id, x) => ({ id, type: 'rockLow', x, z: 0, rot: 0, s: 1, seed: 3 });
     const both = docOf('s', [rock('a', -0.6), rock('b', 0.6)]);

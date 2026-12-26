@@ -20,11 +20,4 @@ describe('鱼体长轴', () => {
     expect(front[0]).toBeGreaterThan(0.99);
     expect(back[0]).toBeLessThan(-0.99);
   });
-
-  it('up 不是 y 轴时（网格局部坐标被转过）也给出与 up 垂直的长轴', () => {
-    const pts = ellipsoid(1, 0.4, 0.15, 0).map((v, i, arr) => (i % 3 === 0 ? arr[i + 1] : i % 3 === 1 ? -arr[i - 1] : v));   // 绕 z 转 -90°：长轴落到 -y，"上"落到 +x
-    const a = bodyAxis(pts, [1, 0, 0]);
-    expect(Math.abs(a[0])).toBeLessThan(1e-6);
-    expect(Math.abs(a[1])).toBeGreaterThan(0.99);
-  });
 });

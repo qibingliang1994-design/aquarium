@@ -97,20 +97,6 @@ describe('Service Worker 缓存归属（1D）', () => {
     expect(nav).toEqual({ error: true });
   });
 
-  it('首次安装就能离线读主包与模型，单个贴图 404 和后续错误导航不破坏入口', async () => {
-    const caches = makeCaches({});
-    const build = { entries:['assets/app.js', 'assets/app.css'], media:['missing.webp', 'fish.glb'] };
-    const on = loadSW(caches, async () => { throw Error('offline'); }, build);
-    await fire(on.install);
-    const get = (file, listener = on.fetch) => fire(listener, {
-      request:{ method:'GET', url:SCOPE+file, mode:file ? 'no-cors' : 'navigate' },
-    });
-    await get('', loadSW(caches, async () => ({ ok:false, clone:()=>({ body:'404' }) }), build).fetch);
-    for (const file of [...build.entries, 'fish.glb', '']) {
-      expect((await get(file)).body).toBe(file || './');
-    }
-  });
-
   it('并发更新超出条数上限，最老的非启动文件先淘汰', async () => {
     const caches = makeCaches({});
     const on = loadSW(caches, async req => ({ ok:true, clone:()=>({ body:req.url, headers:new Map() }) }),

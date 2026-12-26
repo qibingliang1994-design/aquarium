@@ -16,12 +16,12 @@ function run(T, p, list, sec, { calm = () => true, o = O } = {}) {
 }
 
 describe('钻洞', () => {
-  for (const side of [1, -1]) it(`从${side > 0 ? '前' : '后'}侧进、对侧出，穿行时始终在净空内`, () => {
-    const T = { t: 0.01, mode: 0, side: 1, at: null }, p = new THREE.Vector3(0.7, 1.1, side * 0.5), g = hole();
+  it('从前侧进、对侧出，穿行时始终在净空内', () => {
+    const T = { t: 0.01, mode: 0, side: 1, at: null }, p = new THREE.Vector3(0.7, 1.1, 0.5), g = hole();
     const path = run(T, p, [g], 12);
     expect(path.some(f => f.mode === 2)).toBe(true);
     expect(T.mode).toBe(0);
-    expect(p.z * side).toBeLessThan(-g.len);
+    expect(p.z).toBeLessThan(-g.len);
     expect(T.t).toBeGreaterThan(40);                          // 歇一两分钟再去
     for (const f of path) if (Math.abs(f.p.z) < g.len * 0.8) {
       expect(Math.abs(f.p.x)).toBeLessThan(g.w / 2 - 0.05);

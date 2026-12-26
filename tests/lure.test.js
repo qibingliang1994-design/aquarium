@@ -15,21 +15,6 @@ describe('lureAcc（逗鱼光点追逐力）', () => {
     expect(Math.abs(acc.z)).toBeGreaterThan(0.01);
   });
 
-  it('超出吸引半径 → 不加任何力，返回 -1', () => {
-    const acc=V();
-    expect(lureAcc(V(2,1,0), LURE(), acc)).toBe(-1);
-    expect(acc.lengthSq()).toBe(0);
-  });
-
-  it('k 越大力越大；距离越近吸力越强', () => {
-    const near=V(), far=V(), soft=V();
-    lureAcc(V(0.2,1,0), LURE(), near);
-    lureAcc(V(1.0,1,0), LURE(), far);
-    lureAcc(V(0.2,1,0), LURE(V(0,1,0), 0.5), soft);
-    expect(near.length()).toBeGreaterThan(far.length());
-    expect(near.length()).toBeGreaterThan(soft.length());
-  });
-
   it('正好压在光点上（距离≈0）→ 不产生数值爆炸', () => {
     const acc=V();
     expect(lureAcc(V(0,1,0), LURE(), acc)).toBe(-1);

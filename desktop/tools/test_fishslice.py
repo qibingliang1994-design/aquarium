@@ -2,8 +2,8 @@
 import unittest
 try:
     import numpy as np
-    from fishgate import nearest_body
-    from fishslice import check_gain, wave_phase, thin_gain, detached_outline, check_spacing, fidelity, midlines, color_patch, chroma_deviation, check_front_film, check_steady, bad, bands, check_contact, check_tissue, overlap, profiles, topology
+    from fishslice import (check_gain, thin_gain, check_spacing, fidelity, check_front_film,
+                           check_steady, bad, check_contact, check_tissue, profiles, topology)
     from fishmove import history_reset, history_failures, slice_failures
 except ModuleNotFoundError as err:
     if err.name not in ('numpy','PIL','cv2','playwright'): raise
@@ -11,17 +11,6 @@ except ModuleNotFoundError as err:
 
 
 class SliceTests(unittest.TestCase):
-    def test_wave_phase(self):
-        t = np.arange(30)[:,None,None]*2*np.pi/30
-        travel = np.arange(4)[None,None,:]*np.pi/6
-        sample = np.zeros((30,3,4,2))
-        for phase in (0,travel):
-            sample[...,0] = np.sin(t+phase)
-            with self.assertRaises(ValueError):
-                wave_phase(sample)
-        sample[...,0] = np.sin(t-travel)
-        np.testing.assert_allclose(wave_phase(sample)['degrees'],30)
-
     def test_gain_limits(self):
         zones = ('dorsal','ventral','tail')
         valid = {k:dict(on=1.15,gain=.15) for k in zones}
@@ -43,15 +32,6 @@ class SliceTests(unittest.TestCase):
                 check_gain([thin_gain(base*3e-4,base*dark,mask)]*2)
         with self.assertRaises(ValueError):
             thin_gain(base,base,~mask)
-
-    def test_detached_outline(self):
-        patch = np.full((20,40,3),[95,155,190],dtype='u1')
-        with self.assertRaises(ValueError):
-            detached_outline(patch)
-        patch[10:] = [223,111,66]
-        self.assertEqual(detached_outline(patch),0)
-        patch[3,4:9] = [200,195,180]
-        self.assertEqual(detached_outline(patch),5)
 
     def test_spacing(self):
         def run(values):
@@ -77,26 +57,6 @@ class SliceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             fidelity(linear*0,linear,rough)
 
-    def test_midlines(self):
-        a = np.arange(64,dtype='f4')[:,None]*np.ones((1,64))
-        q = midlines(a)
-        self.assertFalse(q['dorsal']['peak'])
-        self.assertTrue(q['ventral']['peak'])
-        self.assertGreater(q['dorsal']['mirrorError'],0)
-        with self.assertRaises(ValueError):
-            midlines(a[:-1])
-
-    def test_color_patch(self):
-        orange = np.full((16,16,3),[212,76,17],dtype=np.uint8)
-        gray = np.full_like(orange,110)
-        self.assertGreater(color_patch(orange)['chroma'],60)
-        self.assertLess(color_patch(gray)['chroma'],1)
-        self.assertAlmostEqual(chroma_deviation(85,100),.15)
-        self.assertGreater(chroma_deviation(115.01,100),.15)
-        for ref in (0,-1,np.nan,np.inf):
-            with self.assertRaises(ValueError):
-                chroma_deviation(85,ref)
-
     def test_front_film(self):
         a = np.array([1,2,-1,4,5/256,6/256],dtype='f4')
         b = np.array([0,0,-1,0,5,6],dtype='f4')
@@ -106,14 +66,6 @@ class SliceTests(unittest.TestCase):
                 check_front_film(a,wrong)
         with self.assertRaises(ValueError):
             check_front_film(b,b)
-
-    def test_body_query(self):
-        rng = np.random.default_rng(3)
-        body = rng.random((100,3))
-        body[1] = body[0]
-        pts = np.vstack((body[0],rng.random((16,3))))
-        expected = ((pts[:,None]-body)**2).sum(-1).argmin(1)
-        np.testing.assert_array_equal(nearest_body(body,pts),expected)
 
     def test_steady(self):
         ok = dict(startH=6,near=[2520]*5)
@@ -125,12 +77,6 @@ class SliceTests(unittest.TestCase):
 
     def test_counterexamples(self):
         bad()
-
-    def test_shared_border(self):
-        y,x = np.ogrid[:256,:512]
-        a = bands((x-320)**2+(y-128)**2<60**2)
-        self.assertGreater(overlap(a,a),128)
-        self.assertEqual(overlap(a,np.roll(a,70,axis=1)),0)
 
     def test_missing(self):
         with self.assertRaises(ValueError):

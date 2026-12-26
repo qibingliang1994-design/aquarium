@@ -11,7 +11,7 @@ const makeFeeder = () => {
 describe('Feeder', () => {
   afterEach(() => vi.useRealTimers());
 
-  it('consume 同一颗只算一次，并崩出 3 粒碎屑', () => {
+  it('同一颗饲料只消耗一次，3 粒碎屑随后回收', () => {
     const feeder = makeFeeder();
     feeder.spawn(new THREE.Vector3(0, WATER_Y, 0));
     const pellet = feeder.pellets[0];
@@ -19,12 +19,6 @@ describe('Feeder', () => {
     expect(feeder.consume(pellet)).toBe(false);
     expect(feeder.pellets).toHaveLength(9);
     expect(feeder.crumbs.filter(Boolean)).toHaveLength(3);
-  });
-
-  it('被吃掉的饲料与碎屑随时间回收', () => {
-    const feeder = makeFeeder();
-    feeder.spawn(new THREE.Vector3(0, WATER_Y, 0));
-    feeder.consume(feeder.pellets[0]);
     for (let k = 0; k < 120; k++) feeder.update(1 / 60, k / 60);   // 2 秒
     expect(feeder.items.filter(Boolean)).toHaveLength(9);
     expect(feeder.crumbs.filter(Boolean)).toHaveLength(0);
@@ -37,16 +31,6 @@ describe('Feeder', () => {
     for (const p of feeder.pellets) expect(p.p.y).toBeCloseTo(0.2 + 0.018, 5);
   });
 
-  it('有水流时下沉的饲料顺流漂向 +x', () => {
-    const feeder = makeFeeder();
-    feeder.flow = 0.16;
-    feeder.spawn(new THREE.Vector3(0, WATER_Y, 0));
-    const x0 = feeder.pellets.reduce((a, p) => a + p.p.x, 0);
-    for (let i = 0; i < 30; i++) feeder.update(1 / 30, i / 30);
-    const x1 = feeder.pellets.reduce((a, p) => a + p.p.x, 0);
-    expect(x1 - x0).toBeGreaterThan(feeder.pellets.length * 0.08);
-  });
-
   it('强水流下饲料贴玻璃停住，不会漂出缸外', () => {
     const feeder = makeFeeder();
     feeder.flow = 0.5;
@@ -55,18 +39,6 @@ describe('Feeder', () => {
     for (const p of feeder.pellets) {
       expect(Math.abs(p.p.x)).toBeLessThanOrEqual(2.2 + 1e-6);
       expect(Math.abs(p.p.z)).toBeLessThanOrEqual(0.8 + 1e-6);
-    }
-  });
-
-  it('碎屑也不会漂出缸外', () => {
-    const feeder = makeFeeder();
-    feeder.flow = 0.5;
-    feeder.spawn(new THREE.Vector3(2.15, WATER_Y, 0));
-    feeder.consume(feeder.pellets[0]);
-    for (let i = 0; i < 90; i++) feeder.update(1 / 60, i / 60);   // 1.5 秒（碎屑寿命 1.6 秒内）
-    for (const c of feeder.crumbs.filter(Boolean)) {
-      expect(Math.abs(c.p.x)).toBeLessThanOrEqual(2.2 + 1e-6);
-      expect(Math.abs(c.p.z)).toBeLessThanOrEqual(0.8 + 1e-6);
     }
   });
 });

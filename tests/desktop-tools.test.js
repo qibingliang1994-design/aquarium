@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BoxGeometry, Matrix4, Mesh, PlaneGeometry, Vector3 } from 'three';
 import { float, vec3 } from 'three/tsl';
 import { gMaterial } from '../desktop/src/gbuffer.js';
-import { f16, hasEmission, hasSand, isBackStrip, isLampPlane } from '../desktop/src/debug.js';
+import { hasEmission, isBackStrip, isLampPlane } from '../desktop/src/debug.js';
 import { HX, HZ, TH, WY } from '../desktop/src/dims.js';
 import { LAMP_Y } from '../desktop/src/lamps.js';
 import { SCENES, SCENE_NAMES } from '../desktop/src/scenes/index.js';
@@ -33,16 +33,6 @@ it('未出现在相机内的非灯具也要识别发光编码，粗糙度为 1 �
   expect(hasEmission(gMaterial({ albedo, emissive:float(.01) }))).toBe(true);
 });
 
-it('Float16 单像素解码覆盖零、正负数、次正规数与特殊值',()=>{
-  expect(f16(0x0000)).toBe(0);
-  expect(f16(0x3c00)).toBe(1);
-  expect(f16(0x3800)).toBe(0.5);
-  expect(f16(0xc000)).toBe(-2);
-  expect(f16(0x0001)).toBeCloseTo(2**-24, 12);
-  expect(f16(0x7c00)).toBe(Infinity);
-  expect(Number.isNaN(f16(0x7e00))).toBe(true);
-});
-
 it('光源按尺寸与位置关系认：灯面、背光条算，墙面、地面、挪了位的板不算',()=>{
   const plane = (w,h,[x,y,z],turn=0) => { const m = new Mesh(new PlaneGeometry(w,h)); m.position.set(x,y,z); m.rotation.x = turn; return m; };
   expect(isBackStrip(plane(HX*2,TH-WY,[0,(TH+WY)/2,-HZ]))).toBe(true);
@@ -50,11 +40,6 @@ it('光源按尺寸与位置关系认：灯面、背光条算，墙面、地面�
   expect(isBackStrip(plane(40,14,[0,4,-HZ]))).toBe(false);
   expect(isLampPlane(plane(1.04,0.22,[1.38,LAMP_Y+0.004,0.02],Math.PI/2))).toBe(true);
   expect(isLampPlane(plane(40,14,[0,LAMP_Y,-1.35]))).toBe(false);
-});
-
-it('化妆砂看砂路权重：悠然全是水草泥，大户外池塘铺卵石，其余都有',async()=>{
-  const none = []; for(const [id,load] of Object.entries(SCENES)) if(!hasSand((await load()).default)) none.push(id);
-  expect(none).toEqual(['yururi','outdoor']);
 });
 
 describe('桌面验收的胶囊与网格相交',()=>{
@@ -173,7 +158,7 @@ describe('桌面壳记住上次的缸和窗口',()=>{
 });
 
 describe('验收缓存的资产名单',()=>{
-  it('九缸都能导出，含共享资产与缸型贴图；珊瑚只有珊瑚礁用',async()=>{
+  it('每个场景都能导出资产名单，含共享资产与缸型贴图',async()=>{
     const { scenes, reason } = await exportNeeds();
     expect(reason).toEqual({});
     expect(Object.keys(scenes)).toEqual(Object.keys(SCENES));

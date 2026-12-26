@@ -84,14 +84,10 @@ class FinTests(unittest.TestCase):
         wide = np.asarray(Image.fromarray(self.back).resize((int(W*1.1),H),0))[:,:W]
         self.assertFalse(self.judged(target=self.film(lay(wide,self.parts,self.cover)))[1]['条纹周期检出率'])
 
-    def test_rayless_film_rejected(self):
-        result, checks = self.judged(target=self.film(self.shots['blank']['film']))
-        self.assertEqual(result['verdict'],'fail')
-        self.assertFalse(checks['尾鳍条对比度 / 糊膜反例'])
-
     def test_noise_is_not_rays(self):
         film = self.shots['blank']['film']+np.random.default_rng(7).normal(0,6,self.back.shape)
         result, checks = self.judged(target=self.film(np.clip(film,0,255).astype('u1')))
+        self.assertEqual(result['verdict'],'fail')
         self.assertFalse(checks['尾鳍条对比度 / 糊膜反例'])
 
     def test_weak_counterexample_cannot_pass(self):

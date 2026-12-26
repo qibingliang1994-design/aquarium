@@ -14,28 +14,7 @@ function makeLS(initial = {}) {
   };
 }
 
-describe('collectSave', () => {
-  it('只收 aquarium.* 键，其余不动', () => {
-    const ls = makeLS({
-      'aquarium.settings': '{"sound":true}',
-      'aquarium.care.sc-1': '{"bond":80}',
-      'other-app': 'x',
-    });
-    const save = collectSave(ls);
-    expect(save.app).toBe('aquarium-save');
-    expect(Object.keys(save.items)).toEqual(['aquarium.settings', 'aquarium.care.sc-1']);
-  });
-});
-
 describe('validateSave', () => {
-  it('接受合法存档并只保留 aquarium.* 字符串键', () => {
-    const ok = validateSave({
-      app: 'aquarium-save', version: 1,
-      items: { 'aquarium.settings': '{}', 'evil': 'x', 'aquarium.bad': 123 },
-    });
-    expect(ok).not.toBeNull();
-    expect(Object.keys(ok.items)).toEqual(['aquarium.settings']);
-  });
 
   it('拒绝坏存档：非对象 / 错 app / items 非对象 / 空 items', () => {
     expect(validateSave(null)).toBeNull();
@@ -47,28 +26,20 @@ describe('validateSave', () => {
 });
 
 describe('applySave', () => {
-  it('整体替换：旧 aquarium.* 清掉，非 aquarium 键保留', () => {
-    const ls = makeLS({
-      'aquarium.settings': 'old',
-      'aquarium.scenes': 'old-scenes',
-      'keep-me': 'yes',
-    });
-    const n = applySave(ls, { items: { 'aquarium.settings': 'new', 'aquarium.care.sc-9': '{}' } });
-    expect(n).toBe(2);
-    expect(ls.dump()).toEqual({
-      'keep-me': 'yes',
-      'aquarium.settings': 'new',
-      'aquarium.care.sc-9': '{}',
-    });
-  });
 
-  it('导出 → 导入 往返一致', () => {
-    const a = makeLS({ 'aquarium.scenes': '{"v":1}', 'aquarium.thumbs': '{"sc":"data:..."}' });
-    const payload = validateSave(JSON.parse(JSON.stringify(collectSave(a))));
-    expect(payload).not.toBeNull();
-    const b = makeLS({ 'aquarium.scenes': 'stale' });
-    applySave(/** @type {any} */ (b), payload);
-    expect(b.dump()).toEqual(a.dump());
+  it('导出到导入只往返本应用的字符串，整体替换旧存档', () => {
+    const items = { 'aquarium.scenes': '{"v":1}', 'aquarium.thumbs': '{"sc":"data:..."}' };
+    const save = collectSave(makeLS({ ...items, 'other-app': 'x' }));
+    expect(save.app).toBe('aquarium-save');
+    expect(save.items).toEqual(items);
+    const raw = JSON.parse(JSON.stringify(save));
+    raw.items['other-app'] = 'x';
+    raw.items['aquarium.bad'] = 123;
+    const payload = validateSave(raw);
+    expect(payload?.items).toEqual(items);
+    const dest = makeLS({ 'aquarium.scenes': 'stale', 'aquarium.settings': 'old', 'keep-me': 'yes' });
+    expect(applySave(dest, payload)).toBe(2);
+    expect(dest.dump()).toEqual({ ...items, 'keep-me': 'yes' });
   });
 
   it('写入中途失败时恢复旧键，不留下半截新档', () => {

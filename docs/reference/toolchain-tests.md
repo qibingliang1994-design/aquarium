@@ -16,13 +16,13 @@
 - [2026-12-26 清理记录与 good tests 索引](test-audit.md)列出曾拦截的错误及取舍。Vitest 对每个执行的用例要求至少一次断言。遇到空集合先核对适用范围，别让用例空跑。
 - `desktop-fish` 按合成硬景和距离场、实景扫描、编辑三个文件并行，共用 [鱼群构造和独立碰撞裁判](../../tests/fixtures/fish-world.js)。硬景和钻拱默认各 1,200 步，扫描种子 1。移石时先让裁判检出超过 50 次穿模，再检查游出后的 600 步零穿模。完整模式运行 `FISH_FULL=1 npm test -- tests/desktop-fish.test.js tests/desktop-fish-scan.test.js tests/desktop-fish-edit.test.js`，硬景和钻拱各 3,600 步，扫描种子 1 和 40，合成种子 3。未下载扫描资产时只执行可用的场景。
 
-Unit tests (`tests/*.test.js`) cover care, driftwood geometry, item reach, `Feeder`, fish pose baking, static merging, opaque sort, caustic waves, AO pixel radius, scene documents / store / preset round trips (classic, reef, river, outdoor), undo history, fish identity / steering / body axis, photo-fish gait, habits, backup, quality, tank bounds, weather, sky keys, reflections and shadow fit. The following checks also cover migration risks.
+网页单测（`tests/*.test.js`）覆盖饲养、投喂、鱼体姿态、鱼群运动、物件占地与合批、焦散、昼夜、反射、阴影和画质调节。预设文档往返抽查珊瑚礁和小河，另测旧存档迁移、导入回滚和编辑撤销。水草四档抽查 `kelp` 和 `carpet`，最低档仍逐预设核对总预算。
 
 - data safety: `backup-import`, `readonly` (zero writes from a read-only window), `readonly-version` (a newer-version scene save keeps care read-only too), `scene-switch` (failed persist stays on the old scene), `sw-cache` (缓存隔离、弱网与升级。使用虚拟时钟检查原版导航和断流时限), `arrival` (milestone fish at most once, recoverable);
 - `desktop-tools` 调用 `python -X utf8 -m unittest discover -s desktop/tools`。未安装 Python 时跳过入口。按组检查 numpy、Pillow、playwright、OpenCV，缺少项目模块仍报错。Windows 文件锁仅在真正加锁时导入，模拟锁的测试可以跨平台执行。系统的 mbcs 编码检查仍需 Windows。
-- structure: `import-cycles`, `toolchain`, `catalog` (锁定 19 个物种及顺序，逐个核对在用 GLB 和实际目录的来源), `model-fallback`, `fish-runtime`, `edit-session`, `render-gate`（覆盖镜头、材质、灯光、重设画布和绘图缓冲区等输入，静止时停画、关闭对话框后恢复）, `frame-clock`, `time-random`;
+- structure: `import-cycles`, `toolchain`, `catalog` (锁定 19 个物种及顺序，逐个核对在用 GLB 和实际目录的来源), `model-fallback`, `fish-runtime`, `edit-session`, `render-gate`（覆盖镜头、显隐、网格、材质、后期、画布和绘图缓冲区重设等输入，静止时停画、关闭对话框后恢复）, `frame-clock`, `time-random`;
 - `school-trajectory` 逐步核对拆分前的 900 步精确哈希。ARM64 在这条用例里使用 `@clockwork2/engine/dmath` 的 sin、cos、atan2 对齐录制时的运算，所有架构另用原生数学跑两遍，核对原始采样、计数、事件和复现性。缺少 [基准文件](../../tests/fixtures/school-trajectory.json) 会报错。禁止为了通过重构而重录，若确实要改行为，由负责人以 `UPDATE_FIXTURE=1` 单独提交。
-- `samples` 核对全部小样的目录和原件 SHA-256、贴图封装、首页预取名单与 150 KB 首帧预算。鱼模按图集布局选 `tetra`、`clown`、`scalare` 完整解码，与原件比较。`media-queue` 覆盖下载顺序、停滞释放和空闲调度。
+- `samples` 核对全部小样的目录和原件 SHA-256、贴图封装、首页预取名单与 150 KB 首帧预算。鱼模按图集布局选 `tetra` 和 `clown` 完整解码，与原件比较。`media-queue` 覆盖下载顺序、并发上限、停滞让位和加载失败回退。
 - `post-chain` 用实际后期阶段和不绘图的渲染器检查读写顺序、冲突反例和恢复路径。`shader-anchors` 在应用材质上验证 `onBeforeCompile` 注入与缓存键。两者使用 `tests/fixtures/shader-env.js`，无需 WebGL。
 
 Browser globals are stubbed per test with `vi.stubGlobal` (`localStorage`, `addEventListener`, `document`) — vitest restores them between tests, so stub in `beforeEach`. Three.js geometry/material construction works in Node; modules that need a real canvas or WebGL (`fish/textures.js`, caustic texture generation) stay out of unit tests or go through the shader-env stubs.

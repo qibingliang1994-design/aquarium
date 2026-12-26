@@ -15,7 +15,7 @@ import { setGround } from '../../../src/scene/ground.js';
 import { makeRng, seedRandom } from '../../../src/systems/random.js';
 import { PhotoGait } from '../../../src/fish/photo-gait.js';
 import { createField, missing, nested, prepare, prepareSync } from './field.js';
-import { clearance, poseShape, resolve, spineAt } from './body.js';
+import { clearance, poseShape, resolve, spineAt, lagOf, pack, phaseOf } from './body.js';
 import { sizes } from './species.js';
 import { fitHull, pushSchoolPellet } from './pellet-contact.js';
 import { fitCapsules, schoolContact } from './school-contact.js';
@@ -47,6 +47,8 @@ const UP = new Vector3(0,1,0);
  *  stroke：摆尾时尾尖左右扫过多宽（全长的几成，峰峰值），[慢游, 快游]。真鱼提速主要靠加快频率，幅度变化不大；不给就沿用步态按速度折算的幅度，慢游时会小到看不出在划水。滑行和停住时照旧收住。
  *  pulse：平常巡游时一阵一阵地游，摆一两下、身子收直滑一段，见 tempo.js 的 plan。有水流的缸里要一直顶水，不用。
  *  sway：尾柄横推时吻端反摆的角度（弧度），尾摆越大越明显。 */
+/** 转弯时弯体有多少跟着舵的意图、多少跟着已经转起来的角速度 */ const LEAD = 0.45;
+/** 头骨不弯之后，能弯的一段短了，要弯得更紧，首尾夹角才和原来差不多（实测略大一成） */ const SHARP = 1.3;
 const MOVE = {
   // 锦鲤用躯干带尾巡游。两种金鱼靠胸鳍稳姿，兰寿的短尾和厚身限制急转幅度。
   koi:{ amp:0.31, flap:0.24, gain:0.62, limit:1.23, rate:5, delay:0.13, curl:0.16, kick:0.32, bend:1.12, turn:[0.73,1.55], speed:1.34, level:3, lean:0.09, stroke:[0.125,0.165], cruise:{ slow:0.22, fast:0.62, every:9, own:0.4 } },
@@ -88,7 +90,7 @@ export class FishState {
     this.gait = swim ? new PhotoGait(cap, swim, { pectSwim:spec.pectSwim ?? 0.5, burst:spec.burst ?? 0 }) : null;
     this.inst = new Float32Array(cap*STRIDE); this.ok = new Uint8Array(cap); this.stuck = new Uint16Array(cap); this.yaw = new Float32Array(cap); this.bank = new Float32Array(cap); this.smv = Array.from({ length:cap }, ()=>new Vector3());
     /** 合法位置被新硬景占掉后的去处 @type {(Vector3|null)[]} */ this.goal = new Array(cap).fill(null); /** @type {{ c:Vector3, r:number, deep?:number }[]} */ this.hosts = [];
-    this.press = new Float32Array(cap); /** 实测摆幅的当前值，见 MOVE.stroke */ this.beat = new Float32Array(cap);
+    this.press = new Float32Array(cap); /** 转弯：舵想要的角速度，和尾段此刻的弯曲，见 swing */ this.ask = new Float32Array(cap); this.aft = new Float32Array(cap); /** 实测摆幅的当前值，见 MOVE.stroke */ this.beat = new Float32Array(cap);
     /** 一阵一阵地游，见 MOVE.pulse：这一阶段还剩几秒（正 = 在摆尾，负 = 在滑行）、接下来滑多久、摆完要到多快（平均速度的倍数）、第几轮、平均速度、这一帧用没用上 */
     this.stage = Float32Array.from({ length:cap }, (_,i)=>-0.1-0.9*((i*0.618+0.3)%1)); this.coast = new Float32Array(cap); /** 这一轮摆尾共几秒、起摆时的速度 */ this.push = new Float32Array(cap).fill(1); this.from = new Float32Array(cap); this.gain = new Float32Array(cap).fill(1); this.round = new Uint32Array(cap); this.mean = new Float32Array(cap); this.pulsing = new Uint8Array(cap);
     /** 独立样板的受惊起动：计时（秒，负数 = 还在反应延迟里）、转向侧、受惊次数、是否已平静、附加侧倾 */
@@ -144,11 +146,13 @@ export class FishState {
     // 目标超时或离壁时，按上一帧真实朝向平滑转回，最快每秒一圈。
     if(dt) dummy.quaternion.copy(q1.fromArray(this.inst, i*STRIDE+4).normalize().rotateTowards(dummy.quaternion, 2*Math.PI*dt));
   }
-  shapeAt(sim, i, scale){ const G = this.gait; return poseShape(this.shape, dummy.quaternion, scale, G ? G.tail[i] : 0, G ? G.amp[i] : 0, G ? G.bend[i] : 0); }
+  /** 写进逐实例数据的相位：连同尾段比前段晚弯多少，见 body.js 的 pack */
+  twist(i){ const G = this.gait; return this.shape.gait?.hinge ? pack(G.tail[i], (this.aft[i]-G.bend[i])*G.swim.length) : G.tail[i]; }
+  shapeAt(sim, i, scale){ const G = this.gait; return poseShape(this.shape, dummy.quaternion, scale, G ? this.twist(i) : 0, G ? G.amp[i] : 0, G ? G.bend[i] : 0); }
   write(sim, i, scale){
     const a = this.inst, o = i*STRIDE, p = sim.pos[i], q = dummy.quaternion, G = this.gait;
     a[o] = p.x; a[o+1] = p.y; a[o+2] = p.z; a[o+3] = scale; a[o+4] = q.x; a[o+5] = q.y; a[o+6] = q.z; a[o+7] = q.w;
-    if(G){ a[o+8] = G.tail[i]; a[o+9] = G.amp[i]; a[o+10] = G.bend[i]; a[o+11] = G.open[i]; a[o+12] = G.flap[i]; a[o+13] = G.flapAmp[i]; a[o+14] = G.dorsal[i]; a[o+15] = G.pelvic[i]; }
+    if(G){ a[o+8] = this.twist(i); a[o+9] = G.amp[i]; a[o+10] = G.bend[i]; a[o+11] = G.open[i]; a[o+12] = G.flap[i]; a[o+13] = G.flapAmp[i]; a[o+14] = G.dorsal[i]; a[o+15] = G.pelvic[i]; }
     if(this.jaw){ this.jaw[4*i+1] = this.jaw[4*i]; this.jaw[4*i] = biteEnvelope(sim.biteT[i]); }
     this.yaw[i] = sim.yaw[i]; this.bank[i] = sim.bank[i]; this.smv[i].copy(sim.smv[i]);
   }
@@ -324,12 +328,13 @@ export class FishState {
   /** 掌舵，见 helm.js：这一帧速度的变化算作推力，换成转弯和横移，身子沿头的方向走。追食、受惊、换气时照共用模拟的来；钻洞时照样掌舵，只是不管快慢 */
   helm(sim, i, dt, ctx, on, cave){
     const { spec } = this, v = sim.vel[i], u = this.vel0[i], L = spec.L*sim.growth[i], max = (spec.turn || 3.2)*LOOK.max;
-    if(!on){ this.rate[i] = clamp(sim.yawRate[i],-max,max); this.veer[i] = this.peel[i] = this.jam[i] = this.astern[i] = 0; u.copy(v); return; }
+    if(!on){ this.ask[i] = this.rate[i] = clamp(sim.yawRate[i],-max,max); this.veer[i] = this.peel[i] = this.jam[i] = this.astern[i] = 0; u.copy(v); return; }
     const p = sim.pos[i], h = sim.smv[i], yaw0 = this.yaw[i], fx = Math.sin(yaw0), fz = Math.cos(yaw0), ax = (v.x-u.x)/dt, az = (v.z-u.z)/dt, lat = ax*fz-az*fx, along = ax*fx+az*fz, go = Math.max(0, u.x*fx+u.z*fz);
     const out = this.peel[i]; this.peel[i] = Math.sign(out)*Math.max(0, Math.abs(out)-dt);
     // 钻进死角转不开身：像真鱼那样用胸鳍倒着退出来，再接着拐
     this.jam[i] = Math.max(0, this.jam[i]-dt*0.4); if(this.jam[i]>0.3 && !cave){ this.jam[i] = 0; this.astern[i] = 0.9; } const aft = this.astern[i] = Math.max(0, this.astern[i]-dt);
-    const side = Math.sign(out) || this.veer[i] || Math.sign(Math.abs(this.rate[i])>0.05 ? this.rate[i] : lat) || 1, w = this.rate[i] = turn(this.rate[i], aft ? 0 : out ? side*spec.maxSpeed*2 : lat, aft ? 0 : -along, Math.max(go, spec.maxSpeed), side, max, lag(L), dt);
+    const side = Math.sign(out) || this.veer[i] || Math.sign(Math.abs(this.rate[i])>0.05 ? this.rate[i] : lat) || 1, w0 = this.rate[i], w = this.rate[i] = turn(this.rate[i], aft ? 0 : out ? side*spec.maxSpeed*2 : lat, aft ? 0 : -along, Math.max(go, spec.maxSpeed), side, max, lag(L), dt);
+    this.ask[i] = w0+(w-w0)/(1-Math.exp(-dt/lag(L)));
     const yaw = sim.yaw[i] = Math.atan2(Math.sin(yaw0+w*dt), Math.cos(yaw0+w*dt)), sx = Math.sin(yaw), sz = Math.cos(yaw), run = aft ? -L*0.4*Math.min(1, aft*3) : Math.max(0, go+(this.pulses(cave) ? Math.min(0,along*0.5) : Math.max(along,along*0.5))*dt), drift = clamp(((u.x*fz-u.z*fx)+lat*dt*0.5)*Math.exp(-dt*LOOK.still), -L*LOOK.slip, L*LOOK.slip);
     const x = sx*run+sz*drift, z = sz*run-sx*drift; p.x = clamp(p.x+(x-v.x)*dt, -sim.lim.x, sim.lim.x); p.z = clamp(p.z+(z-v.z)*dt, -sim.lim.z, sim.lim.z); v.x = x; v.z = z;
     const flat = Math.sqrt(Math.max(0, 1-h.y*h.y)); h.set(sx*flat, h.y, sz*flat); sim.yawRate[i] = w; sim.bank[i] = this.bank[i]+(clamp(-w*0.45,-0.6,0.6)-this.bank[i])*(1-Math.exp(-dt*5)); sim.spd[i] = aft ? L*0.08 : v.length(); if(aft){ u.copy(v); return; }
@@ -449,11 +454,17 @@ export class FishState {
     if(this.pulsing[i]){
       // 摆尾时一下甩开，滑行时身子收直，尾巴停在哪就从哪接着摆
       const on = this.stage[i]>0, { hz } = MOVE[this.spec.id].pulse, to = on ? Math.min(1.6, MathUtils.lerp(slow, fast, smoothstep(this.mean[i],0.6,2.4))/full) : 0.05;
-      this.beat[i] += (to-this.beat[i])*(1-Math.exp(-dt*(on ? 24 : 9))); G.amp[i] = this.beat[i]; G.tail[i] = (this.inst[i*STRIDE+8]+(on ? hz : 0.5)*dt)%1; return;
+      this.beat[i] += (to-this.beat[i])*(1-Math.exp(-dt*(on ? 24 : 9))); G.amp[i] = this.beat[i]; G.tail[i] = (phaseOf(this.inst[i*STRIDE+8])+(on ? hz : 0.5)*dt)%1; return;
     }
     const want = G.glide[i]>0 ? 0 : MathUtils.lerp(slow, fast, smoothstep(u,0.6,2.4))*smoothstep(u,0.08,0.3)/full;
     this.beat[i] += (Math.min(want,1.6)-this.beat[i])*(1-Math.exp(-dt*(want>this.beat[i] ? 7 : 5)));
     G.amp[i] = Math.max(G.amp[i], this.beat[i]);
+  }
+  /** 转弯的弯曲：身子先弯，头才跟着转过去。前段跟着舵的意图走，不等角速度转起来；尾段隔一段再弯、再收，弯曲就从身体中段传到尾巴，传的速度和摆尾的波一样 */
+  swing(M, sim, i, dt, still){
+    const G = this.gait, { length, freq=2, lambda=1 } = G.swim, was = this.inst[i*STRIDE+10], turn = still ? 0 : MathUtils.lerp(sim.yawRate[i], this.ask[i], LEAD);
+    G.bend[i] = was+(clamp(-turn*M.gain,-M.limit,M.limit)*SHARP/length-was)*(1-Math.exp(-dt*M.rate));
+    this.aft[i] += (G.bend[i]-this.aft[i])*(1-Math.exp(-dt*freq*lambda/0.54));
   }
   /** 有人敲玻璃：往背离敲击点的一侧转。远处的反应慢半拍，也有的不当回事 */
   dodge(sim, i, n){
@@ -480,7 +491,8 @@ export class FishState {
       if(G.dorsal[i]<rise) G.dorsal[i] += (rise-G.dorsal[i])*Math.min(1,dt*6);
     }
     const want = clamp(-sim.yawRate[i]*M.gain,-M.limit,M.limit)/len;
-    if(Math.abs(want)>Math.abs(G.bend[i])) G.bend[i] += (want-G.bend[i])*Math.min(1,dt*M.rate);
+    if(this.shape.gait?.hinge) this.swing(M, sim, i, dt, still);
+    else if(Math.abs(want)>Math.abs(G.bend[i])) G.bend[i] += (want-G.bend[i])*Math.min(1,dt*M.rate);
     if(fear>0.1 && this.calm[i] && !still){
       const n = ++this.scares[i]; this.calm[i] = 0;
       this.flee[i] = -M.delay*chance(i,n,0); this.turnSide[i] = chance(i,n,1)<0.5 ? -1 : 1;
@@ -493,7 +505,8 @@ export class FishState {
     const t = this.flee[i] = t0+dt; if(t<0) return;
     const S = this.turnSide[i], n = this.scares[i];
     // C 形起动：先朝转向一侧急弯，再反向甩尾；弯体到位的那一刻换向加速
-    G.bend[i] += ((t<M.curl ? -S*M.bend : S*M.bend*0.7)/len-G.bend[i])*Math.min(1,dt*45);
+    const C = this.shape.gait?.hinge ? SHARP : 1; G.bend[i] += ((t<M.curl ? -S*M.bend : S*M.bend*0.7)*C/len-G.bend[i])*Math.min(1,dt*45);
+    if(C>1) this.aft[i] += (G.bend[i]-this.aft[i])*Math.min(1,dt*25);             // 受惊时整条身子几乎同时弯，尾巴只慢一点点
     G.amp[i] = Math.max(G.amp[i],1.2);
     this.lean[i] = S*M.lean*Math.sin(Math.PI*Math.min(t/end,1));
     if(t0<M.curl && t>=M.curl){
@@ -528,7 +541,7 @@ export class FishState {
   /** 夹在缝里或转身扫到石头：朝向与鳍姿退回上一帧（必然合法），身子慢慢挪出来；先顺着受力方向，不行就倒退，再不行往上 */
   back(sim, i, dt, n, cap, breathing, time=0){
     const { shape:sh, spec } = this, p = sim.pos[i], v = sim.vel[i], a = this.inst, o = i*STRIDE, G = this.gait, t = this.stuck[i]++; this.stat.frozen++;
-    sim.yaw[i] = this.yaw[i]; sim.bank[i] = this.bank[i]; sim.smv[i].copy(this.smv[i]); if(G){ G.tail[i] = a[o+8]; G.amp[i] = a[o+9]; G.bend[i] = a[o+10]; G.open[i] = a[o+11]; }
+    sim.yaw[i] = this.yaw[i]; sim.bank[i] = this.bank[i]; sim.smv[i].copy(this.smv[i]); if(G){ G.tail[i] = phaseOf(a[o+8]); G.amp[i] = a[o+9]; G.bend[i] = a[o+10]; this.aft[i] = a[o+10]+lagOf(a[o+8])/G.swim.length; G.open[i] = a[o+11]; }
     // 自然水域的浅处：身子斜着会同时顶住水底和水面，一直保持原来的姿态就出不来。先慢慢放平
     if(this.space.tour && t>20 && Math.abs(sim.smv[i].y)>0.02){
       const h = sim.smv[i]; h.y *= Math.exp(-dt*3); h.normalize(); this.orient(sim, i, time, dt); p.copy(p0);

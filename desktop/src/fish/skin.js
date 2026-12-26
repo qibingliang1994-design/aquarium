@@ -10,7 +10,7 @@ import { DYN_LAYER } from '../lamps.js';
 import { F } from '../frame.js';
 import { STRIDE } from './world.js';
 import { noise3 } from '../build/kit.js';
-import { filmAt, koiV, photoV, scaleAt } from './swim.wgsl.js';
+import { filmAt, hingeOf, koiV, photoV, scaleAt } from './swim.wgsl.js';
 
 /** 自建海水鱼：左右体侧共用一张剪影照片，剪影的暗边在中线合拢，从正面 / 背面看是一道黑缝 → 视线偏离体侧时，中线附近向内取色 */
 const PHOTO_GRID = new Set(['angel','clown','mandarin','ytang','btang','idol']);
@@ -32,8 +32,8 @@ export const viewCos = N => abs(dot(N, normalize(F.cam.sub(positionWorld))));
 /** @param {any} spec @param {any} m loadFish 的结果 @param {import('./world.js').FishState} state */
 export function photoMesh(spec, m, state){
   const inst = store(state.inst, state.cap*STRIDE/4), e = m.swim.env ?? [0.02,-0.08,0.16], len = float(m.swim.length), pt = m.part;
-  const A = uniform(new Vector4(m.swim.snout, m.swim.length, m.swim.lambda, m.swim.amp)), E = uniform(new Vector4(e[0], e[1], e[2], m.swim.pect_rest ?? 0));
-  const det = attribute('_partDetail','vec4'), fin = attribute('_fin','vec3'), run = (half, t, cam) => photoV(positionGeometry, normalGeometry, fin, attribute('_piv','vec3'), det, inst, instanceIndex, uint(half), A, E, t, cam, vec3(0));
+  const A = uniform(new Vector4(m.swim.snout, m.swim.length, m.swim.lambda, m.swim.amp)), E = uniform(new Vector4(e[0], e[1], e[2], m.swim.pect_rest ?? 0)), H = uniform(new Vector4(...hingeOf(m.swim)));
+  const det = attribute('_partDetail','vec4'), fin = attribute('_fin','vec3'), run = (half, t, cam) => photoV(positionGeometry, normalGeometry, fin, attribute('_piv','vec3'), det, inst, instanceIndex, uint(half), A, E, H, t, cam, vec3(0));
   const now = run(0, F.time, F.cam), ex = now.element(2), P = varying(vec4(positionGeometry, fin.x)), D = varying(vec4(ex.x, det.y, det.z, ex.y)), part = P.w;
   const isFin = smoothstep(0.5,0.9,part).mul(smoothstep(5.5,5.1,part)), eye = smoothstep(5.4,5.6,part).mul(smoothstep(6.6,6.4,part)), N0 = normalize(normalWorldGeometry), slope = P.xy.div(len);
   // ---- 取色 ----

@@ -373,7 +373,7 @@ class Gate:
         def spoil(a, b, c):
             """反例：旧的侧向剪切弯法（中线被拉长、眼球跟着剪），再把身体吹胖 8%"""
             X = R.copy(); s = (sw['snout']-X[:,0])/sw['length']; e = sw['env']; X[:,2] += a*sw['amp']*(e[0]+e[1]*s+e[2]*s*s)*np.sin(2*np.pi*(s/sw['lambda']-c))+0.5*b*((s-0.35)*sw['length'])**2; X[:,1:] *= 1.08; return X
-        top = self.ev("""async id=>{ const d=__dt, s=d.fish.schools.find(s=>s.spec.id===id), B=s.view.inst, n=s.spec.count, P=[]; d.pin(null); let mb=0, ma=0; for(let k=0;k<3600;k++){ d.clock.t+=1/60; d.fish.update(1/60,d.clock.t,{pellets:[],fear:k%900<120?1:0}); for(let i=0;i<n;i++){ const o=i*32, a=B[o+9], b=B[o+10]; mb=Math.max(mb,Math.abs(b)); ma=Math.max(ma,a); P.push([Math.abs(b)*0.65+a*0.3,a,b,B[o+8]%1,B[o+13]]); if(P.length>4000){ P.sort((x,y)=>y[0]-x[0]); P.length=12; } } } P.sort((x,y)=>y[0]-x[0]); return { mb, ma, P:P.slice(0,12) }; }""", self.id); k = 1
+        top = self.ev("""async id=>{ const d=__dt, s=d.fish.schools.find(s=>s.spec.id===id), B=s.view.inst, n=s.spec.count, P=[]; d.pin(null); let mb=0, ma=0; for(let k=0;k<3600;k++){ d.clock.t+=1/60; d.fish.update(1/60,d.clock.t,{pellets:[],fear:k%900<120?1:0}); for(let i=0;i<n;i++){ const o=i*32, a=B[o+9], b=B[o+10]; mb=Math.max(mb,Math.abs(b)); ma=Math.max(ma,a); P.push([Math.abs(b)*0.65+a*0.3,a,b,B[o+8],B[o+13]]); if(P.length>4000){ P.sort((x,y)=>y[0]-x[0]); P.length=12; } } } P.sort((x,y)=>y[0]-x[0]); return { mb, ma, P:P.slice(0,12) }; }""", self.id); k = 1
         # 拓扑不随姿态变化。细分鱼有数十万索引，逐帧经 Playwright 拆成对象会淹没 GPU 计算时间。
         def get(**o):
             data = self.ev('async ([i,o])=>JSON.stringify((await __dt.posed(i,o)).pos)', [self.id,o])

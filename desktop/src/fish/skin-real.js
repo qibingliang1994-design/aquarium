@@ -12,7 +12,7 @@ import { noise3 } from '../build/kit.js';
 import { STRIDE } from './world.js';
 import { coatGrid } from './check.js';
 import { lum, meshOf, placed, split, store, viewCos } from './skin.js';
-import { filmAt, finMode, gazeV, photoV } from './swim.wgsl.js';
+import { filmAt, finMode, gazeV, hingeOf, photoV } from './swim.wgsl.js';
 import { vertexIndex } from 'three/tsl';
 import { goldfishPose } from './goldfish-motion.js';
 
@@ -64,7 +64,7 @@ export function coatUV(a, u, i){
 /** @param {any} spec @param {any} m realFish 的结果 @param {import('./world.js').FishState} state */
 export function realMesh(spec, m, state){
   const K = { shift:0.5, hue:0.1, deep:0.05, silver:1, iridescence:0.30, darkFins:false, hen:0, henFat:0, henKeep:0.3, neon:0, buck:1, iris:0.30, irisRough:0.30, ...spec.skin, ...(m.meta.hens!==undefined ? { henKeep:0.99, buck:1 } : {}) }, w = m.swim, inst = store(state.inst, state.cap*STRIDE/4), size = m.nor.image;
-  const A = uniform(new Vector4(w.snout, w.length, w.lambda, w.amp)), E = uniform(new Vector4(...w.env, w.pect_rest)), id = float(instanceIndex);
+  const A = uniform(new Vector4(w.snout, w.length, w.lambda, w.amp)), E = uniform(new Vector4(...w.env, w.pect_rest)), H = uniform(new Vector4(...hingeOf(w))), id = float(instanceIndex);
   // ---- 体形：每条鱼的体高、体宽各有差别（F4.1），枢轴跟着缩放 ----
   const hen = m.meta.hens!==undefined ? select(id.add(0.5).floor().mod(m.meta.coats.length).equal(m.meta.hens), float(1), float(0)) : select(draw(id, 0.6180340, 0.05).lessThan(K.hen), float(1), float(0));   // 图集自带雌雄两格的（hens = 雌鱼那格），体形跟着花色走，不再另外褪色
                                             // 雌鱼：没有婚姻色，体形略不同（同一件扫描，只收掉红与蓝绿）
@@ -74,7 +74,7 @@ export function realMesh(spec, m, state){
   const action = half => jaw ? vec3(finMode(spec.id,m.meta), jaw.element(instanceIndex).element(half/4), m.meta.studio ? 1 : 0) : vec3(0);
   const motion = m.motion ? store(m.motion,m.motion.length/4) : null;
   const run = (half, t, cam) => {
-    const base = photoV(positionGeometry.mul(form), normalGeometry, fin, select(fin.x.greaterThan(5.5), vec3(0), piv), det, inst, instanceIndex, uint(half), A, E, t, cam, action(half));
+    const base = photoV(positionGeometry.mul(form), normalGeometry, fin, select(fin.x.greaterThan(5.5), vec3(0), piv), det, inst, instanceIndex, uint(half), A, E, H, t, cam, action(half));
     if(!motion) return base;
     const addr = instanceIndex.mul(8).add(half);
     return goldfishPose(base,motion,vertexIndex,uint(m.geometry.attributes.position.count),t,id,jaw.element(instanceIndex).element(2+half/4),inst.element(addr.add(1)),inst.element(addr),form);

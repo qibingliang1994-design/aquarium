@@ -39,7 +39,7 @@ export function fitCapsules(geo, swim, n=STATIONS){
   }
   const f = new Float32Array(s); let R = 0;
   for(let i=0;i<f.length;i+=4) R = Math.max(R, Math.hypot(f[i],f[i+1],f[i+2])+f[i+3]);
-  const gait = { snout:swim.snout, len:swim.length, lam:swim.lambda, amp:swim.amp, env:swim.env ?? [0.02,-0.08,0.16] };
+  const gait = { snout:swim.snout, len:swim.length, lam:swim.lambda, amp:swim.amp, env:swim.env ?? [0.02,-0.08,0.16], hinge:swim.hinge };
   return { n:f.length/4, s:f, R:R+swim.length*0.06, gait };   // 摆尾弯身让尾端最多偏出约 6% 体长
 }
 

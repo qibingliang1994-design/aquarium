@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BoxGeometry, BufferAttribute, Matrix4, SphereGeometry, Vector3 } from 'three';
-import { photoShape } from '../desktop/src/fish/body.js';
+import { photoShape, lagOf, pack, phaseOf, spineAt } from '../desktop/src/fish/body.js';
 import { LOOK, lag, shore, turn, yieldTo } from '../desktop/src/fish/helm.js';
 import { speciesOf } from '../desktop/src/fish/species.js';
 import { plan } from '../desktop/src/fish/tempo.js';
@@ -9,7 +9,7 @@ import { createWorld } from '../desktop/src/fish/world.js';
 const swim = { snout:0.5, length:1, freq:3.9, lambda:1.04, amp:0.59, env:[0.013,-0.055,0.155] }, DT = 1/60;
 const fish = () => { const g = new SphereGeometry(0.5, 32, 20).scale(1, 0.3, 0.16); g.setAttribute('_fin', new BufferAttribute(new Float32Array(g.attributes.position.count*3), 3)); return g; };
 const rocks = [[-0.9,0.45,0,0.5,0.6,0.5],[0.8,0.4,-0.2,0.4,0.45,0.4]].map(([x,y,z,a,b,c])=>({ geometry:new BoxGeometry(a,b,c), matrix:new Matrix4().makeTranslation(x,y,z) }));
-const tank = (fishes, solids=[]) => createWorld(Object.entries(fishes).map(([id,count])=>{ const geometry = fish(), spec = { ...speciesOf(id), count, slice:true }; return { spec, meta:{ studio:true }, geometry, swim, shape:photoShape(geometry, swim), k:spec.L }; }), { ground:()=>0.2, rngSeed:40, solids });
+const tank = (fishes, solids=[]) => createWorld(Object.entries(fishes).map(([id,count])=>{ const geometry = fish(), spec = { ...speciesOf(id), count, slice:true }, own = { ...swim, ...spec.wave }; return { spec, meta:{ studio:true }, geometry, swim:own, shape:photoShape(geometry, own), k:spec.L }; }), { ground:()=>0.2, rngSeed:40, solids });
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** 每条每分钟摇几次头：一秒内左摆右摆各 8° 以上（与 habit.py 同一口径），和转向加速度九五位（度/秒²） */
@@ -83,5 +83,26 @@ describe('一阵一阵地游', () => {
     expect(n/(40*60*10)).toBeGreaterThan(0.6); expect(n*DT/rounds).toBeGreaterThan(0.4); expect(n*DT/rounds).toBeLessThan(1.1);
     expect(mean(still)).toBeLessThan(0.15); expect(mean(up)).toBeGreaterThan(0.01); expect(mean(down)).toBeLessThan(0); expect(on/n).toBeGreaterThan(0.2); expect(on/n).toBeLessThan(0.6);
     expect(tank({ ytang:4 }).schools[0].view.pulses(false)).toBe(false);
+  });
+});
+describe('转弯时弯曲从身体中段传到尾巴', () => {
+  const G = { snout:0.5, len:1, lam:0.95, amp:0.6, env:[0.018,-0.057,0.144], hinge:[0.15,0.46,0.46,0.8] };
+  // 体轴上 u 处的朝向（0 = 吻端，1 = 尾尖），不摆尾
+  const at = (cyc, bend, u, g=G) => { const l = spineAt(g, g.snout-u*g.len, cyc, 0, bend); return Math.atan2(l.s, l.c); };
+  it('相位的整数部分存尾段晚弯的量，不影响摆尾波形', () => {
+    for(const lag of [-1.7,-0.2,0,0.4,1.5]) for(const c of [0,0.25,0.999]){ const v = new Float32Array([pack(c,lag)])[0]; expect(phaseOf(v)).toBeCloseTo(c, 3); expect(lagOf(v)).toBeCloseTo(lag, 2); }
+    const a = { ...spineAt(G, -0.4, 0.3, 1, 0) }, plain = { ...G, hinge:undefined }, b = { ...spineAt(plain, -0.4, 0.3, 1, 0) }, c = { ...spineAt(plain, -0.4, 7.3, 1, 0) };
+    for(const k of ['x','z','c','s']){ expect(a[k]).toBeCloseTo(b[k], 9); expect(c[k]).toBeCloseTo(b[k], 6); }
+  });
+  it('头骨那一段不弯，尾段没跟上时只有前半弯', () => {
+    expect(at(0,1,0)).toBeCloseTo(at(0,1,0.14), 6); expect(Math.abs(at(0,1,1)-at(0,1,0))).toBeGreaterThan(0.5);
+    const late = pack(0,-1), front = Math.abs(at(late,1,0.5)-at(late,1,0.05)), rear = Math.abs(at(late,1,0.98)-at(late,1,0.8)); expect(front).toBeGreaterThan(0.15); expect(rear).toBeLessThan(0.02);
+  });
+  it.each(['cardinal','koi'])('%s：身子先弯，头跟着转，尾巴最后', id => {
+    const w = tank({ [id]:6 }), s = w.schools[0], a = s.view.inst, H = s.view.shape.gait, yaw = [], fore = [], aft = []; let t = 0;
+    expect(H.hinge).toBeDefined();
+    for(let f=0;f<50*60;f++){ w.step(DT, t += DT); if(f<300) continue; for(let i=0;i<6;i++){ const o = i*32; yaw.push(-s.sim.yawRate[i]); fore.push(a[o+10]); aft.push(a[o+10]+lagOf(a[o+8])/H.len); } }
+    const late = x => { let best = -1, at = 0; for(let d=-20;d<=30;d++){ let c = 0, n = 0; for(let k=240;k<yaw.length-240;k++){ c += x[k+d*6]*yaw[k]; n += x[k+d*6]**2; } c /= Math.sqrt(n); if(c>best){ best = c; at = d; } } return at; };
+    const f = late(fore), b = late(aft); expect(f).toBeLessThanOrEqual(3); expect(b).toBeGreaterThanOrEqual(f+3);
   });
 });

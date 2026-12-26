@@ -49,7 +49,7 @@ npm run build && npm run shell     # 不安装，直接开桌面壳，F11 全屏
 | `scenes/` `library.js` | 九个水族箱和四处自然水域的布局数据（纯数据，字段说明在 `schema.js`）；资产、水草物种与软体的登记 |
 | `shells/` `room.js` | 六种缸型（缸框、柜、灯、水里的固定件）、缸背、室内 |
 | `aquascape.js` `build/` | 按布局建底床、石木、珊瑚、水草、苔藓，并给出避障实体、洞和海葵位置 |
-| `fish.js` `fish/` | 鱼群视图、零穿模碰撞、花纹；小丑鱼守海葵，粗网格为它保留触手间隙，精细碰撞保留每根触手和口盘，给随流摆动的软珊瑚留出与模型缩放一致的摆幅。巡游的快慢和去处在 `tempo.js`，转弯、到边拐弯和相遇让位在 `helm.js`，追食在 `pursuit.js`，各鱼种的动作参数在 `world.js` 的 `MOVE`（`stroke` 是尾尖摆幅，`pulse` 是摆几下滑一段的节奏），按真鱼实测拟合的体轴波形在 `species.js` 的 `wave` |
+| `fish.js` `fish/` | 鱼群视图、零穿模碰撞、花纹；小丑鱼守海葵，粗网格为它保留触手间隙，精细碰撞保留每根触手和口盘，给随流摆动的软珊瑚留出与模型缩放一致的摆幅。巡游的快慢和去处在 `tempo.js`，转弯、到边拐弯和相遇让位在 `helm.js`，追食在 `pursuit.js`，各鱼种的动作参数在 `world.js` 的 `MOVE`（`stroke` 是尾尖摆幅，`pulse` 是摆几下滑一段的节奏），按真鱼实测拟合的体轴波形在 `species.js` 的 `wave`；其中 `hinge` 定转弯时哪一段弯，头骨不弯，弯曲从身体中段传到尾巴，尾段晚弯多少存在摆尾相位的整数部分（`body.js` 的 `pack`） |
 | `light/` | 缸灯：`rig.js` 灯状态的唯一写入口（改灯只走 `light.set`，不直接写 uniform）、`spectrum.js` 光谱、`presets.js` 预设与存档清洗、`schedule.js` 光周期、`director.js` 控制器、`panel.js` 面板、`dock.js` 面板打开时给它让位、`probe.js` `photometry.js` `meter.js` 测光 |
 | `glass/` `icons.js` | 液态玻璃界面：`pass.js` 折射通道（成片之后，只画界面那一块）、`stage.js` 把 DOM 位置变成玻璃形状、`motion.js` 弹簧与形变（纯函数）；主栏图标 |
 | `ui.js` `editor.js` `pick.js` `store.js` `feed.js` | 界面、编辑、折射拾取、存档（`aquarium.desktop.v1`）、喂食。青麒麟不吃人工饲料 |

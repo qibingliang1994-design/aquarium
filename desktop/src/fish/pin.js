@@ -5,6 +5,7 @@
 import { Euler, Quaternion } from 'three/webgpu';
 import { GLASS, HZ, PANE, WY, cm } from '../dims.js';
 import { warpPoint } from '../optics.js';
+import { phaseOf } from './body.js';
 import { STRIDE } from './world.js';
 
 const HALF = STRIDE/2, q = new Quaternion(), e = new Euler();
@@ -22,7 +23,9 @@ export function createPin({ fish, camera }){
       if(!mine) continue;
       const o = pin.i*STRIDE, G = s.view.gait; e.set(pin.roll, -pin.yaw-(G ? 0 : -Math.PI/2), pin.pitch, 'YZX'); q.setFromEuler(e);
       if(s.view.motion) s.view.jaw.fill(0, pin.i*4+2, pin.i*4+4);
-      a.set([...pin.p, pin.scale ?? s.view.k*s.sim.growth[pin.i], q.x, q.y, q.z, q.w, ...(G ? [pin.cyc, pin.amp, pin.bend, pin.open, pin.flap, pin.flapAmp, pin.dorsal, pin.pelvic] : [pin.cyc, 0, 0, pin.i%2 ? -1 : 1, 1, 0, 0, 0])], o); if(moved && !pin.blind) a.set(last, o+HALF); else a.copyWithin(o+HALF, o, o+HALF); last.set(a.subarray(o, o+HALF));
+      // 定姿只传圈内相位。接近整圈时 Float32 会舍入到 1，不能让它被解读为尾段弯曲。
+      const phase = Math.fround(phaseOf(pin.cyc));
+      a.set([...pin.p, pin.scale ?? s.view.k*s.sim.growth[pin.i], q.x, q.y, q.z, q.w, ...(G ? [phase === 1 ? 0 : phase, pin.amp, pin.bend, pin.open, pin.flap, pin.flapAmp, pin.dorsal, pin.pelvic] : [pin.cyc, 0, 0, pin.i%2 ? -1 : 1, 1, 0, 0, 0])], o); if(moved && !pin.blind) a.set(last, o+HALF); else a.copyWithin(o+HALF, o, o+HALF); last.set(a.subarray(o, o+HALF));
     }
     fish.touch();
   };

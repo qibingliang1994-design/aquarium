@@ -4,6 +4,7 @@
  * 返回 mat3x3：[世界位置, 世界法线, (视线偏离体侧多少, 呼吸相位, 实例色偏)]
  * ================================================================ */
 import { wgsl, wgslFn } from 'three/tsl';
+import { FINE } from './body.js';
 
 const common = wgsl(/* wgsl */`
 fn qRot( q: vec4f, v: vec3f ) -> vec3f { return v + 2.0 * cross( q.xyz, cross( q.xyz, v ) + q.w * v ); }
@@ -11,16 +12,22 @@ fn axRot( a: vec3f, t: f32, v: vec3f ) -> vec3f { let c = cos( t ); let s = sin(
 
 const swim = wgsl(/* wgsl */`
 fn fWave( s: f32, cyc: f32, amp: f32, A: vec4f, e: vec4f ) -> f32 { return A.y * amp * ( e.x + e.y * s + e.z * s * s ) * sin( 6.2831853 * ( s / A.z - cyc ) ); }
-fn fSlope( x: f32, cyc: f32, amp: f32, bend: f32, A: vec4f, e: vec4f ) -> f32 {
-  let s = ( A.x - x ) / A.y; let f = 6.2831853 * ( s / A.z - cyc ); return -amp * ( ( e.y + 2.0 * e.z * s ) * sin( f ) + ( e.x + e.y * s + e.z * s * s ) * 6.2831853 / A.z * cos( f ) ) - bend * ( s - 0.35 ) * A.y;
+fn fRamp( u: f32, a: f32, b: f32 ) -> f32 { let c = clamp( u, a, b ) - a; return c * c / ( 2.0 * ( b - a ) ) + max( u - b, 0.0 ); }
+// 转弯的弯曲。H = 头部不弯到哪、哪里弯足、从哪到哪换成尾段的弯曲 aft；H.y = 0 时整条弯成一段圆弧。说明见 body.js 的 spineAt
+fn fArc( u: f32, bend: f32, aft: f32, H: vec4f ) -> f32 {
+  if( H.y <= 0.0 ){ return bend * ( u - 0.35 ); }
+  let t = fRamp( u, H.z, H.w ); return bend * ( fRamp( u, H.x, H.y ) - 0.5 * ( H.y - H.x ) - t ) + aft * t;
+}
+fn fSlope( x: f32, cyc: f32, amp: f32, bend: f32, aft: f32, A: vec4f, e: vec4f, H: vec4f ) -> f32 {
+  let s = ( A.x - x ) / A.y; let f = 6.2831853 * ( s / A.z - cyc ); return -amp * ( ( e.y + 2.0 * e.z * s ) * sin( f ) + ( e.x + e.y * s + e.z * s * s ) * 6.2831853 / A.z * cos( f ) ) - fArc( s, bend, aft, H ) * A.y;
 }
 // 体轴弯成的弧线：沿弧长积分斜率 → 中线不伸长，截面只转不剪。返回 (x, z, 该处斜率)。碰撞用的同一算法在 body.js 的 spineAt
-fn fSpine( x: f32, cyc: f32, amp: f32, bend: f32, A: vec4f, e: vec4f ) -> vec3f {
+fn fSpine( x: f32, cyc: f32, amp: f32, bend: f32, aft: f32, A: vec4f, e: vec4f, H: vec4f ) -> vec3f {
   // 展开同一组五点积分，避免每个顶点两套动态索引数组。
   let x0 = A.x - 0.35 * A.y; let h = x - x0; var c = vec2f( 0.0 );
   ${[[0.0469101,0.1184634],[0.2307653,0.2393143],[0.5,0.2844444],[0.7692347,0.2393143],[0.9530899,0.1184634]].map(([x,w])=>
-    `{ let m = fSlope( x0 + h * ${x}, cyc, amp, bend, A, e ); c += ${w} * inverseSqrt( 1.0 + m * m ) * vec2f( 1.0, m ); }`).join('\n  ')}
-  return vec3f( x0 + h * c.x, fWave( 0.35, cyc, amp, A, e ) + h * c.y, fSlope( x, cyc, amp, bend, A, e ) );
+    `{ let m = fSlope( x0 + h * ${x}, cyc, amp, bend, aft, A, e, H ); c += ${w} * inverseSqrt( 1.0 + m * m ) * vec2f( 1.0, m ); }`).join('\n  ')}
+  return vec3f( x0 + h * c.x, fWave( 0.35, cyc, amp, A, e ) + h * c.y, fSlope( x, cyc, amp, bend, aft, A, e, H ) );
 }
 fn fHash( n: f32 ) -> f32 { return fract( sin( n * 12.9898 + 4.1414 ) * 43758.5453 ); }
 // 眼动：停在一个随机方向，约 80 ms 跳到下一个；两只眼各有节奏
@@ -46,10 +53,13 @@ export function finMode(id, meta){
   return id==='angelfish' || meta.softFins ? 2 : 1;
 }
 
-/** A = (吻端, 体长, 波长, 幅度)，e = (包络 c0 c1 c2, 胸鳍静止角)。部位编号见 photo-fish.js */
-export const photoV = wgslFn(/* wgsl */`fn photoV( pos: vec3f, nor: vec3f, fin: vec3f, pv: vec3f, det: vec4f, inst: ptr<storage, array<vec4<f32>>, read>, id: u32, half: u32, A: vec4f, e: vec4f, t: f32, cam: vec3f, action: vec3f ) -> mat3x3<f32> {
+/** 着色器用的转弯分段，没有 hinge 的鱼给零 @param {any} swim */
+export const hingeOf = swim => swim.hinge ?? [0,0,0,0];
+/** A = (吻端, 体长, 波长, 幅度)，e = (包络 c0 c1 c2, 胸鳍静止角)，H = hinge。部位编号见 photo-fish.js */
+export const photoV = wgslFn(/* wgsl */`fn photoV( pos: vec3f, nor: vec3f, fin: vec3f, pv: vec3f, det: vec4f, inst: ptr<storage, array<vec4<f32>>, read>, id: u32, half: u32, A: vec4f, e: vec4f, H: vec4f, t: f32, cam: vec3f, action: vec3f ) -> mat3x3<f32> {
   let I0 = inst[ id * 8u + half ]; let q = inst[ id * 8u + half + 1u ]; let sw = inst[ id * 8u + half + 2u ]; let fs = inst[ id * 8u + half + 3u ];
-  let len = A.y; let cyc = sw.x; let amp = sw.y * A.w; let bend = sw.z; let seed = f32( id );
+  let len = A.y; let turns = floor( sw.x ); let cyc = sw.x - turns; let amp = sw.y * A.w; let bend = sw.z; let aft = bend + turns / ( ${FINE}.0 * len );   // 整数部分是尾段晚弯的量，见 body.js 的 pack
+  let seed = f32( id );
   var p = pos; var n = nor; let part = floor( fin.x + 0.5 ); let w = fin.y; let piv = vec3f( pv.x, pv.z, -pv.y ); let has = dot( pv, pv ) > 1e-10; let sd = sign( piv.z );
   let br = pow( max( 0.5 + 0.5 * sin( 4.2 * t + seed * 3.1 ), 1e-4 ), 1.6 ); let breath = 0.004 * len;
   var ax = vec3f( 0.0, 0.0, 1.0 ); var an = 0.0; var lift = 0.0;
@@ -127,7 +137,7 @@ export const photoV = wgslFn(/* wgsl */`fn photoV( pos: vec3f, nor: vec3f, fin: 
   if( det.x > 0.001 ){                                                                                                                       // 鳃盖随呼吸外掀
     p.z += sign( p.z ) * det.x * breath * ( 1.6 + 0.9 * clamp( amp, 0.0, 1.5 ) ) * br; n = normalize( vec3f( n.x - det.x * br * 0.25, n.y, n.z ) + vec3f( 0.0, 1e-5, 0.0 ) );
   }
-  let ex = select( p.x, piv.x, part == 6.0 && has ); let C = fSpine( ex, cyc, amp, bend, A, e ); let ct = inverseSqrt( 1.0 + C.z * C.z ); let st = C.z * ct;                // 眼球是硬的：整颗按眼心处的朝向转
+  let ex = select( p.x, piv.x, part == 6.0 && has ); let C = fSpine( ex, cyc, amp, bend, aft, A, e, H ); let ct = inverseSqrt( 1.0 + C.z * C.z ); let st = C.z * ct;                // 眼球是硬的：整颗按眼心处的朝向转
   p = vec3f( C.x + ct * ( p.x - ex ) - st * p.z, p.y, C.y + st * ( p.x - ex ) + ct * p.z ); let N = normalize( vec3f( ct * n.x - st * n.z, n.y, st * n.x + ct * n.z ) );
   let P = I0.xyz + qRot( q, p ) * I0.w; let ridge = smoothstep( 0.15, 0.6, 1.0 - abs( dot( qRot( q, vec3f( 0.0, 0.0, 1.0 ) ), normalize( cam - I0.xyz ) ) ) );
   return mat3x3<f32>( P, qRot( q, N ), vec3f( ridge, br, 0.0 ) );

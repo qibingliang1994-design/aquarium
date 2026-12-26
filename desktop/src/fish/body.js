@@ -47,7 +47,7 @@ export function photoShape(geo, swim){
     if(part<=3 || part===6) pts.push({ a:P.getX(i), y:P.getY(i), w:Math.abs(P.getZ(i)), body:part===0 });
     else if(part===5 && swim.filament) feelers.push({ a:P.getX(i), y:P.getY(i), w:Math.abs(P.getZ(i)) });
   }
-  return fitShape(pts, (a,y)=>[a,y,0], { snout:swim.snout, len:swim.length, lam:swim.lambda, amp:swim.amp, env:swim.env ?? [0.02,-0.08,0.16] }, feelers);
+  return fitShape(pts, (a,y)=>[a,y,0], { snout:swim.snout, len:swim.length, lam:swim.lambda, amp:swim.amp, env:swim.env ?? [0.02,-0.08,0.16], hinge:swim.hinge }, feelers);
 }
 /** 没有网格时的等效鱼形（单测、资产缺失）：体长 L、体高 H、体厚取高的一半，头朝 +X */
 export function specShape(spec){
@@ -56,11 +56,22 @@ export function specShape(spec){
 }
 
 const GX = [0.0469101,0.2307653,0.5,0.7692347,0.9530899], GW = [0.1184634,0.2393143,0.2844444,0.2393143,0.1184634], line = { x:0, z:0, c:1, s:0 };
+/** 转弯时尾段比前段晚弯多少，存在相位的整数部分里：波形只看相位的小数，加几个整圈画面不变，逐实例数据就不用加宽，碰撞、吃食、验收读到的也都是同一个姿态
+ * lag = (尾段弯曲 − 前段弯曲) × 体长；整数部分为 0 就是前后弯得一样，定姿和没有 hinge 的鱼都是这样 */
+export const FINE = 512;
+/** @param {number} cyc 0–1 的摆尾相位 @param {number} lag */
+export const pack = (cyc, lag) => cyc+Math.round(lag*FINE);
+/** @param {number} v */ export const phaseOf = v => v-Math.floor(v);
+/** @param {number} v */ export const lagOf = v => Math.floor(v)/FINE;
+/** 从 a 到 b 由 0 线性升到 1、之后保持 1 的曲率，积到 u 处转过多少 */
+const ramp = (u, a, b) => { const c = (u<a ? a : u>b ? b : u)-a; return c*c/(2*(b-a))+(u>b ? u-b : 0); };
 /** 体轴弯成的弧线在体轴位置 a 处的点与朝向。波形与弯曲给的是斜率，沿弧长积分 → 中线不伸长，截面只转不剪。与 swim.wgsl.js 的 fSpine 同一算法
- *  @param {{ snout:number, len:number, lam:number, amp:number, env:number[] }} G @returns {{ x:number, z:number, c:number, s:number }} 模块级复用；c、s = 转角的余弦、正弦 */
+ *  hinge = [a,b,c,d]（占全长）：头部 a 之前不弯，b 之后弯足，c 到 d 逐渐换成尾段的弯曲；b 处的朝向就是游动方向，头往里探、尾往里收。没有 hinge 就整条弯成一段圆弧
+ *  @param {{ snout:number, len:number, lam:number, amp:number, env:number[], hinge?:number[] }} G @returns {{ x:number, z:number, c:number, s:number }} 模块级复用；c、s = 转角的余弦、正弦 */
 export function spineAt(G, a, cyc, amp, bend){
-  const k = amp*G.amp, w = 6.2831853, [e0,e1,e2] = G.env, a0 = G.snout-0.35*G.len, h = a-a0;
-  const slope = x => { const u = (G.snout-x)/G.len, f = w*(u/G.lam-cyc); return -k*((e1+2*e2*u)*Math.sin(f)+(e0+e1*u+e2*u*u)*w/G.lam*Math.cos(f))-bend*(u-0.35)*G.len; };
+  const k = amp*G.amp, w = 6.2831853, [e0,e1,e2] = G.env, a0 = G.snout-0.35*G.len, h = a-a0, H = G.hinge, aft = H ? bend+lagOf(cyc)/G.len : bend, lead = H ? (H[1]-H[0])/2 : 0;
+  const arc = u => { if(!H) return bend*(u-0.35); const t = ramp(u,H[2],H[3]); return bend*(ramp(u,H[0],H[1])-lead-t)+aft*t; };
+  const slope = x => { const u = (G.snout-x)/G.len, f = w*(u/G.lam-cyc); return -k*((e1+2*e2*u)*Math.sin(f)+(e0+e1*u+e2*u*u)*w/G.lam*Math.cos(f))-arc(u)*G.len; };
   let cx = 0, cz = 0; for(let i=0;i<5;i++){ const m = slope(a0+h*GX[i]), r = GW[i]/Math.sqrt(1+m*m); cx += r; cz += r*m; }
   const m = slope(a), r = 1/Math.sqrt(1+m*m); line.x = a0+h*cx; line.z = G.len*k*(e0+e1*0.35+e2*0.1225)*Math.sin(w*(0.35/G.lam-cyc))+h*cz; line.c = r; line.s = r*m; return line;
 }

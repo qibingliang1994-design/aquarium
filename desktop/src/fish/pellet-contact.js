@@ -28,7 +28,7 @@ export function fitHull(geo, swim){
     const i1 = Math.floor((Math.max(...xs)-x0)/c), j1 = Math.floor((Math.max(...ys)-y0)/c);
     for(let j=Math.floor((Math.min(...ys)-y0)/c);j<=j1;j++) for(let i=Math.floor((Math.min(...xs)-x0)/c);i<=i1;i++) w[j*nx+i] = Math.max(w[j*nx+i], z);
   }
-  const G = { snout:swim.snout, len:swim.length, lam:swim.lambda, amp:swim.amp, env:swim.env ?? [0.02,-0.08,0.16] };
+  const G = { snout:swim.snout, len:swim.length, lam:swim.lambda, amp:swim.amp, env:swim.env ?? [0.02,-0.08,0.16], hinge:swim.hinge };
   return { x0, y0, nx, ny, w, R:R+swim.length*0.2, gait:G };
 }
 

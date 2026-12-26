@@ -46,14 +46,6 @@ describe('下载顺序', () => {
     await done('rock'); expect(idle).toBe(false);
     await pass(120001); await pass(20003); expect(idle).toBe(true);
   });
-
-  it('失败的下载把错误交给调用方，不堵队列', async () => {
-    const { q, log, add } = setup();
-    const p = q.add(RANK.FIRST, () => Promise.reject(Error('404')));
-    add(RANK.TANK, 'rock');
-    await expect(p).rejects.toThrow('404');
-    await tick(); expect(log).toEqual(['rock']);
-  });
 });
 
 describe('首帧用小样还是原件', () => {

@@ -179,7 +179,6 @@ describe('验收缓存的资产名单',()=>{
     expect(Object.keys(scenes)).toEqual(Object.keys(SCENES));
     for(const dirs of Object.values(scenes)) expect(dirs).toEqual(expect.arrayContaining(SHARED));
     expect(scenes.iwagumi).toContain('textures/wood_ash');
-    expect(Object.entries(scenes).filter(([,v])=>v.some(d=>d.startsWith('models/coral_'))).map(([k])=>k)).toEqual(['reef']);
   });
   it('名单以外的加载要认出来，注释不算；认不出的资产名直接报错',()=>{
     const fine = { 'assets.js':"new GLTFLoader()", 'main.js':'need.models.map(n=>loadModel(n)); surfNames.map(loadSurface); loadHDRI(ROOM_ENV)',

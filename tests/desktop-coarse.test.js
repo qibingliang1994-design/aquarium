@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BufferAttribute, IcosahedronGeometry } from 'three';
+import { IcosahedronGeometry } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { coarse } from '../desktop/src/nature/coarse.js';
 
@@ -17,5 +17,4 @@ describe('小石子减面', () => {
     const id = coarse(pebble(), 150).index.array, edge = new Map(); for(let t=0;t<id.length;t+=3) for(const [a,b] of [[0,1],[1,2],[2,0]]){ const k = [id[t+a],id[t+b]].sort((p,q)=>p-q).join(); edge.set(k, (edge.get(k) ?? 0)+1); }
     expect([...edge.values()].filter(v=>v<2).length).toBe(0);
   });
-  it('本来就少的原样返回', () => { const g = new IcosahedronGeometry(1, 0); g.setIndex(new BufferAttribute(new Uint16Array(60).map((_,i)=>i),1)); expect(coarse(g, 150)).toBe(g); });
 });

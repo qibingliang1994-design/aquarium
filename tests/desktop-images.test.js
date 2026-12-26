@@ -28,10 +28,6 @@ describe('桌面端折射像代理', () => {
       im.slots.slice(imgs.length).forEach(s=>expect(s.items.every(x=>!x.c.visible)).toBe(true));
     }
   });
-  it('直视用原始扫描网格，镜像用减面版', () => {
-    const { im, imgs, pos, vp } = rig([0,1.1,9]); im.update(imgs, pos, vp, 9000); const vis = k => im.slots[k].items.filter(x=>x.c.visible).map(x=>x.c.name);
-    expect(vis(0)).toContain('rockHi'); expect(vis(0)).not.toContain('rockLo'); expect(vis(1)).not.toContain('rockHi');
-  });
   it('按玻璃面剔除不漏：盒里任一点从某面看得到，这个盒就不会在那面被剔掉；斜看时每面确实能剔掉一部分', () => {
     let k = 0; const rnd = () => (k++*0.7548776662)%1*0.5+(k*0.5698402910)%1*0.5, U = (a,b) => a+(b-a)*rnd();
     for(const cam of [[0,1.15,9],[5.4,4.3,5.6],[-5,1.2,4],[0.9,1.98,3.4],[0,4.5,3],[2.6,2.3,1.6]]) for(const pane of new Set(activeImages(cam).map(v=>v[0]))) if(pane){

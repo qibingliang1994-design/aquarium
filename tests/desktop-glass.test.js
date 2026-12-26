@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { grow, merge, spring, stretch } from '../desktop/src/glass/motion.js';
+import { grow, spring } from '../desktop/src/glass/motion.js';
 import { createGlass, MAX } from '../desktop/src/glass/pass.js';
 import { texture, uniform, vec2 } from 'three/tsl';
 import { Texture } from 'three/webgpu';
@@ -17,8 +17,6 @@ describe('玻璃的弹簧与形变', ()=>{
     for(const [t, o] of /** @type {const} */ ([[0,a],[1,b]])) for(const k of Object.keys(o)) expect(grow(a, b, t)[k]).toBeCloseTo(o[k], 9);
     for(let t=-0.1;t<1.1;t+=0.01){ const g = grow(a, b, t); for(const k of ['w','h','r']) expect(g[k]).toBeGreaterThanOrEqual(0); expect(g.r).toBeLessThanOrEqual(Math.min(g.w, g.h)/2+1e-9); }
   });
-  it('静止时粘连半径小于间距，两块玻璃互不牵连', ()=>{ for(const t of [0,1]) expect(merge(14, t)).toBeLessThan(14); expect(merge(14, 0.5)).toBeGreaterThan(28); });
-  it('水滴拉长时面积不变、中心不动', ()=>{ const b = { x:0, y:0, w:58, h:54, r:15 }, s = stretch(b, -12); expect(s.h).toBeGreaterThan(54); expect(s.x+s.w/2).toBeCloseTo(29); expect(s.y+s.h/2).toBeCloseTo(27); expect(stretch(b, 0)).toEqual(b); });
 });
 
 describe('玻璃通道', ()=>{

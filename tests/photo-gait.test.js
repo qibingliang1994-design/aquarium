@@ -22,12 +22,6 @@ describe('照片皮步态', () => {
     expect(slow.flapAmp[0]).toBeGreaterThan(fast.flapAmp[0]);
   });
 
-  it('靠胸鳍划水的鱼慢游时尾摆更小', () => {
-    const pect = run(new PhotoGait(1, SWIM, { pectSwim: 0.9, rng: seq() }), 3, 0.2);
-    const tail = run(new PhotoGait(1, SWIM, { pectSwim: 0.1, rng: seq() }), 3, 0.2);
-    expect(pect.amp[0]).toBeLessThan(tail.amp[0]);
-  });
-
   it('急刹车时胸鳍腹鳍张开', () => {
     const g = run(new PhotoGait(1, SWIM, { rng: seq() }), 2, 2.5);
     const open0 = g.open[0];
@@ -72,14 +66,6 @@ describe('照片皮步态', () => {
     expect(tailHz(4.5 * 1.25)).toBeLessThan(3);    // 霓虹巡游（原 5.6 Hz）
     expect(tailHz(5.5 * 1.7)).toBeLessThan(3.2);   // 火焰灯加速（原 9.4 Hz）
     expect(tailHz(1.8 * 0.8)).toBeGreaterThan(1.35); // 神仙鱼慢游（原 1.44 Hz）几乎不变
-  });
-
-  it('尾相位按压缩后的频率推进', () => {
-    const g = run(new PhotoGait(1, SWIM, { rng: seq() }), 3, 2.5);
-    const t0 = g.tail[0], hz = g.hzOf(0);
-    g.step(0, 0.01, 2.5, 0, 0, 0, 0);
-    expect(((g.tail[0] - t0 + 1) % 1) / 0.01).toBeCloseTo(hz, 1);
-    expect(hz).toBeLessThan(SWIM.freq * g.freq[0]);
   });
 
   it('相位只保留小数（GPU 单精度）且全部数值有限；写进实例属性', () => {

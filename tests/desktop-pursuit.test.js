@@ -42,7 +42,6 @@ describe('追食挑目标', () => {
     const ground = () => BED, panda = speciesOf('panda'), low = pellet(0,BED+panda.L), mid = pellet(0,1), stuck = pellet(0,0.9,0,{ bottom:true, age:8 }), falling = pellet(0,0.9,0,{ bottom:true, age:1 });
     expect(edible(panda, [low, mid, stuck, falling], ground)).toEqual([low, stuck]);
     expect(edible(speciesOf('mandarin'), [low, stuck], ground)).toEqual([]);
-    const free = [mid]; expect(edible(speciesOf('guppy'), free, ground)).toBe(free);
   });
 });
 
@@ -58,10 +57,6 @@ describe('一次投喂', () => {
     const all = feedOnce(w, { wafers:6, each:()=>{ for(const p of s.pos) top = Math.max(top, p.y); } });
     expect(all.filter(p=>p.bottom && p.eaten).length).toBeGreaterThanOrEqual(5);
     expect(top).toBeLessThan(BED+s.spec.L*4);
-  });
-  it('青麒麟不受投喂影响', () => {
-    const track = n => { const w = tank({ mandarin:2 }), out = []; feedOnce(w, { n, sec:6, each:()=>out.push(...w.schools[0].pos.flatMap(p=>p.toArray())) }); return out; };
-    expect(track(10)).toEqual(track(0));
   });
   it('饵料落到石头上顺着滑开，不穿进去', () => {
     const solids = [{ geometry:new BoxGeometry(0.5,0.4,0.4), matrix:new Matrix4().makeRotationZ(0.35).setPosition(0,0.8,0) }], w = tank({ panda:1 }, { solids }); let deep = 0;

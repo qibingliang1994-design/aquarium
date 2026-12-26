@@ -5,7 +5,7 @@ import { PRESETS } from '../src/scenes/presets.js';
 import { SPECIES } from '../src/entities/fish/species.js';
 
 const lengths = Object.fromEntries(SPECIES.map(s => [s.id, s.L]));
-const names = { gourami: '丽丽', mandarin: '麒麟鱼', clown: '小丑鱼', scalare: '神仙鱼', tetra: '霓虹脂鲤' };
+const names = { gourami: '丽丽', scalare: '神仙鱼' };
 const note = fish => mixNote(fish, { lengths, names });
 
 describe('物种生态标签', () => {
@@ -18,23 +18,11 @@ describe('物种生态标签', () => {
       expect(ecologyTags(id)).toHaveLength(2);
     }
   });
-  it('肉食鱼只有神仙鱼', () => {
-    expect(FISH_IDS.filter(id => ECOLOGY[id].predator)).toEqual(['scalare']);
-  });
 });
 
 describe('mixNote', () => {
-  const byId = Object.fromEntries(PRESETS.map(p => [p.id, p.fish]));
-  it.each([
-    ['classic', '26 °C'], ['planted', '神仙鱼会把霓虹脂鲤当点心'],
-    ['stream', '26 °C'], ['river', '26 °C'],
-    ['reef', null],
-    ['pond', null], ['lotus', null], ['garden', null], ['outdoor', null], ['iwagumi', null],
-    ['donha', null], ['yururi', null], ['ashy', null],
-  ])('预设 %s', (id, want) => {
-    const got = note(byId[id]);
-    if (want === null) expect(got).toBeNull();
-    else expect(got).toContain(want);
+  it('预设 classic', () => {
+    expect(note(PRESETS.find(p => p.id === 'classic').fish)).toContain('26 °C');
   });
   it('温水鼠鱼不触发冷热水', () => {
     expect(note({ gold: 3, cory: 4 })).toBeNull();

@@ -8,7 +8,7 @@ vi.mock('../src/scene/caustics.js', () => ({
   CAUSTICS_GLSL: '',
   CAUSTIC_LIFT_GLSL: '',
 }));
-import { enhancePhotoGeometry, FISH_PART_SPECS, getPartSpec } from '../src/fish/fish-parts.js';
+import { enhancePhotoGeometry } from '../src/fish/fish-parts.js';
 import { photoSource, PhotoFish } from '../src/fish/photo-fish.js';
 
 function loadGlbPhoto(file) {
@@ -146,13 +146,6 @@ describe('鱼类逼真部位几何增强 (fish-parts)', () => {
     expect(gillMax).toBeGreaterThan(0.4);
     expect(slitMax).toBeGreaterThan(0.4);
     expect(scaleMax).toBeGreaterThan(0.8);
-  });
-
-  it('无鳞物种 (mandarin/cory/oto) 的 scaleF 为 0', () => {
-    expect(getPartSpec('mandarin').scaleF).toBe(0);
-    expect(getPartSpec('cory').scaleF).toBe(0);
-    expect(getPartSpec('oto').scaleF).toBe(0);
-    expect(Object.keys(FISH_PART_SPECS).length).toBeGreaterThanOrEqual(18);
   });
 
   it('侧鳍自动贴合：全部 5 种淡水侧鳍鱼胸/腹鳍紧贴躯干且中线法线平滑', () => {

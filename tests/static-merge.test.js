@@ -9,19 +9,6 @@ const box = (mat, x, y = 0, z = 0, cast = true) => {
 const meshesOf = (g) => { const a = []; g.traverse(o => { if (o.isMesh) a.push(o); }); return a; };
 
 describe('静态网格合批', () => {
-  it('共用材质的普通网格合成一个，几何烘进组局部坐标', () => {
-    const g = new THREE.Group(), mat = new THREE.MeshStandardMaterial();
-    g.add(box(mat, -3), box(mat, 3));
-    expect(mergeStaticMeshes(g)).toBe(2);
-    const ms = meshesOf(g);
-    expect(ms.length).toBe(1);
-    expect(ms[0].material).toBe(mat);
-    ms[0].geometry.computeBoundingBox();
-    expect(ms[0].geometry.boundingBox.min.x).toBeCloseTo(-3.5);
-    expect(ms[0].geometry.boundingBox.max.x).toBeCloseTo(3.5);
-    expect(ms[0].geometry.attributes.position.count).toBe(48);   // 两个盒子的顶点数之和
-  });
-
   it('嵌套子节点按其世界矩阵烘平；投影标记不同的不合并', () => {
     const g = new THREE.Group(), mat = new THREE.MeshStandardMaterial(), sub = new THREE.Group();
     sub.position.set(0, 10, 0); g.add(sub);

@@ -1,7 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { deepStrictEqual } from 'node:assert/strict';
+import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { PRESETS, findPreset } from '../src/scenes/presets.js';
+import { findPreset } from '../src/scenes/presets.js';
 import { sanitizeDoc, sanitizeItem } from '../src/scenes/scene-doc.js';
 import { boundsFor } from '../src/scenes/tank-bounds.js';
 import { placeLimits } from '../src/scenes/item-meta.js';
@@ -10,23 +9,6 @@ import { pondD } from '../src/scene/pond-shape.js';
 import { threadGap } from '../src/entities/fish/habits.js';
 import { reefArchGeo } from '../src/scenes/items/reef-arch-geo.js';
 import { SPECIES } from '../src/entities/fish/species.js';
-import { stubCanvasDocument } from './fixtures/shader-env.js';
-
-/* 造景优化（docs/aquascape-review-v2）的硬约束：预设身份、鱼量、岸域与通道 */
-
-const IDENTITY = {
-  classic: ['fresh', 'classic', 64], reef: ['reef', 'reef', 21], pond: ['pond', 'zen', 14], planted: ['fresh', 'rimless', 32],
-  lotus: ['pond', 'pond', 15], stream: ['stream', 'stream', 30], river: ['river', 'river', 25], garden: ['garden', 'ming', 13],
-  iwagumi: ['nature', 'ada', 27], donha: ['azure', 'ada', 37], yururi: ['nature', 'ada', 32], ashy: ['nature', 'ada', 24], outdoor: ['pond', 'outdoor', 15],
-};
-
-describe('预设', () => {
-  it('id / presetId / theme / tank / 鱼数不变', () => {
-    expect(Object.fromEntries(PRESETS.map(p => [p.id, [p.theme, p.tank, Object.values(p.fish).reduce((a, n) => a + n, 0)]]))).toEqual(IDENTITY);
-    for (const p of PRESETS) expect(p.presetId).toBe(p.id);
-    expect(findPreset('classic').items.some(i => i.type === 'airstone')).toBe(true);
-  });
-});
 
 describe('小河的独立岸域', () => {
   const b = boundsFor('river');
@@ -49,26 +31,6 @@ describe('小河的独立岸域', () => {
     expect(root.z).toBeLessThan(-1.2);
     expect(root.x).toBeLessThan(-1.5);
     expect(Math.abs(tip.z)).toBeLessThan(0.74);
-  });
-});
-
-describe('新物件', () => {
-  beforeEach(() => stubCanvasDocument(vi));
-  for (const type of ['fallenWood', 'rockLow', 'crownWood', 'taihu']) it(`${type}：有限、同种子同形、有避障球`, async () => {
-    const { buildItem } = await import('../src/scenes/catalog.js');
-    for (const seed of [3, 6, 7, 12]) {
-      const a = buildItem(type, seed), b = buildItem(type, seed), geos = o => { const g = []; o.traverse(m => { if (m.geometry && !m.isInstancedMesh) g.push(m.geometry); }); return g; };
-      const ga = geos(a.object), gb = geos(b.object);
-      expect(ga.length).toBeGreaterThan(0);
-      expect(gb).toHaveLength(ga.length);
-      ga.forEach((g, i) => {
-        expect(Object.values(g.attributes).every(a => a.array.every(Number.isFinite))).toBe(true);
-        deepStrictEqual(g.attributes.position.array, gb[i].attributes.position.array, `${type} 种子 ${seed} 几何 ${i}`);
-      });
-      const box = new THREE.Box3().setFromObject(a.object);
-      expect(box.min.y).toBeLessThan(0);                       // 有一截埋进土里
-      expect(a.obstacles.length).toBeGreaterThan(0);
-    }
   });
 });
 

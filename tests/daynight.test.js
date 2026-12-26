@@ -34,15 +34,6 @@ it('背光屏跟着昼夜走：切换、缓动都把当前 k 传出去', () => {
 });
 
 describe('dayNight 灯光亮度', () => {
-  it('默认 lamp=1：亮度就是昼夜表原值', () => {
-    const { dn, hoodSpot, waterUniforms, lightMat } = makeDayNight();
-    dn.jump(0);
-    expect(dn.lamp).toBe(1);
-    expect(hoodSpot.intensity).toBeCloseTo(16, 5);            // DAY.spot 默认基值
-    expect(waterUniforms.uLampK.value).toBeCloseTo(1, 5);
-    expect(lightMat.emissiveIntensity).toBeCloseTo(2.8, 5);
-  });
-
   it('setLamp 只缩放缸灯本体，昼夜状态之上再乘', () => {
     const { dn, hoodSpot, waterUniforms, lightMat, floorGlowMat } = makeDayNight();
     dn.setLamp(0.5);

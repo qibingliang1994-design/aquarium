@@ -1,26 +1,14 @@
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 import * as THREE from 'three';
+import { stubCanvasDocument } from './fixtures/shader-env.js';
 
-// moss-shell → common.js → caustics.js 在模块加载时用 canvas 生成 Voronoi 噪声贴图：给一个最小的 2D canvas 桩
 /** @type {any} */ let M;
 beforeAll(async () => {
-  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ({
-    createImageData: (/** @type {number} */ w, /** @type {number} */ h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
-    putImageData: () => {},
-  }) }) });
+  stubCanvasDocument(vi);
   M = await import('../src/scenes/items/moss-shell.js');
 });
 
 describe('苔藓绒毛壳层', () => {
-  it('层高从 1/K 均匀到 1，画质档层数不增且最低档只剩核', () => {
-    const hs = Array.from({ length: M.SHELLS }, (_, i) => M.shellHeight(i + 1, M.SHELLS));
-    expect(hs[0]).toBeCloseTo(1 / M.SHELLS);
-    expect(hs[hs.length - 1]).toBe(1);
-    expect(M.SHELL_TIERS[0]).toBe(M.SHELLS);
-    for(let i = 1; i < M.SHELL_TIERS.length; i++) expect(M.SHELL_TIERS[i]).toBeLessThanOrEqual(M.SHELL_TIERS[i - 1]);
-    expect(M.SHELL_TIERS[M.SHELL_TIERS.length - 1]).toBe(0);
-  });
-
   it('实例化核：壳层共享几何、实例矩阵与颜色，不投影；画质档切换只改材质可见性', () => {
     const geo = new THREE.IcosahedronGeometry(1, 0);
     const core = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial(), 10);

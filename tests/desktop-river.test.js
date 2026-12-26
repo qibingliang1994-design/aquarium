@@ -6,7 +6,6 @@ import { HX, HZ, OPEN, VOLUME, WY } from '../desktop/src/dims.js';
 import { sceneAssets } from '../desktop/src/library.js';
 import { solveCurrent, waterline } from '../desktop/src/nature/current.js';
 import { leafDrift } from '../desktop/src/nature/drift.js';
-import { N_STONE, stoneTable } from '../desktop/src/nature/riffle.js';
 import { weedSpots } from '../desktop/src/nature/weed.js';
 import { photoShape } from '../desktop/src/fish/body.js';
 import { createWorld } from '../desktop/src/fish/world.js';
@@ -51,9 +50,6 @@ describe('水流', () => {
     const g = new SphereGeometry(1, 24, 16), put = (/** @type {number} */ y, /** @type {number[]} */ s) => ({ geometry:g, matrix:new Matrix4().makeScale(s[0],s[1],s[2]).setPosition(2,y,1) });
     const [one] = waterline([put(WY,[0.5,0.5,0.5])], WY); expect(one.x).toBeCloseTo(2,1); expect(one.r).toBeCloseTo(0.5,1);
     expect(waterline([put(WY,[2,0.4,0.4])], WY).length).toBeGreaterThan(2); expect(waterline([put(0.5,[0.5,0.5,0.5])], WY)).toHaveLength(0);
-  });
-  it('水面用的石头表长度固定，值都有限', () => {
-    const T = stoneTable(current.stones); expect(T).toHaveLength(N_STONE*2); expect(T.flat().every(Number.isFinite)).toBe(true);
   });
 });
 

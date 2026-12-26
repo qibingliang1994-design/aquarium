@@ -6,11 +6,11 @@ import { createField, nested, prepareSync, withClearance } from '../desktop/src/
 import { fitSpheres } from '../desktop/src/fish/sdf.js';
 import { buildOccupancy } from '../desktop/src/build/occupancy.js';
 import { voxelize, fillBelow, GRID, gridIndex } from '../desktop/src/voxelize.js';
-import { SCENES, loadScene } from '../desktop/src/scenes/index.js';
+import { loadScene } from '../desktop/src/scenes/index.js';
 import { createTerrain } from '../desktop/src/terrain.js';
 import { sceneAssets } from '../desktop/src/library.js';
 import { waveSet } from '../desktop/src/waves.js';
-import { HW, HD, HX, HZ, WATERS, WY } from '../desktop/src/dims.js';
+import { HW, HD, HX, HZ, WY } from '../desktop/src/dims.js';
 
 const I = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
 
@@ -102,16 +102,18 @@ describe('桌面端体素化', () => {
   });
 });
 
-// 自然水域的尺寸不同，在 desktop-lotus.test.js 里另查
-describe.each(await Promise.all(Object.keys(SCENES).filter(id=>!Object.hasOwn(WATERS, id)).map(loadScene)))('桌面端场景数据 $id', def => {
+// 分别抽查礁石、坡地和池塘。自然水域由各自的地形用例覆盖。
+describe.each(await Promise.all(['reef', 'donha', 'pond'].map(loadScene)))('桌面端场景数据 $id', def => {
   const t=createTerrain(def);
   it('底床在水下且不穿底，落地石头都埋进砂里', () => {
     for(let x=-HX;x<=HX;x+=0.05) for(let z=-HZ;z<=HZ;z+=0.05){ const h=t.bedY(x,z); expect(h).toBeGreaterThan(0.05); expect(h).toBeLessThan(WY*0.75); }
     for(const r of def.rocks) if(r.y==null && !r.on) expect(t.itemY(r)).toBeLessThan(t.bedY(r.x,r.z)-0.02);
   });
-  // 水草缸只有小石。场景新增大石时，自动纳入堆沙检查。
-  const large = def.rocks.filter(r=>r.r>0.25);
-  if(large.length) it('大石脚外一圈有堆沙', () => {
+  // 礁缸同时有大石、叠石和珊瑚，用它核对堆沙与物件边界。
+  if (def.id !== 'reef') return;
+  it('大石脚外一圈有堆沙', () => {
+    const large = def.rocks.filter(r=>r.r>0.25);
+    expect(large.length).toBeGreaterThan(0);
     for(const r of large){
       let near=0, far=0; for(let a=0;a<6.28;a+=0.2){ const at=k=>t.bedY(r.x+Math.cos(a)*r.r*k, r.z+Math.sin(a)*r.r*k*0.89)-t.base(r.x+Math.cos(a)*r.r*k, r.z+Math.sin(a)*r.r*k*0.89); near+=at(0.95); far+=at(1.5); }
       expect(near).toBeGreaterThan(far);

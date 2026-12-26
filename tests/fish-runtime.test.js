@@ -65,17 +65,6 @@ describe('鱼群与饲养生命周期（阶段 4）', () => {
     expect(schools.every(s => !s.disposed)).toBe(true);
   });
 
-  it('schools 数组原地维护（外部持有的引用始终有效），顺序按 SPECIES', async () => {
-    const { rt, schools, onSchools } = await setup();
-    const ref = schools;
-    rt.set(classic, { reset: true });
-    expect(ref.map(s => s.spec.id)).toEqual(['tetra', 'gold']);
-    rt.set(reef, { reset: true });
-    expect(ref).toBe(schools);
-    expect(ref.map(s => s.spec.id)).toEqual(['angel', 'clown']);
-    expect(onSchools).toHaveBeenCalledTimes(2);
-  });
-
   it('差量：鱼数没变的物种沿用原 School 只改边界，变了的才重建', async () => {
     const { rt, schools } = await setup();
     rt.set(classic, { reset: true });

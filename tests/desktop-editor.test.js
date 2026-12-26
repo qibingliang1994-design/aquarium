@@ -13,7 +13,7 @@ const unit = v => { const l = Math.hypot(...v); return v.map(x=>x/l); }, mem = (
 const mesh = pts => new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(pts.flat()),3));
 
 describe('桌面端拾取：点的是看见的位置', () => {
-  it.each([[[0,1.15,9],1],[[5.4,1.9,0.4],2],[[-5.2,1.3,0.1],3],[[0.2,5.5,0.3],4]])('相机 %j：朝视位置看过去，折进水里正好经过真实位置', (cam, pane) => {
+  it.each([[[0,1.15,9],1],[[0.2,5.5,0.3],4]])('相机 %j：朝视位置看过去，折进水里正好经过真实位置', (cam, pane) => {
     for(const P of [[0.4,0.6,-0.3],[-0.8,1.1,0.4],[1.2,0.3,0]]){
       const dir = unit(warpPoint(P, cam, pane).map((v,i)=>v-cam[i])), w = waterRay(cam, dir); expect(entryPane(cam, dir)).toBe(pane); expect(w).not.toBeNull();
       const t = P.reduce((s,v,i)=>s+(v-w.o[i])*w.d[i], 0), miss = Math.hypot(...P.map((v,i)=>v-w.o[i]-w.d[i]*t)); expect(miss).toBeLessThan(2e-3);

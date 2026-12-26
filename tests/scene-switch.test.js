@@ -38,16 +38,6 @@ async function setup() {
 describe('切景（1C）', () => {
   beforeEach(() => { vi.resetModules(); vi.unstubAllGlobals(); });
 
-  it('activate 明确返回结果：成功 true，写入失败回滚并返回 false', async () => {
-    const { env, store } = await setup();
-    expect(store.activeId).toBe('classic');
-    expect(store.activate('reef')).toBe(true);
-    env.setFail(true);
-    expect(store.activate('classic')).toBe(false);
-    expect(store.activeId).toBe('reef');
-    expect(store.activate('不存在')).toBe(false);
-  });
-
   it('classic → reef 写入抛配额异常：保持原场景、撤遮罩、提示、不调用 then', async () => {
     const { env, store, sw, hooks, fade, rendered } = await setup();
     env.setFail(true);

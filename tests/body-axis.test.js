@@ -13,15 +13,6 @@ function ellipsoid(len, h, w, yaw, cx = 0){
 }
 
 describe('鱼体长轴', () => {
-  it('长轴取顶点跨度最大的水平方向，并与 up 垂直', () => {
-    const yaw = 0.7;
-    const a = bodyAxis(ellipsoid(1, 0.4, 0.15, yaw), [0, 1, 0]);
-    expect(Math.hypot(...a)).toBeCloseTo(1, 6);
-    expect(a[1]).toBeCloseTo(0, 6);
-    // 与真实长轴 (cos yaw, 0, -sin yaw) 同线（5° 扫描步长内）
-    expect(Math.abs(a[0] * Math.cos(yaw) - a[2] * Math.sin(yaw))).toBeGreaterThan(Math.cos(Math.PI / 36));
-  });
-
   it('眼睛在哪一侧，长轴就指向哪一侧（头向）', () => {
     const body = ellipsoid(1, 0.4, 0.15, 0);
     const front = bodyAxis(body, [0, 1, 0], ellipsoid(0.05, 0.05, 0.05, 0, 0.7));

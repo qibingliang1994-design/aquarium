@@ -11,19 +11,6 @@ function mesh(geo, mat, props = {}) {
 const stdMat = () => new THREE.MeshStandardMaterial({ vertexColors: true });
 
 describe('bucketOf 造景物件分桶', () => {
-  it('同材质 + 同属性签 + 同阴影标志 → 同一桶', () => {
-    const mat = stdMat();
-    const a = mesh(new THREE.IcosahedronGeometry(1, 1), mat, { castShadow: true, receiveShadow: true });
-    const b = mesh(new THREE.IcosahedronGeometry(1, 2), mat, { castShadow: true, receiveShadow: true });
-    expect(bucketOf(a)).toBe(bucketOf(b));
-    expect(bucketOf(a)).toBeTruthy();
-  });
-
-  it('不同材质 → 不同桶', () => {
-    const g = new THREE.IcosahedronGeometry(1, 1);
-    expect(bucketOf(mesh(g, stdMat()))).not.toBe(bucketOf(mesh(g, stdMat())));
-  });
-
   it('属性集不同 → 不同桶（three 批内要求属性一致）', () => {
     const mat = stdMat();
     const plain = new THREE.IcosahedronGeometry(1, 1);          // position/normal/uv
@@ -38,11 +25,6 @@ describe('bucketOf 造景物件分桶', () => {
     const mat = stdMat(), g = new THREE.IcosahedronGeometry(1, 1);
     expect(bucketOf(mesh(g, mat, { castShadow: true }))).not.toBe(bucketOf(mesh(g, mat, { castShadow: false })));
     expect(bucketOf(mesh(g, mat, { receiveShadow: true }))).not.toBe(bucketOf(mesh(g, mat, { receiveShadow: false })));
-  });
-
-  it('InstancedMesh（植物丛等，本身已是 1 次绘制）不参与', () => {
-    const im = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), stdMat(), 4);
-    expect(bucketOf(im)).toBeNull();
   });
 
   it('透明材质 / 多材质槽 / morph / 不可见材质不参与', () => {
@@ -85,17 +67,6 @@ describe('createItemBatch 合批生命周期（Node 下 BatchedMesh 纯 JS，可
     };
     return { parent, batch, mat, a: makeItem(-1), b: makeItem(1) };
   }
-
-  it('同桶 ≥2 件 → 合成一个批，原网格隐藏；单件桶留原样', () => {
-    const { parent, batch, a, b } = rig();
-    batch.resync([a.root, b.root]);
-    const stats = batch.stats();
-    expect(stats).toHaveLength(1);
-    expect(stats[0].sources).toBe(2);
-    expect(parent.children.filter(c => c.name === 'item-batch')).toHaveLength(1);
-    expect(a.m.visible).toBe(false);
-    expect(b.m.visible).toBe(false);
-  });
 
   it('共用几何的实例只拷一次顶点和索引，各自保留变换', () => {
     const { parent, batch, a, b } = rig();

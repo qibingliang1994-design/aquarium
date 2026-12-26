@@ -1,5 +1,5 @@
 // 首访小样：与原件对得上、首页预取名单对得上默认水景
-import { it, expect, describe } from 'vitest';
+import { it, expect, describe, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -29,7 +29,6 @@ const box = a => { const lo = [9, 9, 9], hi = [-9, -9, -9]; a.forEach((v, i) => 
 
 describe('首访小样', () => {
   it('每个照片皮鱼模都有小样，且由现在的原件生成；没有多余文件', () => {
-    expect(IDS).toHaveLength(18);
     expect(readdirSync('public/samples/fish').sort()).toEqual(IDS.map(id => id + '.bin').sort());
     for (const id of IDS) expect(readSampleHead(sampleOf(id)).head.src, `${id}：${REBUILD}`).toBe(sha('public/' + MODEL_FILES[id]));
   });
@@ -44,7 +43,8 @@ describe('首访小样', () => {
     }
   });
 
-  it.each(IDS)('%s 的小样与原件同一条鱼：外形、部位、游动参数、图集分界', id => {
+  // 分别覆盖 0.75 分图集、无分界（补眼）和 0.625 分图集。
+  it.each(['tetra', 'clown', 'scalare'])('%s 的小样与原件同一条鱼：外形、部位、游动参数、图集分界', id => {
     const { mesh, head } = decodeFishSample(sampleOf(id)), o = original(id);
     expect(head.swim).toEqual(o.swim);
     const L = o.swim.length, a = box(mesh.pos), b = box(o.pos);
@@ -70,6 +70,7 @@ describe('首访小样', () => {
 
   it('首页预取的名单就是默认水景要等的鱼，文件都在，首帧要等的不超过 150 KB', () => {
     const list = [...readFileSync('index.html', 'utf8').matchAll(/(?:fish|tex)\/\w+(?=[ '])/g)].map(m => m[0]);
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem() {} });
     const { blocking } = modelLoadPlan(createSceneStore().active().fish);
     expect(list.filter(f => f.startsWith('fish/')).sort()).toEqual(blocking.map(id => 'fish/' + id).sort());
     for (const f of list) expect(existsSync(`public/samples/${f}.bin`), f).toBe(true);

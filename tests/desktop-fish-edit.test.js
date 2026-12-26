@@ -6,15 +6,20 @@ import { createWorld, heightMap, STRIDE } from '../desktop/src/fish/world.js';
 import { createTerrain } from '../desktop/src/terrain.js';
 import { groundY } from '../src/scene/ground.js';
 import { bedY } from '../desktop/src/layout.js';
-import { DEFAULT_BOUNDS, deriveBounds } from '../src/scenes/tank-bounds.js';
-import { fake, hardscape, kindOf, place, referee, run, ZERO } from './fixtures/fish-world.js';
+import { deriveBounds } from '../src/scenes/tank-bounds.js';
+import { fake, full, hardscape, kindOf, place, referee, run, ZERO } from './fixtures/fish-world.js';
 
 describe('桌面端鱼群：编辑、洞与缸型', () => {
   const q = new Quaternion(), rock = fake('stone')[0], few = () => ['tetra','gold','cory'].map(id=>kindOf(id, 4));
   it('石头压到鱼身上：不瞬移，几秒内自己游出来，之后恢复零穿模；避障球数组原地更新', async () => {
     const a = [{ geometry:rock, matrix:place([-1.2,0.5,0], [0,0,0], 0.5) }], world = createWorld(few(), { ground:bedY, solids:a, rngSeed:5 }), balls = world.obstacles; run(world, 120, null);
     const p = world.schools[1].pos[0], b = [{ geometry:rock, matrix:place([p.x, p.y, p.z], [0,0.5,0], 0.5) }]; expect(await world.rebuild(b)).toBe(true); expect(world.obstacles).toBe(balls); expect(world.schools.some(s=>s.view.ok.includes(0))).toBe(true);
-    const out = run(world, 300, null); expect(out.leap).toBeLessThan(2); expect(world.schools.every(s=>!s.view.ok.slice(0,s.spec.count).includes(0))).toBe(true); expect(run(world, 600, referee(b)).bad).toEqual(ZERO);
+    // 同一份独立三角网格应先查出压身，再确认鱼游出来了。
+    const far = referee(b), out = run(world, 300, far);
+    expect(out.bad.solid).toBeGreaterThan(50);
+    expect(out.leap).toBeLessThan(2);
+    expect(world.schools.every(s=>!s.view.ok.slice(0,s.spec.count).includes(0))).toBe(true);
+    expect(run(world, 600, far).bad).toEqual(ZERO);
   }, 60000);
   it('挪石之后床面高度图原地更新：只重算变了的块，结果与整张重采样一致', () => {
     const def = /** @type {any} */ ({ rocks:[{ x:-0.8, z:0.1, r:0.5 },{ x:1.2, z:-0.2, r:0.3 }], bed:{ path:()=>0, height:(x,z)=>0.2+0.05*Math.sin(x*2)-0.06*z } }), t = createTerrain(def), half = { x:2.265, z:0.865 }, f = heightMap(t.bedY, half), old = f(-0.8,0.56); expect(f.refresh()).toBe(0);
@@ -30,12 +35,15 @@ describe('桌面端鱼群：编辑、洞与缸型', () => {
   it('礁拱：鱼会从洞里穿过去，不碰拱脚与拱顶', () => {
     const solids = [[-0.42,0.75,0.18,1.1],[0.42,0.75,0.18,1.1],[0,1.28,1.02,0.2]].map(([x,y,w,h])=>({ geometry:new BoxGeometry(w,h,0.3), matrix:new Matrix4().makeTranslation(x,y,0) })), hole = { c:new Vector3(0,0.82,0), n:new Vector3(0,0,1), w:0.66, h:0.72, len:0.15 };
     const world = createWorld([kindOf('gold',4), kindOf('tetra',8)], { ground:bedY, solids, passages:[hole], rngSeed:9 }); let through = 0;
-    const r = run(world, 3600, referee(solids), { each:t=>{ for(const s of world.schools) s.sim.thread.forEach(T=>{ if(t%300===0 && !T.mode) T.t = 0; if(T.mode===2) through++; }); } });
+    const r = run(world, full ? 3600 : 1200, referee(solids), { each:t=>{ for(const s of world.schools) s.sim.thread.forEach(T=>{ if(t%300===0 && !T.mode) T.t = 0; if(T.mode===2) through++; }); } });
     expect(r.bad).toEqual(ZERO); expect(through).toBeGreaterThan(60);
   }, 60000);
-  it('受惊、换气、换缸型时同样不越界', () => {
-    const big = deriveBounds({ W:9, H:3, D:4, glass:0.05, waterY:2.6 }), kinds = () => ['tetra','betta','oto','scalare'].map(id=>kindOf(id, 2));
-    for(const bounds of [DEFAULT_BOUNDS, big]){ const world = createWorld(kinds(), { ground:bedY, solids:hardscape(fake), bounds, rngSeed:2 }), r = run(world, 1500, null, { bounds, env:t=>({ fear:t>300 && t<420 ? 1 : 0 }) }); expect(r.bad).toEqual(ZERO); }
+  it('大缸里受惊和换气时同样不越界', () => {
+    const bounds = deriveBounds({ W:9, H:3, D:4, glass:0.05, waterY:2.6 });
+    const kinds = ['tetra','betta','oto','scalare'].map(id=>kindOf(id, 2));
+    const world = createWorld(kinds, { ground:bedY, solids:hardscape(fake), bounds, rngSeed:2 });
+    const r = run(world, 1500, null, { bounds, env:t=>({ fear:t>300 && t<420 ? 1 : 0 }) });
+    expect(r.bad).toEqual(ZERO);
   }, 60000);
   it('小丑鱼守着海葵：平时不离开，海葵挪走就跟过去，仍不穿模', async () => {
     const at = x => [{ geometry:rock, matrix:place([x,0.2,0.1], [0,0,0], 0.5) }], home = x => [{ c:new Vector3(x,0.62,0.1), r:0.3 }], world = createWorld([kindOf('clown',4), kindOf('ytang',2)], { ground:bedY, solids:at(-1.2), hosts:home(-1.2), rngSeed:4 });

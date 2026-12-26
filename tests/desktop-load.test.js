@@ -11,7 +11,7 @@ describe('桌面版加载提速', () => {
     for(let i=0;i<20000;i++){ const x = (rng()-0.5)*900, y = (rng()-0.5)*900; expect(vnoise(x, y)).toBe(plain(x, y)); }
   });
   it('落点检测与整件射线检测结果相同，挪动物件后也是', () => {
-    const rng = makeRng(5), mat = new MeshBasicMaterial(), torus = new TorusKnotGeometry(0.3, 0.1, 120, 16), ball = new IcosahedronGeometry(0.4, 4).toNonIndexed();
+    const rng = makeRng(5), mat = new MeshBasicMaterial(), torus = new TorusKnotGeometry(0.3, 0.1, 120, 16), ball = new IcosahedronGeometry(0.4, 4);
     const meshes = [torus, torus, ball].map((g, k)=>{ const m = new Mesh(g, mat); m.matrixWorld.makeRotationY(k).setPosition(k*0.4-0.4, 0.3+k*0.2, 0); return m; });
     const ray = new Raycaster(), whole = (x, z) => { ray.set(new Vector3(x,3,z), new Vector3(0,-1,0)); return ray.intersectObjects(meshes, false)[0]?.point.y ?? null; };
     const same = () => { let hit = 0; for(let i=0;i<400;i++){ const x = (rng()-0.5)*2.4, z = (rng()-0.5)*1.4, a = whole(x, z); expect(topAt(meshes, x, z)).toBe(a); if(a!==null) hit++; } return hit; };

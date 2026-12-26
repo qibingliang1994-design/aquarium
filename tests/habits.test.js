@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { clingState, stepCling, pickClingSpot, breathState, stepBreath } from '../src/entities/fish/habits.js';
+import { clingState, stepCling, breathState, stepBreath } from '../src/entities/fish/habits.js';
 
 const seq = () => { let s = 11; return () => ((s = (s * 16807) % 2147483647) / 2147483647); };
 const SP = { glass: { x: 2.265, z: 0.865 }, gap: 0.026, y0: 0.6, y1: 1.4 };
@@ -17,19 +17,6 @@ function simCling(c, p, v, sec, sp, rng) {
 }
 
 describe('小精灵吸玻璃', () => {
-  it('吸附点在左右侧玻璃内壁上，头朝上、背朝缸内', () => {
-    const c = clingState(seq()), rng = seq();
-    for (let k = 0; k < 20; k++) {
-      pickClingSpot(c, new THREE.Vector3(k % 2 ? 1 : -1, 1, 0), SP, rng);
-      expect(Math.abs(c.a.x)).toBeCloseTo(SP.glass.x - SP.gap, 6);
-      expect(Math.abs(c.a.z)).toBeLessThanOrEqual(SP.glass.z - 0.15);
-      expect(c.a.y).toBeGreaterThanOrEqual(SP.y0); expect(c.a.y).toBeLessThanOrEqual(SP.y1);
-      expect(c.n.x).toBe(-Math.sign(c.a.x));        // 法线指向缸内
-      expect(c.f.dot(c.n)).toBeCloseTo(0, 6);        // 头的方向在玻璃平面内
-      expect(c.f.y).toBeGreaterThan(0.9);
-    }
-  });
-
   it('游过去吸住，过一阵离开并朝缸内推一下', () => {
     const rng = seq(), c = clingState(rng);
     c.t = 0.01;

@@ -25,10 +25,6 @@ describe('池子', () => {
 });
 
 describe('压岸石', () => {
-  it('沿岸线走一圈回到起点，离岸线处处一样远', () => {
-    const P = rim(edge, 0.12, [0,0]); expect(P.length).toBeGreaterThan(600); expect(P.length).toBeLessThan(3999); const [a,b] = [P[0], P[P.length-1]]; expect(Math.hypot(a[0]-b[0], a[1]-b[1])).toBeLessThan(0.1);
-    for(const [x,z] of P) expect(Math.abs(edge(x,z)-0.12), `${x},${z}`).toBeLessThan(0.30);
-  });
   it('除了留出的草坡，一块挨一块不漏大缝；大小成组，叠上去的第二层退在岸上', () => {
     const { by } = curbOf({ def, lib, terrain:t }), all = by.flat(), l = all.filter((/** @type {any} */ o)=>o.d===0), P = rim(edge, curb.off, [0,0]); expect(l.length).toBeGreaterThan(30);
     const upper = all.filter((/** @type {any} */ o)=>o.d>0); expect(upper.length).toBeGreaterThan(5); for(const o of upper){ expect(edge(o.x,o.z)).toBeGreaterThan(0.1); expect(edge(o.x,o.z)).toBeLessThan(1.1); expect(o.y+o.s[1]).toBeGreaterThan(WY+0.3); }

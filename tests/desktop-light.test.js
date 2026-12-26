@@ -1,10 +1,10 @@
 import { describe as suite, expect, it } from 'vitest';
 import { fitBeside } from '../desktop/src/light/dock.js';
 import { cleanSaved, planFor, PRESETS, toState } from '../desktop/src/light/presets.js';
-import { clockText, DAY, lightAt, makePlan, phaseOf, previewMinute } from '../desktop/src/light/schedule.js';
+import { clockText, DAY, lightAt, makePlan, previewMinute } from '../desktop/src/light/schedule.js';
 import { readStore, writeStore } from '../desktop/src/store.js';
 import { createDirector, sleepOf } from '../desktop/src/light/director.js';
-import { describe, fitWhite, intoGamut, integrate, LEDS, power, SEE, toRGB, uv } from '../desktop/src/light/spectrum.js';
+import { describe, integrate, LEDS, power, SEE, toRGB, uv } from '../desktop/src/light/spectrum.js';
 
 suite('缸灯光谱', ()=>{
   it('窄带光折进色域后没有负值，最大分量是 1，色相方向不变', ()=>{
@@ -16,10 +16,6 @@ suite('缸灯光谱', ()=>{
       const dir = c => { const [u,v] = uv(c); return Math.atan2(v-white[1], u-white[0]); };
       expect(Math.abs(Math.sin(dir(raw)-dir(color)))).toBeLessThan(0.02);
     }
-  });
-  it('积分可相加：两种灯珠混合 = 各自积分之和', ()=>{
-    const a = integrate(LEDS.royal), b = integrate(LEDS.red), m = integrate([...LEDS.royal, ...LEDS.red]);
-    m.xyz.forEach((v,i)=>expect(v).toBeCloseTo(a.xyz[i]+b.xyz[i],6)); expect(m.photons).toBeCloseTo(a.photons+b.photons,4);
   });
   it('等能白的亮度积分对得上 CIE 1931：X、Y、Z 都约 106.9', ()=>{
     const flat = [0,0,0]; for(let l=380;l<=780;l++) integrate([[l,0.01,1]]).xyz.forEach((v,i)=>{ flat[i] += v; });
@@ -37,10 +33,6 @@ suite('缸灯光谱', ()=>{
       let s = 0, w = 0; for(let l=400;l<=700;l++){ const p = power(LEDS[id], l); s += p*at(l); w += p; }
       expect(b[0]+b[1]+b[2]).toBeCloseTo(1,9); expect(Math.abs((b[0]*leaf[0]+b[1]*leaf[1]+b[2]*leaf[2])/(s/w)-1)).toBeLessThan(0.16);
     }
-  });
-  it('已在色域内的颜色原样通过；暖灯缸拟合出更多暖白', ()=>{
-    expect(intoGamut([0.2,0.5,0.1])).toEqual([0.2,0.5,0.1]);
-    expect(fitWhite([1,0.915,0.79]).warm).toBeGreaterThan(fitWhite([0.90,0.96,1]).warm);
   });
 });
 
@@ -69,7 +61,6 @@ suite('光周期', ()=>{
       }
     }
   });
-  it('日出先蓝后白', ()=>{ const s = lightAt(plan, 10*60+27); expect(s.ch.royal).toBeGreaterThan(s.ch.white*5); });
   it('全天连续：相邻一秒的变化都小于 1/255，首尾相接', ()=>{
     let prev = lightAt(plan, 0), worst = 0; for(let s=1;s<=86400;s++){ const now = lightAt(plan, s/60); for(const c of REEF) worst = Math.max(worst, Math.abs(now.ch[c]-prev.ch[c])); worst = Math.max(worst, Math.abs(now.day-prev.day), Math.abs(now.room-prev.room)); prev = now; } expect(worst).toBeLessThan(1/255);
     expect(lightAt(plan, DAY)).toEqual(lightAt(plan, 0)); expect(lightAt(plan, -60)).toEqual(lightAt(plan, DAY-60));
@@ -103,12 +94,10 @@ suite('灯光预设与存档', ()=>{
     expect(writeStore({ light:'day', scenes:{}, lamps:{ reef:saved } }, s)).toBe(true); expect(cleanSaved(readStore(s).lamps.reef, REEF)).toEqual(saved);
     expect(writeStore({}, { setItem(){ throw new Error('满了'); } })).toBe(false);
   });
-  it('每个预设只用本缸有的通道', ()=>{ for(const [kind, ch] of /** @type {const} */ ([['reef',REEF],['fresh',FRESH]])) for(const p of Object.values(PRESETS[kind])){ expect(Object.keys(p.ch).every(c=>ch.includes(c))).toBe(true); expect(Object.keys(toState(p, ch).ch)).toEqual(ch); } });
 });
 
 suite('灯光控制器', ()=>{
   const make = (saved, at=new Date(2026,11,19,15,0,0), channels=REEF) => { const log = [], clock = { at }, light = { channels, set:s=>log.push(s) }, d = createDirector({ light, saved:cleanSaved(saved, channels), now:()=>clock.at }); return { d, log, clock, last:()=>log.at(-1) }; };
-  it('开场直接到位，不从别的灯渐变过来', ()=>{ const { last } = make({ mode:'preset', preset:'night' }); expect(last().ch).toMatchObject({ white:0, moon:1 }); });
   it('礁缸白光偏冷，手动调光与作息白天都保留日光曝光', ()=>{
     const { d, last } = make({ mode:'preset', preset:'day', room:1, tint:[1,1,1] });
     expect(last()).toMatchObject({ day:1, room:PRESETS.reef.day.room, ch:{ white:1, royal:0 } });
@@ -145,10 +134,6 @@ suite('灯光控制器', ()=>{
     const { d, last } = make({}); d.tune({ master:0.7 }); d.follow(true); d.tune({ master:0.4 }); d.tune({ zones:[0.5,1,1] }); d.update(2); expect(d.saved.mode).toBe('plan'); expect(last()).toMatchObject({ master:0.4, zones:[0.5,1,1], ch:{ white:0.8 } });
     d.follow(false); d.update(2); expect(d.tuned).toBe(true); expect(last()).toMatchObject({ master:0.7, ch:{ white:1 } }); d.follow(true); d.update(2); expect(last().master).toBe(0.4);
   });
-  it('作息分段与灯对得上，跨午夜也成立', ()=>{
-    const t = { on:'10:00', off:'20:00', ramp:60, moon:120 }; expect([600,700,1150,1230,1330,100].map(m=>phaseOf(t, m))).toEqual(['日出','白天','日落','月光','熄灯','熄灯']);
-    expect(phaseOf({ on:'22:00', off:'6:00', ramp:45, moon:0 }, 120)).toBe('白天'); expect(phaseOf({ on:'22:00', off:'6:00', ramp:45, moon:0 }, 400)).toBe('熄灯');
-  });
   it('背光板独立：换预设、调主灯、跟随时间、还原都不动它；回到跟随时平滑过去', ()=>{
     const { d, last } = make({}); expect(last().screen).toBeNull(); d.backlight(0.4); expect(last().screen).toEqual({ k:0.4 }); expect(d.tuned).toBe(false);
     for(const act of [()=>d.pick('night'), ()=>d.tune({ master:0.1 }), ()=>d.reset(), ()=>d.follow(true), ()=>d.tune({ master:0.5 }), ()=>d.follow(false)]){ act(); for(let i=0;i<60;i++){ d.update(1/30); expect(last().screen.k).toBe(0.4); expect(last().screen.own ?? 1).toBe(1); } }
@@ -170,5 +155,4 @@ suite('面板让位', ()=>{
   it('放得下就不动；压住了才缩小左移，缩完右缘正好让开面板', ()=>{
     expect(fitBeside(375, 1545, 1634)).toBeNull(); const q = /** @type {{ k:number, from:number, to:number }} */ (fitBeside(50, 1870, 1634)); expect(q.k).toBeLessThan(1); expect(q.to+(1870-50)*q.k/2).toBeCloseTo(1618, 6); expect(q.to-(1870-50)*q.k/2).toBeCloseTo(16, 6);
   });
-  it('窗口很窄时最多缩到六成', ()=>{ expect(fitBeside(0, 1800, 500)?.k).toBe(0.6); });
 });

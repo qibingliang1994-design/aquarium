@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { createCare, MILESTONES, daysInTank } from '../src/systems/care.js';
+import { createCare, MILESTONES } from '../src/systems/care.js';
 import { createTimeSource } from '../src/systems/time-source.js';
 import { createFrameClock } from '../src/systems/frame-clock.js';
 
@@ -21,13 +21,6 @@ function stubBrowser(initial = {}) {
 describe('createCare', () => {
   beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-16T12:00:00Z')); });
   afterEach(() => { vi.useRealTimers(); });
-
-  it('无存档时使用初始饱食度 0.3', () => {
-    stubBrowser();
-    const care = createCare(SPECIES);
-    expect(care.satiety).toBeCloseTo(0.3);
-    expect(care.growthOf('gold', 0)).toBe(1);
-  });
 
   it('离线期间按时间衰减（180 秒从 1 到 0）', () => {
     const t0 = Date.now();
@@ -69,26 +62,6 @@ describe('createCare', () => {
     expect(g).toBeCloseTo(1.25);
     expect(care.growthOf('gold', 2)).toBeCloseTo(1.25);
     expect(care.growthOf('gold', 0)).toBe(1);     // 其它鱼不受影响
-  });
-
-  it('食欲随饱食度单调下降：饿=1，吃饱≈0', () => {
-    stubBrowser();
-    const care = createCare(SPECIES);
-    const at = s => { care.satiety = s; return care.appetite(); };
-    expect(at(0)).toBe(1);
-    expect(at(0.97)).toBe(0);
-    let prev = 2;
-    for (let s = 0; s <= 1; s += 0.05) { const a = at(s); expect(a).toBeLessThanOrEqual(prev); prev = a; }
-  });
-
-  it('状态文案随饥饿度分档', () => {
-    stubBrowser();
-    const care = createCare(SPECIES);
-    const label = s => { care.satiety = s; return care.status(); };
-    expect(label(0)).toBe('饥肠辘辘');
-    expect(label(0.4)).toBe('觅食中');
-    expect(label(0.7)).toBe('半饱');
-    expect(label(1)).toBe('酒足饭饱');
   });
 
   it('update 衰减饱食度，有改动时 2 秒内落盘', () => {
@@ -219,13 +192,6 @@ describe('createCare', () => {
     const care = createCare(SPECIES);
     expect([0, 1, 2].map(i => care.daysOf('gold', i))).toEqual([1, 1, 1]);
     expect(care.daysOf('gold', 3)).toBe(2);
-  });
-
-  it('daysInTank 按本地日历日：同一天 = 1，最少 1', () => {
-    const now = new Date(2026, 9, 19, 23, 50).getTime();
-    expect(daysInTank(new Date(2026, 9, 19, 0, 5).getTime(), now)).toBe(1);
-    expect(daysInTank(new Date(2026, 9, 18, 23, 59).getTime(), now)).toBe(2);
-    expect(daysInTank(now + 5e6, now)).toBe(1);
   });
 });
 

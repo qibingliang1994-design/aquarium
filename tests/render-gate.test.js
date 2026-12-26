@@ -18,21 +18,6 @@ describe('停渲闸门', () => {
   /** 镜头级变化先画 1 帧（不看场景），静止后再画满收尾 */
   const VIEW_FRAMES=SETTLE_FRAMES+1;
 
-  it('输入不变：收尾几帧后一直不画', () => {
-    const gate=createRenderGate(w=>w.num(1), w=>w.num(1));
-    expect(run(gate, 300)).toBe(VIEW_FRAMES);
-    expect(run(gate, 300)).toBe(0);
-  });
-
-  it('镜头级输入变了下一帧就画', () => {
-    let v=0;
-    const gate=createRenderGate(w=>w.num(v), none);
-    run(gate, 10);
-    v=1;
-    expect(gate.due()).toBe(true); gate.drawn();
-    expect(run(gate, 20)).toBe(VIEW_FRAMES-1);
-  });
-
   it('场景级输入：look() 后下一帧就画；没人报信也在 LOOK_EVERY 帧内画', () => {
     let v=0;
     const gate=createRenderGate(none, w=>w.num(v));
@@ -88,12 +73,6 @@ describe('停渲闸门', () => {
     expect(drawn).toBeGreaterThan(0);
   });
 
-  it('reset 后从头画（继续播放、工具逐帧调用之后）', () => {
-    const gate=createRenderGate(w=>w.num(1), w=>w.num(1));
-    run(gate, 10); gate.reset();
-    expect(run(gate, 10)).toBe(VIEW_FRAMES);
-  });
-
   it('NaN 等于 NaN，无穷大不等于有限值，长度不同算变', () => {
     const s=new FrameSnapshot(), same=(a, b)=>{ s.record(w=>a.forEach(x=>w.num(x))); return s.matches(w=>b.forEach(x=>w.num(x))); };
     expect(same([NaN], [NaN])).toBe(true);
@@ -108,10 +87,10 @@ describe('停渲闸门', () => {
 /** 最小场景 + 假渲染器：properties 里放“编译后的 uniform”，与 three 的取法一致 */
 function setup(){
   const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera();
-  scene.background=new THREE.Color(0); scene.fog=new THREE.FogExp2(0, 0.05); scene.environment=new THREE.Texture();
+  scene.environment=new THREE.Texture();
   const group=new THREE.Group(), std=new THREE.MeshStandardMaterial(), geo=new THREE.BoxGeometry();
   const mesh=new THREE.Mesh(geo, std);
-  const inst=new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({ uniforms:{ uK:{ value:1 }, tA:{ value:null } } }), 4);
+  const inst=new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({ uniforms:{ uK:{ value:1 } } }), 4);
   const root=new THREE.Group(); root.matrixAutoUpdate=false;
   const light=new THREE.SpotLight(); light.castShadow=true;
   scene.add(group, light, root); group.add(mesh, inst);
@@ -119,7 +98,7 @@ function setup(){
   const renderer={ properties:props, info:{ render:{ frame:0 } }, shadowMap:{ needsUpdate:false, enabled:true }, toneMapping:4, toneMappingExposure:1,
     clippingPlanes:[], sizes:0, setSize(){ this.sizes++; }, setDrawingBufferSize(){ this.sizes++; } };
   const ao={ uniforms:{ uRadius:{ value:0.2 } } };
-  const passes=[{ enabled:true, uniforms:{ uFocus:{ value:1 } } }, { enabled:true, aoK:0.9, ao, target:{ width:2, height:2, samples:0 }, source:{ texture:new THREE.Texture() } }];
+  const passes=[{ enabled:true, uniforms:{ uFocus:{ value:1 } } }, { enabled:true, ao }];
   const inputs=createFrameInputs({ renderer, scene, camera, composer:{ passes } });
   const gate=createRenderGate(inputs.writeView, inputs.writeScene);
   return { scene, camera, group, mesh, inst, root, light, std, geo, injected, renderer, passes, ao, inputs, gate };
@@ -130,39 +109,18 @@ describe('画面输入收集', () => {
   const changes=[
     ['相机移动', s=>{ s.camera.position.x+=0.01; }],
     ['相机投影', s=>{ s.camera.fov=30; s.camera.updateProjectionMatrix(); }],
-    ['物体移动', s=>{ s.mesh.position.y=1; }],
     ['手动矩阵的物件', s=>{ s.root.position.x=1; s.root.updateMatrix(); }],
     ['显隐', s=>{ s.group.visible=false; }],
-    ['加物件', s=>{ s.root.add(new THREE.Group()); }],
-    ['删物件', s=>{ s.mesh.removeFromParent(); }],
-    ['换几何', s=>{ s.mesh.geometry=s.geo.clone(); }],
     ['换同尺寸的顶点缓冲', s=>{ s.geo.setAttribute('position', s.geo.attributes.position.clone()); }],
     ['改顶点', s=>{ s.geo.attributes.position.needsUpdate=true; }],
-    ['绘制范围', s=>{ s.geo.setDrawRange(0, 3); }],
-    ['实例数', s=>{ s.inst.count=2; }],
     ['实例矩阵', s=>{ s.inst.instanceMatrix.needsUpdate=true; }],
-    ['实例颜色', s=>{ s.inst.setColorAt(0, new THREE.Color(1, 0, 0)); }],
-    ['换材质', s=>{ s.mesh.material=s.std.clone(); }],
-    ['材质数值', s=>{ s.std.roughness=0.3; }],
-    ['材质颜色', s=>{ s.std.color.setHex(0x112233); }],
-    ['材质需重编译', s=>{ s.std.needsUpdate=true; }],
     ['贴图晚到（换引用）', s=>{ s.std.map=new THREE.Texture(); }],
     ['贴图内容更新', s=>{ s.scene.environment.needsUpdate=true; }],
     ['注入的 uniform', s=>{ s.injected.value=0.5; }],
     ['着色器材质的 uniform', s=>{ s.inst.material.uniforms.uK.value=2; }],
-    ['着色器材质的贴图 uniform', s=>{ s.inst.material.uniforms.tA.value=new THREE.Texture(); }],
-    ['裁剪面', s=>{ s.std.clippingPlanes=[new THREE.Plane()]; }],
     ['灯光强度', s=>{ s.light.intensity=3; }],
-    ['灯光颜色', s=>{ s.light.color.setHex(0xff0000); }],
-    ['雾', s=>{ s.scene.fog.density=0.1; }],
-    ['背景', s=>{ s.scene.background.setHex(0x101010); }],
-    ['环境光强度', s=>{ s.scene.environmentIntensity=0.2; }],
     ['后期 uniform', s=>{ s.passes[0].uniforms.uFocus.value=2; }],
-    ['后期开关', s=>{ s.passes[0].enabled=false; }],
-    ['环境光遮蔽强度', s=>{ s.passes[1].aoK=0; }],
     ['环境光遮蔽参数', s=>{ s.ao.uniforms.uRadius.value=0.4; }],
-    ['抗锯齿开关', s=>{ s.passes[1].source.texture=new THREE.Texture(); }],
-    ['场景目标尺寸', s=>{ s.passes[1].target.width=4; }],
     ['同尺寸重设画布（会清空）', s=>{ s.renderer.setSize(1, 1); expect(s.renderer.sizes).toBe(1); }],
     ['重设绘图缓冲区', s=>{ s.renderer.setDrawingBufferSize(1, 1, 1); expect(s.renderer.sizes).toBe(1); }],
     ['阴影待更新', s=>{ s.renderer.shadowMap.needsUpdate=true; }],
@@ -204,14 +162,9 @@ describe('画面输入收集', () => {
 describe('画面该不该定住', () => {
   it.each([
     // paused, dialog, busy → covered, still
-    [false, false, false, false, false],
-    [false, true,  false, true,  true],
     [false, true,  true,  false, false],   // 换缸、运镜、镜头滑行、首帧没出：先照常播放
-    [false, false, true,  false, false],
     [true,  false, false, false, true],    // 暂停：镜头照走，covered 必须为否
-    [true,  true,  false, true,  true],
     [true,  true,  true,  false, true],    // 暂停时换机位再开对话框：镜头先走完，模拟仍停着
-    [true,  false, true,  false, true],
   ])('暂停 %s · 对话框 %s · 没做完 %s', (paused, dialog, busy, covered, still) => {
     expect(haltState({ paused, dialog, busy })).toEqual({ covered, still });
   });

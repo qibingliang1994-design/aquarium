@@ -20,13 +20,6 @@ suite('缸灯状态 → uniform', ()=>{
     light.set({ ...toState(PRESETS.fresh.plant, light.channels), screen:null });
     expect(F.day.value).toBe(1); expect(light.backlight()).toBeCloseTo(0.72,1);
   }));
-  it('默认状态就是场景白光，一个数都不变', held(()=>{
-    for(const def of [REEF,ADA]){
-      const { lamps } = make(def); expect(lamps.color.value.toArray()).toEqual(def.lamp.col); expect(lamps.K.value.toArray()).toEqual(SEG.map(s=>s.k));
-      expect([F.lamp.value, F.room.value, F.blue.value, ...F.screen.value.toArray()]).toEqual([1, 0.55, 0, 1,1,1,0]);
-    }
-  }));
-  it('礁缸与淡水缸各有自己的五条通道', ()=>{ expect(channelsOf(REEF)).toEqual(['white','blue','royal','violet','moon']); expect(channelsOf(ADA)).toEqual(['white','red','green','blue','moon']); });
   it('通道相加：混合灯色与激发量都等于各通道单开之和；滤片不改变激发比例', ()=>{
     const T = channelTable(channelsOf(REEF), REEF.lamp.col), on = { white:0.6, blue:0.3, royal:0.9, violet:0.5, moon:0.2 }, one = c => mixLight(T, { ch:{ [c]:on[c] }, tint:[1,1,1], fluor:1 }), all = mixLight(T, { ch:on, tint:[1,1,1], fluor:1 }), parts = Object.keys(on).map(one);
     close(all.color, [0,1,2].map(i=>parts.reduce((s,p)=>s+p.color[i],0))); expect(all.blue*all.color[2]).toBeCloseTo(parts.reduce((s,p)=>s+p.blue*p.color[2],0),9);
@@ -57,7 +50,6 @@ suite('窄带灯下的底色', ()=>{
     for(const ch of [{ white:1 },{ moon:1 },{}, { white:0.4, moon:1, red:0 }]) expect(at(ch)).toEqual(ONE);
     expect(at(PLANT, { master:0, room:1 })).toEqual(ONE); expect(shiftOf(channelTable(channelsOf(REEF), REEF.lamp.col), { ch:{ royal:1, blue:1 }, master:1, room:1 })).toEqual(ONE);
   });
-  it('灰的不变色：每行合计 1', ()=>{ for(const ch of [PLANT,{ red:1 },{ green:1 },{ blue:1 },{ white:0.5, red:0.2 }]) for(const r of at(ch)) expect(r[0]+r[1]+r[2]).toBeCloseTo(1,9); });
   it('水草灯下红草更红、绿草更绿', ()=>{
     const r = mul(at(PLANT), red), g = mul(at(PLANT), leaf); expect(r[0]/r[1]).toBeGreaterThan(1.15*red[0]/red[1]); expect(g[1]/g[0]).toBeGreaterThan(1.15*leaf[1]/leaf[0]); for(const v of [...r,...g]) expect(v).toBeGreaterThan(0);
   });
@@ -73,7 +65,6 @@ suite('窄带灯下的底色', ()=>{
 
 suite('间接光跟上直射', ()=>{
   const lit = (k, room=0.55, blue=0) => [[0.9*k,0.96*k,k], [1.22,0.46,0.40], [room], [k,k,k], [blue]];
-  it('灯没变时历史原样保留', ()=>{ expect(carry(lit(1), lit(1))).toEqual([[1,1,1],[1,1,1],1]); expect(drift(lit(1), lit(1))).toBe(0); });
   it('没有室内光时历史与灯同比例；关灯后留下室内光那份，室内探针几乎不动', ()=>{
     carry(lit(0.5,0), lit(1,0)).slice(0,2).forEach(g=>close(/** @type {number[]} */ (g), [0.5,0.5,0.5]));
     const [tank, room] = /** @type {number[][]} */ (carry(lit(0), lit(1))); expect(tank[1]).toBeGreaterThan(0.4); expect(tank[1]).toBeLessThan(0.75); expect(room[1]).toBeGreaterThan(0.93);

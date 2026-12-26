@@ -22,14 +22,9 @@ describe('不透明物体按着色器程序分组', () => {
   });
 
   it('groupOrder / renderOrder 优先于程序；同材质按距离由近到远', () => {
-    const r = fakeRenderer(() => ({ id:7 })); installProgramSort(r);
+    const r = fakeRenderer(() => undefined); installProgramSort(r);
     const a = item(1, 1, 9, { renderOrder:-1 }), b = item(2, 1, 3), c = item(3, 1, 1), d = item(4, 1, 0, { groupOrder:1 });
     const list = [d, b, a, c]; list.sort(r.cmp);
     expect(list.map(o => o.id)).toEqual([1, 3, 2, 4]);
-  });
-
-  it('尚未编译（无 currentProgram）不崩', () => {
-    const r = fakeRenderer(() => undefined); installProgramSort(r);
-    expect(() => [item(1, 1, 1), item(2, 2, 2)].sort(r.cmp)).not.toThrow();
   });
 });

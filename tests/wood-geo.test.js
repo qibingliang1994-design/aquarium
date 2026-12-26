@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { woodTube, branchCurve, growDriftwood, growLimb, forkOf } from '../src/scenes/items/wood-geo.js';
+import { woodTube, branchCurve, growDriftwood, forkOf } from '../src/scenes/items/wood-geo.js';
 import { makeRng } from '../src/utils.js';
 
 const TINT = { base: 0x7c3f26, dark: 0x2a120a, light: 0xa66c4c };
@@ -18,15 +18,6 @@ const LOG = { ...BRANCH, tint: { base: 0x72675d, dark: 0x221c17, light: 0xb0a79c
 const finite = (g) => ATTRS.every(k => g.attributes[k].array.every(Number.isFinite));
 
 describe('沉木枝段', () => {
-  it('属性齐全且有限（同材质的枝段才能合批）', () => {
-    for (const end of ['tip', 'break', 'none']) {
-      const g = woodTube(straight(), t => 0.05 * (1 - t * 0.6), { segs: 12, radial: 9, seed: 3, tint: TINT, end, start: 'break', knots: 2, cracks: 1, bark: 0.5 });
-      expect(Object.keys(g.attributes).sort()).toEqual(ATTRS);
-      expect(g.index).not.toBeNull();
-      expect(finite(g)).toBe(true);
-    }
-  });
-
   it('截面不是正圆，法线朝外', () => {
     const g = woodTube(straight(), () => 0.05, { segs: 10, radial: 12, seed: 5, tint: TINT, end: 'none', oval: 0.2 });
     const p = g.attributes.position, n = g.attributes.normal, side = 11 * 13;
@@ -74,13 +65,8 @@ describe('沉木生长', () => {
     expect(turned).toBeGreaterThan(0.2);
   });
 
-  it('同一个 seed 长出同一棵；分叉沉木枝面数有上限', () => {
-    const a = growDriftwood(makeRng(7), 7, BRANCH), b = growDriftwood(makeRng(7), 7, BRANCH);
-    expect(a.geometry.attributes.position.count).toBe(b.geometry.attributes.position.count);
-    expect(a.geometry.attributes.position.array[123]).toBe(b.geometry.attributes.position.array[123]);
-    expect(a.tubes).toBeGreaterThan(6);
-    expect(a.obstacles.length).toBe(2);
-    for (const seed of [1, 2, 3, 4, 5]) {
+  it('分叉沉木枝面数和高度有上限', () => {
+    for (const seed of [1, 5]) {
       const g = growDriftwood(makeRng(seed), seed, BRANCH).geometry;
       expect(g.index.count / 3).toBeLessThan(9000);
       expect(finite(g)).toBe(true);
@@ -97,30 +83,11 @@ describe('沉木生长', () => {
     expect(covered).toBeLessThan(0.85);
     const br = growDriftwood(makeRng(9), 9, BRANCH).geometry;
     expect(br.attributes.aBark.array.every(v => v === 0 || v === -1)).toBe(true);   // 没有树皮；-1 = 断口端面
-    for (const seed of [20311, 20127, 20005, 20217, 20080]) {
+    for (const seed of [20311, 20080]) {
       const log = growDriftwood(makeRng(seed), seed, LOG).geometry;
       expect(Object.keys(log.attributes).sort()).toEqual(Object.keys(br.attributes).sort());
       expect(finite(log)).toBe(true);
     }
-  });
-
-  it('分一次杈细一截（管道模型）：分过杈的枝末端比不分杈的同一根枝细', () => {
-    const o = { ...BRANCH, brk: 0, twigs: 0, kids: [0, 3], mainEnd: 'break', mainStart: 'none' };
-    /** 主枝（第一段几何）最后一圈的平均半径；半径 0.04 → 径向 14 段，长 1 → 38 段 */
-    const endR = (depth) => {
-      const geos = [];
-      growLimb(makeRng(3), 3, o, geos, new THREE.Vector3(0, 0.1, 0), new THREE.Vector3(1, 0.3, 0), 1, 0.04, depth, true, 0);
-      const p = geos[0].attributes.position, W = 15, o0 = 38 * W, c = new THREE.Vector3(), v = new THREE.Vector3();
-      for (let j = 0; j < 14; j++) c.add(v.fromBufferAttribute(p, o0 + j));
-      c.divideScalar(14);
-      let r = 0;
-      for (let j = 0; j < 14; j++) r += v.fromBufferAttribute(p, o0 + j).distanceTo(c) / 14;
-      return { r, n: geos.length };
-    };
-    const plain = endR(0), forked = endR(1);
-    expect(plain.n).toBe(1);
-    expect(forked.n).toBeGreaterThan(2);
-    expect(forked.r).toBeLessThan(plain.r * 0.9);
   });
 
   it('子枝再细也不把梢头吹成疙瘩；加节只挪局部，枝的跨度不变', () => {

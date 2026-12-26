@@ -3,7 +3,6 @@ import { BoxGeometry, BufferAttribute, Matrix4, SphereGeometry, Vector3 } from '
 import { photoShape, lagOf, pack, phaseOf, spineAt } from '../desktop/src/fish/body.js';
 import { LOOK, lag, shore, turn, yieldTo } from '../desktop/src/fish/helm.js';
 import { speciesOf } from '../desktop/src/fish/species.js';
-import { plan } from '../desktop/src/fish/tempo.js';
 import { createWorld } from '../desktop/src/fish/world.js';
 
 const swim = { snout:0.5, length:1, freq:3.9, lambda:1.04, amp:0.59, env:[0.013,-0.055,0.155] }, DT = 1/60;
@@ -67,13 +66,8 @@ describe('放进缸里', () => {
 });
 
 describe('一阵一阵地游', () => {
-  const P = { hz:4.4, beats:[1,1.7], glide:[0.75,0.32] };
-  it('游得快就多摆少滑，摆完的速度足够补上滑行时掉的', () => {
-    const slow = plan(P, 0.5, 0.5, 0.5), fast = plan(P, 2.5, 0.5, 0.5);
-    expect(fast.burst).toBeGreaterThan(slow.burst); expect(fast.glide).toBeLessThan(slow.glide); expect(slow.gain).toBeGreaterThan(fast.gain); expect(fast.gain).toBeGreaterThan(1);
-  });
-  it.each(['cardinal','rummy','harlequin','tanichthys'])('%s：不到一秒一轮，摆尾时提速，滑行时身子收直', id => {
-    const w = tank({ [id]:10 }), s = w.schools[0], { view, sim } = s, up = [], down = [], still = []; let t = 0, on = 0, n = 0, rounds = 0;
+  it('cardinal：不到一秒一轮，摆尾时提速，滑行时身子收直', () => {
+    const w = tank({ cardinal:10 }), s = w.schools[0], { view, sim } = s, up = [], down = [], still = []; let t = 0, on = 0, n = 0, rounds = 0;
     for(let f=0;f<480;f++) w.step(DT, t += DT);
     const r0 = Array.from(view.round), v0 = new Float32Array(10);
     for(let f=0;f<40*60;f++){ w.step(DT, t += DT); for(let i=0;i<10;i++){

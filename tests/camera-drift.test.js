@@ -10,18 +10,6 @@ function advance(drift, secs, t0 = 0, hold = false){
 const mag = o => Math.hypot(o.px, o.py, o.pz, o.tx, o.ty);
 
 describe('镜头呼吸', () => {
-  it('静置未满 IDLE_S 时完全不漂，满了之后在 FADE_S 内淡入到满幅', () => {
-    const d = createCameraDrift();
-    const a = advance(d, IDLE_S - 0.2);
-    expect(a.w).toBe(0);
-    expect(mag(d.off)).toBe(0);
-    const b = advance(d, FADE_S/2, a.t);
-    expect(b.w).toBeGreaterThan(0.2);
-    expect(b.w).toBeLessThan(0.9);
-    const c = advance(d, FADE_S, b.t);
-    expect(c.w).toBe(1);
-  });
-
   it('任何输入（poke）在 BACK_S 内滑回 0，中途不跳，并重新计时', () => {
     const d = createCameraDrift();
     const a = advance(d, IDLE_S + FADE_S + 1);

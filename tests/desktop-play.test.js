@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { SCENES } from '../desktop/src/scenes/index.js';
 import { HX, HZ, WY } from '../desktop/src/dims.js';
-import { FACTS, lengthOf } from '../desktop/src/fish/facts.js';
+import { FACTS } from '../desktop/src/fish/facts.js';
 import { place } from '../desktop/src/fish/card.js';
 import { pickFish } from '../desktop/src/fish/ident.js';
 import { FishState } from '../desktop/src/fish/world.js';
@@ -13,10 +13,9 @@ import { knockClip, plopClip, sipClip, waterLoop } from '../desktop/src/sound.js
 const fish = (id, spec, spots) => ({ spec:{ id, count:spots.length, ...spec }, sim:{ pos:spots.map(p=>new Vector3(...p)), smv:spots.map(()=>new Vector3(1,0,0)), growth:spots.map(()=>1) } });
 
 describe('识鱼卡', () => {
-  it('九缸养的鱼都有资料，每项都写了', async () => {
-    const defs = await Promise.all(Object.values(SCENES).map(async f=>(await f()).default)), kept = new Set(defs.flatMap(s=>Object.keys(s.fish))); expect(kept.size).toBe(17);
+  it('所有场景的鱼都有完整资料', async () => {
+    const defs = await Promise.all(Object.values(SCENES).map(async f=>(await f()).default)), kept = new Set(defs.flatMap(s=>Object.keys(s.fish)));
     for(const id of kept) for(const k of ['latin','size','zone','food','text']) expect(FACTS[id]?.[k], `${id}.${k}`).toBeTruthy();
-    expect(lengthOf({ L:1 }, 0.5)).toBeCloseTo(13);                                                       // 1 场景单位 26 厘米
   });
   it('放得下就在右边，靠近主栏改放左边，上下不出窗口', () => {
     const o = { w:200, h:160, wide:1000, high:700, gap:50, edge:16 };

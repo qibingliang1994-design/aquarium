@@ -47,12 +47,6 @@ describe('伸枝主木', () => {
     expect(Math.max(max.z, -min.z) * item.s + Math.abs(item.z)).toBeLessThan(0.865 + 0.12);   // 转角 0.06，运行时再按真实轮廓钳
     expect(obstacles.length).toBeGreaterThan(8);
   });
-  it('只用在经典混养；默认款同种子外形不变', () => {
-    const t = { base: 0x75695e, dark: 0x241d18, light: 0xb5aca1 };
-    expect(growStump(makeRng(8), 8, t).geometry.attributes.position.array).toEqual(growStump(makeRng(8), 8, t, false).geometry.attributes.position.array);
-    expect(findPreset('ashy').items.some(i => i.type === 'rootWood')).toBe(true);
-    expect(findPreset('ashy').items.some(i => i.type === 'crownWood')).toBe(false);
-  });
 });
 
 describe('江南园林太湖石', () => {

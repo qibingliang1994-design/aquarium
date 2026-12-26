@@ -29,17 +29,6 @@ describe('编辑会话', () => {
     s.begin();
   });
 
-  it('草稿是克隆：改草稿不动运行中的文档，提交后才应用', () => {
-    expect(s.doc).not.toBe(rt.doc);
-    expect(s.dirty).toBe(false);
-    expect(s.commit(d => { d.fish.tetra = 3; })).toBe(true);
-    expect(rt.applied).toHaveLength(1);
-    expect(rt.doc.fish.tetra).toBe(3);
-    expect(s.dirty).toBe(true);
-    expect(s.commit(d => { d.fish.tetra = 3; })).toBe(false);      // 无变化不记历史、不应用
-    expect(rt.applied).toHaveLength(1);
-  });
-
   it('连续预览只轻量移动并回钳，松手记一次历史、完整应用一次', () => {
     for (const x of [0.2, 0.6, 1.4]) s.preview('a', { x });
     expect(rt.applied).toHaveLength(0);

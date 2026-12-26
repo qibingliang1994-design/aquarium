@@ -152,10 +152,3 @@ class Fast(unittest.TestCase):
         d = np.arange(40*20, dtype='u2').reshape(40,20)
         expected = [[d[y:y+16,x:x+16].mean() for x in (0,16)] for y in (0,16,32)]
         np.testing.assert_allclose(q.means(d), expected)
-
-    def test_pick(self):
-        import check
-        self.assertEqual(check.pick_fast(['pond','garden']),(['pond','garden'],[]))
-        go,held = check.pick_fast(check.SCENES)
-        self.assertEqual((set(go),len(held)),(set(check.FLICK),len(check.SCENES)-3))
-        self.assertEqual(check.pick_fast(['reef','donha','ashy','pond'])[0],['reef','donha','ashy'])

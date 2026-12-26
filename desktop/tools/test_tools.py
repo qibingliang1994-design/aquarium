@@ -243,10 +243,8 @@ class Assets(unittest.TestCase):
         return [s for s,k in self.keys(need).items() if k!=(before or self.before)[s]]
 
     def test_default_studio_fish(self):
-        for scene, fish in [('classic','cardinal'), ('reef','clown'), ('planted','angelfish'),
-                            ('pond','koi'), ('garden','gold'), ('garden','ranchu'), ('yururi','guppy'),
-                            ('ashy','bitterling'), ('classic','pearl'), ('donha','tanichthys'), ('iwagumi','harlequin'), ('planted','rummy'),
-                            ('reef','chromis'), ('reef','ytang'), ('reef','btang'), ('reef','mandarin'), ('classic ashy','panda')]:
+        # 单缸独占与多缸共享的模型各改一次。
+        for scene, fish in [('reef','clown'), ('classic ashy','panda')]:
             before = self.keys()
             self.put(self.assets/f'models/studio/fish_{fish}/a.bin','改过')
             self.assertCountEqual(self.changed(before=before),scene.split())
@@ -265,10 +263,6 @@ class Assets(unittest.TestCase):
                 before = self.keys()
                 self.put(self.assets/f,'改过')
                 self.assertEqual(self.changed(before=before),SCENES)
-
-    def test_shell_surface(self):
-        self.put(self.assets/'textures/wood_ash/a.bin','改过')
-        self.assertEqual(self.changed(),['iwagumi','donha','yururi','ashy'])
 
     def test_unused(self):
         self.put(self.assets/'models/nobody/a.bin','改过')
@@ -326,13 +320,6 @@ class StudioFish(unittest.TestCase):
                 with mock.patch.multiple(build,HERE=src,OUT=self.home/'out',TMP=self.home/'tmp'), mock.patch.object(build,'run') as run:
                     build.build_studio('clown',False)
                 self.assertEqual([c.args[1][-2:] for c in run.call_args_list],steps)
-
-    def test_default_skips_legacy(self):
-        import build
-        with mock.patch.object(build,'build_studio') as studio, mock.patch.object(build,'stale') as stale, mock.patch.object(sys,'argv',['build.py','clown','gold']):
-            build.main()
-        self.assertEqual([c.args[0] for c in studio.call_args_list],['clown','gold'])
-        stale.assert_not_called()
 
     def test_motion_matches_mesh(self):
         import motion

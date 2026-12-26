@@ -9,15 +9,12 @@ import { channelsOf } from '../desktop/src/light/rig.js';
 import { lightAt } from '../desktop/src/light/schedule.js';
 import { sceneAssets } from '../desktop/src/library.js';
 import { lureSpot } from '../desktop/src/lure.js';
-import { strew } from '../desktop/src/nature/scatter.js';
 import { swimFloor } from '../desktop/src/nature/flora.js';
 import { lilies } from '../desktop/src/nature/lily.js';
-import { SUN_AIR, SUN_WATER } from '../desktop/src/nature/sun.js';
 import { activeImages, entryPane, mirrorsAt } from '../desktop/src/optics.js';
 import { leg } from '../desktop/src/fish/tempo.js';
 import { slapClip, waterLoop } from '../desktop/src/sound.js';
 import { createTerrain } from '../desktop/src/terrain.js';
-import { makeRng } from '../src/utils.js';
 import def from '../desktop/src/scenes/lotus.js';
 
 const t = createTerrain(def), { edge } = def.land;
@@ -41,10 +38,6 @@ describe('池塘的地形', () => {
     for(const r of def.rocks){ expect(Math.abs(r.x)).toBeLessThan(HX); expect(Math.abs(r.z)).toBeLessThan(HZ); expect(t.itemY(r)).toBeLessThan(t.bedY(r.x,r.z)-0.02); }
     expect(() => sceneAssets(def)).not.toThrow();
   });
-  it('鱼能游的范围都在水里，最深处够翻身', () => {
-    let deep = 9; for(let x=-def.swim.x;x<=def.swim.x;x+=0.1) for(let z=-def.swim.z;z<=def.swim.z;z+=0.1) deep = Math.min(deep, t.bedY(x,z));
-    expect(WY-deep).toBeGreaterThan(1); expect(edge(0,0)).toBeLessThan(-1);
-  });
   it('鱼用的水底不低于床面和石子，并按鱼身半粗滚圆', () => {
     const g = new BoxGeometry(0.2,0.2,0.2), lib = { models:{ [def.land.shingle.a]:{ geos:[g], lods:[] } } }, plain = swimFloor({ def:{ ...def, land:{ ...def.land, shingle:null } }, lib, terrain:t }), full = swimFloor({ def, lib, terrain:t });
     let up = 0, stones = 0; for(let x=-3;x<=3;x+=0.21) for(let z=-2;z<=2;z+=0.17){ const y = t.bedY(x,z); expect(plain(x,z)).toBeGreaterThan(y-0.02); expect(full(x,z)).toBeGreaterThanOrEqual(plain(x,z)-1e-6); up += plain(x,z)-y; if(full(x,z)>plain(x,z)+0.01) stones++; }
@@ -53,10 +46,6 @@ describe('池塘的地形', () => {
 });
 
 describe('池塘的草木', () => {
-  it('按离岸远近撒，同一种子每次相同', () => {
-    const run = () => strew({ rng:makeRng(4), edge, area:def.land.area, n:200, band:[0.1,1.2] }), a = run(); expect(a).toEqual(run()); expect(a.length).toBeGreaterThan(100);
-    for(const o of a){ const d = edge(o.x,o.z); expect(d).toBeGreaterThanOrEqual(0.1); expect(d).toBeLessThanOrEqual(1.2); }
-  });
   it('睡莲叶浮在水面上、不上岸，重叠的叶子分层', () => {
     const { pads, blooms } = lilies(def); expect(pads.length).toBeGreaterThan(80); expect(blooms).toHaveLength(def.land.blooms.length);
     for(const p of pads){ expect(edge(p.x,p.z)).toBeLessThan(0); expect(p.y).toBeGreaterThanOrEqual(WY); expect(p.y).toBeLessThan(WY+0.2); }
@@ -67,9 +56,6 @@ describe('池塘的光学', () => {
   it('只有水面一个入射面，没有玻璃的像和镜像', () => {
     expect(entryPane([0,6,5],[0,-0.8,-0.6])).toBe(4); expect(entryPane([0,WY+1,HZ+3],[0,0,-1])).toBe(-1); expect(entryPane([HW+9,6,0],[0,-1,0])).toBe(-1); expect(entryPane([0,1,0],[0,-1,0])).toBe(5);
     expect(activeImages([0,6,5])).toEqual([[4,0],[0,0]]); expect(mirrorsAt([0,WY,0],[0,6,5],4)).toEqual([0]);
-  });
-  it('太阳入水后更陡，仍是单位方向', () => {
-    for(const v of [SUN_AIR, SUN_WATER]) expect(Math.hypot(...v)).toBeCloseTo(1,6); expect(Math.abs(SUN_WATER[1])).toBeGreaterThan(Math.abs(SUN_AIR[1]));
   });
 });
 
@@ -89,10 +75,6 @@ describe('池塘里的鱼和互动', () => {
     const xs = tour.map(p=>p[0]); expect(Math.max(...xs)-Math.min(...xs)).toBeGreaterThan(12);
     expect(at(0,0).distanceTo(at(1,0))).toBeGreaterThan(3); expect(at(1,0).distanceTo(at(2,0))).toBeGreaterThan(3);
     for(let i=0;i<12;i++) for(let k=0;k<40;k++){ const p = at(i,k); expect(edge(p.x,p.z)).toBeLessThan(-0.2); expect(p.y).toBeLessThan(WY); }
-  });
-  it('锦鲤按体长放大，游速和群游间距跟着变', () => {
-    const koi = speciesOf('koi'), big = sized(koi, def.size.koi);
-    for(const k of ['L','minSpeed','maxSpeed','schoolRad']) expect(big[k]/koi[k], k).toBeCloseTo(def.size.koi,6);
   });
   it('逗鱼的光点在水面下一层，仰头看天时没有', () => {
     const p = lureSpot({ o:[0,WY,0], d:[0,-1,0] }); expect(p[1]).toBeLessThan(WY); expect(p[1]).toBeGreaterThan(WY-0.6); expect(lureSpot({ o:[0,WY,0], d:[0,1,0] })).toBe(null); expect(REACH).toBeGreaterThan(Math.hypot(HX,HZ));

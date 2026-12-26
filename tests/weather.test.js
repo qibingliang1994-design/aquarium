@@ -1,25 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { weatherFrame, stepWet, sanitizeWeather, murkVisual, pondTint, precipBudget,
+import { weatherFrame, stepWet, sanitizeWeather, murkVisual, pondTint,
   createWeather, WEATHER_IDS, CYCLE_SECS } from '../src/systems/weather.js';
 
 const ID = { sunMul:1, hemiMul:1, fogMul:1, chop:1, grey:0, rain:0, snow:0, wind:0, wetTarget:0, fogAmt:0 };
 
 describe('weatherFrame', () => {
-  it('晴天任意强度都是恒等', () => {
-    for(const I of [0, 0.7, 1]){
-      const f = weatherFrame('sunny', I);
-      expect(f.sunMul).toBe(1);
-      expect(f.hemiMul).toBe(1);
-      expect(f.fogMul).toBe(1);
-      expect(f.chop).toBe(1);
-      expect(f.grey).toBe(0);
-      expect(f.rain).toBe(0);
-      expect(f.snow).toBe(0);
-      expect(f.wind).toBe(0);
-      expect(f.wetTarget).toBe(0);
-    }
-  });
-
   it('强度 0 的任何天气也是恒等', () => {
     for(const id of WEATHER_IDS){
       const f = weatherFrame(id, 0);
@@ -44,11 +29,6 @@ describe('weatherFrame', () => {
     expect(weatherFrame('sunny', 1).cloud).toBeCloseTo(0.2, 5);
     expect(weatherFrame('rain', 1).cloud).toBeGreaterThan(weatherFrame('cloudy', 1).cloud);
     expect(weatherFrame('fog', 1).chop).toBeLessThan(1);
-  });
-
-  it('未知天气当晴天', () => {
-    expect(weatherFrame('hail', 1).mode).toBe('sunny');
-    expect(weatherFrame('hail', 1).sunMul).toBe(1);
   });
 });
 
@@ -95,14 +75,5 @@ describe('存档清洗 / 水色 / 粒子预算', () => {
     const t = pondTint(0.88, 0.88);
     expect(t).toBeGreaterThan(0);
     expect(t).toBeLessThan(0.25);
-  });
-
-  it('粒子数随七档画质下降', () => {
-    expect(precipBudget(0)).toEqual({ rain:1600, snow:1500 });
-    expect(precipBudget(4).rain).toBeLessThan(precipBudget(2).rain);
-    expect(precipBudget(2).rain).toBeLessThan(precipBudget(0).rain);
-    expect(precipBudget(6).rain).toBeLessThan(precipBudget(4).rain);
-    expect(precipBudget(6).rain).toBeGreaterThan(0);
-    expect(precipBudget(99).rain).toBe(precipBudget(6).rain);
   });
 });

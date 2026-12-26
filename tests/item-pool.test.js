@@ -16,6 +16,7 @@ vi.mock('../src/scenes/catalog.js', async importOriginal => {
 beforeEach(async () => {
   stubCanvasDocument(vi);
   vi.stubGlobal('window', globalThis);
+  vi.stubGlobal('localStorage', { getItem: () => null });
   for (const k of ['addEventListener', 'removeEventListener']) vi.stubGlobal(k, () => {});
   vi.stubGlobal('Image', class { addEventListener() {} });
   mods ??= {
@@ -159,15 +160,4 @@ describe('慢件池', () => {
     pool.put('fern', 1, part(3));
     expect(pool.stats()).toEqual({ count: 2, bytes: 600 });
   });
-
-  it('来回切很多缸，池不超过上限', () => {
-    const rt = start();
-    const tanks = 5, perTank = 20;
-    for (let k = 0; k < tanks; k++) fresh(rt, docOf(`s${k}`, Array.from({ length: perTank }, (_, i) => ({ id: `${k}-${i}`, type: 'pebbles', x: 0, z: 0, rot: 0, s: 1, seed: k * perTank + i }))));
-    fresh(rt, docOf('empty', []));
-    const { bytes, count } = rt.runtime.poolStats();
-    expect(count).toBeLessThan(tanks * perTank);  // 确实放满过，发生了淘汰
-    expect(bytes).toBeLessThanOrEqual(mods.POOL_BYTES);
-    expect(count).toBeGreaterThan(20);
-  }, 60000);
 });

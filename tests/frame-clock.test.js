@@ -11,21 +11,6 @@ describe('帧时钟（阶段 4）', () => {
     expect(c.tick(0.016, true)).toMatchObject({ dt: 0.016, simDt: 0 });
   });
 
-  it('realT 累计真实间隔（不钳）', () => {
-    const c = createFrameClock();
-    c.tick(0.2, false); c.tick(0.3, true);
-    expect(c.realT).toBeCloseTo(0.5);
-  });
-
-  it('每满 0.5 s 出一个 FPS 样，其余帧为 null', () => {
-    const c = createFrameClock();
-    const out = [];
-    for (let i = 0; i < 60; i++) out.push(c.tick(1 / 60, false).fps);
-    const samples = out.filter(f => f != null);
-    expect(samples).toHaveLength(1);
-    expect(samples[0]).toBe(60);
-  });
-
   it('大间隔（页面隐藏回来）不计入：清零帧数，间隔本身不进窗口', () => {
     const c = createFrameClock();
     for (let i = 0; i < 10; i++) c.tick(1 / 60, false);

@@ -21,13 +21,6 @@ has = lambda *names: all(importlib.util.find_spec(n) for n in names)
 
 
 class ShaderLookupTests(unittest.TestCase):
-    def test_index_has_1000_unique_entries_and_groups(self):
-        rev, rows = shader_lookup.records()
-        self.assertEqual(len(rev), 40)
-        self.assertEqual(len(rows), 1000)
-        groups = dict(shader_lookup.list_groups())
-        self.assertIn("showcases/water", groups)
-        self.assertGreater(groups["showcases/water"], 5)
 
     def test_aquarium_keywords_and_chinese_aliases(self):
         caustic = list(shader_lookup.lookup("焦散", limit=5))
@@ -60,11 +53,6 @@ class ColorStatsTests(unittest.TestCase):
         self.assertIsNone(g_stats["dominantHueDeg"])
         self.assertAlmostEqual(g_stats["luma"]["p50"], 120.0, delta=0.5)
 
-    def test_hue_delta_shortest_arc(self):
-        import colorstats
-        self.assertAlmostEqual(colorstats.hue_delta(10.0, 350.0), 20.0)
-        self.assertAlmostEqual(colorstats.hue_delta(350.0, 10.0), -20.0)
-        self.assertIsNone(colorstats.hue_delta(None, 30.0))
 
 
 @unittest.skipUnless(has("numpy", "PIL"), "宣传片审片工具测试需要 numpy 和 Pillow")

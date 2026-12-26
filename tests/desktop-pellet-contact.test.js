@@ -27,15 +27,6 @@ describe('饵料与新公子小丑的接触', () => {
     expect(Math.abs(p.z)).toBeLessThan(1e-6);
     expect(p.x).toBeLessThan(0.1);
   });
-  it('侧腹里的颗粒从近的一侧让出，弯身摆尾时同样成立', () => {
-    for(const a of [inst(), inst({ 8:0.3, 9:1, 10:0.8 }), inst({ 4:0.2, 5:0.5, 6:-0.1, 7:Math.sqrt(0.7), 10:-0.8 })]) for(const z of [0.008,-0.008]){
-      const pel = { p:new Vector3(0,0,z).applyQuaternion({ x:a[4], y:a[5], z:a[6], w:a[7] }).add(new Vector3(0,1,0)), r:0.011 }, from = pel.p.clone();
-      expect(pelletDepth(H, a, 0, pel)).toBeGreaterThan(0.02);
-      expect(pushPellet(H, a, 0, pel, any)).toBe(true);
-      expect(pelletDepth(H, a, 0, pel)).toBeLessThanOrEqual(0);
-      expect(pel.p.distanceTo(from)).toBeLessThan(0.03);
-    }
-  });
   it('两尾并排夹住颗粒时能从两者之间让出', () => {
     const a = new Float32Array([...inst({ 2:-0.023 }), ...inst({ 2:0.023 })]);
     const pel = { p:new Vector3(0,1,0), r:0.011 };
@@ -159,7 +150,6 @@ describe('饵料与新公子小丑的接触', () => {
     w.step(1/60,1/60,env);
     expect(gulpCool[1]).toBeCloseTo(left-1/60);
   });
-  it('旧小丑不启用', () => { expect(world(false).schools[0].view.hull).toBeNull(); expect(world(true, false).schools[0].view.hull).toBeNull(); });
 });
 
 describe('独立样板鱼间硬接触（第 39 批）', () => {

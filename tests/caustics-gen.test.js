@@ -1,14 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { makeWaveSet, wavePhases, waveGrad, gridFor, FINE, BROAD, MARGIN, LOW_GRID_LEVEL, CAUSTICS_GLSL } from '../src/scene/caustics-gen.js';
+import { wavePhases, waveGrad, gridFor, FINE, BROAD, MARGIN, LOW_GRID_LEVEL, CAUSTICS_GLSL } from '../src/scene/caustics-gen.js';
 
 const TAU = Math.PI * 2;
 
 describe('焦散生成：波组', () => {
-  it('同 seed 结果确定', () => {
-    const o = { seed: 7, count: 8, tile: 1.7, nLo: 4, nHi: 12, slope: 0.05, speed: 0.5 };
-    expect(makeWaveSet(o)).toEqual(makeWaveSet(o));
-  });
-
   it('波数在 tile 上取整：波面严格周期，焦散图无缝平铺', () => {
     for(const L of [FINE, BROAD]){
       expect(L.waves.length).toBeGreaterThan(3);

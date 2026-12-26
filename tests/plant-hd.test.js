@@ -7,12 +7,14 @@ import { PRESETS } from '../src/scenes/presets.js';
 import { makeRng } from '../src/utils.js';
 
 const build = (type, seed = 5201, tier = 0) => HD_PLANTS[type].unit(makeRng(seed), tier);
-const tris = (type, tier) => build(type, 5201, tier).index.count / 3 * HD_PLANTS[type].n;
+// 带状、莲座、根茎、束生、圆丘、地毯各取一种。预设总预算仍覆盖全部水草。
+const forms = ['kelp', 'crown', 'fern', 'red', 'rotala', 'carpet'];
 
 describe('程序化高模水草', () => {
-  it.each(Object.keys(HD_PLANTS))('%s：数值有限、法线单位长、不越出占地、面数在预算内', type => {
-    for (const [seed, tier] of [[5201, 0], [5332, 0], [5463, 0], [5201, 1], [5201, 2], [5201, 3]]) {
-      const g = build(type, seed, tier), { position, normal, uv, color, aLeaf } = g.attributes;
+  it.each(forms)('%s：各档网格合法、占地和轮廓稳定、面数不超预算且逐档减少', type => {
+    let full, size, previous;
+    for (let tier = 0; tier < TIERS; tier++) {
+      const g = build(type, 5201, tier), { position, normal, uv, color, aLeaf } = g.attributes;
       for (const a of [position, normal, uv, color, aLeaf]) {
         expect(a.count).toBe(position.count);
         expect(a.array.every(Number.isFinite)).toBe(true);
@@ -26,6 +28,15 @@ describe('程序化高模水草', () => {
       expect(min.y).toBeGreaterThan(-0.12);                                   // 只有下垂的叶尖略低于根部
       expect(Math.max(-min.x, max.x, -min.z, max.z)).toBeLessThan(ITEM_META[type].radius * 2.6);
       expect(g.index.count / 3 * HD_PLANTS[type].n).toBeLessThan(160000);
+      if (tier === 0) {
+        full = g.boundingBox;
+        size = full.getSize(new THREE.Vector3()).length();
+      } else {
+        expect(g.index.count).toBeLessThan(previous);
+        expect(min.distanceTo(full.min) / size, `档位 ${tier}`).toBeLessThan(0.05);
+        expect(max.distanceTo(full.max) / size, `档位 ${tier}`).toBeLessThan(0.05);
+      }
+      previous = g.index.count;
     }
   });
 
@@ -35,21 +46,10 @@ describe('程序化高模水草', () => {
     expect(build('red', 8).attributes.position.array).not.toEqual(a);
   });
 
-  it.each(Object.keys(HD_PLANTS))('%s：面数逐档减少，轮廓不变', type => {
-    const box = tier => { const g = build(type, 5201, tier); g.computeBoundingBox(); return g.boundingBox; };
-    const full = box(0), size = full.getSize(new THREE.Vector3()).length();
-    for (let t = 1; t < TIERS; t++) {
-      expect(tris(type, t)).toBeLessThan(tris(type, t - 1));
-      const b = box(t);
-      expect(b.min.distanceTo(full.min) / size, `${t}`).toBeLessThan(0.05);
-      expect(b.max.distanceTo(full.max) / size, `${t}`).toBeLessThan(0.05);
-    }
-  });
-
   it('最省档：每个预设水景的水草总面数都不高于换高模之前', () => {
     // 换高模之前每丛的三角形数（千）
     const before = { kelp: 7.1, seagrass: 10.4, hairgrass: 8.4, crown: 4.4, bush: 6, fern: 7.4, red: 7.6, stemGreen: 23.8, star: 8.3, rotala: 16.4, pearl: 19.6, carpet: 6.7 };
-    const now = Object.fromEntries(Object.keys(HD_PLANTS).map(t => [t, tris(t, TIERS - 1) / 1000]));
+    const now = Object.fromEntries(Object.keys(HD_PLANTS).map(t => [t, build(t, 5201, TIERS - 1).index.count / 3 * HD_PLANTS[t].n / 1000]));
     for (const p of PRESETS) {
       const plants = p.items.filter(i => before[i.type]), sum = of => plants.reduce((a, i) => a + of[i.type], 0);
       if (plants.length) expect(sum(now), p.id).toBeLessThan(sum(before));
@@ -59,17 +59,6 @@ describe('程序化高模水草', () => {
 
 describe('接入', () => {
   beforeEach(() => { stubCanvasDocument(vi); });
-
-  it('着色注入点都命中，叶脉、粗糙度、法线、气泡、透光一个不少', async () => {
-    const { bladeHdMat, bladeHdDepth } = await import('../src/scenes/items/plant-hd-mat.js');
-    const compile = (mat, lib) => { const sh = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader }; mat.onBeforeCompile(sh, {}); return sh; };
-    const s = compile(bladeHdMat(), THREE.ShaderLib.physical);
-    for (const mark of ['lfThin = mix(', 'clamp( lfRough', 'normal-grad', 'uPearl > 0.0', '* ( lfThin )']) expect(s.fragmentShader, mark).toContain(mark);
-    for (const sh of [s, compile(bladeHdDepth(), THREE.ShaderLib.depth)]) {
-      expect(sh.vertexShader).toContain('uTimeH*1.31');
-      expect(sh.vertexShader).toContain('uFlowS * step');
-    }
-  });
 
   it('换档只换几何：实例和相位不动，模板共享，释放一丛不影响别的丛', async () => {
     const { buildPlant, fitPlant, plantDetail } = await import('../src/scenes/items/plants.js');

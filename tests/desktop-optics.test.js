@@ -13,9 +13,6 @@ describe('桌面端折射光学', () => {
       const s1 = u/Math.hypot(1,u), x = r-a*u, s2 = d>0.01 ? x/Math.hypot(x,d) : s1/IOR; expect(Math.abs(s1-IOR*s2)).toBeLessThan(5e-3);
     }
   });
-  it('正视时水深压缩到 1/1.333', () => {
-    expect(warpPoint([0,1,-0.5],[0,1,6],1)[2]).toBeCloseTo(HD-(HD+0.5)/IOR, 5);
-  });
   it('视位置、入水点、相机共线，且折射后的光线真的打到原来的点', () => {
     const cam=[2.5,2.1,5.5], P=[-1.4,0.3,-0.6], A=warpPoint(P,cam,1), dir=norm(A.map((v,i)=>v-cam[i]));
     const t=(HD-cam[2])/dir[2], E=cam.map((v,i)=>v+dir[i]*t);

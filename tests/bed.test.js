@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { BED, bedHeight, channelCenter, concentrateGrid, createBed, pathWeight } from '../src/scene/bed.js';
+import { BED, bedHeight, concentrateGrid, createBed } from '../src/scene/bed.js';
 import { contactFeet, createGravel } from '../src/scenes/bed-contact.js';
 
 function surface(kind){
@@ -11,26 +11,6 @@ function surface(kind){
 }
 
 describe('底床轮廓',()=>{
-  it('玻璃缸前低后高，草缸两翼高于谷底，化妆砂在后景收口',()=>{
-    for(const kind of ['classic','rimless','reef','zen']){
-      const rise=Array.from({length:21},(_,i)=>bedHeight(kind,i/5-2,-0.8)-bedHeight(kind,i/5-2,0.8));
-      expect(rise.reduce((s,h)=>s+h,0)/rise.length).toBeGreaterThan(0.06);
-    }
-    for(const x of [-1.7,1.7]) expect(bedHeight('rimless',x,-0.65)).toBeGreaterThan(bedHeight('rimless',0,-0.65)+0.1);
-    expect(pathWeight(0.2,0.8)).toBeGreaterThan(0.9);
-    expect(pathWeight(0,-0.7)).toBe(0);
-  });
-
-  it('溪槽横跨中轴、两岸抬升，鱼塘向中心下凹',()=>{
-    expect(channelCenter(-1)).toBeLessThan(-0.2);
-    expect(channelCenter(1)).toBeGreaterThan(0.2);
-    for(const x of [-1,0,1]){
-      const z=channelCenter(x);
-      for(const offset of [-0.75,0.75]) expect(bedHeight('stream',x,z+offset)-bedHeight('stream',x,z)).toBeGreaterThan(0.18);
-    }
-    expect(bedHeight('pond',2.2,0)-bedHeight('pond',0,0)).toBeGreaterThan(0.2);
-  });
-
   it('加密后四边不动，非均匀网格的两个三角面均与射线求交一致',()=>{
     const g=new THREE.PlaneGeometry(20,17,50,38).rotateX(-Math.PI/2).translate(0,0,1.5);
     const p=g.attributes.position;

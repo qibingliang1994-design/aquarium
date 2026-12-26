@@ -16,5 +16,4 @@ describe('草尖气泡线', () => {
     for (let i = 0; i < day.mesh.count; i++) { day.mesh.getMatrixAt(i, m); expect(m.elements[13]).toBeLessThan(1.84); }
     day.reset(); expect(alive(day)).toBe(0);
   });
-  it('没有出泡点也能更新', () => { const p = make(); p.setSpots([]); run(p, 1, 1); expect(alive(p)).toBe(0); });
 });

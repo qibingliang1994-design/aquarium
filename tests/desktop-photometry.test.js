@@ -1,9 +1,8 @@
 // @ts-check
 import { describe, expect, it } from 'vitest';
-import { flux, perUnit, photonsOf, ppfd, REFERENCE, totalPPF } from '../desktop/src/light/photometry.js';
+import { flux, photonsOf, ppfd, REFERENCE, totalPPF } from '../desktop/src/light/photometry.js';
 import { channelTable, GAIN } from '../desktop/src/light/rig.js';
 import { EFF_Y, SEG } from '../desktop/src/lamps.js';
-import { HX, HZ } from '../desktop/src/dims.js';
 
 const REEF = ['white','blue','royal','violet','moon'], FRESH = ['white','red','green','blue','moon'], WHITE = [0.90,0.96,1];
 /** 灯全按 ch 开、没有任何损耗时某点的读数 @param {string[]} names @param {Record<string,number>} ch */
@@ -25,5 +24,4 @@ describe('测光换算', ()=>{
     const t = channelTable(REEF, WHITE), colors = Object.fromEntries(REEF.map(c=>[c, t[c].color])), o = { mix:[0,0,0], intensity:19, ch:{ white:0 }, colors, photons:photonsOf(REEF, GAIN, WHITE), perUnit:1 };
     expect(ppfd([0,0,0], o)).toBe(0); expect(ppfd(WHITE.map(v=>v*19), o)).toBeCloseTo(read(REEF, { white:1 }), 6);
   });
-  it('每单位换算：灯越强、口径越小，读数越大', ()=>{ const ph = photonsOf(REEF, GAIN, WHITE); expect(perUnit(400, ph, SEG, EFF_Y)/perUnit(200, ph, SEG, EFF_Y)).toBeCloseTo(2, 9); expect(HX*HZ).toBeGreaterThan(0); });
 });

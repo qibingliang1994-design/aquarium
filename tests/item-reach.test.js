@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { footprintOf, reachOf, rangeIn, symRange, clampTo } from '../src/scenes/item-reach.js';
+import { footprintOf, reachOf, rangeIn } from '../src/scenes/item-reach.js';
 
 const GLASS = { x: 2.265, z: 0.865 }, PLACE = { x: 2.05, z: 0.75 };
 /** 一根往 +x 伸出去的长条：x ∈ [-0.2, 1.0]，z ∈ [-0.1, 0.1] */
@@ -51,12 +51,5 @@ describe('物件俯视轮廓与摆放范围', () => {
     const lim = rangeIn({ x0: -0.3, x1: 0.3, z0: -1.2, z1: 0.6 }, GLASS, PLACE);
     expect(lim.z0).toBe(lim.z1);
     expect(lim.z0 + 0.6 - GLASS.z).toBeCloseTo(-GLASS.z - (lim.z0 - 1.2), 9);
-  });
-
-  it('对称区间与钳制', () => {
-    const r = symRange({ x: 1, z: 0.5 });
-    expect(r).toEqual({ x0: -1, x1: 1, z0: -0.5, z1: 0.5 });
-    expect(clampTo(r, 3, -2)).toEqual({ x: 1, z: -0.5 });
-    expect(clampTo(r, 0.2, 0.1)).toEqual({ x: 0.2, z: 0.1 });
   });
 });

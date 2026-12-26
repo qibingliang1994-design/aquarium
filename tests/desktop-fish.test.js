@@ -2,9 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { BoxGeometry, Vector3 } from 'three';
 import { buildSDF } from '../desktop/src/fish/sdf.js';
 import { CELL, createField, prepareSync } from '../desktop/src/fish/field.js';
-import { createWorld } from '../desktop/src/fish/world.js';
 import { bedY } from '../desktop/src/layout.js';
-import { collisionCases, fake, hardscape, kindOf, place, referee, run } from './fixtures/fish-world.js';
+import { collisionCases, fake, hardscape, place, referee } from './fixtures/fish-world.js';
 
 describe('桌面端鱼群：距离场', () => {
   it('盒子：内外号与距离正确，尖棱不判反', () => {
@@ -26,6 +25,5 @@ describe('桌面端鱼群：距离场', () => {
 });
 
 describe('桌面端鱼群：60 秒逐帧零穿模', () => {
-  it('负对照：模拟不知道有石头时，裁判必须报穿模', () => { const world = createWorld([kindOf('tetra',12), kindOf('cory',4)], { ground:bedY, rngSeed:3 }); expect(run(world, 900, referee(hardscape(fake))).bad.solid).toBeGreaterThan(50); }, 60000);
   collisionCases('合成硬景', hardscape(fake), [3]);
 });

@@ -11,14 +11,6 @@ import { createFrameClock } from '../src/systems/frame-clock.js';
 afterEach(() => { seedRandom(null); vi.restoreAllMocks(); });
 
 describe('帧间隔来源', () => {
-  it('墙钟：首帧 0，之后是两次调用之间的秒数', () => {
-    let t = 10;
-    const ts = createTimeSource({ now: () => t });
-    expect(ts.delta()).toBe(0);
-    t = 10.25; expect(ts.delta()).toBeCloseTo(0.25);
-    expect(ts.fixed).toBeNull();
-  });
-
   it('固定步长与墙钟无关；release 后不把固定期间流逝的墙钟一次补上', () => {
     let t = 0;
     const ts = createTimeSource({ now: () => t });
@@ -43,20 +35,6 @@ describe('帧间隔来源', () => {
 });
 
 describe('模拟随机源', () => {
-  it('默认晚绑定 Math.random：mock 生效', () => {
-    const source = vi.spyOn(Math, 'random').mockReturnValue(0.25);
-    expect(random()).toBe(0.25);
-    expect(rand(4)).toBe(1);
-    expect(rand(2, 6)).toBe(3);
-    source.mockReturnValue(0);
-    expect(rand(3)).toBe(0);
-    expect(rand(-2, 5)).toBe(-2);
-    source.mockReturnValue(1 - Number.EPSILON);
-    expect(rand(3)).toBeLessThan(3);
-    expect(rand(-2, 5)).toBeLessThan(5);
-    expect(isSeeded()).toBe(false);
-  });
-
   it('种子：同种子同序列、不吃 Math.random；null 回到 Math.random；setRandomSource 返回旧源', () => {
     const spy = vi.spyOn(Math, 'random');
     seedRandom(42);

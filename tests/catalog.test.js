@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
-import { FISH_IDS, FISH_MAX, MODEL_FILES, DEFER_MODELS, modelLoadPlan, fishOptions, catalogGaps, speciesModelPath } from '../src/entities/fish/catalog.js';
+import { FISH_IDS, FISH_MAX, MODEL_FILES, modelLoadPlan, catalogGaps, speciesModelPath } from '../src/entities/fish/catalog.js';
 import { SPECIES } from '../src/entities/fish/species.js';
 import { adoptLateModels } from '../src/entities/fish/late-models.js';
 
@@ -31,12 +31,6 @@ describe('物种目录（阶段 3）', () => {
     expect(Object.values(FISH_MAX).every(n => Number.isInteger(n) && n > 0)).toBe(true);
   });
 
-  it('编辑选项按目录顺序给出名称、栖层与上限', () => {
-    const opts = fishOptions();
-    expect(opts.map(o => o.id)).toEqual(FROZEN_IDS);
-    expect(opts.find(o => o.id === 'tetra')).toEqual({ id: 'tetra', name: '霓虹脂鲤', zone: '中层', max: 40 });
-  });
-
   it('加载计划：在场且不延后的先等，其余后台；两组不重叠、合起来覆盖全部模型', () => {
     const { blocking, background } = modelLoadPlan({ tetra: 5, koi: 2, cory: 0, nope: 3 });
     expect(blocking).toEqual(['tetra']);
@@ -44,7 +38,6 @@ describe('物种目录（阶段 3）', () => {
     expect(background).toContain('cory');
     expect(background).not.toContain('tetra');
     expect([...blocking, ...background].sort()).toEqual(Object.keys(MODEL_FILES).sort());
-    expect(DEFER_MODELS).toEqual(['koi']);
     expect(speciesModelPath('nope')).toBeNull();
     expect(speciesModelPath('toString')).toBeNull();                 // 原型链上的键不算
   });

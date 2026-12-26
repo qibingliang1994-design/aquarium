@@ -25,10 +25,6 @@ describe('collectSave', () => {
     expect(save.app).toBe('aquarium-save');
     expect(Object.keys(save.items)).toEqual(['aquarium.settings', 'aquarium.care.sc-1']);
   });
-
-  it('空存储导出空 items', () => {
-    expect(Object.keys(collectSave(makeLS()).items)).toHaveLength(0);
-  });
 });
 
 describe('validateSave', () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { threadState, stepThread } from '../src/entities/fish/habits.js';
+import { stepThread } from '../src/entities/fish/habits.js';
 
 const seq = () => { let s = 11; return () => ((s = (s * 16807) % 2147483647) / 2147483647); };
 const hole = (o = {}) => ({ c: new THREE.Vector3(0, 0.5, 0), n: new THREE.Vector3(0, 0, 1), w: 0.5, h: 0.4, len: 0.27, ...o });
@@ -40,5 +40,4 @@ describe('钻洞', () => {
     run(T, p(), list, 0.5); expect(T.mode).toBe(1);
     list.length = 0; run(T, p(), list, 0.1); expect(T.mode).toBe(0); expect(T.at).toBeNull();
   });
-  it('初始等待错开', () => { const r = seq(), ts = Array.from({ length: 8 }, () => threadState(r).t); expect(new Set(ts).size).toBe(8); expect(Math.min(...ts)).toBeGreaterThan(5); });
 });

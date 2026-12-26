@@ -1,8 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { makeRng } from '../src/utils.js';
 import { ITEM_META, ITEM_TYPES, PLACE_BOUNDS, MAX_ITEMS, placeLimits, GLASS_INNER } from '../src/scenes/item-meta.js';
 import { THEMES } from '../src/scenes/themes.js';
-import { sanitizeDoc, sanitizeItem, sanitizeFish, FISH_IDS, FISH_MAX, FISH_TOTAL_MAX, fishTotal, emptyDoc } from '../src/scenes/scene-doc.js';
+import { sanitizeDoc, sanitizeItem, sanitizeFish, FISH_IDS, FISH_MAX, FISH_TOTAL_MAX, fishTotal, emptyDoc, newId } from '../src/scenes/scene-doc.js';
 import { PRESETS } from '../src/scenes/presets.js';
 import { presetCover } from '../src/ui/scene-placeholder.js';
 import { createSceneStore, careKey, MAX_SCENES, VERSION, BACKUP_KEY } from '../src/scenes/scene-store.js';
@@ -22,16 +21,6 @@ function stubStorage(initial = {}) {
   return store;
 }
 
-describe('makeRng', () => {
-  it('同一 seed 序列一致、不同 seed 不同，且落在 [0,1)', () => {
-    const a = makeRng(42), b = makeRng(42), c = makeRng(43);
-    const xs = Array.from({ length: 50 }, a);
-    expect(Array.from({ length: 50 }, b)).toEqual(xs);
-    expect(Array.from({ length: 50 }, c)).not.toEqual(xs);
-    expect(xs.every(x => x >= 0 && x < 1)).toBe(true);
-  });
-});
-
 describe('场景文档校验', () => {
   it('原型链上的键名（constructor/__proto__/toString）当作未知类型丢弃，不会抛错', () => {
     for (const type of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
@@ -43,10 +32,6 @@ describe('场景文档校验', () => {
     expect(Object.hasOwn(TANK_STYLES, doc?.tank ?? '')).toBe(true);
     expect(doc?.items).toEqual([]);
     expect(isNatural('constructor')).toBe(false);
-  });
-
-  it('FISH_IDS 与 SPECIES 顺序一致', () => {
-    expect(FISH_IDS).toEqual(SPECIES.map(s => s.id));
   });
 
   it('非法物件被丢弃，越界坐标/缩放被夹紧', () => {
@@ -109,18 +94,23 @@ describe('场景文档校验', () => {
   it('鱼群：下架的狮子鱼 / 鹦鹉鱼在旧存档里换成镰鱼 / 蓝倒吊，接替者已有数量时不动', () => {
     const f = sanitizeFish({ clown: 4, lion: 2, parrot: 3 });
     expect(f).toEqual(expect.objectContaining({ clown: 4, idol: 2, btang: 3 }));
-    expect(f).not.toHaveProperty('lion');
-    expect(f).not.toHaveProperty('parrot');
+    expect(Object.values(f).reduce((sum, n) => sum + n, 0)).toBe(9); // 旧鱼只迁移一次
     expect(sanitizeFish({ lion: 2, idol: 1 }).idol).toBe(1);
   });
 
   it('文档：缺 id 拒绝；名称/主题兜底；物件数量封顶；重复 id 重新生成', () => {
     expect(sanitizeDoc({ name: 'x' })).toBeNull();
+    // 同一毫秒的随机后缀可能碰撞，且后面还有物件用着这个 id。
+    vi.spyOn(Date, 'now').mockReturnValue(1735000000000);
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
     const items = Array.from({ length: MAX_ITEMS + 5 }, () => ({ id: 'dup', type: 'rock', x: 0, z: 0 }));
+    items[3].id = newId('it');
+    items[4].id = `${items[3].id}-1`;
     const d = sanitizeDoc({ id: 'a', name: '   ', theme: 'lava', items });
     expect(d.name).toBe('未命名水景');
     expect(d.theme).toBe('fresh');
     expect(d.items).toHaveLength(MAX_ITEMS);
+    for (const i of [0, 3, 4]) expect(d.items[i].id).toBe(items[i].id);
     expect(new Set(d.items.map(i => i.id)).size).toBe(MAX_ITEMS);
   });
 
@@ -133,10 +123,16 @@ describe('场景文档校验', () => {
 
 describe('预设', () => {
   it.each(PRESETS.map(p => [p.id, p]))('%s 经清洗后不丢任何内容', (_, p) => {
-    const d = sanitizeDoc(p);
+    const d = sanitizeDoc(structuredClone(p));
     expect(d.items).toHaveLength(p.items.length);
     expect(THEMES[p.theme]).toBeTruthy();
-    for (const it of p.items) expect(ITEM_TYPES).toContain(it.type);
+    d.items.forEach((it, i) => {
+      const raw = p.items[i], tag = `${raw.id} ${raw.type}`;
+      expect(ITEM_TYPES).toContain(raw.type);
+      expect(it.type, tag).toBe(raw.type);
+      expect(it.s, tag).toBeCloseTo(raw.s, 6);
+      expect(Math.hypot(it.x - raw.x, it.z - raw.z), tag).toBeLessThan(0.01);
+    });
     expect(d.fish).toEqual(sanitizeFish(p.fish));
     expect(fishTotal(d)).toBe(Object.values(p.fish).reduce((a, n) => a + n, 0));   // 没被上限截断
   });
@@ -182,11 +178,11 @@ describe('缸体款式', () => {
   it('每个原创预设各配一种不同的缸 / 水域，且都是已知款式；致敬 IAPLC 的预设一律用 ADA 缸', () => {
     const tanks = PRESETS.map(p => sanitizeDoc(p).tank);
     for (const t of tanks) expect(TANK_STYLES[t]).toBeTruthy();
-    const own = PRESETS.filter(p => !p.homage).map(p => sanitizeDoc(p).tank);
+    const own = tanks.filter((_, i) => !PRESETS[i].homage);
     expect(new Set(own).size).toBe(own.length);
-    const homage = PRESETS.filter(p => p.homage);
+    const homage = tanks.filter((_, i) => PRESETS[i].homage);
     expect(homage.length).toBeGreaterThan(0);
-    for (const p of homage) expect(sanitizeDoc(p).tank).toBe('ada');
+    for (const tank of homage) expect(tank).toBe('ada');
   });
 
   it('池塘 / 溪流 / 小河是自然水域，溪流有水流而池塘是静水', () => {

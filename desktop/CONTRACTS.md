@@ -102,4 +102,4 @@
 | 验收工具 | `tools/**` `src/debug.js` `src/calib.js` `scripts/audit-assets.py` |
 | 珊瑚资产 | `scripts/corals/**`，产物 `public/assets/models/coral_*` |
 | 沉木 / 苔藓资产 | `scripts/wood/**`，产物 `public/assets/models/{wood_*,moss_*}` |
-| 鱼 | `src/fish.js` `src/fish/**` `tests/desktop-fish.test.js` |
+| 鱼 | `src/fish.js` `src/fish/**` `tests/desktop-fish*.test.js` `tests/fixtures/fish-world.js` |

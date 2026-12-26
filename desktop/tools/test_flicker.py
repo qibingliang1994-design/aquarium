@@ -149,8 +149,9 @@ class Fast(unittest.TestCase):
         self.assertTrue(row['passed'])
 
     def test_means_at_edges(self):
-        d = np.ones((40,20),'u2')
-        self.assertTrue(np.allclose(q.means(d),1))
+        d = np.arange(40*20, dtype='u2').reshape(40,20)
+        expected = [[d[y:y+16,x:x+16].mean() for x in (0,16)] for y in (0,16,32)]
+        np.testing.assert_allclose(q.means(d), expected)
 
     def test_pick(self):
         import check

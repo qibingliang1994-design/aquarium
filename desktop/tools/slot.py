@@ -2,7 +2,6 @@
 命令行用法（给没接入的脚本）：python tools/slot.py [--all] <命令...>。槽数 AQ_SLOTS，默认 3：1080p 三路约 15 GB 显存，再多会互相挤"""
 import os, subprocess, sys, time
 from pathlib import Path
-import msvcrt
 N, HELD = int(os.environ.get('AQ_SLOTS', 3)), 'AQ_SLOT_HELD'
 
 
@@ -14,6 +13,7 @@ def lock_dir(root=Path(__file__).resolve().parents[2]):
 
 
 def _lock(f):
+    import msvcrt
     try: f.seek(0); msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1); return True
     except OSError: return False
 

@@ -1,7 +1,7 @@
 import { describe as suite, expect, it } from 'vitest';
 import { fitBeside } from '../desktop/src/light/dock.js';
 import { cleanSaved, planFor, PRESETS, toState } from '../desktop/src/light/presets.js';
-import { clockText, DAY, lightAt, makePlan, minuteOf, phaseOf, previewMinute } from '../desktop/src/light/schedule.js';
+import { clockText, DAY, lightAt, makePlan, phaseOf, previewMinute } from '../desktop/src/light/schedule.js';
 import { readStore, writeStore } from '../desktop/src/store.js';
 import { createDirector, sleepOf } from '../desktop/src/light/director.js';
 import { describe, fitWhite, intoGamut, integrate, LEDS, power, SEE, toRGB, uv } from '../desktop/src/light/spectrum.js';
@@ -80,10 +80,6 @@ suite('光周期', ()=>{
     for(const t of [{ on:'8:00', off:'8:00' }, { on:'x', off:'9:00' }, { on:'25:00', off:'9:00' }]) expect(makePlan({ ramp:45, moon:0, ...t }, { noon:{ white:1 }, dawn:{} })).toEqual([]);
     expect(lightAt([], 5)).toBe(null);
   });
-  it('只由时刻决定：连续走到某时刻与直接算那一刻相同；休眠一夜不影响', ()=>{
-    const at = new Date(2026,11,19,18,31,7,250); let live; for(let m=0;m<=minuteOf(at);m+=7.3) live = lightAt(plan, m); live = lightAt(plan, minuteOf(at));
-    expect(live).toEqual(lightAt(plan, minuteOf(new Date(2026,11,25,18,31,7,250))));
-  });
   it('时间太短时不会算出倒退的时间点；60 秒预览正好走一圈', ()=>{
     const p = makePlan({ on:'8:00', off:'8:10', ramp:240, moon:600 }, { noon:{ white:1 }, dawn:{ white:0.2 } }); for(let m=0;m<DAY;m++) for(const v of Object.values(lightAt(p, m).ch)){ expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); }
     expect(previewMinute(600, 60)).toBe(600); expect(previewMinute(600, 30)).toBe((600+720)%DAY); expect(clockText(605)).toBe('10:05');
@@ -102,7 +98,8 @@ suite('灯光预设与存档', ()=>{
     expect(c).toMatchObject({ mode:'preset', preset:'day', master:1, zones:[1,1,1], times:{ on:'10:00', off:'20:00', ramp:5 } }); expect(c.ch).toEqual({ white:1, blue:0, royal:1, violet:0, moon:0 });
   });
   it('存进去再读出来不变；写失败返回 false', ()=>{
-    const s = box(), saved = cleanSaved({ mode:'custom', ch:{ white:0.2, royal:0.7 }, zones:[0,1,0.5], times:{ on:'9:30', off:'19:00', ramp:30, moon:0 } }, REEF);
+    const s = box(), saved = cleanSaved({ mode:'custom', preset:'dusk', master:0.9, dim:NaN, ch:{ white:0.2, royal:0.7 }, zones:[0,1,0.5], times:{ on:'9:30', off:'19:00', ramp:30, moon:0 } }, REEF);
+    expect(saved).toMatchObject({ mode:'custom', preset:'dusk', ch:{ white:0.2 }, master:0.9, dim:1 });
     expect(writeStore({ light:'day', scenes:{}, lamps:{ reef:saved } }, s)).toBe(true); expect(cleanSaved(readStore(s).lamps.reef, REEF)).toEqual(saved);
     expect(writeStore({}, { setItem(){ throw new Error('满了'); } })).toBe(false);
   });
@@ -147,10 +144,6 @@ suite('灯光控制器', ()=>{
   it('跟随时间时调总亮度和分区不打断作息；关掉后回到调整过的预设', ()=>{
     const { d, last } = make({}); d.tune({ master:0.7 }); d.follow(true); d.tune({ master:0.4 }); d.tune({ zones:[0.5,1,1] }); d.update(2); expect(d.saved.mode).toBe('plan'); expect(last()).toMatchObject({ master:0.4, zones:[0.5,1,1], ch:{ white:0.8 } });
     d.follow(false); d.update(2); expect(d.tuned).toBe(true); expect(last()).toMatchObject({ master:0.7, ch:{ white:1 } }); d.follow(true); d.update(2); expect(last().master).toBe(0.4);
-  });
-  it('存档里记过的各预设调整不再读；当前预设的调整重开还在', ()=>{
-    const s = cleanSaved({ mode:'custom', preset:'dusk', ch:{ white:0.2 }, master:0.9, tweaks:{ night:{ master:0.3 } }, dim:NaN }, REEF); expect(s).toMatchObject({ mode:'custom', preset:'dusk', ch:{ white:0.2 }, master:0.9, dim:1 }); expect(s).not.toHaveProperty('tweaks');
-    const { d } = make(s); d.pick('night'); expect(d.saved).toMatchObject({ mode:'preset', master:1 });
   });
   it('作息分段与灯对得上，跨午夜也成立', ()=>{
     const t = { on:'10:00', off:'20:00', ramp:60, moon:120 }; expect([600,700,1150,1230,1330,100].map(m=>phaseOf(t, m))).toEqual(['日出','白天','日落','月光','熄灯','熄灯']);

@@ -84,8 +84,19 @@ export function sanitizeDoc(raw){
   const bounds = boundsFor(tank);               // 先定缸型再钳物件：清洗大池塘时不能用当前激活的小缸
   const items = (Array.isArray(r.items) ? r.items : []).map(it => sanitizeItem(it, bounds))
     .filter(/** @returns {it is SceneItem} */ it => it!==null).slice(0, MAX_ITEMS);
-  const seen = new Set();                       // 物件 id 去重（复制粘贴的坏存档）
-  for(const it of items){ if(seen.has(it.id)) it.id = newId('it'); seen.add(it.id); }
+  // 先留住原件的 id，补发的 id 不能抢走后面物件的名字。同一毫秒抽到相同随机数时用序号消歧。
+  const used = new Set(), duplicates = [];
+  for(const it of items){
+    if(used.has(it.id)) duplicates.push(it);
+    else used.add(it.id);
+  }
+  let serial = 0;
+  for(const it of duplicates){
+    const base = newId('it');
+    it.id = base;
+    while(used.has(it.id)) it.id = `${base}-${++serial}`;
+    used.add(it.id);
+  }
   /** @type {SceneDoc} */
   const doc = {
     id: r.id.slice(0,40),

@@ -4,7 +4,7 @@
 
 ## CI, hooks, toolchain
 
-- Remotes: `origin` (GitHub, public) and `gitee`. `.github/workflows/pages.yml` (push to `main` on `origin` or manual dispatch) runs a `check` job (`npm ci` → lint → typecheck → `npm test`), then `build` (`npm ci` && `npm run build`) and `deploy` of `dist/` to GitHub Pages. Day-to-day verification is local: `npm run check` plus the browser.
+- [Pages 工作流](../../.github/workflows/pages.yml) 在发往 main 的 PR、origin/main 推送和手动运行时，统一在 `check` 中检出一次，按顺序执行 `npm ci`、lint、类型检查、`npm test` 和 `npm run build`。每个 PR 使用独立的并发组，只读检查，不上传部署包。main 推送和手动运行才上传 `dist/` 并调用 `deploy`。
 - A git pre-commit hook in `.githooks/pre-commit` runs lint → typecheck → test; `npm install` enables it via the `prepare` script (`core.hooksPath=.githooks`). Skip once with `git commit --no-verify`.
 - Node: `.nvmrc` pins 24.12.0; `package.json` `engines` is `^22.12.0 || ^24.0.0 || >=26.0.0` (vitest's requirement); the workflow installs the `.nvmrc` version, and `tests/toolchain.test.js` checks that it satisfies both `engines` and vitest's own range.
 - No formatter on purpose: the code uses a dense, shader-like style; don't mass-reformat files. ESLint enforces no unused vars, no empty `catch`, `prefer-const`, `eqeqeq` (smart).
@@ -13,12 +13,15 @@
 
 ## Tests
 
-Unit tests (`tests/*.test.js`) cover pure logic only: utils, care, driftwood geometry, item reach, `Feeder`, fish pose baking, static merging, opaque sort, caustic waves, AO tiers, scene documents / store / presets, undo history, fish identity / steering / body axis, photo-fish gait, habits, backup, quality, tank bounds, weather, sky keys, reflection tiers, shadow fit — plus the migration guards:
+- [2026-12-26 清理记录与 good tests 索引](test-audit.md)列出曾拦截的错误及取舍。Vitest 对每个执行的用例要求至少一次断言。遇到空集合先核对适用范围，别让用例空跑。
+- `desktop-fish` 按合成硬景和距离场、实景扫描、编辑三个文件并行，共用 [鱼群构造和独立碰撞裁判](../../tests/fixtures/fish-world.js)。默认每组 1,200 步，扫描种子 1。完整模式运行 `FISH_FULL=1 npm test -- tests/desktop-fish.test.js tests/desktop-fish-scan.test.js tests/desktop-fish-edit.test.js`，每组 3,600 步，扫描种子 1 和 40，合成种子 3。未下载扫描资产时只执行可用的场景。
 
-- data safety: `backup-import`, `readonly` (zero writes from a read-only window), `readonly-version` (a newer-version scene save keeps care read-only too), `scene-switch` (failed persist stays on the old scene), `sw-cache` (service worker only touches its own caches), `arrival` (milestone fish at most once, recoverable);
-- desktop tools: `desktop-tools` also runs the Python unit tests in `desktop/tools/test_tools.py` (cache keys, quiet guard, waivers, GPU slot locks, exit codes; skipped when Python is missing);
-- structure: `import-cycles`, `toolchain`, `catalog` (19 species ids/order frozen, 22 GLBs audited), `model-fallback`, `fish-runtime`, `edit-session`, `render-gate`（暂停 / 对话框停渲：逐类输入变化都会重画、静止后 0 帧、反复开关对话框不留尾巴）, `frame-clock`, `time-random`;
-- behavior baseline: `fish-sim` and `school-trajectory` hash 900 steps of every fish against `tests/fixtures/school-trajectory.json`. The fixture was recorded before the School split — never re-record it to make a refactor pass; a deliberate behavior change re-records it in its own commit (`UPDATE_FIXTURE=1`; Claude Code is denied this by `.claude/settings.json`, so the owner runs it);
+Unit tests (`tests/*.test.js`) cover utils, care, driftwood geometry, item reach, `Feeder`, fish pose baking, static merging, opaque sort, caustic waves, AO tiers, scene documents / store / presets, undo history, fish identity / steering / body axis, photo-fish gait, habits, backup, quality, tank bounds, weather, sky keys, reflection tiers, shadow fit — plus the migration guards:
+
+- data safety: `backup-import`, `readonly` (zero writes from a read-only window), `readonly-version` (a newer-version scene save keeps care read-only too), `scene-switch` (failed persist stays on the old scene), `sw-cache` (缓存隔离、弱网与升级。使用虚拟时钟检查原版导航和断流时限), `arrival` (milestone fish at most once, recoverable);
+- `desktop-tools` 调用 `python -X utf8 -m unittest discover -s desktop/tools`。未安装 Python 时跳过入口。按组检查 numpy、Pillow、playwright、OpenCV，缺少项目模块仍报错。Windows 文件锁仅在真正加锁时导入，模拟锁的测试可以跨平台执行。系统的 mbcs 编码检查仍需 Windows。
+- structure: `import-cycles`, `toolchain`, `catalog` (锁定 19 个物种及顺序，逐个核对在用 GLB 和实际目录的来源), `model-fallback`, `fish-runtime`, `edit-session`, `render-gate`（暂停 / 对话框停渲：逐类输入变化都会重画、静止后 0 帧、反复开关对话框不留尾巴）, `frame-clock`, `time-random`;
+- `school-trajectory` 逐步核对拆分前的 900 步精确哈希。ARM64 在这条用例里使用 `@clockwork2/engine/dmath` 的 sin、cos、atan2 对齐录制时的运算，所有架构另用原生数学跑两遍，核对原始采样、计数、事件和复现性。缺少 [基准文件](../../tests/fixtures/school-trajectory.json) 会报错。禁止为了通过重构而重录，若确实要改行为，由负责人以 `UPDATE_FIXTURE=1` 单独提交。
 - first-visit samples: `samples` (every sample decodes, stays within its size budget and records the SHA-256 of its current original; the inline list in `index.html` matches the default scene) and `media-queue` (download order, stall release, idle);
 - rendering without WebGL: `post-chain` (real passes + a drawing-free renderer, read/write audit incl. a negative case) and `shader-anchors` (every `onBeforeCompile` anchor still matches three's chunks), using `tests/fixtures/shader-env.js` (canvas/document stubs, fake renderer).
 

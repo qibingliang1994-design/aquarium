@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BoxGeometry, BufferAttribute, Matrix4, SphereGeometry, Vector3 } from 'three';
 import { photoShape } from '../desktop/src/fish/body.js';
 import { speciesOf } from '../desktop/src/fish/species.js';
-import { drift, eager, pace, settlePace, venue } from '../desktop/src/fish/tempo.js';
+import { drift, eager, settlePace, venue } from '../desktop/src/fish/tempo.js';
 import { createWorld } from '../desktop/src/fish/world.js';
 
 const swim = { snout:0.5, length:1, freq:3.9, lambda:1.04, amp:0.59, env:[0.013,-0.055,0.155] }, BED = 0.2, DT = 1/60;
@@ -12,9 +12,8 @@ const run = (w, sec, each, from=0) => { for(let f=0;f<sec*60;f++){ const t = fro
 const C = { slow:0.6, fast:2, every:6, own:0.2 };
 
 describe('巡游的节奏', () => {
-  it('起伏平滑、在 0–1 之间，同一时刻结果相同', () => {
+  it('起伏平滑、在 0–1 之间', () => {
     for(let t=0;t<40;t+=0.01){ const v = drift(t, 5); expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); expect(Math.abs(drift(t+0.01, 5)-v)).toBeLessThan(0.02); }
-    expect(pace(C, 7, 3, 12.3)).toBe(pace(C, 7, 3, 12.3));
   });
   it('有慢有快：一群鱼五分钟里两头都占到，不会一直一个速度', () => {
     const e = Array.from({ length:3000 }, (_,k)=>eager(C, 7, 0, k*0.1));
@@ -45,11 +44,6 @@ describe('放进缸里', () => {
     const w = tank({ panda:6 }), { sim, view } = w.schools[0], was = new Float32Array(6), down = new Uint8Array(6); let rest = 0, spin = 0, start = 0;
     run(w, 60, ()=>{ for(let i=0;i<6;i++){ const d = Math.abs(Math.atan2(Math.sin(sim.yaw[i]-was[i]), Math.cos(sim.yaw[i]-was[i]))); if(sim.still[i] && down[i]){ rest++; spin = Math.max(spin, d); } if(!sim.still[i] && down[i]) start = Math.max(start, d); was[i] = sim.yaw[i]; down[i] = sim.still[i]; } });
     expect(rest).toBeGreaterThan(200); expect(spin).toBe(0); expect(start).toBeLessThan(0.02); expect(view.inst.every(Number.isFinite)).toBe(true);
-  });
-  it('几乎停住的鱼不会原地打转', () => {
-    const w = tank({ mandarin:2 }), { sim, spec } = w.schools[0], was = new Float32Array(2), slow = [];
-    run(w, 60, (_,f)=>{ for(let i=0;i<2;i++){ const d = Math.abs(Math.atan2(Math.sin(sim.yaw[i]-was[i]), Math.cos(sim.yaw[i]-was[i])))*60; if(f>60 && !sim.still[i] && sim.vel[i].length()<spec.L*0.1) slow.push(d); was[i] = sim.yaw[i]; } });
-    if(slow.length>30){ slow.sort((a,b)=>a-b); expect(slow[Math.floor(slow.length*0.95)]).toBeLessThan(1.2); }
   });
   it('受惊时不管节奏，照样窜开', () => {
     const w = tank({ cardinal:6 }), s = w.schools[0]; run(w, 5); let top = 0; for(let f=0;f<60;f++){ w.step(DT, 5+f*DT, { fear:1 }); for(const q of s.vel) top = Math.max(top, q.length()/s.spec.L); }

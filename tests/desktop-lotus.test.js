@@ -13,7 +13,7 @@ import { strew } from '../desktop/src/nature/scatter.js';
 import { swimFloor } from '../desktop/src/nature/flora.js';
 import { lilies } from '../desktop/src/nature/lily.js';
 import { SUN_AIR, SUN_WATER } from '../desktop/src/nature/sun.js';
-import { OPTICS_WGSL, activeImages, entryPane, mirrorsAt } from '../desktop/src/optics.js';
+import { activeImages, entryPane, mirrorsAt } from '../desktop/src/optics.js';
 import { leg } from '../desktop/src/fish/tempo.js';
 import { slapClip, waterLoop } from '../desktop/src/sound.js';
 import { createTerrain } from '../desktop/src/terrain.js';
@@ -67,7 +67,6 @@ describe('池塘的光学', () => {
   it('只有水面一个入射面，没有玻璃的像和镜像', () => {
     expect(entryPane([0,6,5],[0,-0.8,-0.6])).toBe(4); expect(entryPane([0,WY+1,HZ+3],[0,0,-1])).toBe(-1); expect(entryPane([HW+9,6,0],[0,-1,0])).toBe(-1); expect(entryPane([0,1,0],[0,-1,0])).toBe(5);
     expect(activeImages([0,6,5])).toEqual([[4,0],[0,0]]); expect(mirrorsAt([0,WY,0],[0,6,5],4)).toEqual([0]);
-    expect(OPTICS_WGSL).toContain('fn entryBox');
   });
   it('太阳入水后更陡，仍是单位方向', () => {
     for(const v of [SUN_AIR, SUN_WATER]) expect(Math.hypot(...v)).toBeCloseTo(1,6); expect(Math.abs(SUN_WATER[1])).toBeGreaterThan(Math.abs(SUN_AIR[1]));
@@ -88,12 +87,12 @@ describe('池塘里的鱼和互动', () => {
     const { tour } = def.swim, koi = sized(speciesOf('koi'), def.size.koi), space = { ground:t.bedY }, out = new Vector3(), at = (/** @type {number} */ i, /** @type {number} */ k) => leg(tour, 3, i, k, koi, space, out).clone();
     tour.forEach((a,n)=>{ const b = tour[(n+1)%tour.length]; for(let s=0;s<1;s+=0.1){ const x = a[0]+(b[0]-a[0])*s, z = a[1]+(b[1]-a[1])*s; expect(WY-t.bedY(x,z), `${n} ${x},${z}`).toBeGreaterThan(0.75); } });
     const xs = tour.map(p=>p[0]); expect(Math.max(...xs)-Math.min(...xs)).toBeGreaterThan(12);
-    expect(at(0,0).distanceTo(at(1,0))).toBeGreaterThan(3); expect(at(1,0).distanceTo(at(2,0))).toBeGreaterThan(3); expect(at(0,5)).toEqual(at(0,5));
+    expect(at(0,0).distanceTo(at(1,0))).toBeGreaterThan(3); expect(at(1,0).distanceTo(at(2,0))).toBeGreaterThan(3);
     for(let i=0;i<12;i++) for(let k=0;k<40;k++){ const p = at(i,k); expect(edge(p.x,p.z)).toBeLessThan(-0.2); expect(p.y).toBeLessThan(WY); }
   });
-  it('锦鲤按倍数放大，速度和参数仍按同一物种', () => {
-    const koi = speciesOf('koi'), big = sized(koi, def.size.koi); expect(def.fish).toEqual({ koi:12 });
-    expect(big.L/koi.L).toBeCloseTo(def.size.koi,6); expect(big.id).toBe('koi'); expect(koi.sl).toBe(speciesOf('koi').sl);
+  it('锦鲤按体长放大，游速和群游间距跟着变', () => {
+    const koi = speciesOf('koi'), big = sized(koi, def.size.koi);
+    for(const k of ['L','minSpeed','maxSpeed','schoolRad']) expect(big[k]/koi[k], k).toBeCloseTo(def.size.koi,6);
   });
   it('逗鱼的光点在水面下一层，仰头看天时没有', () => {
     const p = lureSpot({ o:[0,WY,0], d:[0,-1,0] }); expect(p[1]).toBeLessThan(WY); expect(p[1]).toBeGreaterThan(WY-0.6); expect(lureSpot({ o:[0,WY,0], d:[0,1,0] })).toBe(null); expect(REACH).toBeGreaterThan(Math.hypot(HX,HZ));

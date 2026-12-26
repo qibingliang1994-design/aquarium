@@ -9,7 +9,7 @@
   结论分三类：通过；已知豁免（waivers.json 登记，且每次用原始数据核验过前提）；新增未过 / 出错。默认只有第三类返回 1，--strict 按原始条款全绿才返回 0
   附加：--tag 任务名（多个任务同时跑时各自的拼图与对比互不覆盖）　--only T5.3,3.4 只跑这些条款　--force 不用缓存　--jobs 3　--plan 只列要跑什么和沿用的结论　--allow-dirty-env 性能测试不管环境是否安静（只供参考，不记缓存）
 缓存键 = 该缸实际会加载的代码（构建产物，去掉注释与文件名哈希）+ 它依赖的资产（assetkey.py）+ 机位表 + 该条款的工具代码。结果在 .tmp/check/"""
-import argparse, io, json, msvcrt, os, re, shutil, subprocess, sys, tarfile, threading, time
+import argparse, io, json, os, re, shutil, subprocess, sys, tarfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -146,6 +146,7 @@ def newest(root, name): return max(Path(root).glob(f'*/{name}'), key=lambda p:p.
 
 def remember(entries):
     """合并写入缓存：别的任务可能同时在写，先加锁再读最新的"""
+    import msvcrt
     with open(OUT/'cache.lock','a+') as f:
         while True:
             try: f.seek(0); msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1); break

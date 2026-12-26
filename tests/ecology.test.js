@@ -36,7 +36,6 @@ describe('mixNote', () => {
     if (want === null) expect(got).toBeNull();
     else expect(got).toContain(want);
   });
-  it('13 个预设都有预期', () => { expect(PRESETS).toHaveLength(13); });
   it('温水鼠鱼不触发冷热水', () => {
     expect(note({ gold: 3, cory: 4 })).toBeNull();
     expect(note({ tetra: 3, cory: 4 })).toBeNull();

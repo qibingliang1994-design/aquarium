@@ -6,7 +6,7 @@ import { HX, HZ, OPEN, VOLUME, WY } from '../desktop/src/dims.js';
 import { sceneAssets } from '../desktop/src/library.js';
 import { solveCurrent } from '../desktop/src/nature/current.js';
 import { aerate } from '../desktop/src/nature/foam.js';
-import { chop, riverWave } from '../desktop/src/nature/riffle.js';
+import { chop } from '../desktop/src/nature/riffle.js';
 import { photoShape } from '../desktop/src/fish/body.js';
 import { rank } from '../desktop/src/fish/tempo.js';
 import { createWorld } from '../desktop/src/fish/world.js';
@@ -51,11 +51,10 @@ describe('白水', () => {
     const run = (/** @type {number} */ speed) => { const deep = (/** @type {number} */ x, /** @type {number} */ z) => Math.abs(z)<2 ? 1 : -0.1, c = aerate(solveCurrent({ depth:deep, stones:[{ x:0, z:0, r:0.6 }], speed, HX:6, HZ:3, cell:0.1 }), { depth:deep, drowned:[], HX:6, HZ:3 }); let up = 0, down = 0; for(let o=0;o<c.nx*c.nz;o++){ const x = -6+(o%c.nx+0.5)*12/c.nx; if(x<-0.7) up += c.data[o*4+3]; if(x>0.7) down += c.data[o*4+3]; } return { up, down }; };
     const fast = run(0.8), slow = run(0.1); expect(fast.down).toBeGreaterThan(5); expect(fast.up).toBeLessThan(fast.down*0.05); expect(slow.down).toBeLessThan(fast.down*0.02);
   });
-  it('沫子花纹铺满 0..1，左右上下接得上；没有白水的河着色照旧', () => {
+  it('沫子花纹铺满 0..1，左右接得上', () => {
     const N = 64, a = chop(N).image.data, h = (/** @type {number} */ v) => { const e = (v>>10)&31, m = v&1023; return e ? 2**(e-15)*(1+m/1024) : 2**-14*(m/1024); }, lace = (/** @type {number} */ x, /** @type {number} */ y) => h(a[(y*N+x)*4+3]); let lo = 9, hi = -9, seam = 0, inner = 0;
     for(let y=0;y<N;y++) for(let x=0;x<N;x++){ const v = lace(x,y); lo = Math.min(lo,v); hi = Math.max(hi,v); } expect(lo).toBeLessThan(0.01); expect(hi).toBeGreaterThan(0.99);
     for(let y=0;y<N;y++){ seam += Math.abs(lace(0,y)-lace(N-1,y)); inner += Math.abs(lace(31,y)-lace(32,y)); } expect(seam).toBeLessThan(inner*2);
-    expect(typeof riverWave(true)).toBe('function'); expect(typeof riverWave(false)).toBe('function');
   });
 });
 

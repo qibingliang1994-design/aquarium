@@ -163,7 +163,8 @@ describe('画面输入收集', () => {
     ['环境光遮蔽参数', s=>{ s.ao.uniforms.uRadius.value=0.4; }],
     ['抗锯齿开关', s=>{ s.passes[1].source.texture=new THREE.Texture(); }],
     ['场景目标尺寸', s=>{ s.passes[1].target.width=4; }],
-    ['同尺寸重设画布（会清空）', s=>{ s.renderer.setSize(1, 1); }],
+    ['同尺寸重设画布（会清空）', s=>{ s.renderer.setSize(1, 1); expect(s.renderer.sizes).toBe(1); }],
+    ['重设绘图缓冲区', s=>{ s.renderer.setDrawingBufferSize(1, 1, 1); expect(s.renderer.sizes).toBe(1); }],
     ['阴影待更新', s=>{ s.renderer.shadowMap.needsUpdate=true; }],
     ['别处用同一渲染器画过', s=>{ s.renderer.info.render.frame++; }],
     ['窗口重新露出 / 上下文恢复', s=>{ s.inputs.invalidate(); }],
@@ -184,12 +185,6 @@ describe('画面输入收集', () => {
     run(s.gate, 30);
     s.mesh.position.x=5; s.std.roughness=0.1; s.root.position.x=1;
     expect(run(s.gate, 30)).toBe(0);
-  });
-
-  it('包住 setSize 后原方法照常执行', () => {
-    const { renderer }=setup();
-    renderer.setSize(1, 1); renderer.setDrawingBufferSize(1, 1);
-    expect(renderer.sizes).toBe(2);
   });
 
   it('writeValue 认得各种 uniform 值', () => {

@@ -195,8 +195,7 @@ describe('桌面版鱼种表', () => {
     expect(def.fish).toEqual(stock[id]);
     const group = Object.keys(def.fish).map(speciesOf);
     expect(Math.max(...group.map(s=>s.temp[0]))).toBeLessThanOrEqual(Math.min(...group.map(s=>s.temp[1])));
-    expect(sceneAssets(def).fish).toEqual(fishModels(def.fish));
-    expect(sceneAssets(def).fish).toHaveLength(group.length);
+    expect(sceneAssets(def).fish).toEqual(group.map(s=>`fish_${s.model}`));
     for(const s of group){
       const g = sizes({ ...s, count:def.fish[s.id] }), mean = g.reduce((x,y)=>x+y,0)/g.length;
       expect(Math.max(...g)*s.sl*(s.max.of==='TL' ? s.ratio : 1), s.name).toBeLessThanOrEqual(s.max.v);

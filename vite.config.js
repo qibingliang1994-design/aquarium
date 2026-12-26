@@ -66,6 +66,7 @@ export default defineConfig({
     environment: 'node',           // 只测纯逻辑模块；浏览器全局按需在用例里 stub
     include: ['tests/**/*.test.js'],
     testTimeout: 30000, // 几何类用例不考察速度；CI 机器约慢一倍，默认 5 秒会误判超时
+    expect: { requireAssertions: true }, // 防止条件或空循环让整条用例无断言通过
     restoreMocks: true,
     unstubGlobals: true,
   },

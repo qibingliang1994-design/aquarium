@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { clamp, lerp, sstep, wrapPI, vnoise, rand } from '../src/utils.js';
+import { clamp, lerp, sstep, wrapPI, vnoise } from '../src/utils.js';
 
 describe('utils', () => {
   it('clamp 夹紧到区间', () => {
@@ -30,21 +30,11 @@ describe('utils', () => {
     }
   });
 
-  it('vnoise 确定性且落在 [0,1]', () => {
-    for (let i = 0; i < 200; i++) {
-      const x = i * 0.37 - 20, y = i * 0.91 + 3;
-      const v = vnoise(x, y);
-      expect(v).toBe(vnoise(x, y));
-      expect(v).toBeGreaterThanOrEqual(0);
-      expect(v).toBeLessThanOrEqual(1);
-    }
-  });
-
-  it('rand 单参数 [0,a)、双参数 [a,b)', () => {
-    for (let i = 0; i < 100; i++) {
-      const r1 = rand(3), r2 = rand(-2, 5);
-      expect(r1).toBeGreaterThanOrEqual(0); expect(r1).toBeLessThan(3);
-      expect(r2).toBeGreaterThanOrEqual(-2); expect(r2).toBeLessThan(5);
-    }
+  it('vnoise 的取值落在 [0,1] 且随位置变化', () => {
+    const samples = Array.from({ length: 200 }, (_, i) => vnoise(i * 0.37 - 20, i * 0.91 + 3));
+    const lo = Math.min(...samples), hi = Math.max(...samples);
+    expect(lo).toBeGreaterThanOrEqual(0);
+    expect(hi).toBeLessThanOrEqual(1);
+    expect(hi).toBeGreaterThan(lo);
   });
 });

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { sin, cos, atan2 } from '@clockwork2/engine/dmath';
 import * as THREE from 'three';
 
 /* ================================================================
@@ -62,8 +63,10 @@ const CAST = [['tetra', 10, true], ['angel', 3, false], ['cory', 5, false], ['be
  * noise：途中多调 Math.random、多建 three 对象（模拟外的随机消耗），种子回放不该受影响 */
 async function runScenario({ seed, noise = false } = {}) {
   vi.resetModules();
+  // 先载入随机源，再替换 Math.random；基准回放同时覆盖默认源的晚绑定。
+  const { seedRandom } = await import('../src/systems/random.js');
   if (seed === undefined) vi.spyOn(Math, 'random').mockImplementation(mulberry32(20261212));
-  else (await import('../src/systems/random.js')).seedRandom(seed);
+  else seedRandom(seed);
   const { setGround } = await import('../src/scene/ground.js');
   const { SPECIES } = await import('../src/entities/fish/species.js');
   const { School } = await import('../src/entities/fish/school.js');
@@ -120,8 +123,11 @@ describe('鱼群基准轨迹', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('逐步逐鱼与拆分前录下的基准一致', async () => {
+    // ARM64 的原生三角函数与录制机存在末位差异。只在这次逐位比对使用录制算法，
+    // 下一项仍用本机原生数学跑两遍，并逐值核对原始采样。
+    if (process.arch === 'arm64') vi.stubGlobal('Math', Object.assign(Object.create(Math), { sin, cos, atan2 }));
     const run = await runScenario();
-    if (process.env.UPDATE_FIXTURE || !existsSync(FIXTURE)) {
+    if (process.env.UPDATE_FIXTURE === '1') {
       mkdirSync(new URL('./fixtures/', import.meta.url), { recursive: true });
       writeFileSync(FIXTURE, JSON.stringify(run));
     }
@@ -131,6 +137,7 @@ describe('鱼群基准轨迹', () => {
     expect(base.stats.gulps).toBeGreaterThan(0);
     expect(base.stats.nibbles).toBeGreaterThan(0);
     expect(run.counts).toEqual(base.counts);
+    expect(run.hashes).toHaveLength(base.hashes.length);
     const firstBad = run.hashes.findIndex((h, k) => h !== base.hashes[k]);
     if (firstBad >= 0) {
       const si = Math.floor(firstBad / SAMPLE);
@@ -140,26 +147,25 @@ describe('鱼群基准轨迹', () => {
     expect(run.stats).toEqual(base.stats);
   });
 
-  it('同一种子跑两遍完全一致（模拟本身可复现）', async () => {
+  it('原生数学下两遍可复现，逐鱼采样、计数和事件均与录制值相同', async () => {
+    const base = JSON.parse(readFileSync(FIXTURE, 'utf8'));
     const a = await runScenario(), b = await runScenario();
     expect(a.hashes).toEqual(b.hashes);
+    expect(a.samples).toEqual(base.samples);
+    expect(a.counts).toEqual(base.counts);
+    expect(a.stats).toEqual(base.stats);
   });
 });
 
 describe('种子回放（迁移阶段 8：systems/random.js）', () => {
   afterEach(async () => { vi.restoreAllMocks(); (await import('../src/systems/random.js')).seedRandom(null); });
 
-  it('相同种子 + 相同输入：逐步一致；途中别处多消耗 Math.random / 多建 three 对象也不偏', async () => {
+  it('回放不受额外随机消耗和 three 对象影响，换种子才改变轨迹', async () => {
     const a = await runScenario({ seed: 7 }), b = await runScenario({ seed: 7, noise: true });
     expect(b.hashes).toEqual(a.hashes);
     expect(b.stats).toEqual(a.stats);
     expect(a.stats.eaten).toBeGreaterThan(5);
-  });
-
-  it('换种子轨迹不同；不设种子时 Math.random 的 mock 照样生效（晚绑定）', async () => {
-    const a = await runScenario({ seed: 7 }), c = await runScenario({ seed: 8 });
+    const c = await runScenario({ seed: 8 });
     expect(c.hashes[STEPS - 1]).not.toBe(a.hashes[STEPS - 1]);
-    const m = await runScenario(), base = JSON.parse(readFileSync(FIXTURE, 'utf8'));
-    expect(m.hashes).toEqual(base.hashes);
   });
 });

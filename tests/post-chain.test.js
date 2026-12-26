@@ -117,9 +117,8 @@ describe('后期链读写审计', () => {
     renderer.compile = view => view.traverse(o => { for (const m of [o.material].flat()) if (m) early.add(m); });
     chain.precompilePasses();
     expect(renderer.getRenderTarget()).toBeNull();
-    for (const m of [...chain.renderPass.ao.materials, chain.renderPass.aa.material, chain.bloom.material, chain.grade.material]) expect(early.has(m)).toBe(true);
-    expect(chain.renderPass.ao.materials).toEqual(chain.renderPass.ao.materials);   // 每次取到同一份，不会编译了一份又画另一份
     frame();
+    for (const m of [...chain.renderPass.ao.materials, chain.renderPass.aa.material, chain.bloom.material, chain.grade.material]) expect(early.has(m)).toBe(true);
   });
 
   it('玻璃缸、相机在缸外：全开时各阶段按表执行', async () => {

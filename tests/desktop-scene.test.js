@@ -109,8 +109,10 @@ describe.each(await Promise.all(Object.keys(SCENES).filter(id=>!Object.hasOwn(WA
     for(let x=-HX;x<=HX;x+=0.05) for(let z=-HZ;z<=HZ;z+=0.05){ const h=t.bedY(x,z); expect(h).toBeGreaterThan(0.05); expect(h).toBeLessThan(WY*0.75); }
     for(const r of def.rocks) if(r.y==null && !r.on) expect(t.itemY(r)).toBeLessThan(t.bedY(r.x,r.z)-0.02);
   });
-  it('石脚外一圈有堆沙', () => {
-    for(const r of def.rocks.filter(r=>r.r>0.25)){
+  // 水草缸只有小石。场景新增大石时，自动纳入堆沙检查。
+  const large = def.rocks.filter(r=>r.r>0.25);
+  if(large.length) it('大石脚外一圈有堆沙', () => {
+    for(const r of large){
       let near=0, far=0; for(let a=0;a<6.28;a+=0.2){ const at=k=>t.bedY(r.x+Math.cos(a)*r.r*k, r.z+Math.sin(a)*r.r*k*0.89)-t.base(r.x+Math.cos(a)*r.r*k, r.z+Math.sin(a)*r.r*k*0.89); near+=at(0.95); far+=at(1.5); }
       expect(near).toBeGreaterThan(far);
     }

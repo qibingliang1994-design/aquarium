@@ -1,12 +1,13 @@
 """样板门禁量具要能拒绝缺样、坏样和恰好超过临界值的输入。"""
 import unittest
-import importlib.util
-if not all(importlib.util.find_spec(n) for n in ('numpy','PIL')):                         # CI 机器没有这两个库
-    raise unittest.SkipTest('鱼类量具需要 Pillow 与 numpy')
-import numpy as np
-from fishgate import nearest_body
-from fishslice import check_gain, wave_phase, thin_gain, detached_outline, check_spacing, fidelity, midlines, color_patch, chroma_deviation, check_front_film, check_steady, bad, bands, check_contact, check_tissue, overlap, profiles, topology
-from fishmove import history_reset, history_failures, slice_failures
+try:
+    import numpy as np
+    from fishgate import nearest_body
+    from fishslice import check_gain, wave_phase, thin_gain, detached_outline, check_spacing, fidelity, midlines, color_patch, chroma_deviation, check_front_film, check_steady, bad, bands, check_contact, check_tissue, overlap, profiles, topology
+    from fishmove import history_reset, history_failures, slice_failures
+except ModuleNotFoundError as err:
+    if err.name not in ('numpy','PIL','cv2','playwright'): raise
+    raise unittest.SkipTest(f'未安装 {err.name}') from err
 
 
 class SliceTests(unittest.TestCase):

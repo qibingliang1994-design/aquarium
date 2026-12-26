@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { deepStrictEqual } from 'node:assert/strict';
 import * as THREE from 'three';
 import { PRESETS, findPreset } from '../src/scenes/presets.js';
 import { sanitizeDoc, sanitizeItem } from '../src/scenes/scene-doc.js';
@@ -11,7 +12,7 @@ import { reefArchGeo } from '../src/scenes/items/reef-arch-geo.js';
 import { SPECIES } from '../src/entities/fish/species.js';
 import { stubCanvasDocument } from './fixtures/shader-env.js';
 
-/* 造景优化（docs/aquascape-review-v2）的硬约束：预设身份、鱼量、落点不被清洗钳走、岸域与通道 */
+/* 造景优化（docs/aquascape-review-v2）的硬约束：预设身份、鱼量、岸域与通道 */
 
 const IDENTITY = {
   classic: ['fresh', 'classic', 64], reef: ['reef', 'reef', 21], pond: ['pond', 'zen', 14], planted: ['fresh', 'rimless', 32],
@@ -24,18 +25,6 @@ describe('预设', () => {
     expect(Object.fromEntries(PRESETS.map(p => [p.id, [p.theme, p.tank, Object.values(p.fish).reduce((a, n) => a + n, 0)]]))).toEqual(IDENTITY);
     for (const p of PRESETS) expect(p.presetId).toBe(p.id);
     expect(findPreset('classic').items.some(i => i.type === 'airstone')).toBe(true);
-  });
-  it('清洗不丢件、不挪位、不改缩放：写在预设里的就是最后摆出来的', () => {
-    for (const p of PRESETS) {
-      const doc = sanitizeDoc(structuredClone(p));
-      expect(doc.items.length, p.id).toBe(p.items.length);
-      doc.items.forEach((it, i) => {
-        const raw = p.items[i], tag = `${raw.id} ${raw.type}`;
-        expect(it.type, tag).toBe(raw.type);
-        expect(it.s, tag).toBeCloseTo(raw.s, 6);
-        expect(Math.hypot(it.x - raw.x, it.z - raw.z), tag).toBeLessThan(0.01);
-      });
-    }
   });
 });
 
@@ -71,7 +60,11 @@ describe('新物件', () => {
       const a = buildItem(type, seed), b = buildItem(type, seed), geos = o => { const g = []; o.traverse(m => { if (m.geometry && !m.isInstancedMesh) g.push(m.geometry); }); return g; };
       const ga = geos(a.object), gb = geos(b.object);
       expect(ga.length).toBeGreaterThan(0);
-      ga.forEach((g, i) => { expect(Object.values(g.attributes).every(a => a.array.every(Number.isFinite))).toBe(true); expect(g.attributes.position.array).toEqual(gb[i].attributes.position.array); });
+      expect(gb).toHaveLength(ga.length);
+      ga.forEach((g, i) => {
+        expect(Object.values(g.attributes).every(a => a.array.every(Number.isFinite))).toBe(true);
+        deepStrictEqual(g.attributes.position.array, gb[i].attributes.position.array, `${type} 种子 ${seed} 几何 ${i}`);
+      });
       const box = new THREE.Box3().setFromObject(a.object);
       expect(box.min.y).toBeLessThan(0);                       // 有一截埋进土里
       expect(a.obstacles.length).toBeGreaterThan(0);

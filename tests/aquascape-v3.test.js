@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as THREE from 'three';
+import { firstSolidHit } from '../src/scenes/perch-ray.js';
 import { findPreset } from '../src/scenes/presets.js';
 import { waterlineOf, mergeRocks, setRockRipples, RIPPLE_MAX } from '../src/scene/rock-ripples.js';
 import { growStump } from '../src/scenes/items/root-wood-geo.js';
@@ -63,10 +64,11 @@ describe('江南园林太湖石', () => {
     for (const it of stones) {
       const o = buildItem('taihu', it.seed).object, root = new THREE.Group(); root.add(o); root.rotation.y = it.rot; root.updateMatrixWorld(true);
       o.material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-      const ray = new THREE.Raycaster(), N = 44, solid = [];
+      // 洞眼只看有没有命中。沿用逐三角形对照过的网格索引，不收集背后每个交点。
+      const ray = new THREE.Raycaster(), roots = [root], N = 44, solid = [];
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         ray.set(new THREE.Vector3(-0.5 + i / (N - 1), 0.03 + j / (N - 1) * 0.8, 2), new THREE.Vector3(0, 0, -1));
-        solid.push(ray.intersectObject(root, true).length > 0);
+        solid.push(firstSolidHit(ray, roots) !== null);
       }
       const seen = new Set(), stack = [];                       // 从画幅边缘漫水；漫不到的空格 = 洞
       for (let k = 0; k < N; k++) for (const q of [k, (N - 1) * N + k, k * N, k * N + N - 1]) if (q >= N && !solid[q]) stack.push(q);

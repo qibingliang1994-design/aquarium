@@ -22,7 +22,7 @@ beforeEach(async () => {
     ...await import('../src/scenes/scene-runtime.js'), ...await import('../src/scenes/item-pool.js'),
     ...await import('../src/scenes/item-meta.js'), ...await import('../src/scenes/presets.js'),
     ...await import('../src/scene/ground.js'), ...await import('../src/scenes/items/plants.js'), ...await import('../src/scenes/items/moss-shell.js'),
-    ...await import('../src/scenes/catalog.js'), THREE: await import('three'),
+    THREE: await import('three'),
   };
   built.length = 0;
   mods.setGround((x, z) => 0.05 * Math.sin(x * 3) + 0.04 * Math.cos(z * 4));
@@ -74,7 +74,16 @@ describe('慢件池', () => {
     const items = types.map((type, i) => ({ id: `a${i}`, type, x: -1.4 + i * 0.17, z: (i % 3 - 1) * 0.3, rot: i * 0.4, s: 1, seed: 40 + i % 2 }));
     const moved = items.map(i => ({ ...i, id: `b${i.id}`, x: -i.x, z: -i.z, rot: i.rot + 1, s: 0.7 }));
     const rt = start(), ref = start();
-    fresh(rt, docOf('b', moved, 'reef'));
+    // 低档建好后退场，恢复画质后复用。对照缸走正常画质下的全新构建。
+    const tier = mods.plantDetail.tier;
+    try {
+      mods.plantDetail.tier = 3;
+      mods.setMossShells(6);
+      fresh(rt, docOf('b', moved, 'reef'));
+    } finally {
+      mods.plantDetail.tier = tier;
+      mods.setMossShells(0);
+    }
     rt.runtime.applyShore(5);
     rt.runtime.setShoreVisible(false);
     rt.runtime.setBatching(false);
@@ -86,20 +95,8 @@ describe('慢件池', () => {
     expect(built).toEqual([]);
     fresh(ref, docOf('a', items));
     expect(built).toHaveLength(items.length);
+    for (const { id, type } of items) expect(ref.runtime.rootOf(id).children[0].userData.plant, type).toBeUndefined();
     expect(stateOf(rt)).toEqual(stateOf(ref));
-  }, 60000);
-
-  it('慢件的几何只由种类和种子决定，与画质档无关', () => {
-    const { THREE } = mods, hash = o => { const r = []; o.traverse(m => { if (m.geometry) for (const a of [...Object.values(m.geometry.attributes), m.geometry.index, m.instanceMatrix, m.instanceColor]) if (a) r.push(Buffer.from(a.array.buffer).toString('base64')); }); return r; };
-    for (const type of mods.ITEM_TYPES.filter(mods.poolable)) {
-      const a = mods.buildItem(type, 77), b0 = mods.plantDetail.tier;
-      mods.plantDetail.tier = 3; mods.setMossShells(6);
-      const b = mods.buildItem(type, 77);
-      mods.plantDetail.tier = b0; mods.setMossShells(0);
-      expect(hash(b.object), type).toEqual(hash(a.object));
-      expect(a.object.userData.plant, type).toBeUndefined();
-      expect(a.object).toBeInstanceOf(THREE.Object3D);
-    }
   }, 60000);
 
   it('切到同一口缸的副本：原件继续藏在批次后面，不会画两遍', () => {
@@ -130,12 +127,20 @@ describe('慢件池', () => {
   });
 
   it('退场时 GPU 资源照常释放，水草不入池', () => {
-    const rt = start(), disposed = vi.fn();
+    const rt = start(), live = new Set();
+    const track = resource => {
+      if (live.has(resource)) return;  // 壳层和核共享几何
+      live.add(resource);
+      resource.addEventListener('dispose', () => live.delete(resource));
+    };
     fresh(rt, docOf('s', [{ id: 'a', type: 'mossRock', x: 0, z: 0, rot: 0, s: 1, seed: 3 }, { id: 'p', type: 'fern', x: 1, z: 0, rot: 0, s: 1, seed: 3 }]));
-    let n = 0;
-    rt.runtime.itemsGroup.traverse(o => { if (o.geometry) { n++; o.geometry.addEventListener('dispose', disposed); } if (o.isInstancedMesh) { n++; o.addEventListener('dispose', disposed); } });
+    rt.runtime.itemsGroup.traverse(o => {
+      if (o.geometry) track(o.geometry);
+      if (o.isInstancedMesh) track(o);
+    });
+    expect(live.size).toBeGreaterThan(0);
     fresh(rt, docOf('empty', []));
-    expect(disposed.mock.calls.length).toBeGreaterThanOrEqual(n - 8);   // 壳层与核共用一份几何，监听只记一次
+    expect(live.size).toBe(0);
     expect(rt.runtime.poolStats().count).toBe(1);
   });
 
@@ -157,8 +162,11 @@ describe('慢件池', () => {
 
   it('来回切很多缸，池不超过上限', () => {
     const rt = start();
-    for (let k = 0; k < 8; k++) fresh(rt, docOf(`s${k}`, Array.from({ length: 20 }, (_, i) => ({ id: `${k}-${i}`, type: 'pebbles', x: 0, z: 0, rot: 0, s: 1, seed: k * 20 + i }))));
+    const tanks = 5, perTank = 20;
+    for (let k = 0; k < tanks; k++) fresh(rt, docOf(`s${k}`, Array.from({ length: perTank }, (_, i) => ({ id: `${k}-${i}`, type: 'pebbles', x: 0, z: 0, rot: 0, s: 1, seed: k * perTank + i }))));
+    fresh(rt, docOf('empty', []));
     const { bytes, count } = rt.runtime.poolStats();
+    expect(count).toBeLessThan(tanks * perTank);  // 确实放满过，发生了淘汰
     expect(bytes).toBeLessThanOrEqual(mods.POOL_BYTES);
     expect(count).toBeGreaterThan(20);
   }, 60000);

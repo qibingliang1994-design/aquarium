@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createTimeSource } from '../src/systems/time-source.js';
 import { random, seedRandom, setRandomSource, isSeeded, makeRng } from '../src/systems/random.js';
-import { rand, makeRng as utilsRng } from '../src/utils.js';
+import { rand } from '../src/utils.js';
 import { createFrameClock } from '../src/systems/frame-clock.js';
 
 /* ================================================================
@@ -44,10 +44,16 @@ describe('帧间隔来源', () => {
 
 describe('模拟随机源', () => {
   it('默认晚绑定 Math.random：mock 生效', () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0.25);
+    const source = vi.spyOn(Math, 'random').mockReturnValue(0.25);
     expect(random()).toBe(0.25);
     expect(rand(4)).toBe(1);
     expect(rand(2, 6)).toBe(3);
+    source.mockReturnValue(0);
+    expect(rand(3)).toBe(0);
+    expect(rand(-2, 5)).toBe(-2);
+    source.mockReturnValue(1 - Number.EPSILON);
+    expect(rand(3)).toBeLessThan(3);
+    expect(rand(-2, 5)).toBeLessThan(5);
     expect(isSeeded()).toBe(false);
   });
 
@@ -65,10 +71,12 @@ describe('模拟随机源', () => {
     expect(isSeeded()).toBe(false);
   });
 
-  it('makeRng 仍从 utils 导出、与全局源互不影响', () => {
-    expect(utilsRng).toBe(makeRng);
-    const r1 = makeRng(3), first = r1();
+  it('局部种子可复现且不受全局随机源影响，换种子后序列不同', () => {
+    const a = makeRng(42), b = makeRng(42), c = makeRng(43);
+    const xs = Array.from({ length: 50 }, a);
     seedRandom(1); random(); random();
-    expect(makeRng(3)()).toBe(first);
+    expect(Array.from({ length: 50 }, b)).toEqual(xs);
+    expect(Array.from({ length: 50 }, c)).not.toEqual(xs);
+    expect(xs.every(x => x >= 0 && x < 1)).toBe(true);
   });
 });

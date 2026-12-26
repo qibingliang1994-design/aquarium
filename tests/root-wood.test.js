@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { deepStrictEqual } from 'node:assert/strict';
 import * as THREE from 'three';
 import { growStump, growFallen } from '../src/scenes/items/root-wood-geo.js';
 import { fuseLimbs } from '../src/scenes/items/wood-fuse.js';
@@ -12,10 +13,10 @@ const finite = g => Object.values(g.attributes).every(a => a.array.every(Number.
 
 describe('老根沉木', () => {
   it('同种子同形，几何有限，面数、高度、占地有上限，板根扎进砂里', () => {
-    const a = growStump(makeRng(8), 8, TINT).geometry, b = growStump(makeRng(8), 8, TINT).geometry;
-    expect(a.attributes.position.array).toEqual(b.attributes.position.array);
+    const positions = growStump(makeRng(8), 8, TINT).geometry.attributes.position.array;
     for (let seed = 1; seed <= 16; seed++) {
       const { geometry: g, girth } = growStump(makeRng(seed), seed, TINT);
+      if (seed === 8) deepStrictEqual(g.attributes.position.array, positions);
       expect(finite(g), seed).toBe(true);
       expect(Object.keys(g.attributes).sort()).toEqual(['aBark', 'color', 'normal', 'position', 'uv']);   // 与其他沉木合批
       expect(girth.length).toBe(g.attributes.position.count);

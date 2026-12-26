@@ -4,12 +4,13 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-import importlib.util
-if not all(importlib.util.find_spec(n) for n in ('numpy','PIL')):                         # CI 机器没有这两个库
-    raise unittest.SkipTest('鱼类量具需要 Pillow 与 numpy')
-import numpy as np
-from PIL import Image
-import finoptics as fo
+try:
+    import numpy as np
+    from PIL import Image
+    import finoptics as fo
+except ModuleNotFoundError as err:
+    if err.name not in ('numpy','PIL','cv2'): raise
+    raise unittest.SkipTest(f'未安装 {err.name}') from err
 
 # 只减横向重复，保留纵向噪声样本。鳍内有 5 个完整的 34 px 周期，频谱至少需要 4 个。
 H, W = 640, 204

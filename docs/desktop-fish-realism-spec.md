@@ -532,7 +532,7 @@ Sketchfab 上没有唐鱼和红鼻剪刀的扫描。
 - 鱼种表放 `desktop/src/fish/` 下，字段沿用网页版的 `FishSpec`；`FishSim` 接收外部传入的规格，可以直接用。守海葵写死在 [world.js:28](../desktop/src/fish/world.js#L28)，鱼种 id 要保留 `clown`。
 - 模型路径现在指向网页版的目录（[load.js:9](../desktop/src/fish/load.js#L9)），要改成桌面版自己的资产目录，并写进 `assets.manifest.json`。原件和产物不入 Git。
 - 鱼模型现在算公共资产，改一条鱼九缸都要重测。批量制作前应改成按缸登记，哪口缸用到才重测哪口。
-- `tests/desktop-fish.test.js` 直接读网页版的鱼种表和模型，要跟着改成桌面版的表。
+- 鱼群测试共用的 [fish-world.js](../tests/fixtures/fish-world.js) 直接读网页版的鱼种表和模型，要跟着改成桌面版的表。
 - 桌面版存档不记录鱼，换鱼不需要迁移存档。
 - 锦鲤和双尾琉金均已接入样板的顶点步态。
 

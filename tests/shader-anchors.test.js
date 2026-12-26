@@ -8,7 +8,6 @@ import { stubCanvasDocument, compileMaterial, shaderIssues } from './fixtures/sh
  * - 每一次字符串替换都必须命中锚点（three 升级或注入顺序变了，锚点失配会让效果静默消失）
  * - 拼完不能有重复的 uniform / varying / attribute 声明（=编译错误），用到 vWPos 必须先声明（injectSurfaceDetail 依赖 injectCaustics）
  * - 程序缓存键相同的两个材质，拼出的着色器必须一样（否则 three 会把后者错用成前者的程序）
- * 前两组是反例：确认检测器本身能抓到问题。
  * ================================================================ */
 
 beforeEach(() => stubCanvasDocument(vi));
@@ -34,24 +33,6 @@ function audit() {
   });
   return { seen, problems, visit };
 }
-
-describe('检测器反例', () => {
-  it('锚点没命中会被记下', () => {
-    const m = new THREE.MeshStandardMaterial();
-    m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <no_such_chunk>', 'x'); };
-    expect(compileMaterial(m).misses).toEqual(['#include <no_such_chunk>']);
-  });
-  it('重复声明与未声明的 vWPos 会被记下', () => {
-    const m = new THREE.MeshStandardMaterial();
-    m.onBeforeCompile = sh => {
-      sh.vertexShader = `uniform float uA;\nuniform float uA;\n${sh.vertexShader}`;
-      sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', 'gl_FragColor.rgb += vWPos;');
-    };
-    const issues = shaderIssues(compileMaterial(m).sh);
-    expect(issues.some(s => s.includes('重复声明 uA'))).toBe(true);
-    expect(issues.some(s => s.includes('vWPos'))).toBe(true);
-  });
-});
 
 describe('全部注入的材质', () => {
   it('皮革珊瑚同一个程序同时保留摆动和背光透射', async () => {

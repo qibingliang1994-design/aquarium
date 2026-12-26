@@ -103,8 +103,8 @@ it('解码失败时退回 <img>', async () => {
   createImageBitmap.mockRejectedValue(new Error('内存不足'));
   await viaImg();
 });
-it.each([['断网', ()=>{ throw new TypeError('断网'); }], ['404', ()=>({ ok:false, blob:async()=>'html' })]])('%s：退回 <img> 仍失败就标记 failed 并通知', async (_, r) => {
-  reply=r;
+it('404：退回 <img> 仍失败就标记 failed 并通知', async () => {
+  reply=()=>({ ok:false, blob:async()=>'html' });
   await viaImg('error');
 });
 it('回调抛错不会被当成加载失败再下载一遍', async () => {

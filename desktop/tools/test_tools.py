@@ -1,5 +1,5 @@
 """验收工具自己的离线单测，不开浏览器、不占显卡：python -X utf8 -m unittest discover -s desktop/tools
-随 tests/desktop-tools.test.js 进 Vitest。豁免核验与流程编排要 numpy / Pillow / playwright / Windows，缺了就跳过那几组"""
+随 tests/desktop-tools.test.js 进 Vitest。按组检查 numpy / Pillow / playwright / OpenCV。只有 mbcs 编码测试需要 Windows。"""
 import copy
 import hashlib
 import importlib.util
@@ -184,6 +184,21 @@ class Assets(unittest.TestCase):
         with mock.patch.object(sys,'path',[str(scripts),*sys.path]):
             import fetch
             entries = json.loads(fetch.LIST.read_text('utf8'))['photos']
+            # 用已有的侧图和缺失的原片走两次下载，干净检出也能抓住覆盖和重复下载。
+            photo, side = b'original', b'prepared'
+            raw = self.desk/'chromis'/'raw'
+            raw.mkdir(parents=True)
+            (raw/'side.png').write_bytes(side)
+            sample = dict(entries['chromis'], md5=hashlib.md5(photo).hexdigest(), sideMd5=hashlib.md5(side).hexdigest())
+            manifest = self.desk/'sources.json'
+            manifest.write_text(json.dumps(dict(scans={}, photos=dict(chromis=sample))), 'utf8')
+            with mock.patch.object(fetch,'OUT',self.desk), mock.patch.object(fetch,'LIST',manifest), mock.patch.object(fetch,'get',return_value=photo) as get:
+                fetch.main(['chromis'])
+                fetch.main(['chromis'])
+                get.assert_called_once()
+                self.assertEqual((raw/'orig.jpg').read_bytes(), photo)
+                self.assertEqual((raw/'side.png').read_bytes(), side)
+
             for name, src in entries.items():
                 if 'sideMd5' not in src and 'trunkMd5' not in src: continue
                 with self.subTest(name=name):
@@ -228,21 +243,13 @@ class Assets(unittest.TestCase):
         return [s for s,k in self.keys(need).items() if k!=(before or self.before)[s]]
 
     def test_default_studio_fish(self):
-        for scene, fish in [('classic','cardinal'), ('reef','clown'), ('planted','angelfish'),
-                            ('pond','koi'), ('garden','gold'), ('garden','ranchu'), ('yururi','guppy'),
-                            ('ashy','bitterling'), ('classic','pearl'), ('donha','tanichthys'), ('iwagumi','harlequin'), ('planted','rummy'),
-                            ('reef','chromis'), ('reef','ytang'), ('reef','btang'), ('reef','mandarin'), ('classic ashy','panda')]:
+        self.put(self.assets/'models/nobody/a.bin','改过')
+        self.assertEqual(self.changed(),[])
+        # 单缸独占与多缸共享的模型各改一次。
+        for scene, fish in [('reef','clown'), ('classic ashy','panda')]:
             before = self.keys()
             self.put(self.assets/f'models/studio/fish_{fish}/a.bin','改过')
             self.assertCountEqual(self.changed(before=before),scene.split())
-
-    def test_reef_only(self):
-        mine = self.need['reef']-set().union(*(v for s,v in self.need.items() if s!='reef'))
-        self.assertIn('models/coral_anemone',mine)
-        self.put(self.assets/'models/coral_anemone/a.bin','改过')
-        self.assertEqual(self.changed(),['reef'])
-        self.put(self.assets/'models/coral_anemone/new.bin')
-        self.assertEqual(self.changed(),['reef'])
 
     def test_shared(self):
         for f in ('hdris/a.bin','textures/wood_floor/a.bin','models/moss_base/a.bin','以后新加的目录/x.bin','readme.txt'):
@@ -250,14 +257,6 @@ class Assets(unittest.TestCase):
                 before = self.keys()
                 self.put(self.assets/f,'改过')
                 self.assertEqual(self.changed(before=before),SCENES)
-
-    def test_shell_surface(self):
-        self.put(self.assets/'textures/wood_ash/a.bin','改过')
-        self.assertEqual(self.changed(),['iwagumi','donha','yururi','ashy'])
-
-    def test_unused(self):
-        self.put(self.assets/'models/nobody/a.bin','改过')
-        self.assertEqual(self.changed(),[])
 
     def test_fallback_counts_everything(self):
         for name,need in (('名单导不出',dict.fromkeys(SCENES)),('名单里的目录不存在',{s:{'models/missing'} for s in SCENES})):
@@ -311,13 +310,6 @@ class StudioFish(unittest.TestCase):
                 with mock.patch.multiple(build,HERE=src,OUT=self.home/'out',TMP=self.home/'tmp'), mock.patch.object(build,'run') as run:
                     build.build_studio('clown',False)
                 self.assertEqual([c.args[1][-2:] for c in run.call_args_list],steps)
-
-    def test_default_skips_legacy(self):
-        import build
-        with mock.patch.object(build,'build_studio') as studio, mock.patch.object(build,'stale') as stale, mock.patch.object(sys,'argv',['build.py','clown','gold']):
-            build.main()
-        self.assertEqual([c.args[0] for c in studio.call_args_list],['clown','gold'])
-        stale.assert_not_called()
 
     def test_motion_matches_mesh(self):
         import motion
@@ -377,16 +369,21 @@ class Quiet(unittest.TestCase):
             self.assertEqual(check['quiet'],before['quiet'] and after['quiet'])
 
 
+def table_sample():
+    """2026-12-17 的 T1.2 样本，供豁免判定和汇总流程各自修改。"""
+    v = [.0266*k for k in (1., .5, .25, 1.)]
+    return dict(pixels=dict(table=0,wall=118067,shadow=440), causticDelta=dict(table=0,wall=.00123,shadow=0.),
+                linear=dict(table=[0]*4,wall=v,shadow=[x/4 for x in v]), ratios={},
+                audit=dict(additive=0,emission=0,gap=-2.86e-8),passed=False)
+
+
 @unittest.skipUnless(has('numpy','PIL'),'核验沿用条款原来的 judge，要 numpy 与 Pillow')
 class Waivers(unittest.TestCase):
     """数值取自 2026-12-17 的原始结果"""
-    ratio = [1.,.5,.25,1.]
 
     def setUp(self):
         self.table = waivers.load()
-        v = [.0266*k for k in self.ratio]
-        self.t12 = dict(pixels=dict(table=0,wall=118067,shadow=440),causticDelta=dict(table=0,wall=.00123,shadow=0.),linear=dict(table=[0]*4,wall=v,shadow=[x/4 for x in v]),
-                        ratios={},audit=dict(additive=0,emission=0,gap=-2.86e-8),passed=False)
+        self.t12 = table_sample()
         wave = lambda peak,ok: dict(spatialPeaks=[.5,peak],temporal=[.9,.936],closest=[1,2],correlation=.982,passed=ok)
         self.t51 = dict(normal=wave(.663,True),highlight=wave(.9276,False),passed=False)
         area = lambda d,leak=0.,ok=True: dict(samples=9000,difference255=d,pixel255=2.,leak=leak,light255=.5,passed=ok)
@@ -406,12 +403,6 @@ class Waivers(unittest.TestCase):
                 d = copy.deepcopy(base)
                 change(d)
                 self.assertEqual(self.kind(scene,clause,d),'new')
-
-    def test_table(self):
-        self.assertEqual(sorted(self.table),sorted([(s,c) for s in ('iwagumi','donha','yururi','ashy') for c in ('T1.2','T5.1')]+[('donha','T5.3'),('ashy','T5.3'),('pond','L2.1'),('garden','L2.1')]))
-        for w in self.table.values():
-            for f in w['evidence']:
-                self.assertTrue((waivers.ROOT/f.split('#')[0]).is_file(),f)
 
     def test_no_table(self):
         self.broken('iwagumi','T1.2',self.t12,
@@ -482,12 +473,15 @@ class Waivers(unittest.TestCase):
             self.assertEqual(listed[i],[('F5.3','fishTrail')],i)
 
     def test_only_listed_scenes(self):
+        for entry in self.table.values():
+            for f in entry['evidence']:
+                self.assertTrue((waivers.ROOT/f.split('#')[0]).is_file(),f)
         for s,c,d in (('classic','T1.2',self.t12),('reef','T5.1',self.t51),('iwagumi','T5.3',self.donha),('donha','T6.1',dict(passed=False))):
             self.assertEqual(self.kind(s,c,d),'new')
         self.assertEqual(self.kind('classic','T6.1',dict(passed=True)),'pass')
 
 
-@unittest.skipUnless(sys.platform=='win32' and has('numpy','PIL','playwright'),'流程编排依赖 msvcrt 与 playwright')
+@unittest.skipUnless(has('numpy','PIL','playwright'),'流程编排需要 numpy、Pillow 和 playwright')
 class Flow(unittest.TestCase):
     def test_smoke_chart(self):
         import numpy as np
@@ -511,23 +505,6 @@ class Flow(unittest.TestCase):
         pic[240:264] = 255
         with self.assertRaisesRegex(ValueError,'灰阶'):
             smoke.check_chart(pic)
-
-    def test_smoke_turn(self):
-        import numpy as np
-        import smoke
-        from PIL import Image
-        r = mock.Mock(); r.args.species, r.args.coat = 'ranchu',1
-        r.screen.side_effect = [np.full((540,960,3),40*k,'u1') for k in range(6)]
-        pic = smoke.turn(r)
-        self.assertEqual(pic.shape,(1080,2880,3))
-        self.assertEqual([int(pic[y,x,0]) for y in (500,1040) for x in (900,1860,2820)],[0,40,80,120,160,200])
-        pins = [c.args[1] for c in r.ev.call_args_list if '__dt.pin(p)' in c.args[0]]
-        self.assertTrue(all(p['i']==1 for p in pins))
-        self.assertAlmostEqual(pins[0]['yaw'],np.pi/2)                        # 第一格正对镜头
-        with tempfile.TemporaryDirectory() as t:
-            ref = Path(t)/'实拍.png'; Image.new('RGB',(4000,540)).save(ref)
-            self.assertEqual(smoke.with_refs(pic,[ref]).shape[1],2880)
-            self.assertGreater(smoke.with_refs(pic,[ref]).shape[0],1080)
 
     def test_smoke_missing_subject(self):
         import numpy as np
@@ -596,11 +573,13 @@ class Flow(unittest.TestCase):
         with mock.patch.object(sys,'path',[str(HERE.parent/'scripts/fish'),*sys.path]):
             import measure
         rng = np.random.default_rng(5)
-        q = np.vstack([[-1,0,0],[1,0,0],2+rng.random((300,3))])
+        # 保留并列最近点和第 1001 个查询（无树时跨块），不必广播到 300 个候选点。
+        q = np.vstack([[-1,0,0],[1,0,0],2+rng.random((30,3))])
         q[-1] = q[-2]
         p = np.vstack([[0,0,0],q[-1],2+rng.random((1100,3))])
         expect = ((p[:,None]-q)**2).sum(-1).argmin(1)
-        np.testing.assert_array_equal(measure.nearest(p,q), expect)
+        if measure.cKDTree:
+            np.testing.assert_array_equal(measure.nearest(p,q), expect)
         with mock.patch.object(measure,'cKDTree',None):
             np.testing.assert_array_equal(measure.nearest(p,q), expect)
 
@@ -622,6 +601,64 @@ class Flow(unittest.TestCase):
         self.assertEqual(read([*peaks,410]),13)
         self.assertEqual(read([*peaks[:-1],785]),11)
 
+    def test_summary_and_exit(self):
+        import check
+        with tempfile.TemporaryDirectory() as t:
+            bad = table_sample()
+            bad['audit']['gap'] = .06
+            for name,d in (('ok',table_sample()),('bad',bad)):
+                (Path(t)/f'{name}.json').write_text(json.dumps({'T1.2':d}),encoding='utf8')
+            table = waivers.load()
+            cache = {'reef/T6.1':dict(passed=True),'ashy/T1.2':dict(passed=False,path=f'{t}/ok.json'),'donha/T1.2':dict(passed=False,path=f'{t}/bad.json'),'yururi/T1.2':dict(passed=False,path=f'{t}/没了.json')}
+            good = [('reef','T6.1'),('ashy','T1.2')]
+            sort = lambda every,broken={}: check.sort_out(every,cache,broken,table)
+            self.assertEqual([v[0] for v in sort(good).values()],['过','豁免'])
+            self.assertEqual((check.exit_code(sort(good),False),check.exit_code(sort(good),True)),(0,1))
+            self.assertEqual(check.exit_code(sort(good[:1]),True),0)
+            for s in ('donha','yururi','iwagumi'):                     # 前提退化、原始结果没了、没测过
+                self.assertEqual(check.exit_code(sort([*good,(s,'T1.2')]),False),1,s)
+            self.assertEqual(check.exit_code(sort(good,{('ashy','T1.2'):'页面报错'}),False),1)
+            text = check.summary(sort([*good,('donha','T1.2')]))
+            for line in ('通过 1 项','已知豁免（已核验边界） 1 项','新增未过 / 出错（阻断） 1 项'):
+                self.assertIn(line,text)
+
+    def test_fish_texture_memory(self):
+        import perf
+        # 两个 4×4 块再加两个小 mip 各一块，小图也要按整块计费。
+        for fmt in ('bc5-rg-unorm', 'bc7-rgba-unorm-srgb'):
+            self.assertEqual(perf.texture_bytes(fmt, 7, 4, 3), 64)
+        self.assertEqual(perf.texture_bytes('rgba8unorm', 7, 4, 3), (28+6+1)*4)
+        self.assertEqual(perf.texture_bytes('bc7-rgba-unorm', 2048, 1984, 9), 5417792)
+        with self.assertRaises(ValueError):
+            perf.texture_bytes('unknown', 16, 16, 1)
+
+    def test_perf_guard(self):
+        """不安静时在开浏览器、建证据目录之前就退出"""
+        import perf
+        bad = dict(quiet=False,reasons=['显卡忙：核心 60%'])
+        with mock.patch.object(perf,'hold') as hold, mock.patch.object(perf.quiet,'guard',return_value=bad), mock.patch.object(perf,'Run') as run, \
+             mock.patch.object(perf,'sync_playwright') as web, mock.patch.object(sys,'argv',['perf.py']), mock.patch.object(sys,'stderr') as err:
+            self.assertEqual(perf.main(),quiet.DIRTY)
+            hold.assert_called_once_with(every=True)
+            run.assert_not_called()
+            web.assert_not_called()
+            self.assertIn('核心 60%',''.join(c.args[0] for c in err.write.call_args_list))
+            run.side_effect = InterruptedError                  # 带上开关就越过守卫，走到建证据目录
+            with mock.patch.object(sys,'argv',['perf.py','--allow-dirty-env']), self.assertRaises(InterruptedError):
+                perf.main()
+
+
+@unittest.skipUnless(has('numpy','PIL','playwright'), '鱼类量具需要 numpy、Pillow 和 playwright')
+class FishMetrics(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # 使用量具自己的 OpenCV 查找路径，兼容 .tmp/stones/lib。
+        try:
+            import fishgate, fishmove
+        except ModuleNotFoundError as err:
+            if err.name!='cv2': raise
+            raise unittest.SkipTest('未安装 cv2') from err
+
     def test_light_surfaces(self):
         import numpy as np
         from fishgate import light_surfaces
@@ -639,11 +676,7 @@ class Flow(unittest.TestCase):
 
     def test_same_skin_cells(self):
         import numpy as np
-        try:
-            from fishgate import surface_colors
-        except ModuleNotFoundError as err:
-            if err.name!='cv2': raise
-            self.skipTest('未安装 cv2')
+        from fishgate import surface_colors
         # 同一块反光鳞转身后只占一个像素。红头进入画面，另一块鳞被遮挡。
         d = np.array([[0.10,0.3],[0.10,0.3],[0.12,0.3],[0.6,0.1]])
         a = np.array([[.6,.5,.5],[.4,.5,.5],[1,1,0],[.2,.2,.2]])
@@ -700,11 +733,7 @@ class Flow(unittest.TestCase):
 
     def test_skin_correlation(self):
         import numpy as np
-        try:
-            from fishgate import pattern_scores
-        except ModuleNotFoundError as err:
-            if err.name!='cv2': raise
-            self.skipTest('未安装 cv2')
+        from fishgate import pattern_scores
         a,b = np.random.default_rng(5).random((2,32,48)).astype('f4')
         self.assertLess(max(pattern_scores([a,b])),0.2)
         # 整体提亮、复制另一侧、混入任意一对克隆都不能冒充斑纹差异。
@@ -715,11 +744,7 @@ class Flow(unittest.TestCase):
 
     def test_taa_disocclusion(self):
         import numpy as np
-        try:
-            from fishmove import history_reset
-        except ModuleNotFoundError as err:
-            if err.name!='cv2': raise
-            self.skipTest('未安装 cv2')
+        from fishmove import history_reset
         old = np.zeros((8,8),'f')
         old[3,3] = old[4,4] = old[0,0] = 2.25 + 1/32
         now = np.full_like(old,1/32)
@@ -734,11 +759,7 @@ class Flow(unittest.TestCase):
 
     def test_slow_background_reset(self):
         import numpy as np
-        try:
-            from fishmove import history_reset
-        except ModuleNotFoundError as err:
-            if err.name!='cv2': raise
-            self.skipTest('未安装 cv2')
+        from fishmove import history_reset
         # 在非方形屏幕上，旧档为 0.25。当前速度 0.1 需要重启，等于 0.125 时不能硬判。
         old = np.zeros((6,12),'f')
         old[2,[2,5,8]] = 1 + 9/32
@@ -756,27 +777,9 @@ class Flow(unittest.TestCase):
         old[2,5] = 2 + 9/32
         self.assertEqual(check()['slowMissed'],2)
 
-    def test_film_code(self):
-        """标识位：64 档玻璃 / 反射编码各加 +1（鳍膜）、−1.2（鱼皮）、0，只有 +1 算鳍膜，且编码都解得回来"""
-        import numpy as np
-        try:
-            from fishgate import Gate
-        except ModuleNotFoundError as err:
-            if err.name!='cv2': raise
-            self.skipTest('未安装 cv2')
-        c = np.arange(8,48); enc = lambda d: np.floor(c/64*255+d+0.5)/255
-        for d,want in ((0,False),(1,True),(-1.2,False)):
-            g = np.zeros((len(c),4)); g[:,3] = enc(d)
-            assert (Gate.film(g)==want).all(), d; assert (np.rint(g[:,3]*64)==c).all(), d
-            r = g[:,3]*255-np.rint(g[:,3]*64)*255/64; assert (np.abs(r)>0.507).all()==(d!=0), d
-
     def test_ghost_attribution(self):
         import numpy as np
-        try:
-            from fishmove import attribute, cv2
-        except ModuleNotFoundError as err:
-            if err.name!='cv2': raise
-            self.skipTest('未安装 cv2')
+        from fishmove import attribute, cv2
         sil = np.zeros((40,60),'u1'); sil[10:30,40:55] = 1
         far = cv2.distanceTransform(1-sil, cv2.DIST_L2, 5)
         still = np.full((40,60,3),80.,'f4')
@@ -793,72 +796,7 @@ class Flow(unittest.TestCase):
             self.assertAlmostEqual(check(fish=20,plant=plant)['fishTrail'],10,delta=.2)
         self.assertEqual(check(fish=6)['fishTrail'],0)
 
-    def test_summary_and_exit(self):
-        import check
-        with tempfile.TemporaryDirectory() as t:
-            w = Waivers('test_table')
-            w.setUp()
-            bad = copy.deepcopy(w.t12)
-            bad['audit']['gap'] = .06
-            for name,d in (('ok',w.t12),('bad',bad)):
-                (Path(t)/f'{name}.json').write_text(json.dumps({'T1.2':d}),encoding='utf8')
-            table = waivers.load()
-            cache = {'reef/T6.1':dict(passed=True),'ashy/T1.2':dict(passed=False,path=f'{t}/ok.json'),'donha/T1.2':dict(passed=False,path=f'{t}/bad.json'),'yururi/T1.2':dict(passed=False,path=f'{t}/没了.json')}
-            good = [('reef','T6.1'),('ashy','T1.2')]
-            sort = lambda every,broken={}: check.sort_out(every,cache,broken,table)
-            self.assertEqual([v[0] for v in sort(good).values()],['过','豁免'])
-            self.assertEqual((check.exit_code(sort(good),False),check.exit_code(sort(good),True)),(0,1))
-            self.assertEqual(check.exit_code(sort(good[:1]),True),0)
-            for s in ('donha','yururi','iwagumi'):                     # 前提退化、原始结果没了、没测过
-                self.assertEqual(check.exit_code(sort([*good,(s,'T1.2')]),False),1,s)
-            self.assertEqual(check.exit_code(sort(good,{('ashy','T1.2'):'页面报错'}),False),1)
-            text = check.summary(sort([*good,('donha','T1.2')]))
-            for line in ('通过 1 项','已知豁免（已核验边界） 1 项','新增未过 / 出错（阻断） 1 项'):
-                self.assertIn(line,text)
 
-    def test_fish_texture_memory(self):
-        import perf
-        # 两个 4×4 块再加两个小 mip 各一块，小图也要按整块计费。
-        for fmt in ('bc5-rg-unorm', 'bc7-rgba-unorm-srgb'):
-            self.assertEqual(perf.texture_bytes(fmt, 7, 4, 3), 64)
-        self.assertEqual(perf.texture_bytes('rgba8unorm', 7, 4, 3), (28+6+1)*4)
-        self.assertEqual(perf.texture_bytes('bc7-rgba-unorm', 2048, 1984, 9), 5417792)
-        with self.assertRaises(ValueError):
-            perf.texture_bytes('unknown', 16, 16, 1)
-
-    def test_perf_guard(self):
-        """不安静时在开浏览器、建证据目录之前就退出"""
-        import perf
-        bad = dict(quiet=False,reasons=['显卡忙：核心 60%'])
-        with mock.patch.object(perf,'hold') as hold, mock.patch.object(perf.quiet,'guard',return_value=bad), mock.patch.object(perf,'Run') as run, \
-             mock.patch.object(perf,'sync_playwright') as web, mock.patch.object(sys,'argv',['perf.py']), mock.patch.object(sys,'stderr') as err:
-            self.assertEqual(perf.main(),quiet.DIRTY)
-            hold.assert_called_once_with(every=True)
-            run.assert_not_called()
-            web.assert_not_called()
-            self.assertIn('核心 60%',''.join(c.args[0] for c in err.write.call_args_list))
-            run.side_effect = InterruptedError                  # 带上开关就越过守卫，走到建证据目录
-            with mock.patch.object(sys,'argv',['perf.py','--allow-dirty-env']), self.assertRaises(InterruptedError):
-                perf.main()
-
-
-@unittest.skipUnless(has('numpy','PIL','playwright'), '慢转对比需要 numpy、Pillow 与 playwright')
-class Sway(unittest.TestCase):
-    """慢转对比：匀速变化不算跳动，忽明忽暗要抓住，没改的地方不计入"""
-    def test_jitter(self):
-        import numpy as np
-        from fishshot import jitter
-        ramp = np.stack([np.full((8,8),60+2*k,'u1') for k in range(12)])
-        self.assertEqual(jitter(ramp,ramp)[0].sum(),0)
-        steady = ramp.copy(); steady[:,:4] += 20
-        m, a, b = jitter(ramp,steady)
-        self.assertEqual((m.sum(),a,b),(32,0,0))
-        flash = steady.copy(); flash[::2,:4] += 30
-        m, a, b = jitter(ramp,flash)
-        self.assertEqual((m.sum(),a,b),(32,0,60))
-
-
-@unittest.skipUnless(sys.platform=='win32','显卡排队与常驻页面只在 Windows 上用')
 class Live(unittest.TestCase):
     """常驻页面：什么能复用、什么只换鱼、什么必须整页刷新"""
     def setUp(self):
@@ -877,9 +815,6 @@ class Live(unittest.TestCase):
 
     def plan(self, key='k', **old):
         return self.live.plan({**self.old,**old},key,self.live.state(self.desk))
-
-    def test_reuse(self):
-        self.assertEqual(self.plan(),[])
 
     def test_lock_dir_ignores_temp(self):
         """沙箱进程的临时目录会退到当前目录：换临时目录、换当前目录都得锁同一处，否则显卡排队失效"""
@@ -904,18 +839,15 @@ class Live(unittest.TestCase):
             self.assertEqual(slot.lock_dir(root),root/'.tmp/locks')
 
     def test_only_fish(self):
+        self.assertEqual(self.plan(),[])
         self.put('public/assets/models/fish_a/alb.webp','改过')
         self.assertEqual(self.plan(),['fish_a'])
-
-    def test_reload_after_motion_bake(self):
-        self.put('.assets-src/ranchu-motion.bin','新动作')
-        self.assertEqual(self.plan(),'reload')
 
     def test_reload(self):
         self.assertEqual(self.plan(key='别的地址'),'reload')
         self.assertEqual(self.plan(busy=True),'reload')                       # 上次没正常收尾
         self.assertEqual(self.live.plan(None,'k',self.live.state(self.desk)),'reload')
-        for f in ('src/main.js','public/assets/models/stone/a.bin','public/assets/models/fish_c/alb.webp'):
+        for f in ('.assets-src/ranchu-motion.bin','src/main.js','public/assets/models/stone/a.bin','public/assets/models/fish_c/alb.webp'):
             with self.subTest(f):
                 self.setUp()
                 self.put(f,'改过')

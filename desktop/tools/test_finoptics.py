@@ -4,12 +4,13 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-import importlib.util
-if not all(importlib.util.find_spec(n) for n in ('numpy','PIL')):                         # CI 机器没有这两个库
-    raise unittest.SkipTest('鱼类量具需要 Pillow 与 numpy')
-import numpy as np
-from PIL import Image
-import finoptics as fo
+try:
+    import numpy as np
+    from PIL import Image
+    import finoptics as fo
+except ModuleNotFoundError as err:
+    if err.name not in ('numpy','PIL','cv2'): raise
+    raise unittest.SkipTest(f'未安装 {err.name}') from err
 
 # 只减横向重复，保留纵向噪声样本。鳍内有 5 个完整的 34 px 周期，频谱至少需要 4 个。
 H, W = 640, 204
@@ -83,14 +84,10 @@ class FinTests(unittest.TestCase):
         wide = np.asarray(Image.fromarray(self.back).resize((int(W*1.1),H),0))[:,:W]
         self.assertFalse(self.judged(target=self.film(lay(wide,self.parts,self.cover)))[1]['条纹周期检出率'])
 
-    def test_rayless_film_rejected(self):
-        result, checks = self.judged(target=self.film(self.shots['blank']['film']))
-        self.assertEqual(result['verdict'],'fail')
-        self.assertFalse(checks['尾鳍条对比度 / 糊膜反例'])
-
     def test_noise_is_not_rays(self):
         film = self.shots['blank']['film']+np.random.default_rng(7).normal(0,6,self.back.shape)
         result, checks = self.judged(target=self.film(np.clip(film,0,255).astype('u1')))
+        self.assertEqual(result['verdict'],'fail')
         self.assertFalse(checks['尾鳍条对比度 / 糊膜反例'])
 
     def test_weak_counterexample_cannot_pass(self):

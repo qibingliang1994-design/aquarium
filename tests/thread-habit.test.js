@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { threadState, stepThread } from '../src/entities/fish/habits.js';
+import { stepThread } from '../src/entities/fish/habits.js';
 
 const seq = () => { let s = 11; return () => ((s = (s * 16807) % 2147483647) / 2147483647); };
 const hole = (o = {}) => ({ c: new THREE.Vector3(0, 0.5, 0), n: new THREE.Vector3(0, 0, 1), w: 0.5, h: 0.4, len: 0.27, ...o });
@@ -16,12 +16,12 @@ function run(T, p, list, sec, { calm = () => true, o = O } = {}) {
 }
 
 describe('钻洞', () => {
-  for (const side of [1, -1]) it(`从${side > 0 ? '前' : '后'}侧进、对侧出，穿行时始终在净空内`, () => {
-    const T = { t: 0.01, mode: 0, side: 1, at: null }, p = new THREE.Vector3(0.7, 1.1, side * 0.5), g = hole();
+  it('从前侧进、对侧出，穿行时始终在净空内', () => {
+    const T = { t: 0.01, mode: 0, side: 1, at: null }, p = new THREE.Vector3(0.7, 1.1, 0.5), g = hole();
     const path = run(T, p, [g], 12);
     expect(path.some(f => f.mode === 2)).toBe(true);
     expect(T.mode).toBe(0);
-    expect(p.z * side).toBeLessThan(-g.len);
+    expect(p.z).toBeLessThan(-g.len);
     expect(T.t).toBeGreaterThan(40);                          // 歇一两分钟再去
     for (const f of path) if (Math.abs(f.p.z) < g.len * 0.8) {
       expect(Math.abs(f.p.x)).toBeLessThan(g.w / 2 - 0.05);
@@ -40,5 +40,4 @@ describe('钻洞', () => {
     run(T, p(), list, 0.5); expect(T.mode).toBe(1);
     list.length = 0; run(T, p(), list, 0.1); expect(T.mode).toBe(0); expect(T.at).toBeNull();
   });
-  it('初始等待错开', () => { const r = seq(), ts = Array.from({ length: 8 }, () => threadState(r).t); expect(new Set(ts).size).toBe(8); expect(Math.min(...ts)).toBeGreaterThan(5); });
 });

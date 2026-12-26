@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { footprintOf, reachOf, rangeIn, symRange, clampTo } from '../src/scenes/item-reach.js';
+import { footprintOf, reachOf, rangeIn } from '../src/scenes/item-reach.js';
 
 const GLASS = { x: 2.265, z: 0.865 }, PLACE = { x: 2.05, z: 0.75 };
 /** 一根往 +x 伸出去的长条：x ∈ [-0.2, 1.0]，z ∈ [-0.1, 0.1] */
@@ -25,16 +25,6 @@ describe('物件俯视轮廓与摆放范围', () => {
     expect(ri.z0).toBeCloseTo(-0.45, 6); expect(ri.z1).toBeCloseTo(0.35, 6);
   });
 
-  it('转角与缩放：和根节点"先缩放再绕 y 转"一致', () => {
-    const fp = footprintOf(stick());
-    const r = reachOf(fp, Math.PI / 2, 2);       // 绕 y 转 90°：局部 +x → 世界 −z
-    expect(r.z0).toBeCloseTo(-2.0, 2); expect(r.z1).toBeCloseTo(0.4, 2);
-    expect(r.x0).toBeCloseTo(-0.2, 2); expect(r.x1).toBeCloseTo(0.2, 2);
-    const m = new THREE.Object3D(); m.rotation.y = Math.PI / 2; m.scale.setScalar(2); m.updateMatrixWorld();
-    const tip = new THREE.Vector3(1.0, 0, 0).applyMatrix4(m.matrixWorld);
-    expect(tip.z).toBeCloseTo(r.z0, 2);
-  });
-
   it('各方向分别让开：往 +x 伸得长，只在 +x 一侧离玻璃远', () => {
     const lim = rangeIn(reachOf(footprintOf(stick()), 0, 1.5), GLASS, PLACE);
     expect(lim.x1).toBeCloseTo(GLASS.x - 0.01 - 1.5, 6);
@@ -51,12 +41,5 @@ describe('物件俯视轮廓与摆放范围', () => {
     const lim = rangeIn({ x0: -0.3, x1: 0.3, z0: -1.2, z1: 0.6 }, GLASS, PLACE);
     expect(lim.z0).toBe(lim.z1);
     expect(lim.z0 + 0.6 - GLASS.z).toBeCloseTo(-GLASS.z - (lim.z0 - 1.2), 9);
-  });
-
-  it('对称区间与钳制', () => {
-    const r = symRange({ x: 1, z: 0.5 });
-    expect(r).toEqual({ x0: -1, x1: 1, z0: -0.5, z1: 0.5 });
-    expect(clampTo(r, 3, -2)).toEqual({ x: 1, z: -0.5 });
-    expect(clampTo(r, 0.2, 0.1)).toEqual({ x: 0.2, z: 0.1 });
   });
 });

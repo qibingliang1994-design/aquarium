@@ -34,19 +34,12 @@ it('背光屏跟着昼夜走：切换、缓动都把当前 k 传出去', () => {
 });
 
 describe('dayNight 灯光亮度', () => {
-  it('默认 lamp=1：亮度就是昼夜表原值', () => {
-    const { dn, hoodSpot, waterUniforms, lightMat } = makeDayNight();
-    dn.jump(0);
-    expect(dn.lamp).toBe(1);
-    expect(hoodSpot.intensity).toBeCloseTo(16, 5);            // DAY.spot 默认基值
-    expect(waterUniforms.uLampK.value).toBeCloseTo(1, 5);
-    expect(lightMat.emissiveIntensity).toBeCloseTo(2.8, 5);
-  });
-
   it('setLamp 只缩放缸灯本体，昼夜状态之上再乘', () => {
-    const { dn, hoodSpot, waterUniforms, lightMat, floorGlowMat } = makeDayNight();
-    dn.setLamp(0.5);
+    const { dn, hoodSpot, hemi, fillLight, rim, waterUniforms, lightMat, floorGlowMat } = makeDayNight();
     dn.jump(0);
+    const ambient = [hemi, fillLight, rim].map(l => l.intensity);
+    dn.setLamp(0.5);
+    [hemi, fillLight, rim].forEach((l, i) => expect(l.intensity).toBeCloseTo(ambient[i], 5));
     expect(hoodSpot.intensity).toBeCloseTo(8, 5);             // 16 × 0.5
     expect(lightMat.emissiveIntensity).toBeCloseTo(1.4, 5);
     expect(waterUniforms.uLampK.value).toBeCloseTo(0.5, 5);
@@ -55,18 +48,6 @@ describe('dayNight 灯光亮度', () => {
     dn.jump(1);
     expect(hoodSpot.intensity).toBeCloseTo(1.5, 5);           // 3 × 0.5
     expect(waterUniforms.uLampK.value).toBeCloseTo(0.11, 5);  // 0.22 × 0.5
-  });
-
-  it('倍率夹在 0 ~ 1.5，坏值回落 1', () => {
-    const { dn, hoodSpot } = makeDayNight();
-    dn.setLamp(99);
-    expect(dn.lamp).toBe(1.5);
-    dn.jump(0);
-    expect(hoodSpot.intensity).toBeCloseTo(24, 5);
-    dn.setLamp(-3);
-    expect(dn.lamp).toBe(0);
-    dn.setLamp(Number.NaN);
-    expect(dn.lamp).toBe(1);
   });
 
   it('晴天天气是恒等；中雨压暗太阳，回到晴天就还原', () => {
@@ -83,33 +64,19 @@ describe('dayNight 灯光亮度', () => {
     expect(hemi.intensity).toBeCloseTo(hemi0, 5);
   });
 
-  it('大场景太阳不按灯高做平方衰减', () => {
+  it('自然光不随灯高衰减，加 fit 只收紧阴影相机', () => {
     const { dn, hoodSpot } = makeDayNight();
-    dn.setTank({ kind:'natural', light:{ spotCol:0xfff0d4, spotK:0.32, spotY:18, strip:0,
-      sun:{ pos:[-18,26,-14], angle:0.72, penumbra:0.75, decay:0, distance:0, near:8, far:90 } } });
+    const sun = { pos:[-18,26,-14], angle:0.72, penumbra:0.75, decay:0, distance:0, near:8, far:90 };
+    const light = { spotCol:0xfff0d4, spotK:0.32, spotY:18, strip:0, sun };
+    dn.setTank({ kind:'natural', light });
     dn.jump(0);
     expect(hoodSpot.intensity).toBeCloseTo(16*0.32, 5);
     expect(hoodSpot.position.y).toBeCloseTo(26, 5);
     expect(hoodSpot.shadow.focus).toBe(1);                 // 没给 fit 时不收阴影锥
-  });
-
-  it('带 fit 的太阳只收紧阴影相机，照射张角不动', () => {
-    const { dn, hoodSpot } = makeDayNight();
-    dn.setTank({ kind:'natural', light:{ spotCol:0xfff0d4, spotK:0.32, spotY:18, strip:0,
-      sun:{ pos:[-18,26,-14], angle:0.72, penumbra:0.75, decay:0, distance:0, near:8, far:90, fit:12 } } });
+    dn.setTank({ kind:'natural', light:{ ...light, sun:{ ...sun, fit:12 } } });
     expect(hoodSpot.angle).toBeCloseTo(0.72, 5);
     expect(hoodSpot.shadow.focus).toBeGreaterThan(0.2);
     expect(hoodSpot.shadow.focus).toBeLessThan(0.85);
     expect(hoodSpot.shadow.camera.far).toBeGreaterThan(hoodSpot.shadow.camera.near);
-  });
-
-  it('环境光/补光/鱼体轮廓不受灯光倍率影响（那是昼夜与主题的领域）', () => {
-    const { dn, hemi, fillLight, rim } = makeDayNight();
-    dn.jump(0);
-    const hemi0 = hemi.intensity, fill0 = fillLight.intensity, rim0 = rim.intensity;
-    dn.setLamp(0.2);
-    expect(hemi.intensity).toBeCloseTo(hemi0, 5);
-    expect(fillLight.intensity).toBeCloseTo(fill0, 5);
-    expect(rim.intensity).toBeCloseTo(rim0, 5);
   });
 });

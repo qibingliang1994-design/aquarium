@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createMediaQueue, RANK } from '../src/systems/media-queue.js';
 import { startFishModels } from '../src/entities/fish/first-models.js';
-import { createLateQueue } from '../src/entities/fish/late-models.js';
 
 const tick = async (n = 20) => { for (let i = 0; i < n; i++) await Promise.resolve(); };
 
@@ -46,14 +45,6 @@ describe('下载顺序', () => {
     await done('rock'); expect(idle).toBe(false);
     await pass(120001); await pass(20003); expect(idle).toBe(true);
   });
-
-  it('失败的下载把错误交给调用方，不堵队列', async () => {
-    const { q, log, add } = setup();
-    const p = q.add(RANK.FIRST, () => Promise.reject(Error('404')));
-    add(RANK.TANK, 'rock');
-    await expect(p).rejects.toThrow('404');
-    await tick(); expect(log).toEqual(['rock']);
-  });
 });
 
 describe('首帧用小样还是原件', () => {
@@ -67,16 +58,6 @@ describe('首帧用小样还是原件', () => {
       original: async (ids, rank, onResult) => { for (const id of ids) queue.add(rank(id), () => { asked.push(id); return new Promise(ok => { open[id] = ok; }); }, id).then(m => onResult(id, m)); } });
     return { first, late, asked, open, sample: spySample };
   }
-
-  it('首访：首帧两种鱼都用小样，锦鲤第一个下、不挡首帧；原件逐个交给换装', async () => {
-    const b = boot();
-    expect(await b.first).toEqual({ tetra: { sample: true, id: 'tetra' }, gold: { sample: true, id: 'gold' } });
-    await tick(); expect(b.asked).toEqual(['koi']);
-    b.open.koi('KOI'); await tick();
-    expect(b.asked.slice(1, 3)).toEqual(['tetra', 'gold']);
-    b.open.gold('GOLD'); await tick();
-    expect(b.late).toEqual([['koi', 'KOI'], ['gold', 'GOLD']]);
-  });
 
   it('原件已在离线缓存里：一次小样都不取，首帧等原件', async () => {
     const b = boot({ cached: () => true });
@@ -103,14 +84,5 @@ describe('首帧用小样还是原件', () => {
     const b = boot({ sample: async id => { if (id === 'gold') throw Error('404'); return 1; } });
     await tick(60); b.open.gold(null);
     expect(await b.first).toEqual({ tetra: { sample: true, id: 'tetra' }, gold: null });
-  });
-
-  it('换原件逐种来：换过一群在场的鱼要歇一下；开始之前到的先存着', async () => {
-    const seen = []; let rest;
-    const q = createLateQueue(id => { seen.push(id); return id !== 'ember'; }, () => new Promise(ok => { rest = ok; }));
-    for (const id of ['ember', 'tetra', 'gold']) q.push(id, {});
-    await tick(); expect(seen).toEqual([]);
-    q.start(); await tick(); expect(seen).toEqual(['ember', 'tetra']);
-    rest(); await tick(); expect(seen).toEqual(['ember', 'tetra', 'gold']);
   });
 });

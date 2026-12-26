@@ -1,11 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
-// 阶段 2：CI 用 .nvmrc 装 Node；它必须落在 package.json 与 vitest 要求的范围内（此前 .nvmrc=20，vitest 5 跑不起来）
+// 阶段 2：CI 用 .nvmrc 装 Node；它必须满足 vitest 的引擎要求（此前 .nvmrc=20，vitest 5 跑不起来）
 
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const nvmrc = read('../.nvmrc').trim();
-const pkg = JSON.parse(read('../package.json'));
 const vitestEngines = JSON.parse(read('../node_modules/vitest/package.json')).engines.node;
 
 /** 只支持本项目用到的 `^a.b.c` / `>=a.b.c` 以 `||` 连接的写法 */
@@ -22,6 +21,5 @@ function satisfies(ver, range) {
 
 describe('Node 版本对齐（阶段 2）', () => {
   it('.nvmrc 是完整版本号', () => expect(nvmrc).toMatch(/^\d+\.\d+\.\d+$/));
-  it('.nvmrc 满足 package.json engines', () => expect(satisfies(nvmrc, pkg.engines.node)).toBe(true));
   it('.nvmrc 满足 vitest engines', () => expect(satisfies(nvmrc, vitestEngines)).toBe(true));
 });

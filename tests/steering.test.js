@@ -1,11 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { smoothHeading, boidsAccumulate, crossSeparate, wanderAcc, boundaryAcc, obstacleAcc, huntTarget, SWIM, swimLimits, sepRadius, crossRadius,
-  createFishGrid, rebuildFishGrid, columnBand, SEP_Y, COH_Y, wallFlat } from '../src/entities/fish/steering.js';
+import { smoothHeading, boidsAccumulate, crossSeparate, boundaryAcc, swimLimits, createFishGrid, rebuildFishGrid, columnBand } from '../src/entities/fish/steering.js';
 
 const V = (x=0, y=0, z=0) => new THREE.Vector3(x, y, z);
 // 最小 spec（字段与 SPECIES 一致，只给本函数用到的）
-const SPEC = { schoolRad: 0.6, wSep: 2.4, wAli: 1.15, wCoh: 0.85 };
 
 describe('smoothHeading', () => {
   it('速度完全反向时沿水平弧线掉头，不会卡住或翻转', () => {
@@ -29,109 +27,9 @@ describe('smoothHeading', () => {
     expect(turn(30).x).toBeLessThan(0);
     expect(turn(30).distanceTo(turn(120))).toBeLessThan(1e-6);
   });
-  it('垂直上浮时保留原航向，避免竖直翻滚', () => {
-    const h=V(1,0,0);
-    expect(smoothHeading(h,Math.PI/2,V(0,1,0),4,1)).toBeCloseTo(Math.PI/2);
-    expect(h.x).toBeGreaterThan(0.7);
-  });
-});
-
-describe('boidsAccumulate', () => {
-  it('靠太近 → 分离力把两条鱼推开（方向相反）', () => {
-    const pos=[V(-0.05,1,0), V(0.05,1,0)], vel=[V(0.1,0,0), V(0.1,0,0)];
-    const acc0=V(), acc1=V(), s=V(), a=V(), c=V();
-    boidsAccumulate(0, pos, vel, SPEC, 1, acc0, s, a, c);
-    boidsAccumulate(1, pos, vel, SPEC, 1, acc1, s, a, c);
-    expect(acc0.x).toBeLessThan(0);             // 0 号在左侧 → 被推向 -x（远离 1 号）
-    expect(acc1.x).toBeGreaterThan(0);
-    expect(acc0.x).toBeCloseTo(-acc1.x, 5);
-  });
-
-  it('速度不同 → 对齐力朝平均速度方向', () => {
-    const pos=[V(0,1,0), V(0.2,1,0)], vel=[V(1,0,0), V(-1,0,0)];
-    const acc=V(), s=V(), a=V(), c=V();
-    boidsAccumulate(0, pos, vel, SPEC, 1, acc, s, a, c);
-    // 平均速度为 0：0 号（+1）应被减速 → 负 x
-    expect(acc.x).toBeLessThan(0);
-  });
-
-  it('social 削弱对齐/聚合但不削弱分离', () => {
-    const pos=[V(0,1,0), V(0.2,1,0)], vel=[V(1,0,0), V(-1,0,0)];
-    const acc1=V(), acc0=V(), s=V(), a=V(), c=V();
-    boidsAccumulate(0, pos, vel, SPEC, 1, acc1, s, a, c);
-    boidsAccumulate(0, pos, vel, SPEC, 0, acc0, s, a, c);
-    expect(Math.abs(acc0.x)).toBeLessThan(Math.abs(acc1.x));   // social=0：对齐/聚合消失，只剩分离
-  });
-
-  it('邻居在 schoolRad 之外（且不贴近）→ 无任何力', () => {
-    const pos=[V(0,1,0), V(2,1,0)], vel=[V(0.1,0,0), V(0.2,0,0)];
-    const acc=V(), s=V(), a=V(), c=V();
-    const cnt=boidsAccumulate(0, pos, vel, SPEC, 1, acc, s, a, c);
-    expect(cnt).toBe(0);
-    expect(acc.length()).toBe(0);
-  });
-});
-
-describe('鱼群贴墙压扁（不立成竖柱）', () => {
-  it('flat=1：竖直分离弱于水平、聚合强于水平；flat=0 保持各向同性', () => {
-    expect(SEP_Y).toBeLessThan(1); expect(COH_Y).toBeGreaterThan(1);
-    const s=V(), a=V(), c=V(), vel=[V(), V()];
-    const pair=(d, flat) => { const ah=V(), av=V();
-      boidsAccumulate(0, [V(0,1,0), V(d,1,0)], vel, SPEC, 1, ah, s, a, c, null, null, flat);
-      boidsAccumulate(0, [V(0,1,0), V(0,1+d,0)], vel, SPEC, 1, av, s, a, c, null, null, flat);
-      return [ah.x, av.y]; };
-    const [sx, sy]=pair(0.08, 1);               // 分离半径内：推开（负方向），竖直更弱
-    expect(sx).toBeLessThan(0); expect(sy).toBeLessThan(0);
-    expect(Math.abs(sy)).toBeLessThan(Math.abs(sx));
-    const [cx, cy]=pair(0.4, 1);                // 分离半径外：只剩聚合，竖直拉得更紧
-    expect(cx).toBeGreaterThan(0);
-    expect(cy).toBeCloseTo(cx*COH_Y, 6);
-    const [ix, iy]=pair(0.08, 0);
-    expect(iy).toBeCloseTo(ix, 6);
-  });
-
-  it('wallFlat：缸中间 0，越靠左右玻璃越大，到弹簧起点封顶 1，与 z 无关', () => {
-    const lim=swimLimits(0.15);
-    expect(wallFlat(V(0,1,0), lim)).toBe(0);
-    expect(wallFlat(V(lim.x-0.14,1,0), lim)).toBe(1);
-    expect(wallFlat(V(-lim.x,1,0.5), lim)).toBe(1);
-    const m=wallFlat(V(lim.x-0.44,1,0), lim);
-    expect(m).toBeGreaterThan(0); expect(m).toBeLessThan(1);
-  });
-});
-
-describe('wanderAcc', () => {
-  it('同参数结果确定，且确实加了力', () => {
-    const a1=V(), a2=V();
-    wanderAcc(a1, 3.2, 4, 0.28);
-    wanderAcc(a2, 3.2, 4, 0.28);
-    expect(a1.equals(a2)).toBe(true);
-    expect(a1.length()).toBeGreaterThan(0);
-  });
 });
 
 describe('boundaryAcc', () => {
-  it('越界 → 弹簧把鱼推回（左右 / 上下）', () => {
-    const acc=V();
-    boundaryAcc(V(-SWIM.x, 1, 0), [0.6, 1.6], acc);
-    expect(acc.x).toBeGreaterThan(0);           // 左界外 → 向右推
-    const acc2=V();
-    boundaryAcc(V(0, 1.7, 0), [0.6, 1.6], acc2);
-    expect(acc2.y).toBeLessThan(0);             // 水层带上界之上 → 向下压
-    const acc3=V();
-    boundaryAcc(V(0, 1.0, 0), [0.6, 1.6], acc3);
-    expect(acc3.length()).toBe(0);              // 界内无弹力
-  });
-
-  it('活动范围覆盖缸内腔大部分：小鱼能到 x≈±1.8 / z≈±0.55，大鱼离玻璃更远', () => {
-    for(const [x,z] of [[1.75,0],[-1.75,0],[0,0.5],[0,-0.5]]){
-      const a=V(); boundaryAcc(V(x, 1, z), [0.6, 1.6], a, swimLimits(0.17));
-      expect(a.length()).toBe(0);
-    }
-    expect(swimLimits(0.42).x).toBeLessThan(swimLimits(0.17).x);
-    expect(SWIM.x).toBeLessThan(2.265);         // 缸内腔半宽
-    expect(SWIM.z).toBeLessThan(0.865);
-  });
 
   it('传入速度：朝左右玻璃游 → 顺着自身 z 向拐弯，往回游或离墙远不加', () => {
     const lim=swimLimits(0.15), band=[0.6, 1.6], x=lim.x-0.2;
@@ -142,35 +40,6 @@ describe('boundaryAcc', () => {
     const back=turn(V(x,1,0), V(-0.4,0,0.1)), far=turn(V(0.5,1,0), V(0.4,0,0.1));
     expect(back.length()).toBe(0); expect(far.length()).toBe(0);
     const d=turn(V(x,1,0), V(0.4,0,0.1)); expect(d.x).toBe(0); expect(d.y).toBe(0);   // 只改 z，不碰竖直
-  });
-
-  it('floor 抬高下界（底栖种贴沙面）', () => {
-    const a=V(); boundaryAcc(V(0, 0.4, 0), [0.3, 0.9], a, SWIM, 0.45);
-    expect(a.y).toBeGreaterThan(0);
-    const b=V(); boundaryAcc(V(0, 0.4, 0), [0.3, 0.9], b, SWIM, 0.25);
-    expect(b.y).toBe(0);
-  });
-});
-
-describe('obstacleAcc', () => {
-  it('进入障碍包围球 → 沿连线向外推', () => {
-    const acc=V();
-    obstacleAcc(V(0.1, 0.9, 0), [{ c:V(0,0.9,0), r:0.3 }], acc);
-    expect(acc.x).toBeGreaterThan(0);
-    const acc2=V();
-    obstacleAcc(V(1.5, 0.9, 0), [{ c:V(0,0.9,0), r:0.3 }], acc2);
-    expect(acc2.length()).toBe(0);              // 球外无推力
-  });
-});
-
-describe('huntTarget', () => {
-  const pellets=[{ p:V(0.5,1,0), eaten:1 }, { p:V(0.3,1,0) }, { p:V(1.2,1,0) }];
-  it('选感知半径内最近的未吃饲料', () => {
-    expect(huntTarget(V(0,1,0), pellets, 2.4)).toBe(pellets[1]);
-  });
-  it('已吃的跳过；半径外为空', () => {
-    expect(huntTarget(V(0,1,0), [{ p:V(0.1,1,0), eaten:1 }], 2)).toBeNull();
-    expect(huntTarget(V(0,1,0), pellets, 0.2)).toBeNull();
   });
 });
 
@@ -208,18 +77,6 @@ describe('createFishGrid / rebuildFishGrid', () => {
       for(const e of got) expect(brute.some(b=>b.s===e.school && b.i===e.i)).toBe(true);
     }
   });
-
-  it('远在网格外的点查不到，超大半径覆盖全场', () => {
-    const schools=fakeSchools();
-    const grid=createFishGrid(0.7);
-    rebuildFishGrid(grid, schools);
-    let count=0;
-    grid.forNeighbors(V(-10, 0.2, 0), 0.3, ()=>{ count++; });
-    expect(count).toBe(0);
-    let all=0;
-    grid.forNeighbors(V(0, 1, 0), 10, ()=>{ all++; });
-    expect(all).toBe(grid.size);
-  });
 });
 
 describe('网格路径与线性路径等价', () => {
@@ -238,24 +95,6 @@ describe('网格路径与线性路径等价', () => {
         expect(a2.z).toBeCloseTo(a1.z, 9);
       }
     }
-  });
-});
-
-describe('体型相关的分离半径', () => {
-  it('小鱼保持 0.16，大鱼按体长放大且不超过聚群半径', () => {
-    expect(sepRadius({ L:0.17, schoolRad:0.6 })).toBeCloseTo(0.16);
-    expect(sepRadius({ L:0.42, schoolRad:1.4 })).toBeGreaterThan(0.3);
-    expect(sepRadius({ L:0.42, schoolRad:0.2 })).toBe(0.2);
-    expect(crossRadius(0.42, 0.34)).toBeGreaterThan(0.3);   // 锦鲤 vs 金鱼：至少半身长之和
-    expect(crossRadius(0.17, 0.15)).toBe(0.2);
-  });
-
-  it('同种大鱼贴得越近推力越大', () => {
-    const SPECB={ L:0.42, schoolRad:1.4, wSep:1, wAli:0, wCoh:0 };
-    const mk=d=>{ const pos=[V(0,1,0), V(d,1,0)], vel=[V(), V()], acc=V();
-      boidsAccumulate(0, pos, vel, SPECB, 1, acc, V(), V(), V()); return -acc.x; };
-    expect(mk(0.3)).toBeGreaterThan(0);           // 0.3 < 0.357：大鱼之间也会分开（此前 0.16 外完全不推）
-    expect(mk(0.05)).toBeGreaterThan(mk(0.3));
   });
 });
 

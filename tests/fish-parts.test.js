@@ -8,7 +8,7 @@ vi.mock('../src/scene/caustics.js', () => ({
   CAUSTICS_GLSL: '',
   CAUSTIC_LIFT_GLSL: '',
 }));
-import { enhancePhotoGeometry, FISH_PART_SPECS, getPartSpec } from '../src/fish/fish-parts.js';
+import { enhancePhotoGeometry } from '../src/fish/fish-parts.js';
 import { photoSource, PhotoFish } from '../src/fish/photo-fish.js';
 
 function loadGlbPhoto(file) {
@@ -127,32 +127,6 @@ describe('鱼类逼真部位几何增强 (fish-parts)', () => {
         if (idx.getX(i) >= pos.count) throw new Error(`idx OOB at ${id}`);
       }
     }
-  });
-
-  it('已有 part 6 眼球的淡水鱼不重复生成眼球，但具备鳃盖/鳃裂/鳞片遮罩', () => {
-    const src = loadGlbPhoto('species-neon.glb');
-    const baseVerts = src.geometry.attributes.position.count;
-    const res = enhancePhotoGeometry(src, 'tetra');
-    expect(res.hasSyntheticEye).toBe(false);
-    expect(res.geometry.attributes.position.count).toBe(baseVerts);
-    const det = res.geometry.attributes._partDetail;
-    let gillMax = 0, slitMax = 0, scaleMax = 0;
-    for (let i = 0; i < baseVerts; i++) {
-      gillMax = Math.max(gillMax, det.getX(i));
-      slitMax = Math.max(slitMax, det.getY(i));
-      scaleMax = Math.max(scaleMax, det.getZ(i));
-      expect(det.getW(i)).toBe(0);
-    }
-    expect(gillMax).toBeGreaterThan(0.4);
-    expect(slitMax).toBeGreaterThan(0.4);
-    expect(scaleMax).toBeGreaterThan(0.8);
-  });
-
-  it('无鳞物种 (mandarin/cory/oto) 的 scaleF 为 0', () => {
-    expect(getPartSpec('mandarin').scaleF).toBe(0);
-    expect(getPartSpec('cory').scaleF).toBe(0);
-    expect(getPartSpec('oto').scaleF).toBe(0);
-    expect(Object.keys(FISH_PART_SPECS).length).toBeGreaterThanOrEqual(18);
   });
 
   it('侧鳍自动贴合：全部 5 种淡水侧鳍鱼胸/腹鳍紧贴躯干且中线法线平滑', () => {

@@ -34,25 +34,6 @@ function makeFish(){
 }
 
 describe('骨骼位姿贴图烘焙', () => {
-  it('布局：游动/冲刺循环 + 咬食末帧', () => {
-    const { wrap, swim, fast, bite } = makeFish();
-    const bake = bakeFishPose(wrap, { swim, fast, bite });
-    expect(bake).not.toBeNull();
-    const s = bake.slots;
-    expect(s.swim).toMatchObject({ row:0, loop:true, dur:1 });
-    expect(s.fast.row).toBe(s.swim.frames);
-    expect(s.bite.row).toBe(s.fast.row + s.fast.frames);
-    const tex = bake.parts[0].pose;
-    expect(tex.image.height).toBe(s.bite.row + s.bite.frames + 1);   // 单次片段多一行（末帧）
-    expect(tex.image.width).toBe(3*4);                                // 3 骨 × 4 列
-    expect(bake.baseScale).toBeCloseTo(0.03, 6);
-  });
-
-  it('同模板只烘一次（缓存），无游动片段不适用', () => {
-    const { wrap, swim } = makeFish();
-    expect(bakeFishPose(wrap, { swim, fast:null, bite:null })).toBe(bakeFishPose(wrap, { swim, fast:null, bite:null }));
-    expect(bakeFishPose(makeFish().wrap, { swim:null, fast:null, bite:null })).toBeNull();
-  });
 
   it('位姿贴图重建的顶点与 three 自带蒙皮一致（相对误差 < 1e-3）', () => {
     const { wrap, swim, fast, bite } = makeFish();

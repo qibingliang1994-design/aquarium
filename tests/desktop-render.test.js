@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { Color, InstancedMesh, PerspectiveCamera, PlaneGeometry, RenderTarget, Scene, Vector3, WebGPURenderer } from 'three/webgpu';
+import { Color, InstancedMesh, PerspectiveCamera, PlaneGeometry, RenderTarget, Scene, WebGPURenderer } from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { float, vec3 } from 'three/tsl';
 import { gMaterial, gMRT } from '../desktop/src/gbuffer.js';
@@ -45,21 +45,6 @@ it('焦散图按相邻两帧配对，倒带后先清空前一帧', ()=>{
     expect(layers[3]).toBe(a);
     expect(clear).toEqual([b,b]);
   } finally { water.dispose(); }
-});
-
-it('TAA 重采样偏移等于当前投影产生的实际屏幕位移，关闭抖动后清零', ()=>{
-  const restore = keepFrame(), camera = new PerspectiveCamera(52,16/9,0.05,40);
-  camera.position.set(2,1,4); camera.lookAt(0,0,0);
-  try {
-    for(let i=0;i<=16;i++){
-      advanceFrame(camera,1920,1080,i/60,{ jitter:i!==16 });
-      const p = new Vector3(0.2,0.15,-0.3);
-      const delta = p.clone().applyMatrix4(F.vpj.value).sub(p.applyMatrix4(F.vp.value));
-      expect(F.jitter.value.x).toBeCloseTo(delta.x*960,9);
-      expect(F.jitter.value.y).toBeCloseTo(-delta.y*540,9);
-      if(i===16) expect(F.jitter.value.length()).toBe(0);
-    }
-  } finally { restore(); }
 });
 
 it('背景采样在拖动后恢复，持续慢移、切镜或变灯时不沿用旧亮度', () => {

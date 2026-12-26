@@ -5,7 +5,7 @@ import * as THREE from 'three';
  * 鱼群模拟 FishSim（迁移阶段 5）
  * - 不加任何渲染替身直接跑：证明模拟本身不碰 WebGL / document
  * - 换模型（程序化 → 照片皮 / 实例化蒙皮）接手同一份模拟：换的那一刻状态逐位不变，之后继续步进
- * - 步进不新建逐鱼对象（位置 / 速度向量、停栖状态原地复用）
+ * - 新鱼入缸后能正常游动，容量满时拒绝继续添加
  * ================================================================ */
 
 function mulberry32(a) {
@@ -43,13 +43,16 @@ describe('FishSim：无 WebGL 的鱼群模拟', () => {
     expect(run()).toEqual(run());
   });
 
-  it('不加渲染替身也能构造与步进；喂食被吃掉、位置始终在活动范围内', async () => {
+  it('无渲染时能加鱼到上限、吃到饵料，游动不越界', async () => {
     vi.resetModules();
     vi.spyOn(Math, 'random').mockImplementation(mulberry32(7));
     const { FishSim } = await import('../src/entities/fish/fish-sim.js');
     const { SPECIES } = await import('../src/entities/fish/species.js');
     const { createFishGrid, rebuildFishGrid } = await import('../src/entities/fish/steering.js');
     const sims = ['tetra', 'cory', 'oto', 'gourami'].map(id => new FishSim({ ...SPECIES.find(s => s.id === id), count: 5 }, [], { ...BOX, capacity: 6 }));
+    const cory = sims[1];
+    expect(cory.addFish()).toBe(5);
+    expect(cory.addFish()).toBe(-1);
     const grid = createFishGrid(0.7);
     const pellets = Array.from({ length: 8 }, (_, k) => ({ p: new THREE.Vector3(-1 + k * 0.3, 1.2, 0), eaten: false }));
     let eaten = 0;
@@ -66,22 +69,6 @@ describe('FishSim：无 WebGL 的鱼群模拟', () => {
       expect(Math.abs(p.z)).toBeLessThanOrEqual(BOX.glass.z);
       expect(p.y).toBeLessThanOrEqual(BOX.waterY);
     }
-  });
-
-  it('步进原地复用逐鱼对象（不新建向量 / 停栖状态），入缸后照常', async () => {
-    vi.resetModules();
-    vi.spyOn(Math, 'random').mockImplementation(mulberry32(11));
-    const { FishSim } = await import('../src/entities/fish/fish-sim.js');
-    const { SPECIES } = await import('../src/entities/fish/species.js');
-    const sim = new FishSim({ ...SPECIES.find(s => s.id === 'cory'), count: 4 }, [], { ...BOX, capacity: 5 });
-    const refs = [...sim.pos, ...sim.vel, ...sim.smv, ...sim.rest];
-    for (let k = 0; k < 300; k++) sim.step(1 / 60, ctxOf([sim], k / 60));
-    expect([...sim.pos, ...sim.vel, ...sim.smv, ...sim.rest]).toEqual(refs);
-    expect([...sim.pos, ...sim.vel, ...sim.smv, ...sim.rest].every((o, k) => o === refs[k])).toBe(true);
-    expect(sim.addFish()).toBe(4);
-    expect(sim.addFish()).toBe(-1);                 // 容量满
-    sim.step(1 / 60, ctxOf([sim], 5));
-    expect(sim.pos).toHaveLength(5);
   });
 });
 

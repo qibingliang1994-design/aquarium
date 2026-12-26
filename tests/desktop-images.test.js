@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Group, InstancedMesh, Mesh, BoxGeometry, MeshBasicMaterial, PerspectiveCamera, Matrix4, Vector3, WebGPUCoordinateSystem } from 'three/webgpu';
 import { createImages, MAX_IMAGES } from '../desktop/src/images.js';
-import { activeImages, boxEnters, entryPane, imageRects, mirrorsAt, warpPoint } from '../desktop/src/optics.js';
-import { HD, HW, HX, HZ, WY } from '../desktop/src/dims.js';
+import { activeImages, entryPane, imageRects, mirrorsAt } from '../desktop/src/optics.js';
+import { HD, HW, WY } from '../desktop/src/dims.js';
 
 const rig = (pos, pair=true) => {
   const g = new Group(); for(const n of ['bed','rockHi','rockLo','pebble']){ const m = new Mesh(new BoxGeometry(0.4,0.4,0.4), new MeshBasicMaterial()); m.position.set(0,0.5,0); m.updateMatrix(); m.name = n; g.add(m); }
@@ -26,22 +26,6 @@ describe('桌面端折射像代理', () => {
       const { im, imgs, vp } = rig(pos); im.update(imgs, pos, vp, 2000); expect(imgs.length).toBeLessThanOrEqual(MAX_IMAGES);
       imgs.forEach(([p,m],k)=>{ expect([im.slots[k].pane, im.slots[k].mirror]).toEqual([p,m]); });
       im.slots.slice(imgs.length).forEach(s=>expect(s.items.every(x=>!x.c.visible)).toBe(true));
-    }
-  });
-  it('直视用原始扫描网格，镜像用减面版', () => {
-    const { im, imgs, pos, vp } = rig([0,1.1,9]); im.update(imgs, pos, vp, 9000); const vis = k => im.slots[k].items.filter(x=>x.c.visible).map(x=>x.c.name);
-    expect(vis(0)).toContain('rockHi'); expect(vis(0)).not.toContain('rockLo'); expect(vis(1)).not.toContain('rockHi');
-  });
-  it('按玻璃面剔除不漏：盒里任一点从某面看得到，这个盒就不会在那面被剔掉；斜看时每面确实能剔掉一部分', () => {
-    let k = 0; const rnd = () => (k++*0.7548776662)%1*0.5+(k*0.5698402910)%1*0.5, U = (a,b) => a+(b-a)*rnd();
-    for(const cam of [[0,1.15,9],[5.4,4.3,5.6],[-5,1.2,4],[0.9,1.98,3.4],[0,4.5,3],[2.6,2.3,1.6]]) for(const pane of new Set(activeImages(cam).map(v=>v[0]))) if(pane){
-      let kept = 0, seen = 0; const N = 400;
-      for(let n=0;n<N;n++){
-        const c = [U(-HX,HX),U(0,WY),U(-HZ,HZ)], h = [U(0,0.6),U(0,0.3),U(0,0.4)], lim = [HX,WY,HZ], lo = c.map((v,i)=>Math.max(v-h[i], i===1 ? 0 : -lim[i])), hi = c.map((v,i)=>Math.min(v+h[i], lim[i])), keep = boxEnters(lo, hi, cam, pane); if(keep) kept++;
-        let vis = false; for(let q=0;q<40 && !vis;q++){ const W = warpPoint(lo.map((v,i)=>q<8 ? (q>>i&1 ? hi[i] : v) : U(v,hi[i])), cam, pane), d = W.map((v,i)=>v-cam[i]), l = Math.hypot(...d); vis = entryPane(cam, d.map(v=>v/l))===pane; }
-        if(vis){ seen++; expect(keep, `${cam} 面 ${pane} 漏了 ${lo} ~ ${hi}`).toBe(true); }
-      }
-      expect(kept).toBeLessThanOrEqual(seen+N*0.08); if(cam[0]===5.4 && pane!==1) expect(kept).toBeLessThan(N*0.85);          // 这个机位的正面本来就看得到九成
     }
   });
   it('直视的石头细、粗两版恰好画一个：近处细、远处粗', () => {

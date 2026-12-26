@@ -29,17 +29,6 @@ describe('编辑会话', () => {
     s.begin();
   });
 
-  it('草稿是克隆：改草稿不动运行中的文档，提交后才应用', () => {
-    expect(s.doc).not.toBe(rt.doc);
-    expect(s.dirty).toBe(false);
-    expect(s.commit(d => { d.fish.tetra = 3; })).toBe(true);
-    expect(rt.applied).toHaveLength(1);
-    expect(rt.doc.fish.tetra).toBe(3);
-    expect(s.dirty).toBe(true);
-    expect(s.commit(d => { d.fish.tetra = 3; })).toBe(false);      // 无变化不记历史、不应用
-    expect(rt.applied).toHaveLength(1);
-  });
-
   it('连续预览只轻量移动并回钳，松手记一次历史、完整应用一次', () => {
     for (const x of [0.2, 0.6, 1.4]) s.preview('a', { x });
     expect(rt.applied).toHaveLength(0);
@@ -56,7 +45,7 @@ describe('编辑会话', () => {
     expect(s.preview('nope', { x: 1 })).toBeNull();
   });
 
-  it('预览中撤销：先收尾预览再撤销这一步，不留半截', () => {
+  it('撤销先收尾预览，重做同步到运行时，另作修改清空重做栈', () => {
     s.commit(d => { d.name = '新名'; });
     s.preview('a', { x: 0.5 });
     s.undo();                                                         // 撤销的是拖动
@@ -70,10 +59,6 @@ describe('编辑会话', () => {
     expect(s.itemOf('a').x).toBe(0.5);
     expect(rt.doc.items[0].x).toBe(0.5);                             // 撤销重做都同步到运行时
     expect(s.redo()).toBe(false);
-  });
-
-  it('新改动清空重做栈', () => {
-    s.commit(d => { d.theme = 'x'; });
     s.undo();
     expect(s.canRedo).toBe(true);
     s.commit(d => { d.tank = 'reef'; });
@@ -105,21 +90,17 @@ describe('编辑会话', () => {
     expect(s.save().ok).toBe(true);                                   // 重试成功
   });
 
-  it('取消：恢复进入编辑时的场景（含鱼数），会话关闭', () => {
-    s.commit(d => { d.fish.tetra = 1; d.items = []; });
+  it('取消时丢弃预览并一次恢复物件和鱼数，关闭会话', () => {
+    s.commit(d => { d.fish.tetra = 1; });
+    s.preview('a', { x: 0.7 });
+    const n = rt.applied.length;
     const back = s.cancel();
+    expect(rt.applied).toHaveLength(n + 1);
+    expect(rt.doc.items[0].x).toBe(0);
     expect(back.fish.tetra).toBe(6);
     expect(rt.doc.items).toHaveLength(1);
     expect(rt.doc.fish.tetra).toBe(6);
     expect(s.open).toBe(false);
     expect(s.dirty).toBe(false);
-  });
-
-  it('取消时进行中的预览直接丢弃，不记历史也不多应用一次', () => {
-    s.preview('a', { x: 0.7 });
-    const n = rt.applied.length;
-    s.cancel();
-    expect(rt.applied).toHaveLength(n + 1);
-    expect(rt.doc.items[0].x).toBe(0);
   });
 });

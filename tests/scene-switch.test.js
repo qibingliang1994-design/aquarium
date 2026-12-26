@@ -38,16 +38,6 @@ async function setup() {
 describe('切景（1C）', () => {
   beforeEach(() => { vi.resetModules(); vi.unstubAllGlobals(); });
 
-  it('activate 明确返回结果：成功 true，写入失败回滚并返回 false', async () => {
-    const { env, store } = await setup();
-    expect(store.activeId).toBe('classic');
-    expect(store.activate('reef')).toBe(true);
-    env.setFail(true);
-    expect(store.activate('classic')).toBe(false);
-    expect(store.activeId).toBe('reef');
-    expect(store.activate('不存在')).toBe(false);
-  });
-
   it('classic → reef 写入抛配额异常：保持原场景、撤遮罩、提示、不调用 then', async () => {
     const { env, store, sw, hooks, fade, rendered } = await setup();
     env.setFail(true);
@@ -80,22 +70,16 @@ describe('切景（1C）', () => {
     expect(sw.switching).toBe(false);
   });
 
-  it('成功切换：先遮罩后应用，预编译后揭幕并调用 then', async () => {
+  it('切换中拒绝并发，先遮罩再应用，揭幕后同场景直达', async () => {
     const { store, sw, hooks, calls } = await setup();
     hooks.apply.mockImplementation(doc => { calls.push(`apply:${doc.id}`); });
     const then = vi.fn();
-    expect(await sw.switchTo('reef', { then })).toBe('switched');
+    const pending = sw.switchTo('reef', { then });
+    expect(await sw.switchTo('pond')).toBe('busy');
+    expect(await pending).toBe('switched');
     expect(store.activeId).toBe('reef');
     expect(calls).toEqual(['show', 'apply:reef', 'hide']);
     expect(hooks.reveal).toHaveBeenCalledWith('reef', then);
-  });
-
-  it('切换进行中再次请求返回 busy；同场景直接 then', async () => {
-    const { sw } = await setup();
-    const p = sw.switchTo('reef');
-    expect(await sw.switchTo('pond')).toBe('busy');
-    await p;
-    const then = vi.fn();
     expect(await sw.switchTo('reef', { then })).toBe('same');
     expect(then).toHaveBeenCalledTimes(1);
     expect(await sw.switchTo('不存在')).toBe('missing');

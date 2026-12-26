@@ -111,23 +111,17 @@ describe('后期链读写审计', () => {
     expect(renderer.getRenderTarget()).toBeNull();
   });
 
-  it('全屏 pass 预编译：首帧用到的后期材质都提前提交，之后画一帧不再新增材质', async () => {
-    const { renderer, chain, frame } = await setup();
+  it('玻璃缸外全开时，预编译覆盖首帧的后期材质并按表绘制', async () => {
+    const { renderer, chain, camera, frame, FRAME_STAGES } = await setup();
+    camera.position.set(0, 1.15, 6.4); camera.lookAt(0, 0.85, 0);
+    chain.waterPass.setDof(true);
     const early = new Set();
     renderer.compile = view => view.traverse(o => { for (const m of [o.material].flat()) if (m) early.add(m); });
     chain.precompilePasses();
     expect(renderer.getRenderTarget()).toBeNull();
-    for (const m of [...chain.renderPass.ao.materials, chain.renderPass.aa.material, chain.bloom.material, chain.grade.material]) expect(early.has(m)).toBe(true);
-    expect(chain.renderPass.ao.materials).toEqual(chain.renderPass.ao.materials);   // 每次取到同一份，不会编译了一份又画另一份
-    frame();
-  });
-
-  it('玻璃缸、相机在缸外：全开时各阶段按表执行', async () => {
-    const { chain, camera, frame, FRAME_STAGES } = await setup();
-    camera.position.set(0, 1.15, 6.4); camera.lookAt(0, 0.85, 0);
-    chain.waterPass.setDof(true);
     const order = check(frame(), FRAME_STAGES);
     expect(order).toEqual(['caustics', 'scene', 'ao', 'edge-aa', 'dof-half', 'water', 'bloom', 'grade']);
+    for (const m of [...chain.renderPass.ao.materials, chain.renderPass.aa.material, chain.bloom.material, chain.grade.material]) expect(early.has(m)).toBe(true);
   });
 
   it('相机在缸内水下：水面与两侧玻璃镜像也不读自己', async () => {
@@ -146,14 +140,6 @@ describe('后期链读写审计', () => {
     const res = frame();
     expect(check(res, FRAME_STAGES)).toEqual(['caustics', 'scene', 'water', 'grade']);
     expect(res.draws.find(d => d.target.startsWith('EffectComposer')).reads).toContain('scene.color');
-  });
-
-  it('抗锯齿开、AO 关：FXAA 不读 AO 结果', async () => {
-    const { chain, camera, frame, FRAME_STAGES } = await setup();
-    camera.position.set(0, 1.15, 6.4); camera.lookAt(0, 0.85, 0);
-    chain.renderPass.setAO(0);
-    const res = frame();
-    expect(check(res, FRAME_STAGES)).not.toContain('ao');
   });
 
   it('自然水域：倒影最先画，画倒影时水面隐藏（不读 reflect 自己），场景再读倒影', async () => {

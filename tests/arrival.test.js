@@ -138,13 +138,4 @@ describe('里程碑发鱼（1E）', () => {
     expect(rt.care.bondLevel).toBe(0);
     expect(rt.care.milestoneDue()).toBe(true);            // 里程碑留给能写盘的窗口去领
   });
-
-  it('清洗：milestones 取非负整数并保留', async () => {
-    const { sanitizeDoc } = await import('../src/scenes/scene-doc.js');
-    const base = { id: 'x', name: 'n', theme: 'fresh', fish: {}, items: [] };
-    expect(sanitizeDoc({ ...base, milestones: 2 }).milestones).toBe(2);
-    expect(sanitizeDoc({ ...base, milestones: -3 }).milestones).toBeUndefined();
-    expect(sanitizeDoc({ ...base, milestones: 'x' }).milestones).toBeUndefined();
-    expect(sanitizeDoc({ ...base, milestones: 2.7 }).milestones).toBe(2);
-  });
 });

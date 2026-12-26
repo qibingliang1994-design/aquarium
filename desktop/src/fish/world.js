@@ -44,13 +44,14 @@ const UP = new Vector3(0,1,0);
  *  pitch：巡游时身体跟着升降抬头、低头的比例，缺省 0.42。慢速升降靠鳔和胸鳍，身轴只微微倾斜；追食、换气、钻洞时照旧对准去向。
  *  aim：追食时身轴跟随升降的比例，缺省 0.54。只给离饵料不到三个体长的那几条，其余照常平游，整群就不会一起斜过来。底栖鱼低头拱食，用 1。
  *  cruise：巡游时的快慢起伏，见 tempo.js。小丑鱼守着海葵，青麒麟一步一停，只用快慢、不给去处（pull:0）；琉金一拍一滑，收速放缓（drag）。
+ *  stroke：摆尾时尾尖左右扫过多宽（全长的几成，峰峰值），[慢游, 快游]。真鱼提速主要靠加快频率，幅度变化不大；不给就沿用步态按速度折算的幅度，慢游时会小到看不出在划水。滑行和停住时照旧收住。
  *  sway：尾柄横推时吻端反摆的角度（弧度），尾摆越大越明显。 */
 const MOVE = {
   // 锦鲤用躯干带尾巡游。两种金鱼靠胸鳍稳姿，兰寿的短尾和厚身限制急转幅度。
-  koi:{ amp:0.31, flap:0.24, gain:0.62, limit:1.23, rate:5, delay:0.13, curl:0.16, kick:0.32, bend:1.12, turn:[0.73,1.55], speed:1.34, level:3, lean:0.09, cruise:{ slow:0.22, fast:0.62, every:9, own:0.4 } },
+  koi:{ amp:0.31, flap:0.24, gain:0.62, limit:1.23, rate:5, delay:0.13, curl:0.16, kick:0.32, bend:1.12, turn:[0.73,1.55], speed:1.34, level:3, lean:0.09, stroke:[0.125,0.165], cruise:{ slow:0.22, fast:0.62, every:9, own:0.4 } },
   gold:{ amp:0.08, flap:0.78, gain:0.40, limit:0.84, rate:6, delay:0.14, curl:0.15, kick:0.31, bend:0.78, turn:[0.66,1.28], speed:1.18, level:2, lean:0.2, cruise:{ slow:0.35, fast:0.95, every:8, own:0.7, pull:0.5, drag:0.4 } },
   ranchu:{ amp:0.12, flap:0.72, gain:0.34, limit:0.72, rate:5, delay:0.16, curl:0.18, kick:0.36, bend:0.64, turn:[0.55,1.15], speed:1.12, level:2, lean:0.16, cruise:{ slow:0.3, fast:0.8, every:9, own:0.9, pull:0.5, drag:0.8 } },
-  cardinal:{ amp:0.16, flap:0, gain:0.6, limit:1.3, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, cruise:{ slow:0.8, fast:2.2, every:6, own:0.2 } },
+  cardinal:{ amp:0.16, flap:0, gain:0.6, limit:1.3, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, stroke:[0.145,0.19], cruise:{ slow:0.8, fast:2.2, every:6, own:0.2 } },
   // 小丑鱼摇着整个身子游，头尾反向摆，胸鳍一直在划
   clown:{ amp:0.95, flap:0.55, gain:0.62, limit:1.3, rate:8, delay:0.12, curl:0.10, kick:0.22, bend:1.1, turn:[0.7,1.6], speed:1.3, level:2, lean:0.15, pitch:0.32, sway:0.09, cruise:{ slow:0.5, fast:1.5, every:3, own:0.9, pull:0 } },
   // 孔雀鱼尾柄细长、大尾拖水，靠快而浅的摆尾往前拱，转向时身体弯得很深
@@ -86,7 +87,7 @@ export class FishState {
     this.gait = swim ? new PhotoGait(cap, swim, { pectSwim:spec.pectSwim ?? 0.5, burst:spec.burst ?? 0 }) : null;
     this.inst = new Float32Array(cap*STRIDE); this.ok = new Uint8Array(cap); this.stuck = new Uint16Array(cap); this.yaw = new Float32Array(cap); this.bank = new Float32Array(cap); this.smv = Array.from({ length:cap }, ()=>new Vector3());
     /** 合法位置被新硬景占掉后的去处 @type {(Vector3|null)[]} */ this.goal = new Array(cap).fill(null); /** @type {{ c:Vector3, r:number, deep?:number }[]} */ this.hosts = [];
-    this.press = new Float32Array(cap);
+    this.press = new Float32Array(cap); /** 实测摆幅的当前值，见 MOVE.stroke */ this.beat = new Float32Array(cap);
     /** 独立样板的受惊起动：计时（秒，负数 = 还在反应延迟里）、转向侧、受惊次数、是否已平静、附加侧倾 */
     /** @type {any} */ this.contact = null;
     this.tap = /** @type {Vector3|null} */ (null); this.studio = false; this.flee = new Float32Array(cap).fill(9); this.turnSide = new Int8Array(cap).fill(1); this.scares = new Uint16Array(cap); this.calm = new Uint8Array(cap).fill(1); this.lean = new Float32Array(cap);
@@ -425,6 +426,13 @@ export class FishState {
     const k = MOVE[this.spec.id]?.aim ?? AIM, food = ctx.pellets;
     return bite || food?.length && huntTarget(sim.pos[i], food, this.spec.L*3, reachLow(this.spec), this.spec.hug!=null) ? k : 0;
   }
+  /** 游着就按实测的宽度摆尾；滑行、停住时放手，由步态收住。自己平滑，不和步态每帧的回落拉锯 */
+  stroke([slow,fast], i, dt){
+    const G = this.gait, w = G.swim, u = G.spd[i], full = 2*(w.amp ?? 0)*(w.env ?? []).reduce((a,b)=>a+b, 0); if(!(full>0)) return;
+    const want = G.glide[i]>0 ? 0 : MathUtils.lerp(slow, fast, smoothstep(u,0.6,2.4))*smoothstep(u,0.08,0.3)/full;
+    this.beat[i] += (Math.min(want,1.6)-this.beat[i])*(1-Math.exp(-dt*(want>this.beat[i] ? 7 : 5)));
+    G.amp[i] = Math.max(G.amp[i], this.beat[i]);
+  }
   /** 有人敲玻璃：往背离敲击点的一侧转。远处的反应慢半拍，也有的不当回事 */
   dodge(sim, i, n){
     const p = sim.pos[i], h = sim.smv[i], x = p.x-this.tap.x, z = p.z-this.tap.z, d = p.distanceTo(this.tap);
@@ -438,6 +446,7 @@ export class FishState {
     this.pitch[i] += ((aim || (M.pitch ?? 0.42))-this.pitch[i])*Math.min(1,dt*3);
     if(!still){
       if(G.amp[i]<M.amp) G.amp[i] += (M.amp-G.amp[i])*Math.min(1,dt*6);
+      if(M.stroke) this.stroke(M.stroke, i, dt);
       // 两种金鱼悬停靠胸鳍扇水，巡游时收回。减速时在停下之前就开始撑鳍。
       const flap = this.spec.id==='gold' || this.spec.id==='ranchu' ? M.flap*(1-MathUtils.smoothstep(G.spd[i]+0.2*G.acc[i],0.25,0.8)) : M.flap;
       if(G.flapAmp[i]<flap) G.flapAmp[i] += (flap-G.flapAmp[i])*Math.min(1,dt*4);

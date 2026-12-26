@@ -9,6 +9,10 @@ import { cm } from '../dims.js';
 /** @typedef {{ id:string, name:string, model:string, sl:number, ratio:number, count:number, L:number, H:number, max:{ v:number, of:'SL'|'TL' }, cv:number, temp:number[], skin:Record<string,any> } & Record<string,any>} DeskSpec
  *  sl 设计体长（不含尾鳍，cm）；ratio = 全长 / 体长；max 文献最大值；cv 同种个体体长的变异系数；temp 适宜水温（℃）；skin 着色参数（见 skin-real.js） */
 
+/** 体轴波形，拟合 51 段硬骨鱼稳定巡游（0.5–2 全长/秒）的实测中线：头约晃 2.8% 全长，最稳处 2%，尾尖最大。三项之和与旧模型相同（0.105），只换形状不改幅度的口径
+ *  数据 Di Santo 等 2021，CC0，zenodo.org/records/5646507。lambda = 波长 / 全长，实测四分位 0.81–1.13 */
+const WAVE = [0.018,-0.057,0.144];
+
 /** 体长换算：仿真与缩放都用全长 @returns {DeskSpec} */
 const real = o => { const L = cm(o.sl*o.ratio); return { ...o, L, H:L*o.deep, minSpeed:L*o.pace[0], maxSpeed:L*o.pace[1], schoolRad:L*o.near, senseR:2.2, hunts:true }; };
 
@@ -18,7 +22,7 @@ export const sized = (spec, k) => real({ ...spec, sl:spec.sl*k });
 /** @type {DeskSpec[]} */
 export const REAL = [
   real({ id:'cardinal', name:'宝莲灯', model:'cardinal', sl:2.7, ratio:1.26, deep:0.26, count:24, max:{ v:3.0, of:'SL' }, cv:0.055, temp:[23,27],
-    pace:[0.9,3.6], near:3.6, wSep:2.4, wAli:1.15, wCoh:1.0, wander:0.35, pectSwim:0.35, burst:0.75, band:[0.6,1.45], skin:{ shift:0.35, hue:0.12, deep:0.075, neon:1 } }),
+    pace:[0.9,3.6], near:3.6, wSep:2.4, wAli:1.15, wCoh:1.0, wander:0.35, pectSwim:0.35, burst:0.75, band:[0.6,1.45], wave:{ env:WAVE, lambda:0.95 }, skin:{ shift:0.35, hue:0.12, deep:0.075, neon:1 } }),
   real({ id:'bitterling', name:'高体鳑鲏', model:'bitterling', sl:5.5, ratio:1.28, deep:0.36, count:12, max:{ v:9.2, of:'SL' }, cv:0.08, temp:[18,24],
     pace:[0.45,2.1], near:2.6, wSep:2.2, wAli:0.75, wCoh:0.7, wander:0.36, pectSwim:0.6, burst:0.5, band:[0.5,1.35], skin:{ shift:0.4, hue:0.12, deep:0.05, iris:0.04, irisRough:0.12, hen:0.45, henFat:-0.07, henKeep:0.12, buck:1.45 } }),
   real({ id:'swordtail', name:'剑尾鱼', model:'swordtail', sl:6.5, ratio:1.85, deep:0.14, count:3, max:{ v:14, of:'TL' }, cv:0.07, temp:[22,28],
@@ -58,7 +62,7 @@ export const REAL = [
   real({ id:'bannerfish', name:'马夫鱼', model:'bannerfish', sl:8.091684, ratio:1.235837, deep:0.581, count:2, max:{ v:21, of:'TL' }, cv:0.06, temp:[24,27],
     pace:[0.30,1.45], near:3.55, wSep:2.2, wAli:0.68, wCoh:0.66, wander:0.27, turn:2.3, pectSwim:0.64, burst:0.56, band:[0.7,1.39], skin:{ shift:0, hue:0.055, deep:0.052, iris:0.14, irisRough:0.12, iridescence:0.56, filmAtSilver:0.50, silver:0.86, darkFins:true } }),
   real({ id:'koi', name:'锦鲤', model:'koi', sl:10.115823, ratio:1.235688, deep:0.261, count:5, max:{ v:28, of:'SL' }, cv:0.075, temp:[18,24],
-    pace:[0.14,0.90], near:3.1, wSep:2.1, wAli:0.25, wCoh:0.46, wander:0.18, turn:1.7, pectSwim:0.73, burst:0.45, band:[0.63,1.53], skin:{ shift:1.3, iridescence:0.85, hue:0.05, deep:0.046, iris:0.14, irisRough:0.12 } }),
+    pace:[0.14,0.90], near:3.1, wSep:2.1, wAli:0.25, wCoh:0.46, wander:0.18, turn:1.7, pectSwim:0.73, burst:0.45, band:[0.63,1.53], wave:{ env:WAVE, lambda:1.0 }, skin:{ shift:1.3, iridescence:0.85, hue:0.05, deep:0.046, iris:0.14, irisRough:0.12 } }),
   real({ id:'gold', name:'琉金', model:'gold', sl:5.750645, ratio:1.478095, deep:0.56, count:6, max:{ v:48, of:'TL' }, cv:0.051, temp:[18,24],
     lengths:[8.05,9,8.16,8,8.95,8.84], pace:[0.22,1.03], near:2.95, wSep:2.55, wAli:0.55, wCoh:0.39, wander:0.21, turn:1.55, pectSwim:0.9, burst:0.40, band:[0.67,1.38], skin:{ shift:1.3, iridescence:1, hue:0.06, deep:0.038, iris:0.08, irisRough:0.10 } }),
   real({ id:'ranchu', name:'兰寿', model:'ranchu', sl:5.9, ratio:1.27, deep:0.52, count:2, max:{ v:48, of:'TL' }, cv:0.07, temp:[18,24],

@@ -10,7 +10,8 @@ import { loadGoldfishMotion } from './goldfish-motion.js';
 
 const GLB = /** @type {Record<string,string>} */ (import.meta.glob('../../../public/fish-models/species/*.glb', { query:'?url', import:'default', eager:true })), gl = new GLTFLoader();
 
-const realFish = (spec, a) => { checkReal(spec, a); const swim = a.meta.swim; return { kind:'real', ...a, swim, shape:photoShape(a.geometry, swim), k:spec.L/swim.length }; };
+// 实测波形写回 meta：着色、碰撞、鱼间接触和验收工具读的是同一份
+const realFish = (spec, a) => { checkReal(spec, a); if(spec.wave && a.meta.studio) a.meta.swim = { ...a.meta.swim, ...spec.wave }; const swim = a.meta.swim; return { kind:'real', ...a, swim, shape:photoShape(a.geometry, swim), k:spec.L/swim.length }; };
 /** @param {any} spec 物种 @param {Record<string,any>} [assets] @returns {Promise<any>} photo：{ geometry, part, bodyMap, finMap, splitV, swim, shape, k }；koi：{ geometry, map, nor, orm, pose, slots, nb, shape, k, clips } */
 export async function loadFish(spec, assets={}){
   if(!spec.legacy){

@@ -126,6 +126,19 @@ describe('桌面版鱼种表', () => {
     g.glide[0] = 1;
     expect(run(0.6,48).tail).toBeLessThan(slow.tail);
   });
+  it.each([['cardinal',4.2,0.6],['koi',1.55,0.56]])('%s 巡游时尾尖扫过的宽度落在真鱼范围，头跟着轻晃，滑行和停住时收住', (id,freq,amp)=>{
+    const spec = speciesOf(id), dt = 1/60, swim = { snout:0.5, length:1, freq, amp, pect_rest:0.2, ...spec.wave };
+    const view = new FishState(spec, specShape(spec), { k:1, swim }), g = view.gait, sim = { vel:[new Vector3()], yawRate:[0] }, G = { ...view.shape.gait, snout:0.5, len:1, lam:swim.lambda, amp, env:swim.env };
+    const run = (speed, steps, glide=0)=>{ for(let j=0;j<steps;j++){ g.next[0] = 10; g.kick[0] = 0; g.glide[0] = glide; g.step(0,dt,speed,0,0,0,0); view.lively(sim,0,dt,0,0); } };
+    // 某一处一拍里左右扫过多宽（占全长）
+    const sweep = a=>{ let lo = 9, hi = -9; for(let c=0;c<1;c+=0.02){ const { z } = spineAt(G, a, c, g.amp[0], 0); lo = Math.min(lo,z); hi = Math.max(hi,z); } return hi-lo; };
+    const wide = [0.4,1,2].map(v=>{ run(v,120); return sweep(-0.5); });
+    // 实测 0.5–2 全长/秒：尾尖 0.10–0.23（十分位到九十分位）
+    for(const w of wide){ expect(w).toBeGreaterThan(0.10); expect(w).toBeLessThan(0.23); }
+    run(1,120); expect(sweep(0.5)).toBeGreaterThan(0.015); expect(sweep(0.5)).toBeLessThan(0.05);
+    run(1,40,1); expect(sweep(-0.5)).toBeLessThan(wide[1]*0.35);
+    run(0.02,240); expect(sweep(-0.5)).toBeLessThan(wide[0]*0.5);         // 悬停时的小幅摆动仍归原步态管
+  });
   it('网页版的鱼种原样沿用、顺序不变，新鱼接在后面', () => { expect(SPECIES.slice(0, WEB.length).map(s=>s.id)).toEqual(WEB.map(s=>s.id)); expect(new Set(SPECIES.map(s=>s.id)).size).toBe(SPECIES.length); });
   it('新鱼的尺寸按厘米写：体长不超过文献最大值，同种有个体差', () => {
     for(const s of REAL){ const max = s.max.of==='SL' ? s.max.v : s.max.v/s.ratio; expect(s.sl*(1+2*s.cv), s.name).toBeLessThanOrEqual(max); expect(s.ratio).toBeGreaterThan(1.1); expect(s.L).toBeCloseTo(s.sl*s.ratio/26, 5); expect(s.cv).toBeGreaterThan(0.03); expect(s.temp[0]).toBeLessThan(s.temp[1]); }

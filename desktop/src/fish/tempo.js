@@ -63,10 +63,26 @@ export function pace(C, seed, i, t){
   return MathUtils.lerp(C.slow, C.fast, eager(C, seed, i, t))*(0.86+0.28*hash(i*2.3+seed));
 }
 
+/** 滑行时速度按 e 指数往下掉的时间常数（秒），实测约 0.8，见 plan */
+export const GLIDE = 0.8;
+/** 小型灯鱼的一轮“摆一两下、滑一段”。提速靠多摆、少滑，不靠越摆越快
+ * 依据：红鼻剪刀在缸里自由游动，两次摆尾平均隔 0.5 秒，多数在 0.2–1 秒，摆尾时猛地加速，随后按 0.8 秒的时间常数减速，游得慢时滑得更久（Calovi 等 2018，arXiv 1703.03801）；
+ * 摆尾频率不随速度变，游得越快摆尾占的时间越长（Li 等 2021，arXiv 2002.09176）。实测摆尾 5–10 Hz，这里取低一些，60 帧下才看得清
+ * @param {{ hz:number, beats:number[], glide:number[] }} P hz 摆尾频率；beats / glide 慢游与快游时一轮摆几下、滑多久（秒） @param {number} want 想要的平均速度（全长每秒） @param {number} r1 @param {number} r2 0–1 的随机数
+ * @returns {{ burst:number, glide:number, gain:number }} gain = 摆完那一刻的速度是平均速度的几倍 */
+export function plan(P, want, r1, r2){
+  const w = MathUtils.smoothstep(want, 0.6, 2.4), burst = MathUtils.lerp(P.beats[0], P.beats[1], w)*(0.8+0.4*r1)/P.hz;
+  const glide = MathUtils.lerp(P.glide[0], P.glide[1], w)*(0.55+0.5*r2+0.9*r2**4);            // 多数偏短，偶尔滑很久
+  return { burst, glide, gain:Math.min(2, glide/(GLIDE*(1-Math.exp(-glide/GLIDE)))) };
+}
+
+/** 侧漂很快被水挡住，速度方向贴着身轴走，不会被一点推力带着乱转 @param {any} C @param {Vector3} v @param {Vector3} h @param {number} dt */
+export function keel(C, v, h, dt){
+  side.set(h.z,0,-h.x); const l = side.length(); if(l>1e-4){ side.divideScalar(l); v.addScaledVector(side, -v.dot(side)*(1-Math.exp(-dt*(C.keel ?? 1.2)))); }
+}
 /** @param {any} C MOVE 里的 cruise @param {Vector3} v 速度，原地改 @param {Vector3} h 身轴朝向 @param {number} want 目标速度（场景单位每秒） @param {number} dt */
 export function settlePace(C, v, h, want, dt){
-  // 侧漂很快被水挡住，速度方向贴着身轴走，不会被一点推力带着乱转
-  side.set(h.z,0,-h.x); const l = side.length(); if(l>1e-4){ side.divideScalar(l); v.addScaledVector(side, -v.dot(side)*(1-Math.exp(-dt*(C.keel ?? 1.2)))); }
+  keel(C, v, h, dt);
   const s = v.length(); if(s<1e-6) return;
   if(s>want) v.multiplyScalar(1-(1-want/s)*(1-Math.exp(-dt*(C.drag ?? 1.8))));
   else v.addScaledVector(h, (want-s)*(1-Math.exp(-dt*1.2)));

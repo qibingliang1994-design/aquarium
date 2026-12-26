@@ -20,7 +20,7 @@ import { sizes } from './species.js';
 import { fitHull, pushSchoolPellet } from './pellet-contact.js';
 import { fitCapsules, schoolContact } from './school-contact.js';
 import { LOOK, lag, shore, turn, yieldTo } from './helm.js';
-import { eager, leg, nearest, pace, rank, settlePace, stay, venue } from './tempo.js';
+import { GLIDE, eager, keel, leg, nearest, pace, plan, rank, settlePace, stay, venue } from './tempo.js';
 import { edible, pursue, reachLow } from './pursuit.js';
 /** 底床颗粒高出高度场的厚度：鱼落在颗粒上，不是陷进去 */
 const GRAIN = 0.010;
@@ -45,13 +45,14 @@ const UP = new Vector3(0,1,0);
  *  aim：追食时身轴跟随升降的比例，缺省 0.54。只给离饵料不到三个体长的那几条，其余照常平游，整群就不会一起斜过来。底栖鱼低头拱食，用 1。
  *  cruise：巡游时的快慢起伏，见 tempo.js。小丑鱼守着海葵，青麒麟一步一停，只用快慢、不给去处（pull:0）；琉金一拍一滑，收速放缓（drag）。
  *  stroke：摆尾时尾尖左右扫过多宽（全长的几成，峰峰值），[慢游, 快游]。真鱼提速主要靠加快频率，幅度变化不大；不给就沿用步态按速度折算的幅度，慢游时会小到看不出在划水。滑行和停住时照旧收住。
+ *  pulse：平常巡游时一阵一阵地游，摆一两下、身子收直滑一段，见 tempo.js 的 plan。有水流的缸里要一直顶水，不用。
  *  sway：尾柄横推时吻端反摆的角度（弧度），尾摆越大越明显。 */
 const MOVE = {
   // 锦鲤用躯干带尾巡游。两种金鱼靠胸鳍稳姿，兰寿的短尾和厚身限制急转幅度。
   koi:{ amp:0.31, flap:0.24, gain:0.62, limit:1.23, rate:5, delay:0.13, curl:0.16, kick:0.32, bend:1.12, turn:[0.73,1.55], speed:1.34, level:3, lean:0.09, stroke:[0.125,0.165], cruise:{ slow:0.22, fast:0.62, every:9, own:0.4 } },
   gold:{ amp:0.08, flap:0.78, gain:0.40, limit:0.84, rate:6, delay:0.14, curl:0.15, kick:0.31, bend:0.78, turn:[0.66,1.28], speed:1.18, level:2, lean:0.2, cruise:{ slow:0.35, fast:0.95, every:8, own:0.7, pull:0.5, drag:0.4 } },
   ranchu:{ amp:0.12, flap:0.72, gain:0.34, limit:0.72, rate:5, delay:0.16, curl:0.18, kick:0.36, bend:0.64, turn:[0.55,1.15], speed:1.12, level:2, lean:0.16, cruise:{ slow:0.3, fast:0.8, every:9, own:0.9, pull:0.5, drag:0.8 } },
-  cardinal:{ amp:0.16, flap:0, gain:0.6, limit:1.3, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, stroke:[0.145,0.19], cruise:{ slow:0.8, fast:2.2, every:6, own:0.2 } },
+  cardinal:{ amp:0.16, flap:0, gain:0.6, limit:1.3, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, stroke:[0.145,0.19], pulse:{ hz:4.4, beats:[1,1.7], glide:[0.75,0.32] }, cruise:{ slow:0.8, fast:2.2, every:6, own:0.2 } },
   // 小丑鱼摇着整个身子游，头尾反向摆，胸鳍一直在划
   clown:{ amp:0.95, flap:0.55, gain:0.62, limit:1.3, rate:8, delay:0.12, curl:0.10, kick:0.22, bend:1.1, turn:[0.7,1.6], speed:1.3, level:2, lean:0.15, pitch:0.32, sway:0.09, cruise:{ slow:0.5, fast:1.5, every:3, own:0.9, pull:0 } },
   // 孔雀鱼尾柄细长、大尾拖水，靠快而浅的摆尾往前拱，转向时身体弯得很深
@@ -88,6 +89,8 @@ export class FishState {
     this.inst = new Float32Array(cap*STRIDE); this.ok = new Uint8Array(cap); this.stuck = new Uint16Array(cap); this.yaw = new Float32Array(cap); this.bank = new Float32Array(cap); this.smv = Array.from({ length:cap }, ()=>new Vector3());
     /** 合法位置被新硬景占掉后的去处 @type {(Vector3|null)[]} */ this.goal = new Array(cap).fill(null); /** @type {{ c:Vector3, r:number, deep?:number }[]} */ this.hosts = [];
     this.press = new Float32Array(cap); /** 实测摆幅的当前值，见 MOVE.stroke */ this.beat = new Float32Array(cap);
+    /** 一阵一阵地游，见 MOVE.pulse：这一阶段还剩几秒（正 = 在摆尾，负 = 在滑行）、接下来滑多久、摆完要到多快（平均速度的倍数）、第几轮、平均速度、这一帧用没用上 */
+    this.stage = Float32Array.from({ length:cap }, (_,i)=>-0.1-0.9*((i*0.618+0.3)%1)); this.coast = new Float32Array(cap); /** 这一轮摆尾共几秒、起摆时的速度 */ this.push = new Float32Array(cap).fill(1); this.from = new Float32Array(cap); this.gain = new Float32Array(cap).fill(1); this.round = new Uint32Array(cap); this.mean = new Float32Array(cap); this.pulsing = new Uint8Array(cap);
     /** 独立样板的受惊起动：计时（秒，负数 = 还在反应延迟里）、转向侧、受惊次数、是否已平静、附加侧倾 */
     /** @type {any} */ this.contact = null;
     this.tap = /** @type {Vector3|null} */ (null); this.studio = false; this.flee = new Float32Array(cap).fill(9); this.turnSide = new Int8Array(cap).fill(1); this.scares = new Uint16Array(cap); this.calm = new Uint8Array(cap).fill(1); this.lean = new Float32Array(cap);
@@ -251,10 +254,12 @@ export class FishState {
     const free = !still && !C?.mode && !(C?.w>0.002) && !breathing;
     const food = ctx.pellets?.length && huntTarget(p, ctx.pellets, spec.senseR*(ctx.appetite ?? 1), reachLow(spec), spec.hug!=null);
     const own = this.studio && free && !food && !(ctx.fear>0.05) && this.flee[i]>=1.5 && !(ctx.lure?.k>0.02), cave = !!sim.thread?.[i]?.mode, easy = own && !cave;
+    this.pulsing[i] = 0;
     if(this.studio){ this.easy[i] = easy ? 1 : 0; if(dt>0) this.helm(sim, i, dt, ctx, own, cave); }
     // 鱼的速度是相对水说的，水再带着它走
     U.set(0,0,0); if(S.flow && free){ S.flow(p, U); p.x = clamp(p.x+U.x*dt, -sim.lim.x, sim.lim.x); p.z = clamp(p.z+U.z*dt, -sim.lim.z, sim.lim.z); }
-    this.gait?.step(i, dt, sim.spd[i]/spec.L, sim.yawRate[i], ctx.fear ?? 0, bite, still, (1+0.4*ctx.excite)*(1-0.45*(ctx.sleep ?? 0)));
+    // 一冲一缓是推进的节奏，不是在刹车：步态按平均速度开合鳍，不然每次滑行都要张鳍
+    this.gait?.step(i, dt, this.pulsing[i] ? this.mean[i] : sim.spd[i]/spec.L, sim.yawRate[i], ctx.fear ?? 0, bite, still, (1+0.4*ctx.excite)*(1-0.45*(ctx.sleep ?? 0)));
     if(this.studio && (spec.id==='gold' || this.motion) && dt>0) this.goldfish(sim, i, dt, ctx, still || bite);
     if(this.studio) this.settleDown(sim, i, still && !C);
     if(this.studio) this.lively(sim, i, dt, ctx.fear ?? 0, still, sim.breath?.[i]?.mode || spec.id==='mandarin' && sim.thread[i]?.mode ? 1 : sim.thread[i]?.mode===2 ? 0.6 : this.hunting(sim, i, ctx, bite));
@@ -325,7 +330,7 @@ export class FishState {
     // 钻进死角转不开身：像真鱼那样用胸鳍倒着退出来，再接着拐
     this.jam[i] = Math.max(0, this.jam[i]-dt*0.4); if(this.jam[i]>0.3 && !cave){ this.jam[i] = 0; this.astern[i] = 0.9; } const aft = this.astern[i] = Math.max(0, this.astern[i]-dt);
     const side = Math.sign(out) || this.veer[i] || Math.sign(Math.abs(this.rate[i])>0.05 ? this.rate[i] : lat) || 1, w = this.rate[i] = turn(this.rate[i], aft ? 0 : out ? side*spec.maxSpeed*2 : lat, aft ? 0 : -along, Math.max(go, spec.maxSpeed), side, max, lag(L), dt);
-    const yaw = sim.yaw[i] = Math.atan2(Math.sin(yaw0+w*dt), Math.cos(yaw0+w*dt)), sx = Math.sin(yaw), sz = Math.cos(yaw), run = aft ? -L*0.4*Math.min(1, aft*3) : Math.max(0, go+Math.max(along,along*0.5)*dt), drift = clamp(((u.x*fz-u.z*fx)+lat*dt*0.5)*Math.exp(-dt*LOOK.still), -L*LOOK.slip, L*LOOK.slip);
+    const yaw = sim.yaw[i] = Math.atan2(Math.sin(yaw0+w*dt), Math.cos(yaw0+w*dt)), sx = Math.sin(yaw), sz = Math.cos(yaw), run = aft ? -L*0.4*Math.min(1, aft*3) : Math.max(0, go+(this.pulses(cave) ? Math.min(0,along*0.5) : Math.max(along,along*0.5))*dt), drift = clamp(((u.x*fz-u.z*fx)+lat*dt*0.5)*Math.exp(-dt*LOOK.still), -L*LOOK.slip, L*LOOK.slip);
     const x = sx*run+sz*drift, z = sz*run-sx*drift; p.x = clamp(p.x+(x-v.x)*dt, -sim.lim.x, sim.lim.x); p.z = clamp(p.z+(z-v.z)*dt, -sim.lim.z, sim.lim.z); v.x = x; v.z = z;
     const flat = Math.sqrt(Math.max(0, 1-h.y*h.y)); h.set(sx*flat, h.y, sz*flat); sim.yawRate[i] = w; sim.bank[i] = this.bank[i]+(clamp(-w*0.45,-0.6,0.6)-this.bank[i])*(1-Math.exp(-dt*5)); sim.spd[i] = aft ? L*0.08 : v.length(); if(aft){ u.copy(v); return; }
     const M = MOVE[spec.id]?.cruise; if(M && !cave) this.tempo(M, sim, i, dt, ctx); u.copy(v);
@@ -371,7 +376,19 @@ export class FishState {
     const { spec, space:S } = this, p = sim.pos[i], v = sim.vel[i], calm = 1-0.6*(ctx.sleep ?? 0);
     // 前面一个身长处快贴上东西了就先慢下来，窄地方不横冲直撞
     const L = spec.L*sim.growth[i], h = sim.smv[i], room = S.field.count ? S.field.dist(p.x+h.x*L, p.y+h.y*L, p.z+h.z*L) : L;
-    settlePace(M, v, h, (S.flow ? this.need[i]*(0.93+0.14*Math.sin(ctx.time*0.9+i*2.1)) : pace(M, this.seed, i, ctx.time)*L*calm)*(S.flow ? 0.7+0.3*MathUtils.smoothstep(room, 0.08*L, Math.min(0.5*L, 0.36)) : 0.45+0.55*MathUtils.smoothstep(room, 0.1*L, 0.8*L)), dt);
+    const want = (S.flow ? this.need[i]*(0.93+0.14*Math.sin(ctx.time*0.9+i*2.1)) : pace(M, this.seed, i, ctx.time)*L*calm)*(S.flow ? 0.7+0.3*MathUtils.smoothstep(room, 0.08*L, Math.min(0.5*L, 0.36)) : 0.45+0.55*MathUtils.smoothstep(room, 0.1*L, 0.8*L));
+    if(this.pulses(false)) this.pulse(MOVE[spec.id].pulse, i, v, h, want/L, L, dt); else settlePace(M, v, h, want, dt);
+  }
+  /** 这种鱼平常是不是一阵一阵地游。往前的劲全来自摆尾，共用模拟里往前推的力不算 */
+  pulses(cave){ return !!(MOVE[this.spec.id]?.pulse && this.gait && !cave && !this.space.flow); }
+  /** 摆尾时加速到这一轮的最高速，滑行时自己慢下来。want 是平均速度（全长每秒） */
+  pulse(P, i, v, h, want, L, dt){
+    keel(MOVE[this.spec.id].cruise, v, h, dt); this.pulsing[i] = 1; this.mean[i] += (want-this.mean[i])*(1-Math.exp(-dt*3));
+    const top = Math.min(want*this.gain[i]*L, this.spec.maxSpeed), s = v.dot(h);
+    if(this.stage[i]>0){ this.stage[i] -= dt; v.addScaledVector(h, Math.max(0, MathUtils.lerp(this.from[i], top, smoothstep(1-this.stage[i]/this.push[i],0,0.85))-s)); if(this.stage[i]<=0) this.stage[i] = -this.coast[i]; return; }
+    // 前面有东西、要慢下来时收得更快
+    v.multiplyScalar(Math.exp(-dt/(s>top*1.05 ? GLIDE*0.45 : GLIDE))); this.stage[i] += dt; if(this.stage[i]<0) return;
+    const n = ++this.round[i], next = plan(P, want, chance(i,n,5), chance(i,n,6)); this.stage[i] = this.push[i] = next.burst; this.from[i] = Math.max(0, s); this.coast[i] = next.glide; this.gain[i] = next.gain;
   }
   /** 趴着时身子不转，起身时朝原来的方向游走。共用模拟在趴停时仍按微小的速度算朝向，会原地打转 */
   settleDown(sim, i, down){
@@ -429,6 +446,11 @@ export class FishState {
   /** 游着就按实测的宽度摆尾；滑行、停住时放手，由步态收住。自己平滑，不和步态每帧的回落拉锯 */
   stroke([slow,fast], i, dt){
     const G = this.gait, w = G.swim, u = G.spd[i], full = 2*(w.amp ?? 0)*(w.env ?? []).reduce((a,b)=>a+b, 0); if(!(full>0)) return;
+    if(this.pulsing[i]){
+      // 摆尾时一下甩开，滑行时身子收直，尾巴停在哪就从哪接着摆
+      const on = this.stage[i]>0, { hz } = MOVE[this.spec.id].pulse, to = on ? Math.min(1.6, MathUtils.lerp(slow, fast, smoothstep(this.mean[i],0.6,2.4))/full) : 0.05;
+      this.beat[i] += (to-this.beat[i])*(1-Math.exp(-dt*(on ? 24 : 9))); G.amp[i] = this.beat[i]; G.tail[i] = (this.inst[i*STRIDE+8]+(on ? hz : 0.5)*dt)%1; return;
+    }
     const want = G.glide[i]>0 ? 0 : MathUtils.lerp(slow, fast, smoothstep(u,0.6,2.4))*smoothstep(u,0.08,0.3)/full;
     this.beat[i] += (Math.min(want,1.6)-this.beat[i])*(1-Math.exp(-dt*(want>this.beat[i] ? 7 : 5)));
     G.amp[i] = Math.max(G.amp[i], this.beat[i]);
@@ -564,6 +586,7 @@ export function createWorld(kinds, { ground, solids=[], bounds:b=DEFAULT_BOUNDS,
     // 舵自己管到边和让位：共用模拟的边界弹簧退到玻璃外面，它的分离力关掉（见 helm.js）。有水流时各小群守各处，也不往全体的中心聚，不然顶水往上的几条老被拽回去
     state.lim = sim.lim; if(state.studio){ sim.lim = { x:sim.lim.x+0.49, z:sim.lim.z+0.14 }; sim.spec = { ...sim.spec, wSep:0, ...(flow && { wCoh:0, wAli:0 }) }; state.mates = schools; }
     if(state.studio && kd.spec.id==='gold') state.gait.burst = 0; // 琉金单独安排推力，不叠加灯鱼的冲刺
+    if(state.studio && state.pulses(false)) state.gait.burst = 0;                          // 一阵一阵地游的自己管节奏
     /** 鱼间接触用的胶囊外形，独立模型共用（见 school-contact.js） */ state.contact = state.studio && kd.geometry ? fitCapsules(kd.geometry, kd.swim) : null;
     /** 小丑鱼与神仙鱼推开饵料用的侧影厚度图 */ state.hull = kd.meta?.studio && (kd.spec.id==='clown' || kd.spec.id==='angelfish') && kd.geometry ? fitHull(kd.geometry, kd.swim) : null;
     for(let i=0;i<kd.spec.count;i++) state.settle(sim, i, rng);

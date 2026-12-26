@@ -126,7 +126,7 @@ describe('桌面版鱼种表', () => {
     g.glide[0] = 1;
     expect(run(0.6,48).tail).toBeLessThan(slow.tail);
   });
-  it.each([['cardinal',4.2,0.6],['koi',1.55,0.56]])('%s 巡游时尾尖扫过的宽度落在真鱼范围，头跟着轻晃，滑行和停住时收住', (id,freq,amp)=>{
+  it.each([['cardinal',4.2,0.6],['rummy',4.2,0.6],['harlequin',4,0.6],['tanichthys',4,0.6],['koi',1.55,0.56]])('%s 巡游时尾尖扫过的宽度落在真鱼范围，头跟着轻晃，滑行和停住时收住', (id,freq,amp)=>{
     const spec = speciesOf(id), dt = 1/60, swim = { snout:0.5, length:1, freq, amp, pect_rest:0.2, ...spec.wave };
     const view = new FishState(spec, specShape(spec), { k:1, swim }), g = view.gait, sim = { vel:[new Vector3()], yawRate:[0] }, G = { ...view.shape.gait, snout:0.5, len:1, lam:swim.lambda, amp, env:swim.env };
     const run = (speed, steps, glide=0)=>{ for(let j=0;j<steps;j++){ g.next[0] = 10; g.kick[0] = 0; g.glide[0] = glide; g.step(0,dt,speed,0,0,0,0); view.lively(sim,0,dt,0,0); } };

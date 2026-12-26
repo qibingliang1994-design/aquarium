@@ -58,9 +58,9 @@ const MOVE = {
   // 孔雀鱼尾柄细长、大尾拖水，靠快而浅的摆尾往前拱，转向时身体弯得很深
   guppy:{ amp:0.85, flap:0.42, gain:0.75, limit:1.6, rate:10, delay:0.10, curl:0.08, kick:0.18, bend:1.4, turn:[0.8,1.8], speed:1.5, level:4, lean:0.05, pitch:0.36, sway:0.07, cruise:{ slow:0.8, fast:2.0, every:4, own:0.75 } },
   // 小型群游鱼：摆尾带滑行，受惊窜散
-  rummy:{ amp:0.18, flap:0, gain:0.6, limit:1.3, rate:10, delay:0.08, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, sway:0.03, cruise:{ slow:1.1, fast:2.4, every:5, own:0.1 } },
-  harlequin:{ amp:0.18, flap:0.16, gain:0.6, limit:1.3, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.4, turn:[0.9,1.9], speed:1.6, level:5, lean:0, sway:0.03, cruise:{ slow:0.75, fast:2.0, every:7, own:0.25 } },
-  tanichthys:{ amp:0.20, flap:0.10, gain:0.62, limit:1.35, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, sway:0.035, cruise:{ slow:1.1, fast:2.4, every:5, own:0.3 } },
+  rummy:{ amp:0.18, flap:0, gain:0.6, limit:1.3, rate:10, delay:0.08, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, stroke:[0.145,0.19], pulse:{ hz:4.4, beats:[1,1.7], glide:[0.75,0.32] }, sway:0.03, cruise:{ slow:0.98, fast:2.15, every:5, own:0.1 } },
+  harlequin:{ amp:0.18, flap:0.16, gain:0.6, limit:1.3, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.4, turn:[0.9,1.9], speed:1.6, level:5, lean:0, stroke:[0.135,0.18], pulse:{ hz:4.2, beats:[1,1.6], glide:[0.75,0.34] }, sway:0.03, cruise:{ slow:0.72, fast:1.9, every:7, own:0.25 } },
+  tanichthys:{ amp:0.20, flap:0.10, gain:0.62, limit:1.35, rate:10, delay:0.09, curl:0.07, kick:0.17, bend:1.5, turn:[0.9,1.9], speed:1.7, level:5, lean:0, stroke:[0.145,0.19], pulse:{ hz:4.4, beats:[1,1.7], glide:[0.75,0.32] }, sway:0.035, cruise:{ slow:1.0, fast:2.2, every:5, own:0.3 } },
   bitterling:{ amp:0.20, flap:0.28, gain:0.52, limit:1.1, rate:8, delay:0.11, curl:0.09, kick:0.21, bend:1.15, turn:[0.8,1.7], speed:1.4, level:4, lean:0.06, sway:0.03, cruise:{ slow:0.45, fast:1.35, every:6, own:0.55 } },
   panda:{ amp:0.30, flap:0.10, gain:0.6, limit:1.3, rate:9, delay:0.10, curl:0.08, kick:0.19, bend:1.25, turn:[0.8,1.7], speed:1.5, level:2, lean:0.04, pitch:0.6, aim:1, sway:0.04, cruise:{ slow:0.35, fast:1.3, every:4, own:0.6 } },
   // 珍珠马甲慢游，胸鳍稳姿

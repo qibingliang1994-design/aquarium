@@ -72,8 +72,8 @@ describe('一阵一阵地游', () => {
     const slow = plan(P, 0.5, 0.5, 0.5), fast = plan(P, 2.5, 0.5, 0.5);
     expect(fast.burst).toBeGreaterThan(slow.burst); expect(fast.glide).toBeLessThan(slow.glide); expect(slow.gain).toBeGreaterThan(fast.gain); expect(fast.gain).toBeGreaterThan(1);
   });
-  it('宝莲灯：不到一秒一轮，摆尾时提速，滑行时身子收直', () => {
-    const w = tank({ cardinal:10 }), s = w.schools[0], { view, sim } = s, up = [], down = [], still = []; let t = 0, on = 0, n = 0, rounds = 0;
+  it.each(['cardinal','rummy','harlequin','tanichthys'])('%s：不到一秒一轮，摆尾时提速，滑行时身子收直', id => {
+    const w = tank({ [id]:10 }), s = w.schools[0], { view, sim } = s, up = [], down = [], still = []; let t = 0, on = 0, n = 0, rounds = 0;
     for(let f=0;f<480;f++) w.step(DT, t += DT);
     const r0 = Array.from(view.round), v0 = new Float32Array(10);
     for(let f=0;f<40*60;f++){ w.step(DT, t += DT); for(let i=0;i<10;i++){
@@ -82,6 +82,6 @@ describe('一阵一阵地游', () => {
     const mean = a => a.reduce((x,y)=>x+y,0)/a.length; for(let i=0;i<10;i++) rounds += view.round[i]-r0[i];
     expect(n/(40*60*10)).toBeGreaterThan(0.6); expect(n*DT/rounds).toBeGreaterThan(0.4); expect(n*DT/rounds).toBeLessThan(1.1);
     expect(mean(still)).toBeLessThan(0.15); expect(mean(up)).toBeGreaterThan(0.01); expect(mean(down)).toBeLessThan(0); expect(on/n).toBeGreaterThan(0.2); expect(on/n).toBeLessThan(0.6);
-    expect(tank({ rummy:4 }).schools[0].view.pulses(false)).toBe(false);
+    expect(tank({ ytang:4 }).schools[0].view.pulses(false)).toBe(false);
   });
 });

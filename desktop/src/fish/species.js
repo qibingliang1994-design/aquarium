@@ -40,11 +40,11 @@ export const REAL = [
   real({ id:'pearl', name:'珍珠马甲', model:'pearl', sl:7.2, ratio:1.25, deep:0.31, count:3, max:{ v:12, of:'TL' }, cv:0.06, temp:[24,28],
     pace:[0.2,1.1], near:3.2, wSep:2.2, wAli:0.3, wCoh:0.4, wander:0.2, turn:1.6, pectSwim:0.9, burst:0.45, band:[0.9,1.45], breathe:true, gulpOffset:0.2, skin:{ shift:0, hue:0.08, deep:0.05, iris:0.04, irisRough:0.12, iridescence:0.42 } }),   // 三条鱼分别取实拍珠纹；中上层慢游，腹鳍是两根长丝
   real({ id:'harlequin', name:'三角灯', model:'harlequin', sl:2.8, ratio:1.37, deep:0.26, count:24, max:{ v:5.0, of:'TL' }, cv:0.07, temp:[22,27],
-    pace:[0.8,3.4], near:3.4, wSep:2.3, wAli:1.1, wCoh:1.0, wander:0.35, pectSwim:0.4, burst:0.7, band:[0.5,1.3], skin:{ shift:0.35, hue:0.10, deep:0.06, iris:0.04, irisRough:0.12 } }),   // 照片路线（转正 18°、左右翻转）；成群慢游
+    pace:[0.8,3.4], near:3.4, wSep:2.3, wAli:1.1, wCoh:1.0, wander:0.35, pectSwim:0.4, burst:0.7, band:[0.5,1.3], wave:{ env:WAVE, lambda:0.95 }, skin:{ shift:0.35, hue:0.10, deep:0.06, iris:0.04, irisRough:0.12 } }),   // 照片路线（转正 18°、左右翻转）；成群慢游
   real({ id:'tanichthys', name:'唐鱼', model:'tanichthys', sl:2.5, ratio:1.22, deep:0.22, count:28, max:{ v:4.0, of:'TL' }, cv:0.06, temp:[18,22],
-    pace:[0.9,3.6], near:3.4, wSep:2.3, wAli:1.1, wCoh:0.95, wander:0.35, pectSwim:0.4, burst:0.75, band:[0.75,1.45], skin:{ shift:0.35, hue:0.10, deep:0.05, iris:0.04, irisRough:0.12 } }),   // 照片路线（影棚黑底侧面照）；中上层成群
+    pace:[0.9,3.6], near:3.4, wSep:2.3, wAli:1.1, wCoh:0.95, wander:0.35, pectSwim:0.4, burst:0.75, band:[0.75,1.45], wave:{ env:WAVE, lambda:0.95 }, skin:{ shift:0.35, hue:0.10, deep:0.05, iris:0.04, irisRough:0.12 } }),   // 照片路线（影棚黑底侧面照）；中上层成群
   real({ id:'rummy', name:'红鼻剪刀', model:'rummy', sl:3.2, ratio:1.32, deep:0.21, count:18, max:{ v:3.6, of:'SL' }, cv:0.06, temp:[23,26],
-    pace:[0.9,3.6], near:3.6, wSep:2.4, wAli:1.2, wCoh:1.05, wander:0.32, pectSwim:0.35, burst:0.75, band:[0.6,1.45], skin:{ shift:0.35, hue:0.10, deep:0.06, iris:0.04, irisRough:0.12, iridescence:0.42, silver:1.2, darkFins:true } }),   // 照片路线（Petitellab.jpg，左右翻转，CC BY-SA）；紧密成群，替网页版的 tetra
+    pace:[0.9,3.6], near:3.6, wSep:2.4, wAli:1.2, wCoh:1.05, wander:0.32, pectSwim:0.35, burst:0.75, band:[0.6,1.45], wave:{ env:WAVE, lambda:0.95 }, skin:{ shift:0.35, hue:0.10, deep:0.06, iris:0.04, irisRough:0.12, iridescence:0.42, silver:1.2, darkFins:true } }),   // 照片路线（Petitellab.jpg，左右翻转，CC BY-SA）；紧密成群，替网页版的 tetra
   real({ id:'panda', name:'熊猫鼠', model:'panda', sl:3.4, ratio:1.27, deep:0.30, count:6, max:{ v:3.8, of:'SL' }, cv:0.05, temp:[22,25],
     pace:[0.25,2.2], near:3.0, wSep:2.6, wAli:0.35, wCoh:0.3, wander:0.3, turn:2.1, pectSwim:0.35, burst:0.6, band:[0.35,0.85], hug:0.03, bottomRest:true, skin:{ shift:0, hue:0.08, deep:0.05, iris:0.04, irisRough:0.12, darkFins:true } }),   // 照片路线（侧面照，口须另做细管）；底栖，三五成群贴沙找食
   real({ id:'stiphodon', name:'苏门答腊吸盘虾虎', model:'stiphodon', sl:4.0, ratio:1.29, deep:0.13, count:3, max:{ v:7.0, of:'SL' }, cv:0.07, temp:[20,28],
